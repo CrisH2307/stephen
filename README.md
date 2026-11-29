@@ -77,4 +77,4 @@ What Stephen keeps, what leaves your Mac and how to delete it: [privacy](docs/PR
 
 ## License
 
-[MIT](LICENSE) © 2026 Cris Huynh. Dependencies and downloaded voice models keep their own licenses.
+[MIT](LICENSE). Dependencies and downloaded voice models keep their own licenses.
