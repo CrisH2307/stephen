@@ -75,11 +75,6 @@ What Stephen keeps, what leaves your Mac and how to delete it: [privacy](docs/PR
 | [Full technical setup](docs/guide/ADVANCED-SETUP.md) | Every command, setting and fix |
 | [Privacy](docs/PRIVACY.md) | What Stephen keeps and what leaves your Mac |
 
-Looking for "Configuration", "Tools", "Troubleshooting" or "Zen and cross-site iframes"? Those sections moved
-to the [full technical setup](docs/guide/ADVANCED-SETUP.md).
-
-Developers: read [AGENTS.md](AGENTS.md) and [docs/OPENCODE-ONBOARDING.md](docs/OPENCODE-ONBOARDING.md).
-
 ## License
 
 [MIT](LICENSE) © 2026 Cris Huynh. Dependencies and downloaded voice models keep their own licenses.
