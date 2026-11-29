@@ -17,7 +17,7 @@ Everything stays on your Mac: Stephen only talks to browsers on `127.0.0.1` and 
 
 | | |
 |---|---|
-| macOS | **14 (Sonoma) or newer**, Apple silicon (M1 or newer) only for the beta |
+| macOS | **14 (Sonoma) or newer**, Apple silicon (M1 or newer) only |
 | Node.js | **20.19+ (20.x) or 22.12+; 24 is what CI uses** (Node 21 is out. Running the tests needs 22.12+ or 24, because vitest 5 does.) (`node --version`; install from [nodejs.org](https://nodejs.org) or `brew install node`) |
 | Claude Code | installed and working (`claude --version`) |
 | Google Chrome | **144 or newer** for real-profile mode (Chrome menu → *Help → About Google Chrome*) |
@@ -309,7 +309,7 @@ Optional file: `~/.stephen/config.json` (all keys optional; an unknown key under
 | `auditLogPath` | `~/.stephen/audit.log` | Audit log location. |
 | `stateDir` | `~/.stephen/state` | Internal state (e.g. `zen.json`: the Stephen-ready Zen to attach to). |
 
-Environment variables: `STEPHEN_HOME` moves the whole `~/.stephen` folder; `STEPHEN_CONFIG` points at a different config file. The pre-rename `BROWSER_HUB_HOME` / `BROWSER_HUB_CONFIG` are still honoured when the `STEPHEN_` ones are not set, and an existing `~/.browser-hub` is used while `~/.stephen` doesn't exist (see "Upgrading from browser-hub").
+Environment variables: `STEPHEN_HOME` moves the whole `~/.stephen` folder; `STEPHEN_CONFIG` points at a different config file.
 
 ## Tools
 
@@ -379,7 +379,6 @@ Run `stephen doctor` first  it checks everything below and prints the fix.
 - **No CAPTCHAs, no passwords, no one-time codes, no card details**  by design. Claude will ask you to do those steps.
 - Screenshots are for looking; Claude acts through the page structure (refs), so canvas-heavy apps (some design tools, games) work poorly.
 - Claude can only use a Zen that was started with remote control (open it with **Zen for Stephen**; a normally opened Zen has to be quit and reopened). Restart Zen normally afterwards to close its remote-control port. Chrome real-profile mode needs Chrome 144+.
-- Only Zen and Chrome for now. Safari and full desktop control (other apps) may come later.
 - Approval prompts are a safety net, not a guarantee: read them before clicking Allow.
 
 ## Development
@@ -394,4 +393,4 @@ Design notes: [`docs/STEPHEN.md`](../STEPHEN.md) (Stephen phase 1), [`docs/DESIG
 
 ## License
 
-[MIT](../../LICENSE) © 2026 Cris Huynh. Dependencies and downloaded voice models keep their own licenses.
+[MIT](../../LICENSE). Dependencies and downloaded voice models keep their own licenses.
