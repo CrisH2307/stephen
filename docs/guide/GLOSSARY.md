@@ -23,9 +23,8 @@ was done that way.
 
 ### Agent
 
-An AI that does a task in several steps on its own, using *tools*, instead of only answering once. Stephen's
-builders used many agents, each with one job (see [How we built it](HOW-WE-BUILT-IT.md) when it is published).
-*Example:* One agent writes the code, a second one checks it for mistakes.
+An AI that does a task in several steps on its own, using *tools*, instead of only answering once.
+*Example:* You ask for a first draft of a lab report, and the agent searches, reads and writes it in several steps.
 
 ### AI model
 

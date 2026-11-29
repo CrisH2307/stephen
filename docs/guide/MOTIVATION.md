@@ -50,4 +50,4 @@ Stephen has no server of its own. Each person runs it on their own Mac with thei
   Claude account, like when you use Claude yourself. [What leaves your Mac](SAFETY-IN-PLAIN-WORDS.md#what-leaves-your-mac)
   lists every destination.
 
-Next: [how we built it](HOW-WE-BUILT-IT.md).
+Next: [getting started](GETTING-STARTED.md).
