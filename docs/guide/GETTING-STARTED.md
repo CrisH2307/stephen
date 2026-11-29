@@ -75,7 +75,6 @@ Setup never asks for a password or a key.
 
 <p align="center">
   <img src="images/permissions.svg" alt="System Settings, Privacy and Security, with Stephen Helper turned on for Microphone, Input Monitoring and Accessibility." width="760">
-  <br><sub>Illustration with made-up sample text, not a real screenshot.</sub>
 </p>
 
 Open **System Settings > Privacy & Security**, then turn on **Stephen Helper** in each of these:
@@ -108,8 +107,7 @@ First make sure Stephen is running: click the Stephen icon in the menu bar. If t
 Stephen", click **Start**.
 
 <p align="center">
-  <img src="../ui/paper/after-askbox-paper.png" alt="The real Ask box saying Offline and Can't reach Stephen, with a Start button." width="360">
-  <br><sub>Real screenshot of the Ask box in the Paper look. Click Start.</sub>
+  <img src="../ui/paper/after-askbox-paper.png" alt="The Ask box saying Offline and Can't reach Stephen, with a Start button." width="360">
 </p>
 
 The first time, the Stephen window opens a setup sheet. It downloads the voice models, which stay on this Mac.
@@ -119,7 +117,6 @@ Then hold **F5**, say **"what time is it"**, and let go. Stephen answers out lou
 
 <p align="center">
   <img src="images/menu-bar-states.svg" alt="Stephen's menu-bar icon in five states: idle, listening, recording, working and speaking." width="760">
-  <br><sub>Illustration with made-up sample text, not a real screenshot.</sub>
 </p>
 
 Watch the Stephen icon in the menu bar. It changes shape as Stephen works: idle, listening, recording, working,
