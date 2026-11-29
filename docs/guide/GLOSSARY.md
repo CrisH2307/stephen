@@ -24,7 +24,6 @@ was done that way.
 ### Agent
 
 An AI that does a task in several steps on its own, using *tools*, instead of only answering once.
-*Example:* You ask for a first draft of a lab report, and the agent searches, reads and writes it in several steps.
 
 ### AI model
 
@@ -50,7 +49,7 @@ The company that makes *Claude*. Stephen is not made by Anthropic and is not con
 
 ### Apple silicon
 
-The chips Apple makes for newer Macs (M1, M2, M3 and later). The Stephen beta only runs on these Macs.
+The chips Apple makes for newer Macs (M1, M2, M3 and later). Stephen only runs on these Macs.
 *Example:* Apple menu > About This Mac. If it says "Chip: Apple M1" (or newer), your Mac has Apple silicon.
 
 ### Arm delay
@@ -87,12 +86,6 @@ it typed is saved only as a length, never the words, and web addresses are saved
 Cutting Stephen off. "Stephen, stop" or Esc stops a running command or its spoken reply. "Hey Stephen" also
 cancels a running command, but is ignored while Stephen is talking.
 *Example:* Stephen is reading a long answer out loud. You say "Stephen, stop" and it stops.
-
-### Beta
-
-An early version given to a few people to try before everyone gets it. Things can break, and testers say what
-broke.
-*Example:* Stephen is in a friends beta: a few friends use it for two weeks and report problems.
 
 ### Browser
 
@@ -507,7 +500,6 @@ The language Stephen uses to control Zen: open tabs, read pages, click.
 
 A separate copy of the code folder, so several people or agents can work on different changes at the same time
 without getting in each other's way.
-*Example:* The glossary was written in its own worktree while other agents fixed bugs in theirs.
 
 ---
 
