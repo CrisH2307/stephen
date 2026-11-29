@@ -664,7 +664,9 @@ async function installLauncher(argv: string[]): Promise<number> {
 // ───────────────────────────── main ─────────────────────────────
 
 export async function main(argv: string[]): Promise<number> {
-  const [cmd = 'serve', ...rest] = argv;
+  // No command: Claude Code starts the MCP server over a pipe. Typed alone in a terminal, serve would only wait on
+  // stdin and look frozen, so a person gets the help instead.
+  const [cmd = process.stdin.isTTY ? 'help' : 'serve', ...rest] = argv;
   switch (cmd) {
     case 'serve':
       await serve(rest);
