@@ -140,7 +140,7 @@ the previous version's id, so you can go back.
 
 1. Run `stephen doctor`. It checks everything and prints a fix next to each red line.
 2. Look in the troubleshooting table of the [full technical setup](ADVANCED-SETUP.md#troubleshooting).
-3. Still stuck? Ask Cris, or open an issue on GitHub. Issues are public: never paste private text or screenshots of
+3. Still stuck? Open an issue on GitHub. Issues are public: never paste private text or screenshots of
    your accounts.
 
 ## Removing Stephen

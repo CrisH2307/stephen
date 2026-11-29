@@ -113,7 +113,6 @@ days by default), the [audit log](GLOSSARY.md#audit-log) and your account keys.
 | ElevenLabs | The reply text | Only if you added a key and chose that voice |
 | GitHub | Your IP address when Stephen downloads a model or updates. A crash report only after you type "y"; it is posted with your own GitHub sign-in, so your GitHub name shows on it | First setup, each update, each report you send |
 | The npm package registry | Your IP address and the package names Stephen needs | Setup and each update |
-| Cris | Nothing, unless you send a crash report yourself | |
 
 There is no tracking, no analytics and no advertising. The full, exact list is in the [privacy page](../PRIVACY.md),
 and every file Stephen keeps is in [data stores](../DATA-STORES.md).
