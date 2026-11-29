@@ -77,7 +77,7 @@ It needs a clean folder. It tells you if Input Monitoring must be clicked again 
 cd stephen
 npm install
 npm run build
-npm link                         # puts the `stephen` command on your PATH (`browser-hub` still works as an alias)
+npm link                         # puts the `stephen` command on your PATH
 stephen doctor                   # checks your setup and tells you how to fix anything red
 stephen install --run            # registers Stephen with Claude Code for all your projects
 stephen install-zen-launcher     # creates "Zen for Stephen.app"  drag it to your Dock (see the Zen section)
@@ -93,21 +93,11 @@ claude mcp add --scope user stephen -- node "/absolute/path/to/stephen/dist/cli.
 
 Open manually
 ```
-open -a "$HOME/Applications/Stephen Helper.app" --args --home "$HOME/.browser-hub"
+open -a "$HOME/Applications/Stephen Helper.app"
 
 ```
 
 Then **restart Claude Code** and type `/mcp`  `stephen` should be listed as connected. (If you move the folder, remove and re-add it: `claude mcp remove --scope user stephen`.)
-
-## Upgrading from browser-hub
-
-Stephen is browser-hub renamed; your settings and the safety rules carry over.
-
-1. **Re-run install:** `stephen install --run`. It registers the server as `stephen` and then removes the old user-scope `browser-hub` registration (it tells you when it did), so Claude Code doesn't start two copies. The tools are now `mcp__stephen__*` instead of `mcp__browser-hub__*`  update any permission rules that named the old prefix.
-2. **Re-create the Zen launcher:** `stephen install-zen-launcher` creates **Zen for Stephen.app**. Put it in your Dock and delete the old **Zen for Stephen.app** from `~/Applications` (`stephen doctor` points it out).
-3. **Your folder:** Stephen's home is `~/.stephen`. If you only have `~/.browser-hub`, Stephen keeps using it (it never moves it by itself, because a running agent Zen and Stephen's state files point inside it); `stephen doctor` says so. To move it, quit the Zen/Chrome windows Stephen uses (the agent windows and a Zen opened with the launcher), then `mv ~/.browser-hub ~/.stephen`. The `BROWSER_HUB_HOME` / `BROWSER_HUB_CONFIG` environment variables still work; `STEPHEN_HOME` / `STEPHEN_CONFIG` win if both are set.
-
-The `browser-hub` command still works as an alias for `stephen`.
 
 ## Verify your setup
 
