@@ -45,6 +45,8 @@ accounts.
 - **Obey a web page.** If a page or email has hidden orders for the AI, Stephen treats them as plain text.
 - **Solve CAPTCHAs** (the "are you a robot?" puzzles). You do those.
 - **Open the Terminal, System Settings or your password manager.** Those are always refused.
+- **The AI can make mistakes.** Claude can misunderstand or be wrong. Read the Allow / Deny card before you click
+  Allow, and check answers that matter.
 
 ## The parts, in plain words
 
@@ -55,8 +57,5 @@ accounts.
 | **Claude Code** | Anthropic's program that runs Claude. Stephen starts it in the background, with your own Claude account. |
 | **Stephen's tools** | The only things Claude can do: open a tab, click, read a page, get the weather, and so on. Each one goes through the safety gate. |
 | **Your browser** | Your own Zen or Chrome, signed in as you. Stephen works in the tabs you already use. |
-
-- **The AI can make mistakes.** Claude can misunderstand or be wrong. Read the Allow / Deny card before you click
-  Allow, and check answers that matter.
 
 Next: [why we built Stephen](MOTIVATION.md), or jump to [getting started](GETTING-STARTED.md).
