@@ -14,9 +14,6 @@ Nothing happens until you click **Allow**. A spoken "yes" never counts.
 goes to Claude is your command as text, the things you asked Stephen to remember, and what Stephen reads to answer
 you (a web page, an email).
 
-> **Status: friends beta.** Stephen is early. It runs on Macs with Apple silicon (M1 or newer) and macOS 14 or
-> newer. Some things are slow. Tell us what breaks.
-
 ## Try it in 60 seconds
 
 Once Stephen is set up, try these four things in order:
