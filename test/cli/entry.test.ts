@@ -2,11 +2,11 @@
  * #109: cli.js runs `main` only as the program. Importing it (tests do) used to start `serve`, a real MCP server in
  * the test process, whose late `console.log = console.error` made the doctor test in test/compat.test.ts read nothing.
  */
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-entry-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -52,4 +52,37 @@ describe('cli.js entry (#109)', () => {
       expect(r.stdout).toContain('Usage:');
     }
   });
+
+  it('bare `stephen` typed in a terminal prints the help and exits 0 instead of waiting as a server', async () => {
+    const { main } = await import('../../src/cli.js');
+    const tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      expect(await main([])).toBe(0);
+      expect(String(log.mock.calls[0]?.[0])).toContain('Usage:');
+    } finally {
+      log.mockRestore();
+      if (tty) Object.defineProperty(process.stdin, 'isTTY', tty);
+      else delete (process.stdin as { isTTY?: boolean }).isTTY;
+    }
+  });
+
+  it.skipIf(!existsSync(dist))('bare `stephen` over a pipe (how Claude Code starts it) still serves MCP', async () => {
+    const p = spawn(process.execPath, [dist], { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, HOME: tmp, STEPHEN_HOME: join(tmp, '.stephen'), STEPHEN_CONFIG: join(tmp, 'none.json') } });
+    try {
+      const err = await new Promise<string>((done, fail) => {
+        let text = '';
+        const t = setTimeout(() => fail(new Error(`no ready line: ${text}`)), 30_000);
+        p.stderr.on('data', (d: Buffer) => {
+          text += d.toString();
+          if (/\] ready/.test(text)) { clearTimeout(t); done(text); }
+        });
+        p.on('exit', (code) => { clearTimeout(t); fail(new Error(`exited ${code}: ${text}`)); });
+      });
+      expect(err).toMatch(/\] ready/);
+    } finally {
+      p.kill();
+    }
+  }, 40_000);
 });
