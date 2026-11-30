@@ -27,4 +27,5 @@ Checked against the repo and its GitHub rulesets on 2026-11-26. When you add a c
 | Allow and Deny are clicks only | Tests in `test/safety/` and `test/helper/` | |
 | Checks before a PR (build, typecheck, full suite) | `linux` and `macos` CI | |
 | Small commits, one PR per task | Prose only | |
+| Comments say only what the code cannot | Prose only | Reviewers ask for changes when a comment restates code. |
 | Cheapest model with a precise spec; hand over at 50% | Prose only | A team rule, not a code rule. |
