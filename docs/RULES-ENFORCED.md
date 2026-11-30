@@ -30,4 +30,4 @@ Checked against the repo and its GitHub rulesets on 2026-11-26. When you add a c
 | Cheapest model with a precise spec; hand over at 50% | Prose only | A team rule, not a code rule. |
 | A `Requirement:` and a `Verified how:` line in every brief and PR | Prose only | `docs/AGENT-LOOP.md`, "Requirement and verification". The reviewer's step 0. |
 | Mac click check before a helper PR merges (H2) | Prose only | The PR template has the box. Nothing reads it. |
-| A PR that waits on Cris merges only after his typed "ok" | Prose only | The `NEEDS_CRIS_REVIEW` title prefix marks it. |
+| A PR that waits on Cris merges only after his "ok", or is reported as "Decided for you" | Prose only | The `NEEDS_CRIS_REVIEW` title prefix marks it. |

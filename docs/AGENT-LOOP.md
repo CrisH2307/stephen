@@ -65,8 +65,9 @@ setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" m
    steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
    the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
    the PR keeps the `NEEDS_CRIS_REVIEW | ` title prefix and does not merge on agent approvals.
-6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it merges only after Cris types
-   "ok" with the PR number. Two agent approvals do not replace his decision.
+6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it waits for his "ok" with the
+   PR number. Two agent approvals do not replace his decision. If Cris gave a standing ok ("merge without asking"),
+   it may merge, and the next report to him lists it under "Decided for you", with one line on how to undo it.
 7. **Change the requirement doc with the behaviour.** A PR that changes what Stephen does updates the matching row
    in `docs/design/REQUIREMENTS.md` (or its design note) in the same PR.
 8. **CHANGELOG and reports claim only what was verified.** "Everywhere" or "on every page" needs the grep from
