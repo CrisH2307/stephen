@@ -539,15 +539,18 @@ export async function doctor(network = false, json = false): Promise<number> {
   }
   const out: string[] = [`stephen doctor (v${packageVersion()})`, ''];
   for (const c of checks) {
-    const mark = c.info ? '•' : c.ok ? '✓' : '✗';
-    out.push(`${mark} ${c.label}${c.detail ? ` — ${c.detail}` : ''}`);
+    // ✗ blocks Stephen; ! is a problem Stephen works without.
+    const mark = c.info ? '•' : c.ok ? '✓' : c.blocking ? '✗' : '!';
+    out.push(`${mark} ${c.label}${c.detail ? `: ${c.detail}` : ''}`);
     if (!c.ok && c.fix) out.push(`    fix: ${c.fix}`);
   }
   out.push(
     '',
     failed.length === 0
       ? 'All good. Next: `stephen selftest` tries each browser end to end (temporary profile, local test pages).'
-      : `${failed.length} problem${failed.length === 1 ? '' : 's'}${blocking.length ? ` (${blocking.length} blocking)` : ' (none blocking)'}.`,
+      : blocking.length
+        ? `${failed.length} problem${failed.length === 1 ? '' : 's'} (${blocking.length} blocking). Fix the ✗ lines first.`
+        : `Stephen works. ${failed.length} optional fix${failed.length === 1 ? '' : 'es'} marked ! above.`,
   );
   console.log(out.join('\n'));
   return blocking.length ? 1 : 0;
