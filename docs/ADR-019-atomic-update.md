@@ -30,8 +30,9 @@ they are funded.
    Stephen to finish the update" with a Restart button when the ids differ. The server answers an unknown request
    type with `error: unknown-request` instead of silence, so a new helper on an old listener fails fast and plainly.
 4. **The helper has its own version.** A `helper/VERSION` file replaces the package version in the fingerprint and
-   Info.plist. A release that did not touch Swift keeps the same helper binary and the Mac permissions. A test fails
-   when any file under `helper/` changes without a `helper/VERSION` bump.
+   Info.plist. A release that did not touch Swift keeps the same helper binary and the Mac permissions. No bump test and no source hash:
+   the Swift sources are already in the fingerprint, so a helper change rebuilds anyway, and a recorded hash would make
+   every helper PR conflict on one line. `helper/VERSION` is bumped only when the shown version should change.
 5. **`npm ci`, not `npm install`.** The lock file is never rewritten on a user's Mac.
 6. **Follow release tags.** Update moves to the newest `v*` tag that is an ancestor of `origin/main`, not the branch
    tip. `--branch` keeps today's behavior for developers.
@@ -50,7 +51,7 @@ they are funded.
 
 - Good: no mixed versions acting; a failed build cannot break a working install; most releases keep permissions;
   go back is one command.
-- Cost: disk for one extra `dist`; a human must bump `helper/VERSION` (the test reminds them); tags become part of
+- Cost: disk for one extra `dist`; tags become part of
   the release checklist.
 - Risk: `node_modules` is still shared between old and new code during the swap. Accepted: `npm ci` runs before the
   build and the old listener has its modules loaded. The signed app removes this.
@@ -59,7 +60,7 @@ they are funded.
 
 1. Unknown request answers an error (TS and the Swift mirror, `[DEV REVIEW]`). Check: mirror test; an old-type
    request gets the error in under 1 s.
-2. `helper/VERSION` and the bump test (TS install code plus one file). Check: change only `package.json` version,
+2. `helper/VERSION` (TS install code plus one file). Check: change only `package.json` version,
    `install-helper` prints "unchanged". On the Mac: update across a release, no permission prompt.
 3. `dist.next` swap and `npm ci` (`src/update.ts`, build script). Check: a test with a failing build step leaves
    `dist` byte-identical.
