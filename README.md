@@ -4,7 +4,7 @@
   <img src="docs/guide/images/hero.svg" alt="Stephen's Ask box under the Mac menu bar. You say: Hey Stephen, open YouTube. Stephen answers. A card asks Deny or Allow before Stephen clicks Send." width="860">
 </p>
 
-**Stephen is a voice helper for your Mac.** You say "Hey Stephen, open YouTube", or hold F5 and talk, and it does
+**Stephen is a voice assistant for your Mac.** You say "Hey Stephen, open YouTube", or hold F5 and talk, and it does
 it in your browser (Zen or Chrome) or on your Mac. The AI behind it is Claude, on your own Claude plan.
 
 **It asks before anything risky.** Before it sends, buys, deletes or posts, a card shows you what it wants to do.
@@ -53,7 +53,7 @@ safely.
 The step-by-step guide with pictures is in [docs/guide](docs/guide/README.md). Every option and command is in the
 [full technical setup](docs/guide/ADVANCED-SETUP.md).
 
-## Is it safe?
+## Safe and private by design
 
 - **Web pages can't give it orders.** Text on a page is treated as data, never as instructions.
 - **Risky actions wait for your click.** Sending, paying, deleting, posting and uploading all ask first. If you
