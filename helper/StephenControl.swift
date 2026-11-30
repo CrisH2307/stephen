@@ -67,7 +67,7 @@ func appRequestOnce(
       return answer(AppMessage(localError: "could not encode the request", id: req.id))
     }
     let r = connectAppSocket(path)
-    guard r.fd >= 0 else { return answer(AppMessage(localError: "Stephen isn't running (\(r.error))", id: req.id)) }
+    guard r.fd >= 0 else { return answer(AppMessage(localError: STEPHEN_NOT_RUNNING, id: req.id)) }
     defer { _ = Darwin.close(r.fd) }
     var tv = timeval(tv_sec: Int(timeout), tv_usec: 0)
     _ = setsockopt(r.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
@@ -95,6 +95,8 @@ func appRequestOnce(
 let PHONE_LINK_FAILED = "Couldn't change the phone link right now."
 let ZEN_OPEN_FAILED = "Couldn't open Zen for Stephen right now."
 let SPEED_FAILED = "Couldn't load the speed report right now."
+/// A full sentence, so `plainFailure` shows it as is on every menu and doctor request.
+let STEPHEN_NOT_RUNNING = "Stephen isn't running. Press Start."
 let DOCTOR_FAILED = "Couldn't run the doctor checks right now."
 let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."
 let LISTEN_START_FAILED = "Couldn't start Stephen right now. Try again in a moment."
@@ -126,12 +128,17 @@ func doctorText(_ msg: AppMessage) -> String {
   guard msg.type == "doctor" else { return plainFailure(msg.message, DOCTOR_FAILED) }
   var out: [String] = []
   for c in msg.checks ?? [] {
-    let mark = c.info == true ? "•" : c.ok ? "✓" : "✗"
+    // Same marks as `stephen doctor`: ✗ blocks Stephen, ! is a problem Stephen works without.
+    let mark = c.info == true ? "•" : c.ok ? "✓" : c.blocking == true ? "✗" : "!"
     out.append("\(mark) \(c.label)" + (c.detail.map { ": \($0)" } ?? ""))
     if !c.ok, let fix = c.fix { out.append("    fix: \(fix)") }
   }
   let problems = msg.problems ?? 0
-  out.append(problems == 0 ? "All good." : "\(problems) problem\(problems == 1 ? "" : "s") (\(msg.blocking ?? 0) blocking).")
+  let blocking = msg.blocking ?? 0
+  out.append(
+    problems == 0 ? "All good."
+      : blocking > 0 ? "\(problems) problem\(problems == 1 ? "" : "s") (\(blocking) blocking). Fix the ✗ lines first."
+      : "Stephen works. \(problems) optional fix\(problems == 1 ? "" : "es") marked ! above.")
   return out.joined(separator: "\n")
 }
 

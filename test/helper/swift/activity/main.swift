@@ -83,5 +83,19 @@ check(zenProblem(zen(#"{"type":"zen","ok":false}"#)) == ZEN_OPEN_FAILED, "zen no
 check(zenProblem(zen(#"{"type":"zen","ok":false,"message":"Open Zen once, then try again."}"#)) == "Open Zen once, then try again.", "zen own words kept")
 check(zenProblem(zen(#"{"type":"error","message":"EACCES /Users/x"}"#)) == ZEN_OPEN_FAILED, "zen error")
 
+// The doctor text in the app matches `stephen doctor`: ! for a problem Stephen works without, ✗ only when it blocks.
+let doctorOptional = doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"},{"ok":false,"label":"Chrome","fix":"Turn it on."},{"ok":true,"info":true,"label":"Modes"}],"problems":1,"blocking":0}"#))
+check(doctorOptional == "✓ Node\n! Chrome\n    fix: Turn it on.\n• Modes\nStephen works. 1 optional fix marked ! above.", "doctor optional: \(doctorOptional)")
+let doctorTwo = doctorText(zen(#"{"type":"doctor","checks":[{"ok":false,"label":"A"},{"ok":false,"label":"B"}],"problems":2,"blocking":0}"#))
+check(doctorTwo.hasSuffix("Stephen works. 2 optional fixes marked ! above."), "doctor plural: \(doctorTwo)")
+let doctorBlocked = doctorText(zen(#"{"type":"doctor","checks":[{"ok":false,"blocking":true,"label":"Config loads"},{"ok":false,"label":"Chrome"}],"problems":2,"blocking":1}"#))
+check(doctorBlocked == "✗ Config loads\n! Chrome\n2 problems (1 blocking). Fix the ✗ lines first.", "doctor blocking: \(doctorBlocked)")
+check(doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"}],"problems":0,"blocking":0}"#)) == "✓ Node\nAll good.", "doctor all good")
+check(doctorText(zen(#"{"type":"error","message":"ECONNREFUSED"}"#)) == DOCTOR_FAILED, "doctor error")
+check(doctorText(zen(#"{"type":"doctor","checks":[{"ok":false,"label":"A"}],"problems":1}"#)).hasSuffix("Stephen works. 1 optional fix marked ! above."), "doctor without a blocking count")
+let notRunning = AppMessage(localError: STEPHEN_NOT_RUNNING, id: nil)
+check(doctorText(notRunning) == "Stephen isn't running. Press Start.", "doctor while stopped")
+check(latencyText(notRunning) == STEPHEN_NOT_RUNNING && phoneText(notRunning) == STEPHEN_NOT_RUNNING && zenProblem(notRunning) == STEPHEN_NOT_RUNNING, "speed, phone link and Zen while stopped")
+
 if failed > 0 { exit(1) }
 print("ok")
