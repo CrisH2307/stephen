@@ -1,5 +1,5 @@
 // The code map: who imports whom in src/, the entry points, the safety paths, the hot spots, exports nobody
-// imports, and which tests reach each file. Reads the sources with the TypeScript parser (already a dev dependency)
+// imports, and which tests import each file. Reads the sources with the TypeScript parser (already a dev dependency)
 // and `git log`; adds nothing to install.
 //   node scripts/code-map.mjs                  writes docs/architecture/CODE-MAP.md (a dated snapshot)
 //   node scripts/code-map.mjs --file src/x.ts  prints fresh facts for one file: imports, importers, tests, exports
@@ -107,12 +107,18 @@ function scan(abs) {
       } else if (st.name) addExport(st, ts.getModifiers(st).some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ? 'default' : st.name.text);
     }
   }
+  const consts = new Map();
+  for (const st of sf.statements) if (ts.isVariableStatement(st)) for (const d of st.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer && ts.isStringLiteralLike(d.initializer)) consts.set(d.name.text, d.initializer.text);
   const walk = (n) => {
     if (ts.isCallExpression(n)) {
       const a = n.arguments[0];
       if (n.expression.kind === ts.SyntaxKind.ImportKeyword && a && ts.isStringLiteralLike(a)) addImport(a.text, '*', false, true);
-      // MCP tools: every registration goes through a local `tool('name', ...)` helper.
+      // MCP tools: a local `tool('name', ...)` helper, or `mcp.registerTool('name' or A_CONST, ...)` directly.
       if (ts.isIdentifier(n.expression) && n.expression.text === 'tool' && a && ts.isStringLiteralLike(a) && n.arguments.length >= 5) tools.push(a.text);
+      if (ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'registerTool' && a) {
+        const name = ts.isStringLiteralLike(a) ? a.text : ts.isIdentifier(a) ? consts.get(a.text) : undefined;
+        if (name) tools.push(name);
+      }
     }
     if (ts.isCaseClause(n) && ts.isStringLiteralLike(n.expression)) cases.push(n.expression.text);
     ts.forEachChild(n, walk);
@@ -150,8 +156,11 @@ export function buildGraph() {
   const isProd = (f) => !f.startsWith('test/');
   coreFiles.clear();
   for (const f of src) if (isTop(f.file) && f.imports.every((i) => !i.to || i.typeOnly || isTop(i.to) || i.to.startsWith('src/lib/'))) coreFiles.add(f.file);
-  // One more pass: a top-level file that imports a "cli" file is not core.
-  for (const f of src) if (coreFiles.has(f.file) && f.imports.some((i) => i.to && !i.typeOnly && isTop(i.to) && !coreFiles.has(i.to))) coreFiles.delete(f.file);
+  // A top-level file that imports a "cli" file is not core. Repeat until nothing moves.
+  for (let moved = true; moved; ) {
+    moved = false;
+    for (const f of src) if (coreFiles.has(f.file) && f.imports.some((i) => i.to && !i.typeOnly && isTop(i.to) && !coreFiles.has(i.to))) moved = coreFiles.delete(f.file);
+  }
   const unresolved = [...src, ...tests].flatMap((f) => f.imports.filter((i) => !i.to).map((i) => `${f.file} -> ${i.spec}`));
 
   // Which names of each file somebody else imports. `export * from` passes a request on to the re-exported file.
@@ -175,15 +184,6 @@ export function buildGraph() {
       (m.get(i.to) ?? m.set(i.to, new Set()).get(i.to)).add(f.file);
     }
   }
-  // Reached by a test through any chain of imports.
-  const reached = new Set();
-  const visit = (f) => {
-    if (reached.has(f)) return;
-    reached.add(f);
-    for (const i of byFile.get(f)?.imports ?? []) if (i.to) visit(i.to);
-  };
-  for (const t of tests) if (t.file.endsWith('.test.ts')) visit(t.file);
-
   const { all, recent } = churn();
   const files = src.map((f) => {
     const u = used.get(f.file) ?? new Map();
@@ -207,7 +207,6 @@ export function buildGraph() {
       runtimeImports: [...new Set(f.imports.filter((i) => i.to && isSrc(i.to) && !i.typeOnly).map((i) => i.to))].sort(),
       importedBy: [...(importers.get(f.file) ?? [])].sort(),
       tests: [...(testImporters.get(f.file) ?? [])].sort(),
-      reachedByTests: reached.has(f.file),
       exports: f.exports.map((e) => e.name),
       dead,
     };
@@ -267,9 +266,12 @@ export function buildGraph() {
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
 const code = (s) => `\`${s}\``;
 const top = (list, key, n) => [...list].sort((a, b) => b[key] - a[key] || a.file.localeCompare(b.file)).slice(0, n);
-const count = (xs, key) => Object.entries(Object.groupBy(xs, key)).map(([k, v]) => [k, v.length]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+const count = (xs, key) => {
+  const m = new Map();
+  for (const x of xs) m.set(key(x), (m.get(key(x)) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+};
 
-/** The Markdown snapshot. */
 export function render(g) {
   const shown = (k) => !['lib', 'core'].some((m) => k.endsWith(`>${m}`));
   const mermaid = [
@@ -313,7 +315,7 @@ Size: ${g.files.length} TypeScript files in \`src/\` (${g.files.reduce((n, f) =>
 An arrow means "imports at runtime" (type-only imports are left out). The number is how many file-to-file imports
 make the arrow. Arrows into \`lib\` and \`core\` are hidden, since almost every module has one. A red border
 means the module holds safety paths. \`cli\` and \`core\` are the files directly under \`src/\`: \`core\` is the part
-that imports nothing but itself and \`lib\`.
+that imports nothing but itself and \`lib\` at runtime.
 
 \`\`\`mermaid
 ${mermaid}
@@ -336,8 +338,9 @@ ${g.mutual.length ? table(['Pair', 'Files that make the cycle'], g.mutual.map((p
 
 - **Binaries** (\`package.json\`): ${g.entries.bin.map(code).join(', ')}. Everything starts in \`src/cli.ts\`.
 - **CLI commands** (\`switch\` in \`src/cli.ts\`): ${g.entries.cliCommands.map(code).join(', ')}.
-- **MCP tools** (what the model can call; ${g.entries.mcpTools.length} in all):
-${Object.entries(Object.groupBy(g.entries.mcpTools, (t) => t.file)).map(([f, ts_]) => `  - ${code(f)}: ${ts_.map((t) => code(t.name)).join(', ')}`).join('\n')}
+- **MCP tools** (every tool the code can register, ${g.entries.mcpTools.length} in all; some only in one mode, for example \`evaluate\`
+  when it is turned on, \`announce\` for voice, and the phone bridge's three on its own server):
+${[...new Set(g.entries.mcpTools.map((t) => t.file))].map((f) => `  - ${code(f)}: ${g.entries.mcpTools.filter((t) => t.file === f).map((t) => code(t.name)).join(', ')}`).join('\n')}
 - **Voice pipeline**: \`stephen listen\` starts \`src/voice/index.ts\`. The helper app sends key and audio events
   over the helper socket (\`src/helper/client.ts\`, \`src/helper/protocol.ts\`).
 - **Mac window requests** (app.sock, \`src/app/protocol.ts\`, served by \`src/app/server.ts\`; ${g.entries.appRequests.length} in all): ${g.entries.appRequests.map(code).join(', ')}.
@@ -377,7 +380,8 @@ ${table(['File', 'Imported by', 'Lines'], [...g.files].sort((a, b) => b.imported
 ## 5. Exports nobody imports
 
 Candidates, not verdicts. The script reads imports only: a name used through a string, a config file or the
-in-page runtime will look unused. Check with \`grep\` before you delete anything.
+in-page runtime will look unused, and a name that a barrel file re-exports counts as used even when nobody imports
+the barrel's copy. Check with \`grep\` before you delete anything.
 
 ### Used nowhere, not even in their own file (${dead('unused').length})
 
@@ -400,13 +404,10 @@ ${table(['Module', 'Exports'], count(deadOf('local'), (d) => d.module).map(([m, 
 
 ${g.files.length - noDirect.length} of ${g.files.length} files in \`src/\` are imported by at least one test file directly.
 
-### Not reached by any test, even through other files (${g.files.filter((f) => !f.reachedByTests).length})
-
-${g.files.filter((f) => !f.reachedByTests).map((f) => `- ${code(f.file)} (${f.lines} lines)`).join('\n') || 'None.'}
-
 ### No test imports it directly (${noDirect.length})
 
-Tests may still reach these through another file. A direct test is worth adding when the file has logic of its own.
+Tests may still reach these through another file (six tests import \`src/cli.ts\`, which imports everything, so
+"reached at all" says nothing and is not listed). A direct test is worth adding when the file has logic of its own.
 
 ${noDirect.map((f) => `- ${code(f.file)} (${f.lines} lines, imported by ${f.importedBy.length})`).join('\n') || 'None.'}
 
@@ -426,7 +427,6 @@ ${table(['File', 'Lines', 'Commits', 'Last 30 days', 'Safety'], g.swift.map((f) 
 `;
 }
 
-/** Fresh facts for one file, as plain text. */
 export function describeFile(g, file) {
   const f = g.files.find((x) => x.file === file);
   if (!f) return `Not a file in src/: ${file}`;
@@ -437,7 +437,6 @@ export function describeFile(g, file) {
     list('Imports', f.imports),
     list('Imported by', f.importedBy),
     list('Tests that import it', f.tests),
-    f.reachedByTests ? '' : 'No test reaches this file.',
     list('Exports nobody else in src/ imports', f.dead.map((d) => `${d.name} (line ${d.line}, ${d.kind === 'test' ? 'tests only' : d.kind === 'local' ? 'used in this file only' : 'unused'})`)),
   ].filter(Boolean).join('\n');
 }
