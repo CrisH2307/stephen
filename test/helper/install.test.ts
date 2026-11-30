@@ -18,8 +18,10 @@ import {
   findSwiftCompiler,
   helperFailure,
   helperSourceDir,
+  helperSourcesHash,
   installHelper,
   planHelperInstall,
+  readHelperVersion,
   renderInfoPlist,
   swiftcArgs,
 } from '../../src/helper/install.js';
@@ -244,6 +246,17 @@ describe('install-helper SDK fallback (#248)', () => {
   });
 });
 
+describe('helper/VERSION', () => {
+  it('the recorded hash matches the helper sources (a helper change bumps the version)', () => {
+    const { version, sourcesHash } = readHelperVersion(helperSourceDir());
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(
+      sourcesHash,
+      `helper/ changed: bump line 1 of helper/VERSION and set line 2 to ${helperSourcesHash(helperSourceDir())}`,
+    ).toBe(helperSourcesHash(helperSourceDir()));
+  });
+});
+
 describe('install-helper skip unchanged', () => {
   /** A private copy of the Swift sources so a test can edit one. */
   function ownPlan() {
@@ -283,6 +296,34 @@ describe('install-helper skip unchanged', () => {
   it('skip unchanged: a changed Swift source rebuilds', async () => {
     const f = await installThenChange((p) => writeFileSync(join(p.sourceDir, 'Core.swift'), '// edited\n', { flag: 'a' }));
     expect(count(f.calls, compiles)).toBe(1);
+  });
+
+  // R10: macOS ties the helper's permissions to the built binary, so a release with no Swift change must not rebuild it.
+  it('skip unchanged: the version comes from helper/VERSION, never the package, and only a new one rebuilds', async () => {
+    const sourceDir = join(dir, 'helper');
+    cpSync(helperSourceDir(), sourceDir, { recursive: true });
+    const own = () => planHelperInstall({ appPath: plan().appPath, stephenHome: plan().stephenHome, sourceDir });
+    expect(own().version).toBe(readHelperVersion(helperSourceDir()).version);
+    expect(await installHelper(own(), {}, deps(fakeRun(happy).run).deps)).toBe(0);
+
+    const same = fakeRun(happy);
+    expect(await installHelper(own(), {}, deps(same.run).deps)).toBe(0);
+    expect(count(same.calls, compiles)).toBe(0);
+
+    writeFileSync(join(sourceDir, 'VERSION'), `9.9.9\n${readHelperVersion(sourceDir).sourcesHash}\n`);
+    const bumped = fakeRun(happy);
+    expect(await installHelper(own(), {}, deps(bumped.run).deps)).toBe(0);
+    expect(count(bumped.calls, compiles)).toBe(1);
+    expect(readFileSync(join(own().appPath, 'Contents', 'Info.plist'), 'utf8')).toContain('<string>9.9.9</string>');
+  });
+
+  it('a missing helper/VERSION stops the install with the sources-missing line', async () => {
+    const sourceDir = join(dir, 'helper');
+    cpSync(helperSourceDir(), sourceDir, { recursive: true });
+    rmSync(join(sourceDir, 'VERSION'));
+    const d = deps(fakeRun(happy).run);
+    expect(await installHelper(planHelperInstall({ appPath: plan().appPath, stephenHome: plan().stephenHome, sourceDir }), {}, d.deps)).toBe(1);
+    expect(helperFailure(d.out.join('\n'))).toBe('sources_missing');
   });
 
   it('skip unchanged: a changed compiler version rebuilds', async () => {
