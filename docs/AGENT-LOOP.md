@@ -27,11 +27,13 @@ work. Claude plans, writes the safety code and reviews every diff. Cris is asked
 
 ```text
 Goal:            one sentence, what is true when done
+Requirement:     its id and its own words, quoted (F1 to F15 or an NFR area in docs/design/REQUIREMENTS.md, an issue, a design note)
 Files allowed:   exact paths (new files named too)
 Files forbidden: everything in "Always Claude-only", plus: ...
 Plan:            numbered exact steps (for code: names, signatures, the test cases)
 Acceptance test: the command that must pass, e.g. npx vitest run test/<folder>
 Done check:      git diff --stat shows only allowed files; author and committer are Cris
+Verified how:    the level reached (see "Requirement and verification"), and who ran it
 Report:          "ready: #<n>" in #273, plus anything you were unsure about
 ```
 
@@ -44,8 +46,34 @@ Every path in `SAFETY_PATHS` in `scripts/safety-paths.mjs`. That script is the o
 uses it, and a PR that touches one of those paths needs `[DEV REVIEW]` in its title. Do not copy the list here
 (`test/checks/safety-paths.test.ts` fails if this section names a path).
 
+## Requirement and verification (every task, every agent)
+
+Why: the 2026-11-29 alignment check found work that fixed the lines a review named but not the requirement, UI and
+setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" merged on agent approvals.
+
+1. **Name the requirement.** Every brief and every PR has a `Requirement:` line: the id and the requirement's own
+   words, quoted. A review finding is not a requirement. Name the requirement the finding breaks.
+2. **Write the acceptance test from those words, before the code.** It fails on the old code. The PR names it.
+3. **Cover the requirement, not the reported lines.** Grep every surface the requirement applies to (each page, the
+   menu bar, the CLI, voice, jobs) and say in the PR which ones hold now and which are left, with an issue for each
+   one left.
+4. **Say how it was verified.** Every PR and every "done" report has a `Verified how:` line with one level:
+   `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`, or `not verified`.
+5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
+   steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
+   the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
+   the PR keeps the `NEEDS_CRIS_REVIEW | ` title prefix and does not merge on agent approvals.
+6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it merges only after Cris types
+   "ok" with the PR number. Two agent approvals do not replace his decision.
+7. **Change the requirement doc with the behaviour.** A PR that changes what Stephen does updates the matching row
+   in `docs/design/REQUIREMENTS.md` (or its design note) in the same PR.
+8. **CHANGELOG and reports claim only what was verified.** "Everywhere" or "on every page" needs the grep from
+   step 3 behind it.
+
 ## Reviewing a free agent's diff
 
+0. Quote the `Requirement:` line. Is it true for a person now, on every surface it applies to? Is the
+   `Verified how:` level enough for this kind of work? If either line is missing, send it back.
 1. `git diff --stat origin/qa...HEAD`: only allowed files. Anything else sends it back at once.
 2. Read every line. Free agents invent APIs and skip edge cases: check each call exists.
 3. Run the acceptance test and the tests of the touched folders.
