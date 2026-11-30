@@ -198,31 +198,19 @@ export function renderInfoPlist(template: string, version: string): string {
   return template.replace(/__VERSION__/g, v);
 }
 
-/** Every file whose bytes decide the built app, sorted. The fingerprint and the helper/VERSION hash both walk this list. */
+/** Every file whose bytes decide the built app, sorted. */
 const helperInputs = () => [...HELPER_SOURCES, 'Info.plist'].sort();
 
 /**
- * helper/VERSION: line 1 is the helper's own version, line 2 a sha256 of the helper sources at that version.
- * The helper does not take the package version: macOS ties its permissions to the built binary, so a release that
- * changed no Swift must build the same app. '' when the file is unreadable (installHelper then stops).
+ * helper/VERSION is the helper's own version. The helper does not take the package version: macOS ties its
+ * permissions to the built binary, so a release that changed no Swift must build the same app. '' when unreadable.
  */
-export function readHelperVersion(sourceDir: string): { version: string; sourcesHash: string } {
+export function readHelperVersion(sourceDir: string): string {
   try {
-    const [version = '', sourcesHash = ''] = readFileSync(join(sourceDir, 'VERSION'), 'utf8').split('\n').map((l) => l.trim());
-    return { version, sourcesHash };
+    return (readFileSync(join(sourceDir, 'VERSION'), 'utf8').split('\n')[0] ?? '').trim();
   } catch {
-    return { version: '', sourcesHash: '' };
+    return '';
   }
-}
-
-/** sha256 over the helper inputs (name + bytes): the same on every machine, unlike the fingerprint. */
-export function helperSourcesHash(sourceDir: string): string {
-  const h = createHash('sha256');
-  for (const f of helperInputs()) {
-    const body = readFileSync(join(sourceDir, f));
-    h.update(`${f}:${body.length}:`).update(body);
-  }
-  return h.digest('hex');
 }
 
 export interface HelperInstallPlan {
@@ -237,7 +225,7 @@ export function planHelperInstall(opts: Partial<HelperInstallPlan> = {}): Helper
   return {
     appPath: opts.appPath ?? helperAppPath(),
     sourceDir,
-    version: opts.version ?? readHelperVersion(sourceDir).version,
+    version: opts.version ?? readHelperVersion(sourceDir),
     stephenHome: opts.stephenHome ?? loadConfig().home,
   };
 }
