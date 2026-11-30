@@ -36,11 +36,4 @@ Stephen has no server of its own. Each person runs it on their own Mac with thei
 - There is no company in the middle that can be hacked, sold or shut down.
 - You can read every line of the code, because it is [open source](GLOSSARY.md#open-source).
 
-## What we are careful not to promise
-
-- Not "100% safe". The Allow / Deny card is a strong safety net, but you still have to read it.
-- Not "private from Anthropic". What you ask, and what Claude reads to answer, goes to Anthropic under your own
-  Claude account, like when you use Claude yourself. [What leaves your Mac](SAFETY-IN-PLAIN-WORDS.md#what-leaves-your-mac)
-  lists every destination.
-
 Next: [getting started](GETTING-STARTED.md).
