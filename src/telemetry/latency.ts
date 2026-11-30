@@ -80,6 +80,8 @@ export interface LatencyRecord {
   reason?: LatencyReason;
   /** wake_ignored only: why. */
   ignored?: (typeof LATENCY_IGNORED)[number];
+  /** no_wake only: why. */
+  noWake?: (typeof LATENCY_NO_WAKE)[number];
   /** Model run only: what the run cost in USD, as Claude Code reports it (0 to 100, 6 decimals). A number, never text. */
   costUsd?: number;
   /** 1 = the replay recorder was on for this F5 command (issue #48). Never anything about the clip itself. */
@@ -90,7 +92,7 @@ export interface LatencyRecord {
 
 /**
  * What a caller may add to a record besides stages. The strings are loose on purpose: parseLatencyRecord turns an
- * unknown code word into 'other' (a tool, ASR, TTS, start, ignored) or drops it (a reason), so a caller cannot put text in.
+ * unknown code word into 'other' (a tool, ASR, TTS, start, ignored, noWake) or drops it (a reason), so a caller cannot put text in.
  */
 export interface LatencyNote {
   tier?: 1 | 2 | null;
@@ -99,6 +101,7 @@ export interface LatencyNote {
   tts?: string;
   start?: string;
   ignored?: string;
+  noWake?: string;
   replay?: 0 | 1;
   silenceMs?: number;
   tools?: { name: string; ms: number }[];
@@ -118,6 +121,11 @@ export const LATENCY_TTS = ['elevenlabs', 'kokoro', 'say', 'other'] as const sat
 export const LATENCY_START = ['cold', 'warm', 'other'] as const;
 /** Why a wake word was not acted on. */
 export const LATENCY_IGNORED = ['sound_playing', 'audio_unknown', 'cooldown', 'other'] as const;
+/**
+ * Why a chime was followed by nothing. empty = the transcript had no words (the spotter fired on noise); no_phrase = words,
+ * but not the wake phrase; long_capture = the capture ran to the longest command length (sound kept it open).
+ */
+export const LATENCY_NO_WAKE = ['empty', 'no_phrase', 'long_capture', 'other'] as const;
 /** The classifier's reason codes (src/voice/grammar/classify.ts, shadow mode). Only these are ever recorded. */
 export const LATENCY_REASONS = [
   'empty', 'question', 'compound', 'no_verb', 'leftover_words', 'ambiguous_entity', 'unknown_entity',
@@ -187,6 +195,8 @@ export function parseLatencyRecord(v: unknown): LatencyRecord | null {
   if (start) extra.start = start;
   const ignored = code(LATENCY_IGNORED, o.ignored);
   if (ignored) extra.ignored = ignored;
+  const noWake = code(LATENCY_NO_WAKE, o.noWake);
+  if (noWake) extra.noWake = noWake;
   if (o.replay === 0 || o.replay === 1) extra.replay = o.replay;
   const reason = oneOf(LATENCY_REASONS, o.reason);
   if (reason) extra.reason = reason;
