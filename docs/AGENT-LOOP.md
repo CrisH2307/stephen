@@ -59,7 +59,8 @@ setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" m
    menu bar, the CLI, voice, jobs) and say in the PR which ones hold now and which are left, with an issue for each
    one left.
 4. **Say how it was verified.** Every PR and every "done" report has a `Verified how:` line with one level:
-   `read through` (docs only), `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`, or `not verified`.
+   `read through` (docs only), `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`,
+   or `not verified`.
 5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
    steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
    the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
