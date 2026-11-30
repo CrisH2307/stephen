@@ -55,7 +55,8 @@ function listFiles(dir, ext) {
 
 function resolveSpec(fromAbs, spec) {
   if (!spec.startsWith('.')) return null;
-  const base = resolve(dirname(fromAbs), spec);
+  // A script imports the built file (../dist/x.js): that is src/x.ts.
+  const base = resolve(dirname(fromAbs), spec).replace(join(ROOT, 'dist') + sep, join(ROOT, 'src') + sep);
   for (const c of [base.replace(/\.js$/, '.ts'), `${base}.ts`, join(base, 'index.ts')]) if (existsSync(c) && statSync(c).isFile()) return rel(c);
   return null;
 }
@@ -142,8 +143,11 @@ function churn() {
 export function buildGraph() {
   const src = listFiles(join(ROOT, 'src'), '.ts').map(scan);
   const tests = listFiles(join(ROOT, 'test'), '.ts').map(scan);
-  const byFile = new Map([...src, ...tests].map((f) => [f.file, f]));
+  const scripts = listFiles(join(ROOT, 'scripts'), '.mjs').map(scan);
+  const byFile = new Map([...src, ...tests, ...scripts].map((f) => [f.file, f]));
   const isSrc = (f) => f.startsWith('src/');
+  /** Shipped code or a script, as opposed to a test. */
+  const isProd = (f) => !f.startsWith('test/');
   coreFiles.clear();
   for (const f of src) if (isTop(f.file) && f.imports.every((i) => !i.to || i.typeOnly || isTop(i.to) || i.to.startsWith('src/lib/'))) coreFiles.add(f.file);
   // One more pass: a top-level file that imports a "cli" file is not core.
@@ -157,17 +161,17 @@ export function buildGraph() {
     seen.add(to);
     const u = used.get(to) ?? used.set(to, new Map()).get(to);
     const e = u.get(name) ?? u.set(name, { src: false, test: false }).get(name);
-    e[isSrc(from) ? 'src' : 'test'] = true;
+    e[isProd(from) ? 'src' : 'test'] = true;
     for (const i of byFile.get(to)?.imports ?? []) if (i.to && i.names === '*' && !i.dynamic && byFile.get(to).text.includes('export *')) mark(i.to, name, from, seen);
   };
   for (const f of byFile.values()) for (const i of f.imports) if (i.to) for (const n of i.names === '*' ? ['*'] : i.names) mark(i.to, n, f.file);
 
-  const importers = new Map(); // src file -> Set of src files that import it
+  const importers = new Map(); // src file -> Set of src files and scripts that import it
   const testImporters = new Map(); // src file -> Set of test files that import it directly
   for (const f of byFile.values()) {
     for (const i of f.imports) {
       if (!i.to || !isSrc(i.to) || i.to === f.file) continue;
-      const m = isSrc(f.file) ? importers : testImporters;
+      const m = isProd(f.file) ? importers : testImporters;
       (m.get(i.to) ?? m.set(i.to, new Set()).get(i.to)).add(f.file);
     }
   }
@@ -408,7 +412,7 @@ ${noDirect.map((f) => `- ${code(f.file)} (${f.lines} lines, imported by ${f.impo
 
 ## 7. Every file, by module
 
-"Imported by" counts files in \`src/\`. "Test files" counts direct imports from \`test/\`. "What it says it does"
+"Imported by" counts files in \`src/\` and \`scripts/\`. "Test files" counts direct imports from \`test/\`. "What it says it does"
 is the first sentence of the comment at the top of the file.
 
 ${perModule.join('\n\n')}
