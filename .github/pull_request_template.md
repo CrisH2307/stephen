@@ -2,8 +2,10 @@
 
 1. What it does:
 2. Why (the problem, or the plan task and its id):
+   Requirement (id and its own words, quoted; see docs/AGENT-LOOP.md):
 3. What changes for a person using Stephen (or "nothing visible"):
 4. How it was checked (tests, reviews):
+   Verified how (unit test, CI, offscreen render, real Mac run (who, when), Cris checked, or not verified):
 5. What Cris needs to do or check (or "nothing"):
 
 <!-- Screenshots here when a picture helps (UI PRs always). Never show private data. -->
@@ -22,6 +24,8 @@ Closes #
 ## Checks
 
 - [ ] Typecheck and the tests for the changed files pass
-- [ ] Helper changed: Mac click check done (docs/MAC-TEST-PLAN.md, "Two-minute click check")
+- [ ] Helper changed: Mac click check done before merge (docs/MAC-TEST-PLAN.md, "Two-minute click check")
+- [ ] Every surface the requirement applies to was searched; the ones left are listed with an issue
+- [ ] Behaviour changed: the matching row in docs/design/REQUIREMENTS.md is updated
 - [ ] Touches Allow/Deny, refusals, memory or the trust gate: asked for a dev-lane security review
 - [ ] Builds on a feature that landed today: waited one day on qa first (H4 in docs/BRANCHING.md)
