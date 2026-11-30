@@ -2,6 +2,7 @@
  * T2: the untrusted-tag check must run in linear time. A page can send a huge whitespace run after "<", and a
  * quadratic check would stall Stephen on it. The test compares the time for two input sizes (4 times apart)
  * instead of a fixed time limit, so machine load cannot fail it.
+ * It checks growth only: code that is linear but slow per character is not caught here.
  */
 import { describe, expect, it } from 'vitest';
 import { escapeUntrustedTags } from '../../src/safety/text.js';
@@ -16,12 +17,12 @@ function best(fn: (s: string) => unknown, s: string): number {
   return min;
 }
 
-/** True when 4 times the input costs well under 16 times the time (linear is 4, quadratic is 16). */
+/** True when 4 times the input costs under 6 times the time (linear is 4, n^1.5 is 8, quadratic is 16). */
 function scalesLinearly(fn: (s: string) => unknown, make: (n: number) => string, n: number): boolean {
   fn(make(n));
   const small = best(fn, make(n));
   const big = best(fn, make(4 * n));
-  return big <= 8 * small + 5;
+  return big <= 6 * small + 5;
 }
 
 describe('T2: escapeUntrustedTags runs in linear time', () => {
@@ -51,6 +52,6 @@ describe('T2: escapeUntrustedTags runs in linear time', () => {
       for (let i = 0; i < s.length; i++) for (let j = 0; j < i; j++) c += 1;
       return c;
     };
-    expect(scalesLinearly(quadratic, (n) => ' '.repeat(n), 4_000)).toBe(false);
+    expect(scalesLinearly(quadratic, (n) => ' '.repeat(n), 8_000)).toBe(false);
   });
 });
