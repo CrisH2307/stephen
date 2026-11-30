@@ -126,12 +126,17 @@ func doctorText(_ msg: AppMessage) -> String {
   guard msg.type == "doctor" else { return plainFailure(msg.message, DOCTOR_FAILED) }
   var out: [String] = []
   for c in msg.checks ?? [] {
-    let mark = c.info == true ? "•" : c.ok ? "✓" : "✗"
+    // Same marks as `stephen doctor`: ✗ blocks Stephen, ! is a problem Stephen works without.
+    let mark = c.info == true ? "•" : c.ok ? "✓" : c.blocking == true ? "✗" : "!"
     out.append("\(mark) \(c.label)" + (c.detail.map { ": \($0)" } ?? ""))
     if !c.ok, let fix = c.fix { out.append("    fix: \(fix)") }
   }
   let problems = msg.problems ?? 0
-  out.append(problems == 0 ? "All good." : "\(problems) problem\(problems == 1 ? "" : "s") (\(msg.blocking ?? 0) blocking).")
+  let blocking = msg.blocking ?? 0
+  out.append(
+    problems == 0 ? "All good."
+      : blocking > 0 ? "\(problems) problem\(problems == 1 ? "" : "s") (\(blocking) blocking). Fix the ✗ lines first."
+      : "Stephen works. \(problems) optional fix\(problems == 1 ? "" : "es") marked ! above.")
   return out.joined(separator: "\n")
 }
 
