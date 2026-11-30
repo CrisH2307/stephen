@@ -92,6 +92,10 @@ let doctorBlocked = doctorText(zen(#"{"type":"doctor","checks":[{"ok":false,"blo
 check(doctorBlocked == "✗ Config loads\n! Chrome\n2 problems (1 blocking). Fix the ✗ lines first.", "doctor blocking: \(doctorBlocked)")
 check(doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"}],"problems":0,"blocking":0}"#)) == "✓ Node\nAll good.", "doctor all good")
 check(doctorText(zen(#"{"type":"error","message":"ECONNREFUSED"}"#)) == DOCTOR_FAILED, "doctor error")
+check(doctorText(zen(#"{"type":"doctor","checks":[{"ok":false,"label":"A"}],"problems":1}"#)).hasSuffix("Stephen works. 1 optional fix marked ! above."), "doctor without a blocking count")
+let notRunning = AppMessage(localError: STEPHEN_NOT_RUNNING, id: nil)
+check(doctorText(notRunning) == "Stephen isn't running. Press Start.", "doctor while stopped")
+check(latencyText(notRunning) == STEPHEN_NOT_RUNNING && phoneText(notRunning) == STEPHEN_NOT_RUNNING && zenProblem(notRunning) == STEPHEN_NOT_RUNNING, "speed, phone link and Zen while stopped")
 
 if failed > 0 { exit(1) }
 print("ok")
