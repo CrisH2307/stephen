@@ -67,7 +67,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       let cfg: AppJSON = dec(#"{"talk":{"length":"brief","tone":"casual","speak":true,"explain":false,"voice":"kokoro","samples":{"brief":{"casual":"Bet, playing lofi beats."}}},"voice":{"wakeWord":"hey stephen","aboutMe":{"name":"Sam"}},"model":"claude-haiku-5-5"}"#)
       model.configJSON = cfg; model.talk = TalkSettings(cfg); model.settingsText = cfg.renderLines().joined(separator: "\n")
       model.personal = dec("""
-      {"about":{"name":"Sam","school":"Example College","notes":[],"timeZone":"America/Toronto"},
+      {"about":{"name":"Sam","school":"Example College","notes":[],"timeZone":"America/Chicago"},
        "routines":[{"id":"brief","name":"Morning briefing","uses":"Canvas, Notion, Weather","say":"What's my day?","state":"ready"},{"id":"music","name":"Play music","uses":"Browser","say":"Play some lofi","state":"needs_setup","missing":["Browser"]}],
        "permissions":{"columns":["F5","Hey Stephen","Phone"],"rows":[{"action":"Read","cells":[{"level":"allowed","rule":""},{"level":"allowed","rule":""},{"level":"allowed","rule":""}]},{"action":"Type and click","cells":[{"level":"asks","rule":""},{"level":"asks","rule":""},{"level":"never","rule":""}]},{"action":"Send or submit","cells":[{"level":"asks","rule":""},{"level":"never","rule":""},{"level":"never","rule":""}]}]}}
       """)
@@ -101,8 +101,12 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
 
     let doctor: AppMessage = dec(#"{"type":"doctor","checks":[{"ok":true,"label":"Node","detail":"v22"},{"ok":true,"label":"Claude Code","detail":"signed in"},{"ok":false,"label":"Chrome remote debugging","detail":"off","fix":"Open Chrome, then turn it on."},{"ok":true,"label":"Microphone","detail":"allowed"}],"problems":1,"blocking":0}"#)
 
-    for theme in CommandLine.arguments.count > 3 ? Array(CommandLine.arguments[3...]) : ["paper", "navy"] {
-      guard let name = ThemeName(rawValue: theme) else { fatalError("unknown theme \(theme): use \(ThemeName.allCases.map(\.rawValue).joined(separator: ", "))") }
+    let themes = CommandLine.arguments.count > 3 ? Array(CommandLine.arguments[3...]) : ["paper", "navy"]
+    if let bad = themes.first(where: { ThemeName(rawValue: $0) == nil }) {
+      print("unknown theme \(bad): use \(ThemeName.allCases.map(\.rawValue).joined(separator: ", "))"); exit(2)
+    }
+    for theme in themes {
+      let name = ThemeName(rawValue: theme)!
       ThemeStore.shared.pick(name)
       model.chat = []; model.confirms = []; fill()
       nav.page = .home; shot("home-empty-\(theme)", win, root())
@@ -131,5 +135,6 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.history = []; model.audit = []; model.jobs = []; model.graphNodes = []; model.memory = []; model.suggestions = []; model.chat = []
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-empty-\(theme)", win, root()) }
     }
+    d.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "shots")
   }
 }
