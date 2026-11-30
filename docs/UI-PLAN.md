@@ -80,7 +80,7 @@ reply; the owner asked for a thread.) The thread is the same one Home shows, fro
 ## 6. Home (chat layout, v3.2)
 Inspired by common chat apps, never a copy of one product's layout (§3).
 - **Empty (no messages in this chat)**: the greeting ("Morning, Cris.", 34 pt) and the date, a large centred composer
-  (with Talk and Send), and the three suggestion chips under it ("Plan my day", "Find internships", "Start a job").
+  (with Talk and Send), and the three suggestion chips under it ("Plan my day", "What's due this week?", "Read my inbox").
 - **With messages**: the same thread as the Ask box, scrolling, with the composer at the bottom. ⌘N starts a new chat
   (back to the empty layout).
 - **Today** is one compact line, not a list: "Nothing waiting · What's my day?", "1 question waiting · Answer" or
