@@ -31,7 +31,7 @@ html, body { margin: 0; background: #faf8f2; }
 var LENGTH = 24, SCALE = 0.62;
 var $ = function (id) { return document.getElementById(id); };
 function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
-function ramp(t, a, b) { return ease((t - a) / (b - a)); }           // 0 to 1 between a and b
+function ramp(t, a, b) { return ease((t - a) / (b - a)); }
 function span(t, inA, inB, outA, outB) { return ramp(t, inA, inB) * (1 - ramp(t, outA, outB)); }
 function renderAt(t) {
   var o, k;
