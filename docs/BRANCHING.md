@@ -37,8 +37,9 @@
   and before it goes into a release PR. Do not stack several fixes for the same feature on the day it lands without a
   review. Why: the replay feature and three fixes landed on one day (#169), and the Claude CLI contract needed two
   more fixes (#65, #123).
-- **Mac click check for helper PRs (H2, #202).** A PR that changes `helper/` gets the two-minute click check in
-  `docs/MAC-TEST-PLAN.md` ("Two-minute click check") before merge, and says so in the PR.
+- **Mac click check for helper PRs (H2, #202).** A PR that changes anything under `helper/` waits for Cris's own
+  two-minute click check in `docs/MAC-TEST-PLAN.md` ("Two-minute click check") before merge, and says so in the PR
+  (Cris, 2026-11-29). Agent approvals do not replace it.
 
 ## History
 - Until 2026-11-10 feature PRs targeted `main` and the agent merged branches into `qa`. PR #44 was merged straight to

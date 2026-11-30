@@ -19,6 +19,7 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
 - Checks before a PR: `npm run build && npm run typecheck && npx vitest run`.
 - Every brief and PR names its requirement and says how it was verified; UI, voice, permission and setup work needs
   a real Mac run before it is "done" (`docs/AGENT-LOOP.md`, "Requirement and verification"). Put this in every brief.
+- App PRs (anything under `helper/`) wait for Cris's two-minute click check before merge (H2 in `docs/BRANCHING.md`).
 - Which check enforces each rule, and which rules are prose only: `docs/RULES-ENFORCED.md`. Adding a check? Update its row.
 - **Cheapest model that can do the job, with a precise spec.** Every chat and every brief: free agents first
   (OpenCode, freellm) for drafts, docs, tests and planned non-safety code, then a cheaper model (Haiku or Sonnet) for
