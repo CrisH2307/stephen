@@ -83,5 +83,14 @@ check(zenProblem(zen(#"{"type":"zen","ok":false}"#)) == ZEN_OPEN_FAILED, "zen no
 check(zenProblem(zen(#"{"type":"zen","ok":false,"message":"Open Zen once, then try again."}"#)) == "Open Zen once, then try again.", "zen own words kept")
 check(zenProblem(zen(#"{"type":"error","message":"EACCES /Users/x"}"#)) == ZEN_OPEN_FAILED, "zen error")
 
+// Setup says "You're set" only with every Mac permission on; one that is off or not read yet is named.
+let allOn = ["microphone": true, "input": true, "accessibility": true]
+check(setupDone(allOn).title == "You're set", "setup: all on")
+let micOff = setupDone(allOn.merging(["microphone": false]) { $1 })
+check(micOff.title == "Almost set" && micOff.line.hasPrefix("Still off: Microphone. Turn it on"), "setup: microphone off: \(micOff)")
+let unread = setupDone(["microphone": true])
+check(unread.title == "Almost set" && unread.line.hasPrefix("Still off: Input Monitoring, Accessibility. Turn them on"), "setup: not read yet: \(unread)")
+check(!setupDone([:]).line.contains("F5"), "setup: no first command while permissions are off")
+
 if failed > 0 { exit(1) }
 print("ok")
