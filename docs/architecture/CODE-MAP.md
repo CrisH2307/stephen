@@ -1,6 +1,6 @@
 # Code map
 
-Made by `node scripts/code-map.mjs` at commit `62fbd5c`. Do not edit by hand: change the script and run it again.
+Made by `node scripts/code-map.mjs` at commit `4021574`. Do not edit by hand: change the script and run it again.
 This file is a snapshot. Counts move with every PR. Before you change a file, ask for fresh facts:
 
 ```bash
@@ -226,8 +226,8 @@ Safety files in `src/` with the most importers (a change here reaches the most c
 | `src/memory/store.ts` | 418 | 13 | 13 |
 | `src/safety/index.ts` | 66 | 11 | 7 |
 | `src/jobs/state.ts` | 287 | 8 | 15 |
+| `src/jobs/spec.ts` | 315 | 7 | 10 |
 | `src/safety/domains.ts` | 387 | 7 | 3 |
-| `src/jobs/spec.ts` | 315 | 6 | 10 |
 | `src/safety/policy.ts` | 604 | 6 | 7 |
 | `src/jobs/config.ts` | 68 | 5 | 2 |
 | `src/safety/audit.ts` | 281 | 5 | 5 |
@@ -318,7 +318,7 @@ A file that is large, changes often and has many importers is where a change is 
 Candidates, not verdicts. The script reads imports only: a name used through a string, a config file or the
 in-page runtime will look unused. Check with `grep` before you delete anything.
 
-### Used nowhere, not even in their own file (19)
+### Used nowhere, not even in their own file (14)
 
 - `src/accounts/secrets.ts:30` `ACCOUNT_ENV_NAMES`
 - `src/desktop/index.ts:42` `DesktopFs`
@@ -328,11 +328,6 @@ in-page runtime will look unused. Check with `grep` before you delete anything.
 - `src/helper/protocol.ts:69` `HELPER_PROTOCOL_VERSION`
 - `src/safety/index.ts:66` `redactUrl`
 - `src/safety/index.ts:66` `digest`
-- `src/telemetry/incident-ladder.ts:18` `LADDER_RUNS_PER_ISSUE_PER_DAY`
-- `src/telemetry/incident-ladder.ts:19` `CLAUDE_RUNS_PER_DAY`
-- `src/telemetry/incident-ladder.ts:85` `dayUtc`
-- `src/telemetry/incident-ladder.ts:166` `l1Prompt`
-- `src/telemetry/incident-ladder.ts:176` `ladderPrompt`
 - `src/voice/speech.ts:66` `SaySpeaker`
 - `src/voice/tts/index.ts:25` `TtsConfigError`
 - `src/voice/tts/index.ts:25` `TTS_CONFIG_SHAPE`
@@ -340,15 +335,14 @@ in-page runtime will look unused. Check with `grep` before you delete anything.
 - `src/voice/tts/index.ts:27` `KOKORO_MODEL`
 - `src/voice/tts/types.ts:8` `SpeakHandle`
 
-### Imported only by tests (430)
+### Imported only by tests (405)
 
 Most are honest: a pure function exported so a test can call it. Some are not: code only a test keeps alive. The
 files with the most are the place to look. For the names, run the script with `--file`.
 
 | File | Exports only tests import |
 |---|---|
-| `src/telemetry/incident-ladder.ts` | 23 |
-| `src/helper/install.ts` | 18 |
+| `src/helper/install.ts` | 17 |
 | `src/jobs/manager.ts` | 16 |
 | `src/drivers/zen.ts` | 12 |
 | `src/cli.ts` | 11 |
@@ -372,8 +366,9 @@ files with the most are the place to look. For the names, run the script with `-
 | `src/history/branch.ts` | 6 |
 | `src/jobs/runner.ts` | 6 |
 | `src/jobs/spec.ts` | 6 |
+| `src/phone/server.ts` | 6 |
 
-### Used only inside their own file (379)
+### Used only inside their own file (377)
 
 The `export` keyword can go. Low value, zero risk. Count per module; for the names, run the script with `--file`.
 
@@ -388,7 +383,7 @@ The `export` keyword can go. Low value, zero risk. Count per module; for the nam
 | `helper` | 19 |
 | `jobs` | 19 |
 | `page` | 19 |
-| `telemetry` | 18 |
+| `telemetry` | 16 |
 | `cli` | 14 |
 | `selftest` | 14 |
 | `drivers` | 11 |
@@ -428,7 +423,7 @@ Tests may still reach these through another file. A direct test is worth adding 
 
 ## 7. Every file, by module
 
-"Imported by" counts files in `src/`. "Test files" counts direct imports from `test/`. "What it says it does"
+"Imported by" counts files in `src/` and `scripts/`. "Test files" counts direct imports from `test/`. "What it says it does"
 is the first sentence of the comment at the top of the file.
 
 ### src/accounts/
@@ -572,7 +567,7 @@ Build, install and talk to the Swift helper.
 | `helper/client.ts` | 388 | 4 | 3 | 2 | Node side of the Stephen Helper socket (see `./protocol.ts` for the wire contract). |
 | `helper/doctor.ts` | 104 | 4 | 1 | 1 | `stephen doctor` lines for Stephen Helper (push-to-talk, Esc, "is the Mac playing sound"). |
 | `helper/framing.ts` | 93 | 3 | 4 | 4 | Newline-delimited JSON framing and validation for the helper protocol (mirrors `LineFramer` / `parseCommand` in helper/Core.swift; both side |
-| `helper/install.ts` | 457 | 26 | 4 | 5 | `stephen install-helper [--dry-run]`: |
+| `helper/install.ts` | 457 | 26 | 5 | 5 | `stephen install-helper [--dry-run]`: |
 | `helper/paths.ts` | 37 | 3 | 5 | 2 | Where "Stephen Helper.app" and its socket live. |
 | `helper/protocol.ts` | 73 | 6 | 7 | 6 | Stephen Helper ⇄ Node protocol (FROZEN contract for phase 1.5, see docs/HANDOVER.md). |
 
@@ -601,7 +596,7 @@ Background jobs: spec, manager, runner, state. **Holds safety paths.**
 | `jobs/manager.ts` (safety) | 743 | 19 | 4 | 7 | Jobs from the listener's and the CLI's side (docs/ADR-004): |
 | `jobs/router.ts` (safety) | 267 | 9 | 2 | 6 | Job commands in `stephen listen`, before Claude (Assistant `jobs` option), like timers. |
 | `jobs/runner.ts` (safety) | 388 | 9 | 3 | 3 | The job supervisor: |
-| `jobs/spec.ts` (safety) | 315 | 12 | 6 | 10 | A background job, as pure data (docs/ADR-004-jobs-while-away.md "Exact launch"): |
+| `jobs/spec.ts` (safety) | 315 | 12 | 7 | 10 | A background job, as pure data (docs/ADR-004-jobs-while-away.md "Exact launch"): |
 | `jobs/state.ts` (safety) | 287 | 8 | 8 | 15 | The job registry: |
 
 ### src/lib/
@@ -610,7 +605,7 @@ Shared helpers: private files and sockets, processes, Claude env. **Holds safety
 
 | File | Lines | Commits | Imported by | Test files | What it says it does |
 |---|---|---|---|---|---|
-| `lib/claude-env.ts` | 105 | 4 | 5 | 1 |  |
+| `lib/claude-env.ts` | 105 | 4 | 6 | 1 |  |
 | `lib/claude-failure.ts` | 56 | 2 | 4 | 2 | Why a Claude Code run failed, in plain words (R5), shared by the voice runners and background jobs. |
 | `lib/claude-stream.ts` | 50 | 2 | 2 | 1 | Claude Code `--output-format stream-json` lines → the few events Stephen reads (jobs, the phone lock-down check). |
 | `lib/command-id.ts` | 47 | 1 | 8 | 1 | The command id file (plan A2, issue #43): |
@@ -726,8 +721,8 @@ Latency records, incidents, `stephen latency`, `stephen report`.
 | File | Lines | Commits | Imported by | Test files | What it says it does |
 |---|---|---|---|---|---|
 | `telemetry/cli.ts` | 402 | 9 | 2 | 2 | `stephen latency [--days 1/7/30] [--json]` (plan A2, issue #43): |
-| `telemetry/incident-bot.ts` | 112 | 2 | 1 | 2 | The incident workflow's two strict checks (docs/ADR-017-incident-autowake.md). |
-| `telemetry/incident-ladder.ts` | 280 | 6 | 0 | 3 | The incident on-call ladder's rules as pure functions (docs/INCIDENT-LADDER.md, docs/ADR-017-incident-autowake.md). |
+| `telemetry/incident-bot.ts` | 112 | 2 | 2 | 2 | The incident workflow's two strict checks (docs/ADR-017-incident-autowake.md). |
+| `telemetry/incident-ladder.ts` | 280 | 6 | 1 | 3 | The incident on-call ladder's rules as pure functions (docs/INCIDENT-LADDER.md, docs/ADR-017-incident-autowake.md). |
 | `telemetry/incidents.ts` | 235 | 5 | 7 | 9 | Incident log, phase 1 of the incident loop (docs/NFR-STEPHEN.md section 9): |
 | `telemetry/latency.ts` | 356 | 10 | 6 | 10 | Latency monitor (docs/research/PRODUCT-PLAN-2026-11.md A2): |
 | `telemetry/report.ts` | 169 | 4 | 2 | 3 | `stephen report [--last N]` (phase 1 of the incident loop, docs/NFR-STEPHEN.md section 9): |
