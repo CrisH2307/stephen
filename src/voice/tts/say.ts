@@ -1,4 +1,4 @@
-/** macOS `say` as a chain provider (text on stdin; failures reported, unlike speech.ts's SaySpeaker). */
+/** macOS `say` as a chain provider (text on stdin; failures reported). */
 import { spawn } from 'node:child_process';
 import type { SpeakHandle } from '../speech.js';
 import { TtsFailure, type TtsProvider } from './player.js';
