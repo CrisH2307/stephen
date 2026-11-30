@@ -46,6 +46,9 @@ accounts.
 - **Solve CAPTCHAs** (the "are you a robot?" puzzles). You do those.
 - **Open the Terminal, System Settings or your password manager.** Those are always refused.
 
+**The AI can make mistakes.** Claude can misunderstand or be wrong. Read the Allow / Deny card before you click
+Allow, and check answers that matter.
+
 ## The parts, in plain words
 
 | Part | What it is |
@@ -55,18 +58,5 @@ accounts.
 | **Claude Code** | Anthropic's program that runs Claude. Stephen starts it in the background, with your own Claude account. |
 | **Stephen's tools** | The only things Claude can do: open a tab, click, read a page, get the weather, and so on. Each one goes through the safety gate. |
 | **Your browser** | Your own Zen or Chrome, signed in as you. Stephen works in the tabs you already use. |
-
-## Who it is for
-
-Right now Stephen is in a **friends beta**: Cris and a few friends with Apple silicon Macs, who already use
-Claude. Setting it up needs the Terminal a few times. Later, the plan is to make it easy for anyone on a Mac.
-
-## Honest limits today
-
-- **"Hey Stephen" is slower than F5.** On Cris's Mac, F5 replies came in about 2 seconds (the median), and wake
-  word replies took about 10 seconds. We are working on it.
-- **Only Zen and Chrome** for now.
-- **The AI can make mistakes.** Claude can misunderstand or be wrong. Read the Allow / Deny card before you click
-  Allow, and check answers that matter.
 
 Next: [why we built Stephen](MOTIVATION.md), or jump to [getting started](GETTING-STARTED.md).

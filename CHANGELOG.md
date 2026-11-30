@@ -1,10 +1,6 @@
 # Changelog
 
-What changed in each release, in plain words for the people who use Stephen. The release PR adds the section
-(`docs/RELEASE-PLAN.md`), and `node scripts/release-notes.mjs <version>` turns it into the release notes.
-
-Format: one `## <version> (YYYY-MM-DD)` section per release, newest first, with `### Added`, `### Changed`,
-`### Fixed`, `### Removed` or `### Security` lists. One short sentence per bullet, about what a person notices.
+What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
@@ -35,7 +31,7 @@ Format: one `## <version> (YYYY-MM-DD)` section per release, newest first, with 
 - A Canvas school is no longer set for you by default.
 - If Claude Code or Zen cannot start, Stephen says one plain sentence and keeps the raw reason in the log.
 - `stephen zen-launch` shows one plain line when Zen cannot open, and a shorter message when it works.
-- Proxy settings from your shell are no longer passed to Claude. If you need a proxy to reach Claude, tell Cris before you update.
+- Proxy settings from your shell are no longer passed to Claude.
 - Spoken and typed messages look the same, with no "From: F5" line.
 - When the helper does not build, `stephen setup` says why in one plain sentence.
 - When Claude Code stops in the middle of an answer, Stephen says one plain line and keeps the raw error text in the log only. A plan limit says the plan limit line.
