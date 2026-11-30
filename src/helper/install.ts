@@ -5,12 +5,11 @@
  */
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../config.js';
-import { packageVersion } from '../server/index.js';
 import { type RunFn, type RunResult, defaultRun, shellQuote } from '../zen-launcher.js';
 import { HelperClient, openHelperArgv } from './client.js';
 import { HELPER_APP_NAME, HELPER_BUNDLE_ID, HELPER_EXECUTABLE, MAX_SOCKET_PATH_BYTES, helperAppPath, helperLogPath, helperSocketPath } from './paths.js';
@@ -199,6 +198,33 @@ export function renderInfoPlist(template: string, version: string): string {
   return template.replace(/__VERSION__/g, v);
 }
 
+/** Every file whose bytes decide the built app, sorted. The fingerprint and the helper/VERSION hash both walk this list. */
+const helperInputs = () => [...HELPER_SOURCES, 'Info.plist'].sort();
+
+/**
+ * helper/VERSION: line 1 is the helper's own version, line 2 a sha256 of the helper sources at that version.
+ * The helper does not take the package version: macOS ties its permissions to the built binary, so a release that
+ * changed no Swift must build the same app. '' when the file is unreadable (installHelper then stops).
+ */
+export function readHelperVersion(sourceDir: string): { version: string; sourcesHash: string } {
+  try {
+    const [version = '', sourcesHash = ''] = readFileSync(join(sourceDir, 'VERSION'), 'utf8').split('\n').map((l) => l.trim());
+    return { version, sourcesHash };
+  } catch {
+    return { version: '', sourcesHash: '' };
+  }
+}
+
+/** sha256 over the helper inputs (name + bytes): the same on every machine, unlike the fingerprint. */
+export function helperSourcesHash(sourceDir: string): string {
+  const h = createHash('sha256');
+  for (const f of helperInputs()) {
+    const body = readFileSync(join(sourceDir, f));
+    h.update(`${f}:${body.length}:`).update(body);
+  }
+  return h.digest('hex');
+}
+
 export interface HelperInstallPlan {
   appPath: string;
   sourceDir: string;
@@ -207,10 +233,11 @@ export interface HelperInstallPlan {
 }
 
 export function planHelperInstall(opts: Partial<HelperInstallPlan> = {}): HelperInstallPlan {
+  const sourceDir = opts.sourceDir ?? helperSourceDir();
   return {
     appPath: opts.appPath ?? helperAppPath(),
-    sourceDir: opts.sourceDir ?? helperSourceDir(),
-    version: opts.version ?? packageVersion(),
+    sourceDir,
+    version: opts.version ?? readHelperVersion(sourceDir).version,
     stephenHome: opts.stephenHome ?? loadConfig().home,
   };
 }
@@ -220,7 +247,7 @@ export const helperStampPath = (appPath: string) => join(dirname(appPath), `.${b
 
 /**
  * One sha256 over everything that decides the built app: each Swift source (name + content, sorted), the Info.plist
- * template, the version, the swiftc and codesign arguments, and the compiler identity (`swiftc --version`).
+ * template, the helper's own version (helper/VERSION), the swiftc and codesign arguments, and the compiler identity (`swiftc --version`).
  * Returns null on any doubt (unreadable file, compiler version not readable), which means "build".
  */
 export async function helperFingerprint(plan: HelperInstallPlan, c: SwiftCompiler, run: RunFn): Promise<string | null> {
@@ -229,7 +256,7 @@ export async function helperFingerprint(plan: HelperInstallPlan, c: SwiftCompile
     if (v.code !== 0 || !v.stdout.trim()) return null;
     const h = createHash('sha256');
     const part = (s: string | Buffer) => h.update(`${Buffer.byteLength(s)}:`).update(s);
-    for (const f of [...HELPER_SOURCES, 'Info.plist'].sort()) {
+    for (const f of helperInputs()) {
       part(f);
       part(await readFile(join(plan.sourceDir, f)));
     }
@@ -342,8 +369,8 @@ export async function installHelper(plan: HelperInstallPlan, opts: { dryRun?: bo
     log(`${NOT_MACOS}: it builds a Swift menu-bar app. (Use --dry-run to see what it would do.)`);
     return 1;
   }
-  if (missing.length || !deps.exists(join(plan.sourceDir, 'Info.plist'))) {
-    log(`${SOURCES_MISSING} from ${plan.sourceDir} (${[...missing, 'Info.plist'].join(', ')}). Reinstall Stephen.`);
+  if (missing.length || !deps.exists(join(plan.sourceDir, 'Info.plist')) || !plan.version) {
+    log(`${SOURCES_MISSING} from ${plan.sourceDir} (${[...missing, 'Info.plist', 'VERSION'].join(', ')}). Reinstall Stephen.`);
     return 1;
   }
   if (sockBytes > MAX_SOCKET_PATH_BYTES) {
