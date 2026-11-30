@@ -5,7 +5,7 @@
    Requirement (id and its own words, quoted; see docs/AGENT-LOOP.md):
 3. What changes for a person using Stephen (or "nothing visible"):
 4. How it was checked (tests, reviews):
-   Verified how (unit test, CI, offscreen render, real Mac run (who, when), Cris checked, or not verified):
+   Verified how (read through for docs, unit test, CI, offscreen render, real Mac run (who, when), Cris checked, or not verified):
 5. What Cris needs to do or check (or "nothing"):
 
 <!-- Screenshots here when a picture helps (UI PRs always). Never show private data. -->

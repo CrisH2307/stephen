@@ -27,7 +27,7 @@ work. Claude plans, writes the safety code and reviews every diff. Cris is asked
 
 ```text
 Goal:            one sentence, what is true when done
-Requirement:     its id and its own words, quoted (F1 to F15 or an NFR area in docs/design/REQUIREMENTS.md, an issue, a design note)
+Requirement:     its id and its own words, quoted (docs/design/REQUIREMENTS.md, an issue or a design note)
 Files allowed:   exact paths (new files named too)
 Files forbidden: everything in "Always Claude-only", plus: ...
 Plan:            numbered exact steps (for code: names, signatures, the test cases)
@@ -54,11 +54,12 @@ setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" m
 1. **Name the requirement.** Every brief and every PR has a `Requirement:` line: the id and the requirement's own
    words, quoted. A review finding is not a requirement. Name the requirement the finding breaks.
 2. **Write the acceptance test from those words, before the code.** It fails on the old code. The PR names it.
+   A docs-only change has none: say so.
 3. **Cover the requirement, not the reported lines.** Grep every surface the requirement applies to (each page, the
    menu bar, the CLI, voice, jobs) and say in the PR which ones hold now and which are left, with an issue for each
    one left.
 4. **Say how it was verified.** Every PR and every "done" report has a `Verified how:` line with one level:
-   `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`, or `not verified`.
+   `read through` (docs only), `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`, or `not verified`.
 5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
    steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
    the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
