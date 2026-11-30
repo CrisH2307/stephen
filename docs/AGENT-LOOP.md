@@ -63,11 +63,13 @@ Cris as a decision.
    `read through` (docs only), `unit test`, `CI`, `offscreen render`, `real Mac run (who, when)`, `Cris checked`,
    or `not verified`.
 5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
-   steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
-   the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
-   the PR keeps the `NEEDS_CRIS_REVIEW | ` title prefix and does not merge on agent approvals. Under a standing ok
-   (rule 6) it may merge; the top lead then owns the open Mac check, lists it under "Decided for you" in every report
-   until it is done, and it must be done before the next release PR.
+   steps a person follows needs `real Mac run` or `Cris checked` before it is called done. Use sample data only.
+   - A PR that changes anything under `helper/` waits for Cris's own two-minute click check
+     (`docs/MAC-TEST-PLAN.md`) before merge (Cris, 2026-11-29). It keeps the `NEEDS_CRIS_REVIEW | ` title prefix
+     until he writes "Mac click check: done". Agent approvals and a standing ok do not replace it.
+   - Other such work with no Mac run keeps the prefix too. If it merges under a standing ok (rule 6), the top lead
+     owns the open Mac check, lists it under "Decided for you" in every report until it is done, and it must be done
+     before the next release PR.
 6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it waits for his "ok" with the
    PR number. Two agent approvals do not replace his decision. If Cris gave a standing ok ("merge without asking"),
    it may merge, and the next report to him lists it under "Decided for you", with one line on how to undo it.

@@ -24,7 +24,7 @@ Closes #
 ## Checks
 
 - [ ] Typecheck and the tests for the changed files pass
-- [ ] Helper changed: Mac click check done before merge (docs/MAC-TEST-PLAN.md, "Two-minute click check")
+- [ ] Helper changed: Cris did the Mac click check before merge (docs/MAC-TEST-PLAN.md, "Two-minute click check")
 - [ ] Every surface the requirement applies to was searched; the ones left are listed with an issue
 - [ ] Behaviour changed: the matching row in docs/design/REQUIREMENTS.md is updated
 - [ ] Touches Allow/Deny, refusals, memory or the trust gate: asked for a dev-lane security review
