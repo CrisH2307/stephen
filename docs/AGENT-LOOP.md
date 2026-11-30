@@ -49,7 +49,8 @@ uses it, and a PR that touches one of those paths needs `[DEV REVIEW]` in its ti
 ## Requirement and verification (every task, every agent)
 
 Why: the 2026-11-29 alignment check found work that fixed the lines a review named but not the requirement, UI and
-setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" merged on agent approvals.
+setup work checked in CI but never on a Mac, and a product choice made under a standing ok that was not reported to
+Cris as a decision.
 
 1. **Name the requirement.** Every brief and every PR has a `Requirement:` line: the id and the requirement's own
    words, quoted. A review finding is not a requirement. Name the requirement the finding breaks.
@@ -64,7 +65,9 @@ setup work checked in CI but never on a Mac, and PRs that said "waits on Cris" m
 5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
    steps a person follows needs `real Mac run` or `Cris checked` before it is called done. For a helper PR that is
    the two-minute click check in `docs/MAC-TEST-PLAN.md`, before merge. Use sample data only. If no one can run it,
-   the PR keeps the `NEEDS_CRIS_REVIEW | ` title prefix and does not merge on agent approvals.
+   the PR keeps the `NEEDS_CRIS_REVIEW | ` title prefix and does not merge on agent approvals. Under a standing ok
+   (rule 6) it may merge; the top lead then owns the open Mac check, lists it under "Decided for you" in every report
+   until it is done, and it must be done before the next release PR.
 6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it waits for his "ok" with the
    PR number. Two agent approvals do not replace his decision. If Cris gave a standing ok ("merge without asking"),
    it may merge, and the next report to him lists it under "Decided for you", with one line on how to undo it.
