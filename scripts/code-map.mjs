@@ -67,7 +67,7 @@ const coreFiles = new Set();
 /** src/voice/x.ts is module "voice"; src/config.ts is "core"; src/cli.ts is "cli". */
 export const moduleOf = (f) => (f.split('/').length > 2 ? f.split('/')[1] : coreFiles.has(f) ? 'core' : 'cli');
 const isTop = (f) => f.split('/').length === 2;
-const plain = (s) => s.replace(/\s*[–—]\s*/g, ', ').replace(/\|/g, '/');
+const plain = (s) => s.replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\|/g, '/');
 
 /** Imports, exports and entry-point literals of one file. No type checker: syntax only. */
 function scan(abs) {

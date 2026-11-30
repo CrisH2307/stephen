@@ -42,6 +42,6 @@ describe('code map', () => {
   it('renders a Mermaid graph with no em or en dash', () => {
     const md = render(g);
     expect(md).toContain('```mermaid');
-    expect(md).not.toMatch(/[–—]/);
+    expect(md).not.toMatch(/[\u2013\u2014]/);
   });
 });
