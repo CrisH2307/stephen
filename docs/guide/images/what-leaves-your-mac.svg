@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="460" viewBox="0 0 960 460" role="img" aria-labelledby="wl-t wl-d">
   <title id="wl-t">What leaves your Mac</title>
-  <desc id="wl-d">Stays on your Mac: voice audio, wake word detection, speech to text, memory list, conversation history, audit log, and account keys in the Keychain. Only these leave: your command and memories to Anthropic under your Claude account, read requests to services you connected, what you ask to open on websites, YouTube search words, your place's coordinates for weather, reply text to ElevenLabs if you chose that voice, your IP address to GitHub and npm.</desc>
+  <desc id="wl-d">Stays on your Mac: voice audio, wake word detection, speech to text, memory list, conversation history, audit log, and account keys in the Keychain. Only these leave: your command and memories to Anthropic under your Claude account, read requests to services you connected, what you ask to open on websites, YouTube search words, your place's coordinates for weather, reply text to ElevenLabs if you chose that voice, your IP address to GitHub and npm. We get nothing unless you send a crash report.</desc>
   <defs>
     <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
       <circle cx="1.2" cy="1.2" r="1.2" fill="#E2DBC9"/>
@@ -97,4 +97,10 @@
   <rect x="420" y="352" width="510" height="42" rx="12" fill="#FFFFFF" stroke="#15151A" stroke-width="2"/>
   <text class="t" x="436" y="370">GitHub and npm</text>
   <text class="d" x="436" y="387">Your IP address, when models or updates download</text>
+
+  <!-- Destination 8: us -->
+  <rect x="424" y="406" width="510" height="42" rx="12" fill="#15151A"/>
+  <rect x="420" y="402" width="510" height="42" rx="12" fill="#D8F4E4" stroke="#15151A" stroke-width="2"/>
+  <text class="t" x="436" y="420">Us</text>
+  <text class="d" x="436" y="437">Nothing, unless you send a crash report</text>
 </svg>
