@@ -27,6 +27,16 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
   50%, move to a fresh session automatically (write a full hand-over: state, open PRs, rules, next step), or hand
   pieces to subagents or side sessions. Don't wait to be asked. Accuracy drops in long contexts.
 
+## Code comments (Cris, 2026-11-30)
+
+- Comment only what the code cannot say: why a non-obvious choice was made, a safety reason, a known limit with its
+  upgrade path (`ponytail:` comments). One or two lines.
+- Never comment what the code already says, never narrate steps, never leave commented-out code, never write change
+  history or "fixed X" in comments (that is what commits are for).
+- Too many comments cost every future agent tokens and hide the few that matter. When you touch a file, delete
+  redundant comments you find there in the same PR.
+- Reviewers check this: a PR that adds comments that restate code gets CHANGES REQUESTED.
+
 ## Build, commit and PR (do it this way every time)
 
 1. **Start a task:**
