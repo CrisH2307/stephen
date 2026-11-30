@@ -4,7 +4,7 @@
   <img src="docs/guide/images/hero.svg" alt="Stephen's Ask box under the Mac menu bar. You say: Hey Stephen, open YouTube. Stephen answers. A card asks Deny or Allow before Stephen clicks Send." width="860">
 </p>
 
-**Stephen is a voice helper for your Mac.** You say "Hey Stephen, open YouTube", or hold F5 and talk, and it does
+**Stephen is a voice assistant for your Mac.** You say "Hey Stephen, open YouTube", or hold F5 and talk, and it does
 it in your browser (Zen or Chrome) or on your Mac. The AI behind it is Claude, on your own Claude plan.
 
 **It asks before anything risky.** Before it sends, buys, deletes or posts, a card shows you what it wants to do.
@@ -13,9 +13,6 @@ Nothing happens until you click **Allow**. A spoken "yes" never counts.
 **Your voice stays on your Mac.** The wake word and speech to text run on your Mac. Audio never leaves it. What
 goes to Claude is your command as text, the things you asked Stephen to remember, and what Stephen reads to answer
 you (a web page, an email).
-
-> **Status: friends beta.** Stephen is early. It runs on Macs with Apple silicon (M1 or newer) and macOS 14 or
-> newer. Some things are slow. Tell us what breaks.
 
 ## Try it in 60 seconds
 
@@ -56,14 +53,13 @@ safely.
 The step-by-step guide with pictures is in [docs/guide](docs/guide/README.md). Every option and command is in the
 [full technical setup](docs/guide/ADVANCED-SETUP.md).
 
-## Is it safe?
+## Safe and private by design
 
 - **Web pages can't give it orders.** Text on a page is treated as data, never as instructions.
 - **Risky actions wait for your click.** Sending, paying, deleting, posting and uploading all ask first. If you
   don't answer in 2 minutes, the answer is no.
 - **Passwords and codes are yours to type.** Stephen won't type passwords, one-time codes or card numbers.
-- **Nothing comes to us.** There is no Stephen server and no tracking. Nothing is sent to Cris unless you send a
-  crash report yourself.
+- **Nothing comes to us** unless you send a crash report yourself. There is no Stephen server and no tracking.
 
 What Stephen keeps, what leaves your Mac and how to delete it: [privacy](docs/PRIVACY.md) and
 [data stores](docs/DATA-STORES.md).
@@ -79,11 +75,6 @@ What Stephen keeps, what leaves your Mac and how to delete it: [privacy](docs/PR
 | [Full technical setup](docs/guide/ADVANCED-SETUP.md) | Every command, setting and fix |
 | [Privacy](docs/PRIVACY.md) | What Stephen keeps and what leaves your Mac |
 
-Looking for "Configuration", "Tools", "Troubleshooting" or "Zen and cross-site iframes"? Those sections moved
-to the [full technical setup](docs/guide/ADVANCED-SETUP.md).
-
-Developers: read [AGENTS.md](AGENTS.md) and [docs/OPENCODE-ONBOARDING.md](docs/OPENCODE-ONBOARDING.md).
-
 ## License
 
-[MIT](LICENSE) © 2026 Cris Huynh. Dependencies and downloaded voice models keep their own licenses.
+[MIT](LICENSE). Dependencies and downloaded voice models keep their own licenses.
