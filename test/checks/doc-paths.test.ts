@@ -26,13 +26,11 @@ export const KNOWN_MISSING: Record<string, string> = {
   'docs/design/tools-split.md -> src/server/tools/evaluate.ts': 'planned file',
 };
 
-/** The code paths in `text` that do not exist under the repo root. */
 export function missingPaths(text: string): string[] {
   const named = new Set(text.match(CODE_PATH) ?? []);
   return [...named].filter((p) => !existsSync(join(ROOT, p)));
 }
 
-/** Live docs as repo-relative posix paths: AGENTS.md, plus each *.md directly in docs/ and docs/design/. */
 function liveDocs(): string[] {
   const docs = ['AGENTS.md'];
   for (const dir of ['docs', 'docs/design']) {
@@ -45,7 +43,6 @@ function liveDocs(): string[] {
   return docs;
 }
 
-/** Every "doc -> path" pair where the doc names a path that is missing today. */
 function missingPairs(): string[] {
   return liveDocs().flatMap((doc) =>
     missingPaths(readFileSync(join(ROOT, doc), 'utf8')).map((path) => `${doc} -> ${path}`),
