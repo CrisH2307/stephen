@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stephen</title>
+<style>
+html, body { margin: 0; background: #faf8f2; }
+#stage { position: relative; width: 1280px; height: 720px; overflow: hidden; background: #faf8f2; }
+#box { position: absolute; left: 70px; top: 38px; width: 800px; height: 1040px; transform-origin: 0 0; }
+#box img { position: absolute; display: block; }
+#press { position: absolute; left: 450px; top: 442px; width: 228px; height: 66px; border-radius: 33px; background: #000; opacity: 0; }
+#done { position: absolute; left: 610px; top: 312px; width: 636px; border: 1px solid #e2ddd0; border-radius: 14px; overflow: hidden; background: #fff; }
+#done img { display: block; width: 100%; }
+#cursor { position: absolute; left: 0; top: 0; width: 26px; height: 26px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="box">
+    <img id="shell" src="shell.png" alt="" style="left:0;top:0">
+    <img id="bubble" src="bubble.png" alt="" style="left:185px;top:132px">
+    <img id="working" src="working.png" alt="" style="left:60px;top:240px">
+    <img id="card" src="card.png" alt="" style="left:72px;top:130px">
+    <div id="press"></div>
+  </div>
+  <div id="done"><img src="done.png" alt=""></div>
+  <svg id="cursor" viewBox="0 0 26 26" aria-hidden="true"><path d="M4 2 L4 21 L9.5 16.5 L13 24 L16.5 22.5 L13 15 L20 15 Z" fill="#15151a" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+</div>
+<script>
+// One timeline, in seconds. renderAt(t) draws the scene at time t, so every frame can be rendered on its own.
+var LENGTH = 24, SCALE = 0.62;
+var $ = function (id) { return document.getElementById(id); };
+function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+function ramp(t, a, b) { return ease((t - a) / (b - a)); }           // 0 to 1 between a and b
+function span(t, inA, inB, outA, outB) { return ramp(t, inA, inB) * (1 - ramp(t, outA, outB)); }
+function renderAt(t) {
+  var o, k;
+  o = span(t, 0.6, 1.4, 23.3, 24);
+  $('box').style.opacity = o;
+  $('box').style.transform = 'translateY(' + (-40 * (1 - ramp(t, 0.6, 1.4))) + 'px) scale(' + SCALE + ')';
+  o = span(t, 2.0, 2.35, 10.5, 11);
+  $('bubble').style.opacity = o;
+  $('bubble').style.transform = 'scale(' + (0.92 + 0.08 * ramp(t, 2.0, 2.35)) + ')';
+  $('working').style.opacity = span(t, 3.0, 3.3, 6.5, 6.9);
+  o = span(t, 6.6, 7.2, 10.5, 11);
+  $('done').style.opacity = o;
+  $('done').style.transform = 'translateX(' + (30 * (1 - ramp(t, 6.6, 7.2))) + 'px)';
+  o = span(t, 11.5, 12.0, 16.2, 16.7);
+  $('card').style.opacity = o;
+  $('card').style.transform = 'translateY(' + (12 * (1 - ramp(t, 11.5, 12.0))) + 'px)';
+  $('press').style.opacity = 0.22 * span(t, 15.3, 15.38, 15.55, 15.7);
+  k = ramp(t, 13.2, 15.0);
+  $('cursor').style.opacity = span(t, 12.8, 13.2, 16.4, 16.9);
+  $('cursor').style.transform = 'translate(' + (900 + (432 - 900) * k) + 'px,' + (620 + (340 - 620) * k) + 'px) scale(' + (1 - 0.12 * span(t, 15.3, 15.38, 15.55, 15.7)) + ')';
+}
+var fixed = new URLSearchParams(location.search).get('t');
+if (fixed !== null) renderAt(parseFloat(fixed));
+else (function loop(now) { renderAt((now / 1000) % LENGTH); requestAnimationFrame(loop); })(0);
+</script>
+</body>
+</html>
