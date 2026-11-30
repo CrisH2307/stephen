@@ -133,7 +133,10 @@ describe('doctor output', () => {
   it('text: ✗ marks a blocking problem, ! one Stephen works without, and the last line says which', async () => {
     const soft = (await runDoctor({ accounts: { wether: {} } }, false)).out;
     expect(soft).toMatch(/^! Unknown config key: /m);
-    if (!/^✗ /m.test(soft)) expect(soft.trim().split('\n').at(-1)).toMatch(/^Stephen works\. \d+ optional fix(es)? marked ! above\.$/);
+    // The test machine may have a real blocker of its own (no Chrome, a permission), so check the last line both ways.
+    const last = soft.trim().split('\n').at(-1);
+    if (/^✗ /m.test(soft)) expect(last).toMatch(/^\d+ problems? \(\d+ blocking\)\. Fix the ✗ lines first\.$/);
+    else expect(last).toMatch(/^Stephen works\. \d+ optional fix(es)? marked ! above\.$/);
     const hard = await runDoctor({ desktop: { blockedApp: ['Steam'] } }, false);
     expect(hard.out).toMatch(/^✗ Unknown config key: /m);
     expect(hard.out.trim().split('\n').at(-1)).toMatch(/^\d+ problems? \(\d+ blocking\)\. Fix the ✗ lines first\.$/);
