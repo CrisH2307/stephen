@@ -1,7 +1,7 @@
 # ADR-019: update swaps a whole build, and the two halves say which build they are
 
-**Status:** Proposed 2026-11-30 by the sys-design team. Question 3 of
-`eng-sys-design-report.md` needs Cris's yes. Touches `src/app/protocol.ts` and `helper/AppProtocol.swift`:
+**Status:** Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that
+`stephen update` takes official tagged releases only. Touches `src/app/protocol.ts` and `helper/AppProtocol.swift`:
 `[DEV REVIEW]`. Does not replace ADR-011 and ADR-012 (signed app, Sparkle); it makes the unsigned beta safe until
 they are funded.
 **Requirement:** NFR section 8 (one command to update, permissions kept, one command to go back) and F14.

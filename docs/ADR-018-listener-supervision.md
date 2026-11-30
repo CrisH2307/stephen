@@ -1,7 +1,8 @@
 # ADR-018: one supervisor for the listener, one listener per home, bounded runs
 
-**Status:** Proposed 2026-11-30 by the sys-design team. Needs Cris's yes on questions 1 and
-2 of `eng-sys-design-report.md`. Touches `helper/` and app.sock parts: `[DEV REVIEW]`, independent review, and Cris's
+**Status:** Proposed 2026-11-30 by the sys-design team. Cris said yes on 2026-11-30 to both open
+questions: Stephen may restart the listener by itself after a crash and at login if it was on before, with a
+notification and no change to the chat; and Quit stops everything, the microphone too. Touches `helper/` and app.sock parts: `[DEV REVIEW]`, independent review, and Cris's
 click check. Extends ADR-003 (which never decided a run timeout) and ARCHITECTURE-PLAN 2.3.
 **Requirement:** NFR section 4 (98% of commands end ok or with a clear spoken reason; a crashed listener is back
 within 10 s; no command runs twice). Today: 95%, no restart.
@@ -68,10 +69,8 @@ within 10 s; no command runs twice). Today: 95%, no restart.
    within 10 s; kill it three times, the loop stops with the message; Quit, wait 30 s, nothing runs.
 5. Run watchdog (TS). Check: a fake Claude that goes silent; the queue frees after the limit.
 
-Rules for every brief: the charter rules in `eng-org-charter.md`, copied whole.
+## Note for step 4
 
-## Note for R8 (from the eng-lead, 2026-11-30)
-
-UX's #491 (R14) shows "Stephen isn't running. Press Start." for every connect failure. When R8 takes
-`helper/StephenControl.swift` (after #491 merges), map only a refused or missing socket to that line. Path too long,
+#491 shows "Stephen isn't running. Press Start." for every connect failure. When step 4 takes
+`helper/StephenControl.swift`, map only a refused or missing socket to that line. Path too long,
 other owner and still starting keep their own words.
