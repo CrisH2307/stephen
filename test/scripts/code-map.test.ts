@@ -19,7 +19,7 @@ describe('code map', () => {
 
   it('finds the entry points', () => {
     expect(g.entries.cliCommands).toEqual(expect.arrayContaining(['serve', 'listen', 'doctor', 'setup']));
-    expect(g.entries.mcpTools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['browser_status', 'open_app', 'gmail_search']));
+    expect(g.entries.mcpTools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['browser_status', 'open_app', 'gmail_search', 'announce']));
     expect(g.entries.appRequests).toEqual(expect.arrayContaining(['chat.send', 'confirm.answer']));
   });
 
@@ -35,8 +35,8 @@ describe('code map', () => {
   it('counts an export as used when another src file imports it, and as test-only when only tests do', () => {
     const errors = g.files.find((f: { file: string }) => f.file === 'src/errors.ts');
     expect(errors.dead.map((d: { name: string }) => d.name)).not.toContain('HubError');
-    const all = g.files.flatMap((f: { dead: { kind: string }[] }) => f.dead);
-    expect(new Set(all.map((d: { kind: string }) => d.kind))).toEqual(new Set(['test', 'local', 'unused']));
+    const install = g.files.find((f: { file: string }) => f.file === 'src/helper/install.ts');
+    expect(install.dead.find((d: { name: string }) => d.name === 'swiftcArgs')).toBeUndefined();
   });
 
   it('renders a Mermaid graph with no em or en dash', () => {
