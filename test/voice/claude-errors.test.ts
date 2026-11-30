@@ -17,6 +17,7 @@ const FAKE: [string, () => ClaudeOutcome, string][] = [
   ['claude_missing', () => ({ kind: 'error', message: CLAUDE_NOT_FOUND, sessionId: null }), 'spawn ENOENT'],
   ['claude_signed_out', () => parseClaudeOutput('', 1, 'Error: not logged in. Please run /login\n'), 'no result, signed out'],
   ['claude_signed_out', () => parseClaudeOutput(result('error_during_execution', 'Invalid API key · Please run /login'), 1), 'result, invalid key'],
+  ['claude_signed_out', () => parseClaudeOutput(result('success', 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again'), 1), 'result, login time limit'],
   ['claude_usage_limit', () => parseClaudeOutput(result('error_during_execution', 'Usage limit reached · limit resets 3pm'), 1), 'plan limit'],
   ['claude_busy', () => parseClaudeOutput(result('error_during_execution', 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'), 1), 'overloaded'],
   ['claude_busy', () => parseClaudeOutput('', 1, 'API Error: 429 rate_limit_error\n'), 'rate limited'],
@@ -63,6 +64,7 @@ describe('R5: plain reasons when Claude fails', () => {
     ['claude_usage_limit', 'API Error: Usage credits ran out before the response was finished.'],
     ['claude_usage_limit', "You've hit your session limit"],
     ['claude_signed_out', 'Failed to authenticate: OAuth session expired and could not be refreshed'],
+    ['claude_signed_out', 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again'],
   ] as const)('2.1.332 wording: %s from "%s"', (code, text) => {
     expect(claudeFailure(text)).toBe(code);
     expect(plainFailureLine(text)).toBe(code === 'claude_usage_limit' ? "You've reached your Claude plan limit." : FAILURE_LINES.claude_signed_out);

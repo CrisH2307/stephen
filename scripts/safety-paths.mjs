@@ -11,6 +11,12 @@ import { pathToFileURL } from 'node:url';
 /** The one list (docs/AGENT-LOOP.md "Always Claude-only" points here). src/telemetry/incident-ladder.ts holds an exact copy (a test checks they are equal). */
 export const SAFETY_PATHS = [
   'src/safety/',
+  // Where tools are registered and reach the gate: a slip here skips the gate without touching src/safety/.
+  'src/server/',
+  'src/serve-args.ts',
+  'src/desktop/index.ts',
+  'src/accounts/index.ts',
+  'src/voice/announce.ts',
   // Allow and Deny: the confirm dialog, and the ask box and chat thread (their Allow delay, Esc as Deny).
   'helper/AppConfirm.swift',
   'helper/AskBox.swift',

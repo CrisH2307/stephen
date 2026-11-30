@@ -17,6 +17,9 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
   write paths, or the app.sock protocol need `[DEV REVIEW]` and an independent review. The `safety-paths` CI check
   fails a PR that touches them without the tag (the list is in `scripts/safety-paths.mjs`).
 - Checks before a PR: `npm run build && npm run typecheck && npx vitest run`.
+- Every brief and PR names its requirement and says how it was verified; UI, voice, permission and setup work needs
+  a real Mac run before it is "done" (`docs/AGENT-LOOP.md`, "Requirement and verification"). Put this in every brief.
+- App PRs (anything under `helper/`) wait for Cris's two-minute click check before merge (H2 in `docs/BRANCHING.md`).
 - Which check enforces each rule, and which rules are prose only: `docs/RULES-ENFORCED.md`. Adding a check? Update its row.
 - **Cheapest model that can do the job, with a precise spec.** Every chat and every brief: free agents first
   (OpenCode, freellm) for drafts, docs, tests and planned non-safety code, then a cheaper model (Haiku or Sonnet) for
@@ -26,6 +29,16 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
 - **Multi-agent work, and the 50% rule.** We work mainly with many agents. When your context window goes past
   50%, move to a fresh session automatically (write a full hand-over: state, open PRs, rules, next step), or hand
   pieces to subagents or side sessions. Don't wait to be asked. Accuracy drops in long contexts.
+
+## Code comments (Cris, 2026-11-30)
+
+- Comment only what the code cannot say: why a non-obvious choice was made, a safety reason, a known limit with its
+  upgrade path (`ponytail:` comments). One or two lines.
+- Never comment what the code already says, never narrate steps, never leave commented-out code, never write change
+  history or "fixed X" in comments (that is what commits are for).
+- Too many comments cost every future agent tokens and hide the few that matter. When you touch a file, delete
+  redundant comments you find there in the same PR.
+- Reviewers check this: a PR that adds comments that restate code gets CHANGES REQUESTED.
 
 ## Build, commit and PR (do it this way every time)
 

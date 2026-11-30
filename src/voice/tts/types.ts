@@ -5,6 +5,6 @@
  * configured provider and falls back down the chain elevenlabs → kokoro → say on any failure
  * (no key, no credits, network, model missing), logging the reason once.
  */
-export type { SpeakHandle, Speaker } from '../speech.js';
+export type { Speaker } from '../speech.js';
 
 export type TtsProviderName = 'elevenlabs' | 'kokoro' | 'say';

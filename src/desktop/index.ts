@@ -39,7 +39,7 @@ import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
 import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
 export { parseDesktopConfig, type DesktopConfig } from './config.js';
-export type { DesktopDeps, DesktopFs, ExecFileFn, ExecResult } from './system.js';
+export type { DesktopDeps } from './system.js';
 
 /**
  * How openParsed opened a page: a tab in the attached browser (`how`: a new one, or an existing one reused —

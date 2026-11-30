@@ -27,7 +27,7 @@ export type ClaudeFailure = (typeof CLAUDE_FAILURES)[number];
 const FAILURE_MARKERS: readonly [ClaudeFailure, RegExp][] = [
   ['claude_missing', /\bClaude Code was not found\b/],
   ['claude_usage_limit', new RegExp(`${PLAN_LIMIT_RE.source}|\\breached your Claude plan limit\\b`, 'i')],
-  ['claude_signed_out', /\bnot logged in\b|\bplease run \/login\b|\binvalid api key\b|\bauthentication_error\b|\boauth token has expired\b|\boauth session expired\b|\bAPI Error: 401\b/i],
+  ['claude_signed_out', /\bfailed to authenticate\b|\bnot logged in\b|\bplease run \/login\b|\binvalid api key\b|\bauthentication_error\b|\boauth token has expired\b|\boauth session expired\b|\bAPI Error: 401\b/i],
   ['claude_busy', /\boverloaded(?:_error)?\b|\brate_limit_error\b|\brate limited\b|\bAPI Error: (?:429|529)\b/i],
   ['claude_offline', /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT)\b|\bgetaddrinfo\b|\bfetch failed\b|\bunable to connect to api\b|\bconnection error\b/i],
 ];

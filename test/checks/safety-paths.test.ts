@@ -64,6 +64,13 @@ describe('safety paths check', () => {
     expect(safetyFiles([f])).toEqual([f]);
   });
 
+  it.each(['src/server/hub.ts', 'src/server/tools.ts', 'src/server/instance.ts', 'src/serve-args.ts', 'src/desktop/index.ts', 'src/accounts/index.ts', 'src/voice/announce.ts'])(
+    '%s is a safety path (tools are registered and reach the gate here)',
+    (f) => {
+      expect(safetyFiles([f])).toEqual([f]);
+    },
+  );
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });

@@ -7,7 +7,7 @@ Stephen itself is free and [open source](GLOSSARY.md#open-source). It runs on yo
 
 ### Is Stephen made by Anthropic or Apple?
 
-No. Cris made Stephen. It uses Claude, which Anthropic makes, through your own Claude account. Stephen is not
+No. It uses Claude, which Anthropic makes, through your own Claude account. Stephen is not
 connected with Anthropic, Apple, Google or any other company it talks to.
 
 ### Does Stephen listen to everything I say?
@@ -16,9 +16,9 @@ The microphone is on while Stephen is running, so it can hear "Hey Stephen". Tha
 the audio is not sent anywhere. Only after the wake word (or while you hold F5) does it write down your command.
 If you prefer, you can turn the wake word off and use only F5.
 
-### Does Cris see my commands or my data?
+### Do you see my commands or my data?
 
-No. There is no Stephen server. Nothing is sent to Cris unless you send a crash report yourself, and you see the
+No. There is no Stephen server. Nothing is sent to us unless you send a crash report yourself, and you see the
 report before it is sent.
 
 ### What does Anthropic see?
@@ -48,13 +48,9 @@ then goes on.
 Your Mac was playing sound when you said "Hey Stephen". A video could be saying "Hey Stephen" too, so while sound
 plays, the wake word only works for media commands like "pause" or "next". Hold F5 for anything else.
 
-### Why is the wake word slower than F5?
-
-We are still working on it. Today F5 is much faster. See the [introduction](INTRODUCTION.md#honest-limits-today).
-
 ### Does it work on Windows, Linux or an Intel Mac?
 
-Not for the beta. It needs a Mac with Apple silicon (M1 or newer) and macOS 14 or newer.
+No. It needs a Mac with Apple silicon (M1 or newer) and macOS 14 or newer.
 
 ### Does it work with Safari or Firefox?
 
@@ -70,12 +66,11 @@ is deleted after 7 days on its own (you can choose 0 to 30 days).
 1. Run `stephen doctor` in Terminal. It prints a fix for each problem.
 2. If Stephen crashed, run `stephen report`. It shows you the report first, and sends nothing until you type "y".
    The report holds no words, pages, names or audio.
-3. Open an issue on GitHub, or tell Cris. Issues are public: never paste private text.
+3. Open an issue on GitHub. Issues are public: never paste private text.
 
 ### I found a security problem.
 
-Please don't post it in public. Use the private security reporting on the repository's Security tab, or tell Cris
-directly.
+Please don't post it in public. Use the private security reporting on the repository's Security tab.
 
 ### What does this word mean?
 

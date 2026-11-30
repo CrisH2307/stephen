@@ -26,6 +26,11 @@ export const QA_REF = 'origin/qa';
  */
 export const SAFETY_PATHS: readonly string[] = [
   'src/safety/',
+  'src/server/',
+  'src/serve-args.ts',
+  'src/desktop/index.ts',
+  'src/accounts/index.ts',
+  'src/voice/announce.ts',
   'helper/AppConfirm.swift',
   'helper/AskBox.swift',
   'helper/Components/ChatThread.swift',
