@@ -123,7 +123,7 @@ and every file Stephen keeps is in [data stores](../DATA-STORES.md).
 - Every action is written to the audit log on your Mac (`~/.stephen/audit.log`). Text Stephen typed is saved only
   as a length, never the words.
 
-## The honest part
+## Stay in charge
 
 The Allow / Deny card is a strong safety net, but not a guarantee. Stephen recognizes password and card fields in
 many ways, but an unusual page might hide one. So:
