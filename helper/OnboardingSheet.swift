@@ -60,6 +60,7 @@ struct OnboardingSheet: View {
   @State private var progress: ModelProgress? = nil
   @State private var downloading = false
   @State private var copied = false
+  @State private var permissions: [String: Bool] = [:]
 
   var body: some View {
     VStack(alignment: .leading, spacing: Space.m) {
@@ -70,7 +71,7 @@ struct OnboardingSheet: View {
         VStack(alignment: .leading, spacing: Space.m) {
           step
           modelsStep
-          PermissionsStep()
+          PermissionsStep(on: $permissions)
           if ready { doneStep }
         }
       }
@@ -128,10 +129,10 @@ struct OnboardingSheet: View {
   }
 
   private var doneStep: some View {
-    VStack(alignment: .leading, spacing: Space.s) {
-      Text(verbatim: "You're set").font(TypeScale.section).foregroundColor(t.ink)
-      Text(verbatim: "Press Continue, start Stephen from the menu bar, then try your first command: hold F5 and say \"what time is it\".")
-        .font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
+    let done = setupDone(permissions)
+    return VStack(alignment: .leading, spacing: Space.s) {
+      Text(verbatim: done.title).font(TypeScale.section).foregroundColor(t.ink)
+      Text(verbatim: done.line).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
     }
     .padding(Space.m)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -167,6 +168,7 @@ struct OnboardingSheet: View {
     models = "checking"
     progress = nil
     copied = false
+    permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
   }
 }
@@ -188,6 +190,25 @@ let SETUP_PERMISSIONS: [PermissionRow] = [
                 settingsURL: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
 ]
 
+/**
+ * The last card of the sheet. "You're set" only when macOS says every permission above is on; a permission that is off
+ * (or not read yet) is named, so the person is not sent to hold F5 with nothing listening for it.
+ */
+func setupDone(_ on: [String: Bool]) -> (title: String, line: String) {
+  let off = SETUP_PERMISSIONS.filter { on[$0.id] != true }.map(\.title)
+  if off.isEmpty {
+    return ("You're set", "Press Continue, start Stephen from the menu bar, then try your first command: hold F5 and say \"what time is it\".")
+  }
+  return ("Almost set", "Still off: \(off.joined(separator: ", ")). Turn \(off.count == 1 ? "it" : "them") on in step 3, then press Check again. You can also press Continue and do it later.")
+}
+
+let PERMISSION_HELP = [
+  "Turn on \"Stephen Helper\" in each list.",
+  "Microphone: press Ask now (macOS adds apps to that list only when they ask).",
+  "Input Monitoring and Accessibility: if it is not there, click + and choose it from Applications in your home folder.",
+  "If you start Stephen from Terminal instead, macOS asks for Terminal.",
+]
+
 /** What macOS says now. Microphone: only "on" once allowed; not asked yet counts as off. */
 func permissionOn(_ id: String) -> Bool {
   switch id {
@@ -198,9 +219,13 @@ func permissionOn(_ id: String) -> Bool {
   }
 }
 
+func readPermissions() -> [String: Bool] {
+  return Dictionary(uniqueKeysWithValues: SETUP_PERMISSIONS.map { ($0.id, permissionOn($0.id)) })
+}
+
 private struct PermissionsStep: View {
   @Environment(\.stephenTheme) var t
-  @State private var on: [String: Bool] = [:]
+  @Binding var on: [String: Bool]
 
   var body: some View {
     VStack(alignment: .leading, spacing: Space.s) {
@@ -208,8 +233,9 @@ private struct PermissionsStep: View {
         Image(systemName: allOn ? "checkmark.circle.fill" : "3.circle").foregroundColor(allOn ? t.accent : t.ink2).accessibilityHidden(true)
         Text(verbatim: "Mac permissions").font(TypeScale.section).foregroundColor(t.ink)
       }
-      Text(verbatim: "Turn on \"Stephen Helper\" in each list. Microphone: press Ask now (macOS adds apps to that list only when they ask). Input Monitoring and Accessibility: if it is not there, click + and choose it from Applications in your home folder. If you start Stephen from Terminal instead, macOS asks for Terminal.")
-        .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+      ForEach(PERMISSION_HELP, id: \.self) { line in
+        Text(verbatim: line).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+      }
       ForEach(SETUP_PERMISSIONS) { p in
         HStack(alignment: .firstTextBaseline, spacing: Space.s) {
           Image(systemName: on[p.id] == true ? "checkmark" : "circle").foregroundColor(on[p.id] == true ? t.accent : t.ink2).accessibilityHidden(true)
@@ -237,9 +263,5 @@ private struct PermissionsStep: View {
 
   private var allOn: Bool { SETUP_PERMISSIONS.allSatisfy { on[$0.id] == true } }
 
-  private func refresh() {
-    var m: [String: Bool] = [:]
-    for p in SETUP_PERMISSIONS { m[p.id] = permissionOn(p.id) }
-    on = m
-  }
+  private func refresh() { on = readPermissions() }
 }
