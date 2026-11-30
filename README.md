@@ -59,7 +59,7 @@ The step-by-step guide with pictures is in [docs/guide](docs/guide/README.md). E
 - **Risky actions wait for your click.** Sending, paying, deleting, posting and uploading all ask first. If you
   don't answer in 2 minutes, the answer is no.
 - **Passwords and codes are yours to type.** Stephen won't type passwords, one-time codes or card numbers.
-- **Nothing comes to us.** There is no Stephen server and no tracking.
+- **Nothing comes to us** unless you send a crash report yourself. There is no Stephen server and no tracking.
 
 What Stephen keeps, what leaves your Mac and how to delete it: [privacy](docs/PRIVACY.md) and
 [data stores](docs/DATA-STORES.md).
