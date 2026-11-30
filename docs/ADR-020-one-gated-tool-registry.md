@@ -1,7 +1,8 @@
 # ADR-020: one gated tool registry, and CI guards every file that decides
 
-**Status:** Proposed 2026-11-30 by the sys-design team. All of it is safety work:
-`[DEV REVIEW]`, an independent Opus or Fable review per PR. Fits in front of the planned tools split
+**Status:** Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that when the
+safety log cannot be written, Stephen refuses the risky action and asks the person (decision 5). All of it is safety
+work: `[DEV REVIEW]`, an independent Opus or Fable review per PR. Fits in front of the planned tools split
 (`docs/design/tools-split.md`) as its step 0.
 **Requirement:** NFR section 1 (every action and private read goes through the safety gate; zero known High
 findings at each release) and F8.

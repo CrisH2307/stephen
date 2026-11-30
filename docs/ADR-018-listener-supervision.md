@@ -2,8 +2,8 @@
 
 **Status:** Proposed 2026-11-30 by the sys-design team. Cris said yes on 2026-11-30 to both open
 questions: Stephen may restart the listener by itself after a crash and at login if it was on before, with a
-notification and no change to the chat; and Quit stops everything, the microphone too. Touches `helper/` and app.sock parts: `[DEV REVIEW]`, independent review, and Cris's
-click check. Extends ADR-003 (which never decided a run timeout) and ARCHITECTURE-PLAN 2.3.
+notification and no change to the chat; and Quit stops everything, the microphone too. Touches `helper/` and
+app.sock parts: `[DEV REVIEW]`, independent review, and Cris's click check. Extends ADR-003 (which never decided a run timeout) and ARCHITECTURE-PLAN 2.3.
 **Requirement:** NFR section 4 (98% of commands end ok or with a clear spoken reason; a crashed listener is back
 within 10 s; no command runs twice). Today: 95%, no restart.
 
@@ -27,7 +27,8 @@ within 10 s; no command runs twice). Today: 95%, no restart.
 2. **The helper is the only supervisor.** On an unexpected listener exit (not Stop, not Quit) the helper restarts it
    after 1 s, then 5 s, then 30 s. Three exits within 5 minutes stop the loop and the menu says "Stephen stopped.
    Open Settings to see why", with the last exit code word. At helper launch, it starts the listener if a
-   `<home>/run/want-listening` marker exists (written on Start, removed on Stop and Quit).
+   `<home>/run/want-listening` marker exists (written on Start, removed on Stop and Quit). Each restart shows one
+   macOS notification. The chat is left as it was: no new line, nothing updated in it.
 3. **No command runs twice.** The restart never replays the queue. The command in flight at the crash is dropped
    and the first thing the new listener says is one fixed line ("I stopped in the middle of that. Say it again.").
    Jobs are already reconciled.
@@ -54,7 +55,8 @@ within 10 s; no command runs twice). Today: 95%, no restart.
 
 - Good: meets the restart target; ends double listeners; typed commands and timers survive a mic fault; a stalled
   model no longer blocks the queue.
-- Cost: the mic can come back on with no click after a crash or at login (Cris's call). A crash loop is visible, not
+- Cost: the mic can come back on with no click after a crash or at login (accepted by Cris,
+  2026-11-30, with the notification). A crash loop is visible, not
   silent.
 - Risk: a watchdog that is too short cuts healthy long runs. Start at 90 s, record every cut as an incident code
   word, tune from data.
