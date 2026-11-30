@@ -1,6 +1,6 @@
 # Code map
 
-Made by `node scripts/code-map.mjs` at commit `4021574`. Do not edit by hand: change the script and run it again.
+Made by `node scripts/code-map.mjs` at commit `260ae2a`. Do not edit by hand: change the script and run it again.
 This file is a snapshot. Counts move with every PR. Before you change a file, ask for fresh facts:
 
 ```bash
@@ -17,7 +17,7 @@ Size: 196 TypeScript files in `src/` (47841 lines), 24 Swift files in `helper/` 
 An arrow means "imports at runtime" (type-only imports are left out). The number is how many file-to-file imports
 make the arrow. Arrows into `lib` and `core` are hidden, since almost every module has one. A red border
 means the module holds safety paths. `cli` and `core` are the files directly under `src/`: `core` is the part
-that imports nothing but itself and `lib`.
+that imports nothing but itself and `lib` at runtime.
 
 ```mermaid
 flowchart LR
@@ -176,10 +176,13 @@ Each pair is a cycle at module level. A change on one side can break the other, 
 
 - **Binaries** (`package.json`): `stephen -> dist/cli.js`, `browser-hub -> dist/cli.js`. Everything starts in `src/cli.ts`.
 - **CLI commands** (`switch` in `src/cli.ts`): `serve`, `doctor`, `selftest`, `install`, `setup`, `update`, `zen-launch`, `install-zen-launcher`, `install-helper`, `listen`, `eval`, `eval-clicks`, `memory`, `history`, `latency`, `data`, `report`, `replay`, `mac-checks`, `jobs`, `phone-bridge`, `phone`, `app`, `accounts`, `connect`, `disconnect`, `voice-setup`, `voice-key`, `help`, `version`.
-- **MCP tools** (what the model can call; 39 in all):
+- **MCP tools** (every tool the code can register, 43 in all; some only in one mode, for example `evaluate`
+  when it is turned on, `announce` for voice, and the phone bridge's three on its own server):
   - `src/accounts/index.ts`: `canvas_due`, `canvas_announcements`, `canvas_inbox`, `calendar_events`, `notion_todos`, `notion_search`, `gmail_search`, `gmail_read`, `weather_now`
   - `src/desktop/index.ts`: `open_app`, `open_url`, `play_media`, `media_control`, `volume`, `desktop_status`
+  - `src/phone/bridge.ts`: `ask`, `job_status`, `start_job`
   - `src/server/tools.ts`: `browser_status`, `browser_connect`, `tabs_list`, `tab_open`, `tab_focus`, `tab_close`, `navigate`, `history`, `snapshot`, `find`, `read_text`, `screenshot`, `click`, `hover`, `type`, `fill_form`, `select_option`, `press_key`, `scroll`, `wait_for`, `upload_file`, `handle_dialog`, `recent_actions`, `evaluate`
+  - `src/voice/announce.ts`: `announce`
 - **Voice pipeline**: `stephen listen` starts `src/voice/index.ts`. The helper app sends key and audio events
   over the helper socket (`src/helper/client.ts`, `src/helper/protocol.ts`).
 - **Mac window requests** (app.sock, `src/app/protocol.ts`, served by `src/app/server.ts`; 41 in all): `hello`, `chat.send`, `chat.stop`, `history.list`, `history.clear`, `memory.list`, `memory.update`, `memory.forget`, `memory.clear`, `settings.get`, `settings.set`, `model.set`, `audit.recent`, `accounts.status`, `jobs.list`, `jobs.stop`, `jobs.edit`, `window.open`, `media.key`, `confirm.ask`, `confirm.answer`, `phone.on`, `phone.off`, `zen.open`, `doctor.run`, `usage.get`, `latency.get`, `personal.summary`, `memory.graph`, `memory.suggestions`, `memory.propose`, `memory.keep`, `memory.skip`, `memory.usage`, `replay.set`, `replay.delete`, `chat.resume`, `chat.resume.cancel`, `chat.edit`, `history.versions`, `history.deleteVersion`.
@@ -316,7 +319,8 @@ A file that is large, changes often and has many importers is where a change is 
 ## 5. Exports nobody imports
 
 Candidates, not verdicts. The script reads imports only: a name used through a string, a config file or the
-in-page runtime will look unused. Check with `grep` before you delete anything.
+in-page runtime will look unused, and a name that a barrel file re-exports counts as used even when nobody imports
+the barrel's copy. Check with `grep` before you delete anything.
 
 ### Used nowhere, not even in their own file (14)
 
@@ -399,13 +403,10 @@ The `export` keyword can go. Low value, zero risk. Count per module; for the nam
 
 183 of 196 files in `src/` are imported by at least one test file directly.
 
-### Not reached by any test, even through other files (0)
-
-None.
-
 ### No test imports it directly (13)
 
-Tests may still reach these through another file. A direct test is worth adding when the file has logic of its own.
+Tests may still reach these through another file (six tests import `src/cli.ts`, which imports everything, so
+"reached at all" says nothing and is not listed). A direct test is worth adding when the file has logic of its own.
 
 - `src/config-write.ts` (22 lines, imported by 4)
 - `src/connect/keychain-write.ts` (42 lines, imported by 4)
