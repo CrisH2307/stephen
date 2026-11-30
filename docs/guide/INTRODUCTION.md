@@ -46,9 +46,6 @@ accounts.
 - **Solve CAPTCHAs** (the "are you a robot?" puzzles). You do those.
 - **Open the Terminal, System Settings or your password manager.** Those are always refused.
 
-**The AI can make mistakes.** Claude can misunderstand or be wrong. Read the Allow / Deny card before you click
-Allow, and check answers that matter.
-
 ## The parts, in plain words
 
 | Part | What it is |
