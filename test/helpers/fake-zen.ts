@@ -47,7 +47,7 @@ const chrome = spawn(${JSON.stringify(chromium)}, [
   // Like src/drivers/chrome.ts: without these, Chrome's first-run screen hides the tab on a fresh profile and drops
   // the press aimed at a cross-site iframe (selftest check 12 on macOS, where tests use the real Chrome).
   '--no-first-run', '--no-default-browser-check', ...extras, 'about:blank',
-], { stdio: 'ignore' });
+], { stdio: ['ignore', 'ignore', 'inherit'] }); // Chrome's own stderr, so a start that never opens its port names itself
 chrome.on('exit', (code) => process.exit(code ?? 0));
 const stop = () => { try { chrome.kill('SIGTERM'); } catch {} };
 process.on('SIGTERM', stop);
