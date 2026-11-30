@@ -26,9 +26,6 @@ export const SECRET_SPECS = {
 } as const;
 export type SecretName = keyof typeof SECRET_SPECS;
 
-/** Every environment name an account secret may use (stripped from claude's environment; review 6, R6-9). */
-export const ACCOUNT_ENV_NAMES: readonly string[] = Object.values(SECRET_SPECS).flatMap((s) => [...s.env]);
-
 const URL_SECRETS: ReadonlySet<SecretName> = new Set(['canvas-url', 'calendar-ics']);
 
 /**
