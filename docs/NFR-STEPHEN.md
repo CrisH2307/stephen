@@ -1,6 +1,7 @@
 # Stephen: non-functional requirements (NFR)
 
-**Status:** Proposed 2026-11-23 by the dev lane. Targets are proposals until Cris accepts them on #10.
+**Status:** Accepted by Cris on 2026-11-30 (proposed 2026-11-23 by the dev lane). The targets below are requirements.
+A change to a target needs his yes.
 **Audience:** Cris plus a few friends first, public later. **When goals fight:** safety and privacy first, then
 speed, then cost. Goes with `docs/SYSTEM-DESIGN-STEPHEN.md` (its N1 to N4 are the safety rows here).
 
