@@ -95,7 +95,7 @@ describe('push-to-talk (Fn+Option)', () => {
     await t.listener.run();
     expect(t.transcriber.heard).toEqual([]);
     expect(t.runner.prompts).toEqual([]);
-    expect(t.lines).toContain('Ignored a 190 ms tap — hold F5 while you speak.');
+    expect(t.lines).toContain('Ignored a 190 ms tap. Hold F5 while you speak.');
     expect(t.fake.states).toEqual(['listening', 'recording', 'listening', 'idle']);
   });
 
@@ -111,7 +111,7 @@ describe('push-to-talk (Fn+Option)', () => {
     await t.listener.run();
     expect(t.transcriber.heard).toEqual([]);
     expect(t.runner.prompts).toEqual([]);
-    expect(t.lines).toContain('Push-to-talk was interrupted (the helper disconnected) — nothing was sent. Hold F5 and try again.');
+    expect(t.lines).toContain('Push-to-talk was interrupted (the helper disconnected). Nothing was sent. Hold F5 and try again.');
   });
 
   it('a press with no speech in it sends nothing', async () => {
@@ -198,7 +198,7 @@ describe('push-to-talk (Fn+Option)', () => {
       ],
     });
     await t.listener.run();
-    expect(t.lines).toContain('Push-to-talk limit reached — sending what I have.');
+    expect(t.lines).toContain('Push-to-talk limit reached: sending what I have.');
     expect(t.transcriber.heard).toHaveLength(1);
     expect(t.transcriber.heard[0]!.length).toBeLessThanOrEqual(Math.ceil(2000 / MS_PER_FRAME) * FRAME);
     expect(t.runner.prompts).toEqual(['open youtube and keep talking']);
@@ -382,7 +382,7 @@ describe('wake-word gating with the helper', () => {
     expect(t.listener.wakes).toBe(2);
     expect(t.listener.wakesIgnored).toBe(1);
     expect(t.transcriber.heard).toHaveLength(2);
-    expect(t.lines).toContain('Ignored "hey stephen" — sound is playing (it may be a video talking). Hold F5 to talk.');
+    expect(t.lines).toContain('Ignored "hey stephen": sound is playing (it may be a video talking). Hold F5 to talk.');
   });
 
   it('"Stephen stop" still works while audio is playing', async () => {
@@ -418,7 +418,7 @@ describe('wake-word gating with the helper', () => {
     await t.listener.run();
     expect(t.runner.prompts).toEqual(['open youtube']);
     expect(t.listener.wakesIgnored).toBe(1);
-    expect(t.lines.some((l) => l.startsWith('Ignored "hey stephen" — the wake word is paused'))).toBe(true);
+    expect(t.lines.some((l) => l.startsWith('Ignored "hey stephen": the wake word is paused'))).toBe(true);
   });
 
   it('review #4 #2: the helper dropping right after a command arms the remaining cooldown (a video it started can\'t wake Stephen)', async () => {
@@ -480,8 +480,8 @@ describe('wake-word gating with the helper', () => {
     expect(t.transcriber.heard).toHaveLength(1); // only the push-to-talk recording
     expect(runner.prompts).toEqual(['open youtube']);
     expect(runner.cancels).toBe(1);
-    expect(t.lines[0]).toBe('Ready on script — hold F5 to talk… (Ctrl-C to quit)');
-    expect(t.lines).toContain('Ready — hold F5 to talk…');
+    expect(t.lines[0]).toBe('Ready on script: hold F5 to talk… (Ctrl-C to quit)');
+    expect(t.lines).toContain('Ready: hold F5 to talk…');
   });
 });
 

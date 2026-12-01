@@ -254,7 +254,7 @@ describe('Listener: ending the conversation', () => {
     const t = listen('.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40), { 12: 'WAKE_BARE' }, ['Steven, stop.']);
     await t.listener.run();
     expect(t.runner.prompts).toEqual([]);
-    expect(t.lines).toContain('Heard "stephen stop" — nothing to stop.');
+    expect(t.lines).toContain('Heard "stephen stop". Nothing to stop.');
     expect(t.runner.conversationEnds).toBe(1);
   });
 

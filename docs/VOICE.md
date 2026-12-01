@@ -55,7 +55,7 @@ What you'll see:
 
 ```
 Listening for "hey stephen" on MacBook Pro Microphone… (Ctrl-C to quit)
-Wake word heard — listening…
+Wake word heard: listening…
 Transcribing…
 Heard: "open youtube"
 Working…
@@ -100,7 +100,7 @@ Listening for "hey stephen"…
   as before. `"warm": false` always does that. `--text` and `--dry-run` are always one-shot. See
   docs/ADR-003-long-lived-claude.md and docs/SYSTEM-DESIGN-STEPHEN.md section 4.12.
 - **Cooldown after each command (without the helper).** For 20 s after a command (`voice.cooldownSec`), "Hey
-  Stephen" is ignored and `Ignored "hey stephen" — the wake word is paused…` is printed. **Press Enter** in the
+  Stephen" is ignored and `Ignored "hey stephen": the wake word is paused…` is printed. **Press Enter** in the
   listener's terminal to talk sooner. See [Tuning false wakes](#tuning-false-wakes) (guard 4) for why. With Stephen
   Helper running there is no fixed cooldown (see below).
 - **Cancel.** Say **"Stephen stop"**, press **Esc** (with the helper) or press Ctrl-C. This kills the whole `claude` process group, including the
@@ -511,7 +511,7 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4�
    to 2 let "Hey Steve, open YouTube" through.
 2. **The transcript check** (`verifyWake`). After a wake, the command audio is transcribed with the wake phrase
    still in it. If the recognizer didn't hear one of the wake phrases (or "steven"/"stefan"…, or a misheard
-   "hi steve" / "hey steve" right at the start), the command is dropped and `Ignored — …` is printed. After a
+   "hi steve" / "hey steve" right at the start), the command is dropped and `Ignored: …` is printed. After a
    bare "Stephen" it is stricter (see [Wake phrases](#wake-phrases-phase-16)). With noise added, the spotter woke once on "Hey, step in and open
    YouTube". Whisper heard "Hey Stepping…", so nothing was sent to Claude.
 3. **Busy rules.** While Claude is working, "Hey Stephen" cancels the command (it never starts a new one). While
@@ -656,7 +656,7 @@ songs by Stephen Sanchez" is sent as it is.
 bare "Stephen" a second spotter that knows only the stop phrase re-reads the audio from just before the name and
 listens 1.2 s more; if it hears "Stephen stop", a stop follows (the capture the wake started, or the reply being
 spoken, is cancelled). If that second look misses it, the capture transcribes "stop", and a transcript that is
-only the stop phrase is never sent ("Heard "stephen stop" — nothing to stop.").
+only the stop phrase is never sent ("Heard "stephen stop". Nothing to stop.").
 
 **Measured** on the same synthetic voices (15 voices, clean and 10 dB noisy copies; detection = the spotter
 fired a wake on the clip):
@@ -675,7 +675,7 @@ The negatives are 12 sentences per voice: "Stephanie said…", "Hey Steve, open 
 moved to Monday", "Even so…", "Seven eleven…", "Hey, step in…", "It felt like heaven…", "Stefan and Stella…",
 "Steph, can you pass the salt?", weather, news, a recipe. Almost every spotter wake on them is one of the names
 that sounds like Stephen (Stefan 23, Stephanie 19, Tell Steve 8, Steph 7 of the 66 at 0.35); you hear the
-wake chime and see `Ignored — …`. **End to end** (spotter → whisper-small.en → transcript check), 3 of the 360
+wake chime and see `Ignored: …`. **End to end** (spotter → whisper-small.en → transcript check), 3 of the 360
 negative clips became a command, at every threshold: "Hey Steve, open YouTube" twice from one Irish voice
 (accepted on purpose, as a misheard "Hey Stephen"), and a noisy "Hey, step in and…" heard as "Hey Stefan and…".
 No bare-"Stephen" wake became a false command. The new phrases also catch "Hey Stephen" much more often (the bare

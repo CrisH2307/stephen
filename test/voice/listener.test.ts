@@ -48,7 +48,7 @@ describe('Listener: wake variants (phase 1.6)', () => {
       const t = setup({ pattern: PAT, hits: { 65: 'WAKE_BARE' }, texts: [text], o: ALL });
       await t.listener.run();
       expect(t.runner.prompts, text).toEqual([]);
-      expect(t.lines.some((l) => l.startsWith('Ignored — "hey stephen" wasn\'t in the transcript')), text).toBe(true);
+      expect(t.lines.some((l) => l.startsWith('Ignored: "hey stephen" wasn\'t in the transcript')), text).toBe(true);
     }
     const ok = setup({ pattern: PAT, hits: { 65: 'WAKE_BARE' }, texts: ['Steven, open YouTube.'], o: ALL });
     await ok.listener.run();
@@ -68,7 +68,7 @@ describe('Listener: wake variants (phase 1.6)', () => {
     const t = setup({ pattern: PAT, hits: { 65: 'WAKE_BARE' }, texts: ['Steven, stop.'], o: ALL });
     await t.listener.run();
     expect(t.runner.prompts).toEqual([]);
-    expect(t.lines).toContain('Heard "stephen stop" — nothing to stop.');
+    expect(t.lines).toContain('Heard "stephen stop". Nothing to stop.');
   });
 
   it('a bare wake then STOP (the spotter\'s second look) cancels the capture', async () => {
@@ -86,7 +86,7 @@ describe('Listener', () => {
     expect(t.runner.prompts).toEqual(['open youtube']);
     expect(t.speaker.said).toEqual(['Opened open youtube.']);
     expect(t.chimes.played).toEqual(['wake', 'done']);
-    expect(t.lines).toEqual(expect.arrayContaining(['Wake word heard — listening…', 'Heard: "open youtube"', 'Working…', 'Stephen: Opened open youtube.']));
+    expect(t.lines).toEqual(expect.arrayContaining(['Wake word heard: listening…', 'Heard: "open youtube"', 'Working…', 'Stephen: Opened open youtube.']));
     expect(t.lines.some((l) => /^Done \(\d+\.\d s\)$/.test(l))).toBe(true);
     // the audio handed to ASR starts before the wake hit: startAgo 0.5 s + 0.3 s margin = 25 frames before frame 45
     const heard = t.transcriber.heard[0]!;
@@ -113,7 +113,7 @@ describe('Listener', () => {
     const t = setup({ pattern: '.'.repeat(20) + 's'.repeat(30) + '.'.repeat(40), hits: { 25: 'WAKE' }, texts: ['Hey Stepping, open YouTube.'] });
     await t.listener.run();
     expect(t.runner.prompts).toEqual([]);
-    expect(t.lines.some((l) => l.startsWith('Ignored — "hey stephen" wasn\'t in the transcript'))).toBe(true);
+    expect(t.lines.some((l) => l.startsWith('Ignored: "hey stephen" wasn\'t in the transcript'))).toBe(true);
     const off = setup({ pattern: '.'.repeat(20) + 's'.repeat(30) + '.'.repeat(40), hits: { 25: 'WAKE' }, texts: ['Hey Stepping, open YouTube.'], o: { verifyWake: false } });
     await off.listener.run();
     expect(off.runner.prompts).toEqual(['hey stepping open youtube']);
@@ -239,7 +239,7 @@ describe('Listener', () => {
       expect(t.listener.wakesIgnored).toBe(1);
       expect(t.transcriber.heard).toHaveLength(2); // the ignored wake never even reached speech-to-text
       expect(t.lines).toContain('Listening for "hey stephen" again in 2 s, so a page or video I just opened can\'t command me (press Enter to re-arm now)…');
-      expect(t.lines.some((l) => /^Ignored "hey stephen" — the wake word is paused for \d s more after the last command .*Press Enter to talk now\.$/.test(l))).toBe(true);
+      expect(t.lines.some((l) => /^Ignored "hey stephen": the wake word is paused for \d s more after the last command .*Press Enter to talk now\.$/.test(l))).toBe(true);
       expect(t.lines).toContain('Listening for "hey stephen"…'); // the cooldown ran out
     });
 
@@ -264,7 +264,7 @@ describe('Listener', () => {
       await t.listener.run();
       expect(t.runner.prompts).toEqual(['open youtube', 'open mail']);
       expect(t.listener.wakesIgnored).toBe(0);
-      expect(t.lines).toContain('Re-armed — listening for "hey stephen"…');
+      expect(t.lines).toContain('Re-armed: listening for "hey stephen"…');
     });
 
     it('a cancelled run still starts the cooldown (it may have opened something first)', async () => {

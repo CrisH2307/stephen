@@ -18,7 +18,7 @@
  *    (no audio event yet) still ignores the wake word.
  *  - The stop phrase ("stephen stop") cancels the running command or the spoken reply, at any time. With nothing
  *    running and sound playing, it pauses the sound (play/pause media key).
- *  - Follow-ups (src/voice/conversation.ts): any cancel, Esc or the stop phrase — even when idle — also ends the
+ *  - Follow-ups (src/voice/conversation.ts): any cancel, Esc or the stop phrase, even when idle, also ends the
  *    conversation, so the next command starts a fresh Claude session with a fresh safety gate.
  *  - Push-to-talk (helper: hold F5) needs no wake word: pressing it cancels whatever is running, records
  *    until release (≥ PTT_MIN_HOLD_MS, at most PTT_MAX_HOLD_MS) and sends the transcript. Esc cancels like
@@ -73,7 +73,7 @@ export interface ListenerOptions {
   pttMinHoldMs?: number;
   /** Push-to-talk recordings stop (and are sent) at this length. Default PTT_MAX_HOLD_MS. */
   pttMaxHoldMs?: number;
-  /** Output volume (0–100) while Stephen listens over playing sound. Default DEFAULT_DUCK_VOLUME. */
+  /** Output volume (0 to 100) while Stephen listens over playing sound. Default DEFAULT_DUCK_VOLUME. */
   duckVolume?: number;
 }
 
@@ -87,7 +87,7 @@ export interface ListenerDeps {
   status: (line: string) => void;
   /** Stephen Helper (push-to-talk, Esc, audio.playing, menu-bar state); null/absent = not available. */
   helper?: HelperBridge | null;
-  /** Called with each transcript (raw + normalized) — for tests and benchmarks. */
+  /** Called with each transcript (raw + normalized), for tests and benchmarks. */
   onTranscript?: (raw: string, command: string, ms: number) => void;
   /** Names to correct the transcript against (owner's memory); read per command. Absent = no correction. */
   names?: () => string[];
@@ -273,7 +273,7 @@ export class Listener {
 
   /** The "ready" line printed whenever Stephen is idle again. */
   private readyLine(): string {
-    if (!this.wakeOn) return 'Ready — hold F5 to talk…';
+    if (!this.wakeOn) return 'Ready: hold F5 to talk…';
     return `Listening for "${this.o.wakePhrase}"…`;
   }
 
@@ -286,7 +286,7 @@ export class Listener {
   rearm(): boolean {
     if (this.cooldownLeftSec <= 0) return false;
     this.cooldownLeftSec = 0;
-    if (this.state === 'listening' && this.wakeOn) this.d.status(`Re-armed — listening for "${this.o.wakePhrase}"…`);
+    if (this.state === 'listening' && this.wakeOn) this.d.status(`Re-armed: listening for "${this.o.wakePhrase}"…`);
     return true;
   }
 
@@ -352,7 +352,7 @@ export class Listener {
     this.d.status(
       this.wakeOn
         ? `Listening for "${this.o.wakePhrase}"${ptt} on ${this.d.source.label}… (Ctrl-C to quit)`
-        : `Ready on ${this.d.source.label} — hold F5 to talk… (Ctrl-C to quit)`,
+        : `Ready on ${this.d.source.label}: hold F5 to talk… (Ctrl-C to quit)`,
     );
     this.attachHelper();
     this.menu('listening');
@@ -403,7 +403,7 @@ export class Listener {
         if (hit?.id === 'STOP') this.cancel('stop phrase');
         else if (hit?.id === 'WAKE' && this.wakeOn) {
           // Never starts a new command while busy. Cancelling a running Claude is the safe direction;
-          // while speaking, the "wake word" is most likely Stephen's own voice — ignore it.
+          // while speaking, the "wake word" is most likely Stephen's own voice: ignore it.
           if (this.d.assistant.phase === 'running') this.cancel('wake word');
         }
         break;
@@ -423,7 +423,7 @@ export class Listener {
     this.syncHelperState();
     if (this.helperUp) {
       // No fixed cooldown with the helper: ignore the wake word only while the Mac is playing sound.
-      // Unknown (null: just (re)connected, no audio event yet) is treated like playing — fail closed (review #4 #2).
+      // Unknown (null: just (re)connected, no audio event yet) is treated like playing: fail closed (review #4 #2).
       if (this.d.helper!.audioPlaying === true && this.d.sound) {
         this.startDuck();
         this.beginCapture(hit, true);
@@ -432,7 +432,7 @@ export class Listener {
       if (this.d.helper!.audioPlaying !== false) {
         this.ignoredWakes++;
         this.traceIgnoredWake(this.d.helper!.audioPlaying === null ? 'audio_unknown' : 'sound_playing');
-        this.d.status(`Ignored "${this.o.wakePhrase}" — sound is playing (it may be a video talking). Hold F5 to talk.`);
+        this.d.status(`Ignored "${this.o.wakePhrase}": sound is playing (it may be a video talking). Hold F5 to talk.`);
         return;
       }
       this.beginCapture(hit);
@@ -442,7 +442,7 @@ export class Listener {
       this.ignoredWakes++;
       this.traceIgnoredWake('cooldown');
       this.d.status(
-        `Ignored "${this.o.wakePhrase}" — the wake word is paused for ${Math.ceil(this.cooldownLeftSec)} s more after the last command ` +
+        `Ignored "${this.o.wakePhrase}": the wake word is paused for ${Math.ceil(this.cooldownLeftSec)} s more after the last command ` +
           '(a page or video may be talking). Press Enter to talk now.',
       );
       return;
@@ -479,7 +479,7 @@ export class Listener {
     this.d.assistant.endConversation();
     const sound = this.d.sound;
     if (!sound || this.d.helper?.audioPlaying !== true) return;
-    this.d.status(`Heard "${this.o.stopPhrase ?? 'stop'}" — pausing the sound.`);
+    this.d.status(`Heard "${this.o.stopPhrase ?? 'stop'}": pausing the sound.`);
     sound.media({ verb: 'pause' }).then(
       (line) => {
         this.d.status(line);
@@ -548,7 +548,7 @@ export class Listener {
     this.d.latency?.mark(this.cmdId, 'chime'); // the player was started (Node cannot see the first sample of sound)
     // Start Claude while the user talks (phase 3; recording + ASR take ≥ 2 s). Not over sound: the model never runs then.
     if (!soundWake) this.d.assistant.prewarm('wake');
-    this.d.status(soundWake ? 'Wake word heard over sound — say pause, next or volume…' : 'Wake word heard — listening…');
+    this.d.status(soundWake ? 'Wake word heard over sound: say pause, next or volume…' : 'Wake word heard: listening…');
     const pre = Math.min(hit.startAgoSec + PREROLL_MARGIN_SEC + (hit.bare ? BARE_PREROLL_EXTRA_SEC : 0), MAX_PREROLL_SEC);
     // Keep the audio from just before the wake phrase: "Hey Stephen open YouTube" in one breath must not
     // lose "open". The wake phrase itself is stripped from the transcript (and re-checked there).
@@ -581,7 +581,7 @@ export class Listener {
     this.state = 'capturing';
     this.menu('recording');
     this.d.chimes.play('wake');
-    this.d.status(`Heard "${prefix}" — still listening…`);
+    this.d.status(`Heard "${prefix}": still listening…`);
   }
 
   // ───────────────────────────── helper: push-to-talk, Esc ─────────────────────────────
@@ -624,7 +624,7 @@ export class Listener {
   /** The helper connection dropped mid-press: never send a cut-off command ("close all tabs except…"). */
   private abortPtt(): void {
     if (this.state !== 'recording') return;
-    this.d.status('Push-to-talk was interrupted (the helper disconnected) — nothing was sent. Hold F5 and try again.');
+    this.d.status('Push-to-talk was interrupted (the helper disconnected). Nothing was sent. Hold F5 and try again.');
     this.traceEnd('aborted');
     this.toListening();
   }
@@ -633,7 +633,7 @@ export class Listener {
     if (this.state !== 'recording') return; // already sent at the length cap, or cancelled
     const min = this.o.pttMinHoldMs ?? PTT_MIN_HOLD_MS;
     if (heldMs < min) {
-      this.d.status(`Ignored a ${Math.round(heldMs)} ms tap — hold F5 while you speak.`);
+      this.d.status(`Ignored a ${Math.round(heldMs)} ms tap. Hold F5 while you speak.`);
       this.traceEnd('short_press');
       this.toListening();
       return;
@@ -648,7 +648,7 @@ export class Listener {
     this.speechFlags.push(this.d.vad.speaking());
     this.capturedSec += frame.length / SAMPLE_RATE;
     if (this.capturedSec * 1000 >= (this.o.pttMaxHoldMs ?? PTT_MAX_HOLD_MS)) {
-      this.d.status('Push-to-talk limit reached — sending what I have.');
+      this.d.status('Push-to-talk limit reached: sending what I have.');
       if (this.cmdId) this.d.latency?.mark(this.cmdId, 'speechEnd');
       this.finishPtt();
     }
@@ -699,7 +699,7 @@ export class Listener {
     } else if (this.heardSpeech) {
       // The VAD said "speaking" for silenceSec after the last word (its hangover); that was not speech (#202, P1).
       if (this.extraSilenceSec === 0) this.speechSec = Math.max(0, this.speechSec - this.o.silenceSec);
-      // speech, then `silenceSec` of silence (the VAD's own hangover): end of command — or, after a long
+      // speech, then `silenceSec` of silence (the VAD's own hangover): end of command, or, after a long
       // request, wait up to longSilenceSec in total (a thinking pause between parts).
       const long = this.o.longSilenceSec ?? this.o.silenceSec;
       const need = this.speechSec >= LONG_COMMAND_AFTER_SEC ? Math.max(0, long - this.o.silenceSec) : 0;
@@ -711,7 +711,7 @@ export class Listener {
     const noSpeechSec = this.prefix !== null ? Math.min(this.o.noSpeechTimeoutSec, this.o.continueSec ?? 0) : this.o.noSpeechTimeoutSec;
     if (!this.heardSpeech && this.capturedSec >= noSpeechSec) {
       // The wake phrase might have run straight into a short command that ended before we started listening
-      // for it; transcribe what we have — verifyWake/normalization decide whether it was a command.
+      // for it; transcribe what we have: verifyWake/normalization decide whether it was a command.
       return this.finishCapture();
     }
     if (this.capturedSec >= this.o.maxCommandSec) this.finishCapture();
@@ -824,7 +824,7 @@ export class Listener {
     }
     // Push-to-talk needs no wake word (the keys are the intent); a spoken "hey stephen" is still stripped.
     if (!ptt && this.o.verifyWake && !hadWake) {
-      this.d.status(`Ignored — "${this.o.wakePhrase}" wasn't in the transcript${raw ? ` ("${raw.slice(0, 80)}")` : ''}.`);
+      this.d.status(`Ignored: "${this.o.wakePhrase}" wasn't in the transcript${raw ? ` ("${raw.slice(0, 80)}")` : ''}.`);
       lat?.end(id, 'no_wake');
       return null;
     }
@@ -833,7 +833,7 @@ export class Listener {
     const stop = this.o.stopPhrase && prefix === null ? normalizeTranscript(raw, [this.o.stopPhrase], { anchored: true }) : null;
     if (stop?.hadWake && !stop.text) {
       this.d.assistant.endConversation();
-      this.d.status(`Heard "${this.o.stopPhrase}" — nothing to stop.`);
+      this.d.status(`Heard "${this.o.stopPhrase}". Nothing to stop.`);
       lat?.end(id, 'stop_phrase');
       return null;
     }
@@ -889,7 +889,7 @@ export class Listener {
         lat?.end(id, 'no_speech');
         return 'error';
       }
-      this.d.status(`Heard: "${text}" — over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
+      this.d.status(`Heard: "${text}". Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
       lat?.end(id, 'error');
       await this.auditMedia({ verb: null }, 'denied', 'not a media command over sound (hold F5)', id);
       await previous;

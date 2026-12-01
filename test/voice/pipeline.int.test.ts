@@ -173,7 +173,7 @@ describe.skipIf(!models.ok)('voice pipeline (real models, fake claude)', () => {
     expect(await runListen([], { ...h.env, source: backToBack(h) })).toBe(0);
     const runs = readFakeLog(h.log);
     expect(runs.map((r) => r.argv[1])).toEqual(['open youtube']);
-    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen" — the wake word is paused'))).toBe(true);
+    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen": the wake word is paused'))).toBe(true);
   });
 
   it('followUpWindowSec 0 (cooldownSec 0): the next command is a FRESH session (never --resume)', async () => {
