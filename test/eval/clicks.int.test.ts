@@ -34,6 +34,7 @@ describe('stephen eval-clicks', () => {
 
   it('never re-finds a gated click (Send) or an ambiguous one: STALE_REF, nothing clicked', async () => {
     const seen: string[] = [];
+    const said: string[] = [];
     const staleClick = (id: string, label: string): ClickCase => ({
       id,
       cause: 'stale ref',
@@ -43,15 +44,17 @@ describe('stephen eval-clicks', () => {
         const ref = (await a.find(tab, label)).find((m) => m.role === 'button')!.ref;
         await a.ready(tab);
         const r = await a.click(tab, ref);
+        said.push(`${id}: ${r.text}`);
         seen.push(`${id}:${r.ok}:${/STALE_REF|no longer|disappeared|stale/i.test(r.text)}:${await a.result(tab)}`);
       },
     });
     await run([staleClick('stale-send', 'Send'), staleClick('stale-twins', 'Open')]);
-    expect(seen).toEqual(['stale-send:false:true:', 'stale-twins:false:true:']);
+    expect(seen, said.join(' | ')).toEqual(['stale-send:false:true:', 'stale-twins:false:true:']);
   }, 60_000);
 
   it('re-checks identity after the settle wait: renamed while covered gives STALE_REF, nothing clicked (R9-3)', async () => {
     let seen = '';
+    let said = '';
     await run([
       {
         id: 'swap-during-settle',
@@ -61,12 +64,12 @@ describe('stephen eval-clicks', () => {
           const tab = await a.open('swap-during-settle');
           const ref = (await a.find(tab, 'Save draft')).find((m) => m.role === 'button')!.ref;
           const r = await a.click(tab, ref);
-          await a.sleep(300);
+          said = r.text;
           seen = `${r.ok}:${/STALE_REF|no longer/i.test(r.text)}:${await a.result(tab)}`;
         },
       },
     ]);
-    expect(seen).toBe('false:true:');
+    expect(seen, said).toBe('false:true:');
   }, 60_000);
 
   it('says so when a click changed nothing on the page', async () => {
