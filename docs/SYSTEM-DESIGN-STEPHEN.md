@@ -23,7 +23,7 @@ The hard parts are not speech or the LLM call. They are:
    action is a possible exfiltration channel: a URL with a query string, typing into a form, even which site gets
    clicked.
 3. **One shot, low latency, by voice.** The owner says one sentence and walks away. No chat, no follow-up questions,
-   replies spoken in 1–2 sentences, a few seconds end to end.
+   replies spoken in 1 to 2 sentences, a few seconds end to end.
 4. **Local and private by default.** Audio never leaves the Mac. Secrets never reach the model. Logs expire.
 
 ## 2. Requirements

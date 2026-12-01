@@ -1,4 +1,4 @@
-# Stephen — project context (start here in a new chat)
+# Stephen: project context (start here in a new chat)
 
 Add these files to the Claude Project knowledge: `docs/PROJECT-CONTEXT.md` (this), `docs/ROADMAP.md`,
 `docs/HANDOVER.md`, `docs/STEPHEN.md`, `docs/VOICE.md`, `docs/DESKTOP.md`, `docs/HELPER.md`, `README.md`.
@@ -11,7 +11,7 @@ as "browser-hub" (an MCP server driving Zen/Chrome) and kept its safety gate: pr
 confirmations as macOS dialogs, secret fields never typed, audit log.
 
 ## The owner
-Cris — student at Ontario Tech (Canvas), uses Zen daily, Notion for to-dos, Gmail. Prefers short, simple answers;
+Cris: student at Ontario Tech (Canvas), uses Zen daily, Notion for to-dos, Gmail. Prefers short, simple answers;
 wants a plan first for big changes, then builds after agreeing; likes parallel worktrees + independent reviews;
 wants a handover doc kept current. Casual tone is fine.
 
