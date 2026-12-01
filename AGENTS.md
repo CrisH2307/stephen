@@ -16,12 +16,15 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
   Allow and Deny are clicks only. Changes to `src/safety/`, `helper/AppConfirm.swift`, the memory, timer and job
   write paths, or the app.sock protocol need `[DEV REVIEW]` and an independent review. The `safety-paths` CI check
   fails a PR that touches them without the tag (the list is in `scripts/safety-paths.mjs`).
-- Checks before a PR, by what the PR touches (Cris, 2026-11-30):
-  - No safety path and no contract change (MCP tools, app.sock, the protocol pair, config schema): build, typecheck
-    and the tests of the touched folders. The full suite runs on CI, and `linux` and `macos` must both be green.
+- Checks before a PR, by what the PR touches (Cris, 2026-12-01):
+  - No safety path and no contract change: build, typecheck and the tests of the touched folders. The full suite
+    runs on CI, and `linux` and `macos` must both be green. A contract is anything another part or the model relies
+    on: an MCP tool's name, schema, description or result text, the persona text, app.sock, the protocol pair, the
+    config schema.
   - A safety path or a contract change: also the full suite locally (`npx vitest run`), on a quiet Mac, with the
     load average stated in the PR body.
   - Every PR body says which local checks ran, with the test counts. A fail then pass on CI is red: fix the cause.
+    Reviewers review the diff against the requirement and need not run tests that CI covers.
 - Every brief and PR names its requirement and says how it was verified; UI, voice, permission and setup work needs
   a real Mac run before it is "done" (`docs/AGENT-LOOP.md`, "Requirement and verification"). Put this in every brief.
 - App PRs (anything under `helper/`) wait for Cris's two-minute click check before merge (H2 in `docs/BRANCHING.md`).
@@ -63,7 +66,7 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
    Check before you push: `git log --format='%an <%ae> | %cn <%ce>' origin/qa..HEAD` shows only Cris.
 3. **Build and test, one suite at a time:**
    ```bash
-   npm run build && npm run typecheck && npx vitest run test/<touched folder>
+   npm run build && npm run typecheck && npx vitest run test/voice   # the folder you touched
    npx vitest run                                          # full suite: safety paths and contract changes only
    npx vitest run test/helper                              # also, for a change under helper/
    ```
