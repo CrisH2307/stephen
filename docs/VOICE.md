@@ -79,7 +79,7 @@ Listening for "hey stephen"…
   follow-ups off: every command is a fresh session, exactly as in phase 1.
 
   **The invariant: Claude's memory and the safety gate's memory live and die together.** Each command is a new
-  `claude -p`, and each one starts a new Stephen server. The gate's memory (which private pages were read, which
+  `claude -p`, and each one starts a new Stephen server. The gate's memory (which private pages were read, since reading one
   taints later sends to other sites, and which destinations you approved after that) used to live only in that
   server. Resuming Claude while the new server started from nothing let data read in command 1 leave in command 2
   without a prompt (review #3 finding 1). Now every server of a conversation is started with
