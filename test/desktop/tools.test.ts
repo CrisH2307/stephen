@@ -152,7 +152,7 @@ describe('open_app', () => {
     expect(r.isError).toBeFalsy();
     expect(textOf(r)).toBe(`Opened com.valvesoftware.steam (the user approved it).${nameBlock('Steam')}`);
     expect(h.confirmer.prompts).toHaveLength(1);
-    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open «Steam» (bundle id com.valvesoftware.steam)');
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open the app «Steam» (com.valvesoftware.steam)');
     expect(h.confirmer.prompts[0]!.body).toContain('Claude says (unverified): «play a game»');
     expect(h.confirmer.prompts[0]!.body).toContain('desktop.allowedApps');
     expect(h.mac.opens()).toEqual([['-a', '/Applications/Steam.app']]);
@@ -288,7 +288,7 @@ describe('open_url', () => {
     const h = await setupDesktop();
     let r = await h.call('open_url', { url: 'http://neverssl.com', intent });
     expect(r.isError).toBeFalsy();
-    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open an insecure (http://) page on neverssl.com');
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open a page on neverssl.com that is not secure (http)');
     expect(h.mac.opens()).toEqual([['-a', '/Applications/Zen Browser.app', 'http://neverssl.com/']]);
 
     h.confirmer.answer = 'declined';
