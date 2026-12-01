@@ -52,6 +52,21 @@ describe.each(PROTOCOLS)('page reader with a zero-height body over %s', (protoco
     await page.close();
   });
 
+  it('a child frame with a hidden root is just a hidden subtree: no stopped-early note on a readable page', async () => {
+    const page = await env.open('zero-body-frame.html');
+    await page.waitForFunction(() => (document.querySelector('iframe') as HTMLIFrameElement | null)?.contentDocument?.readyState === 'complete');
+    const r = await pe.readText(page, { maxChars: 5000 });
+    expect(r.text).toContain('The real article text is here.');
+    expect(r.text).not.toContain('stopped early');
+    expect(r.text).not.toContain('INJECT');
+    expect(r.truncated).toBe(false);
+    const s = await pe.snapshot(page, TAB, { filter: 'all', maxChars: 20000 });
+    expect(s.text).toContain('The real article text is here.');
+    expect(s.text).not.toContain('stopped early');
+    expect(s.text).not.toContain('INJECT');
+    await page.close();
+  });
+
   it('keeps real hidden subtrees hidden (display none, zero-size clipping div)', async () => {
     const page = await env.open('hidden.html');
     const r = await pe.readText(page, { maxChars: 20000 });
