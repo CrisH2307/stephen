@@ -683,8 +683,8 @@ export function appPrompt(
   const why: Record<keyof typeof CONFIRM_WHY, string> = {
     unlisted: "This app is not on Stephen's allow-list.",
     'non-standard-location':
-      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications — check that it is the app you expect.',
-    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned — check that it is the app you expect.',
+      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications. Check that it is the app you expect.',
+    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned. Check that it is the app you expect.',
   };
   return {
     title: `Stephen wants to open the app «${name}» (${app.bundleId})`,
@@ -692,7 +692,7 @@ export function appPrompt(
       `App: ${clean(app.realPath, 300)}`,
       `Bundle id: ${app.bundleId}`,
       `Code signature: ${sig.ok ? 'valid' : `NOT verified (${clean(sig.detail, 200)})`}`,
-      `${why[rule]} Opening it only launches it or brings it to the front — Stephen cannot click or type in it.`,
+      `${why[rule]} Opening it only launches it or brings it to the front. Stephen cannot click or type in it.`,
       `Claude says (unverified): «${clean(intent, 300)}»`,
       `To allow it without asking next time, add "${app.bundleId}" to desktop.allowedApps in Stephen's config.json.`,
     ].join('\n'),

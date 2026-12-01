@@ -106,5 +106,12 @@ let notRunning = AppMessage(localError: STEPHEN_NOT_RUNNING, id: nil)
 check(doctorText(notRunning) == "Stephen isn't running. Press Start.", "doctor while stopped")
 check(latencyText(notRunning) == STEPHEN_NOT_RUNNING && phoneText(notRunning) == STEPHEN_NOT_RUNNING && zenProblem(notRunning) == STEPHEN_NOT_RUNNING, "speed, phone link and Zen while stopped")
 
+// R7: Activity says loading, failed or empty in words, never "nothing" before the read worked.
+check(activityState(auditOk: nil, rowCount: 0) == .loading, "activity loading")
+check(activityState(auditOk: nil, rowCount: 3) == .loading, "activity loading with old rows")
+check(activityState(auditOk: false, rowCount: 0) == .failed, "activity failed")
+check(activityState(auditOk: true, rowCount: 0) == .empty, "activity empty")
+check(activityState(auditOk: true, rowCount: 2) == .rows, "activity rows")
+
 if failed > 0 { exit(1) }
 print("ok")
