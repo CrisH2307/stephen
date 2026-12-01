@@ -264,6 +264,8 @@ describe('notion_todos over MCP', () => {
     const r = await h.call('notion_todos', {});
     expect(r.isError).toBe(true);
     expect(textOf(r)).toMatch(/Notion is not connected yet\. .*NOTION_API=.*stephen-notion.*share the to-do database with the integration/);
+    expect(textOf(r)).toContain('unless they ask how');
+    expect(textOf(r)).toContain('Settings, Connected');
     expect(seen).toEqual([]);
     expect(h.gate.dataReads).toEqual([]);
   });
