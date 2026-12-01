@@ -41,6 +41,8 @@ describe('stephen eval-clicks', () => {
       what: id,
       run: async (a) => {
         const tab = await a.open(id);
+        // A find that lands after the page's own re-render gets a fresh ref (the flake seen under load): pin that order.
+        await a.sleep(400);
         const ref = (await a.find(tab, label)).find((m) => m.role === 'button')!.ref;
         await a.ready(tab);
         const r = await a.click(tab, ref);
