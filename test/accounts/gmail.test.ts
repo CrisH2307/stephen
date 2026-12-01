@@ -311,6 +311,8 @@ describe('gmail_search over MCP', () => {
     h = await harness({ accounts: [] });
     r = await h.call('gmail_search', {});
     expect(textOf(r)).toMatch(/Gmail is not connected yet.*stephen connect gmail.*accounts\.gmail\.clientId/);
+    expect(textOf(r)).toContain('unless they ask how');
+    expect(textOf(r)).toContain('Settings, Connected');
     h = await harness({ accounts: ['personal'] });
     expect(textOf(await h.call('gmail_search', {}))).toMatch(/needs accounts\.gmail\.clientId/);
     h = await harness({ clientId: CLIENT_ID, accounts: ['personal', 'school'] });
