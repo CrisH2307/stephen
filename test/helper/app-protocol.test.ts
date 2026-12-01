@@ -855,7 +855,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // jobFailReason itself is checked in test/helper/swift/activity/main.swift.
     // Each kept reason start is still a line the listener writes, so a reworded line falls back, never leaks.
     const listener = readFileSync('src/jobs/runner.ts', 'utf8') + readFileSync('src/lib/claude-failure.ts', 'utf8');
-    const starts = [...(jobs.match(/let JOB_PLAIN_REASONS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/\\\$/, '$'));
+    const starts = [...(jobs.match(/let JOB_PLAIN_REASONS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => (m[1] ?? '').replace(/\\\$/, '$'));
     expect(starts.length).toBe(8);
     for (const st of starts) expect(listener).toContain(st);
     expect(item).not.toMatch(/job\.turns/);
