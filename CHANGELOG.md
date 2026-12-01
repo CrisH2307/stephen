@@ -4,6 +4,34 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
+## 0.1.2 (2026-12-01)
+
+### Added
+- Press Control, Option, Command and Space in any app to open the Ask box. Press again to close it.
+- Typing `stephen` alone in Terminal shows the list of commands.
+
+### Changed
+- "Play" never pauses what is already playing. If the Mac is already making sound, Stephen presses nothing and says so.
+- The Allow cards have plain titles. An app card still shows the app id, so a fake app is easy to spot.
+- When Gmail, Canvas, Google Calendar or Notion is not connected, Stephen says so in one short sentence and points to Settings, Connected. It gives the steps when you ask how.
+- Doctor, in Terminal and in the app, marks optional fixes with "!" and ends with "Stephen works" when nothing blocks it.
+- The setup sheet says "Almost set" and names the permission that is still off, instead of "You're set".
+- Settings explain the wake word, F5 and About me in plain words, with an "Open settings file" button.
+- The Home suggestions are "Plan my day", "What's due this week?" and "Read my inbox".
+- When Claude Code's sign-in has expired, Stephen says it is signed out and how to fix it.
+- Only one Stephen listens on a Mac at a time. A second one says so and stops.
+- The helper has its own version, so an update that does not change the helper does not ask for Mac permissions again.
+- Stephen uses puppeteer-core 25.19.0 to drive Chrome.
+
+### Fixed
+- Closing the Terminal or logging out stops Stephen's Claude run and leaves no lock behind.
+- Two listeners starting at the same moment after a crash can no longer both run.
+- An unreadable timers file is kept as it is, and Stephen says so instead of wiping it. A reminder is never lost to a crash.
+- `stephen data` lists the listener lock file.
+
+### Security
+- cross-spawn is patched to 7.1.2. The bug it fixes only affects Windows.
+
 ## 0.1.1 (2026-11-26)
 
 ### Added
