@@ -1109,7 +1109,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(sign).toContain('.help("Your F5 commands are saved on this Mac for 30 days. Turn it off in Settings, Privacy and permissions.")');
     expect(sign).toContain('.accessibilityLabel("Recording on. F5 commands are saved on this Mac for 30 days.")');
     // Right next to the state row: the sign's block ends and the state row's HStack starts, nothing in between.
-    expect(row).toMatch(/if model\.recordingOn \{[\s\S]*?\n      \}\n      HStack\(spacing: Space\.s\) \{\n        StatusPill\(s\.word/);
+    expect(row).toMatch(/if model\.recordingOn \{[\s\S]*?\n      \}\n      let pill = StatusPill\(s\.word/);
     // Not inside an accordion, and not hidden when the sidebar is collapsed (the waveform stays).
     expect(row).not.toMatch(/Accordion|DisclosureGroup/);
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
