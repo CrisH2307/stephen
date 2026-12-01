@@ -820,11 +820,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   // ADR-010 Edit request ([DEV REVIEW]): hidden while queued or running (Stop alone then), the editor only sends the text,
   // the listener shows the job dialog; "Version N of M"; all verbatim; the palette never reaches it.
-  it('ADR-010 Jobs: Edit request button and its disabled line, the editor, the version label, Text(verbatim:), not in the palette', () => {
+  it('ADR-010 Jobs: Edit request button, the editor, the version label, Text(verbatim:), not in the palette', () => {
     const jobs = read('JobsPage.swift');
     const item = jobs.match(/private struct JobItem: View \{([\s\S]*?)\n\}\n/)?.[1] ?? '';
     expect(item.length).toBeGreaterThan(1000);
-    // U25: one button, shown only when the job is not queued or running; a running row has Stop alone.
     expect(item.match(/QuietButton\("Edit request"/g)).toHaveLength(1);
     expect(item).toMatch(/if job\.isRunning \{ QuietButton\("Stop"[^\n]*\n(\s*\/\/[^\n]*\n)?\s*else \{\s*QuietButton\("Edit request", symbol: "pencil"\) \{ draft = job\.request; editing = true \}/);
     expect(jobs).not.toContain('JOB_EDIT_STOP_FIRST');
@@ -853,7 +852,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(client).toContain('if msg.type == "job", let row = msg.job { self.jobsNotice = nil; self.jobStarted = "Started the edited job. Its name is \\(row.id)." }');
     expect(jobs).toContain('if let s = model.jobStarted { Text(verbatim: s)');
     expect(item).toMatch(/if expanded \{[\s\S]*Text\(verbatim: "Name: \\\(job\.id\)"\)/);
-    // U9: no turn count anywhere on the page; a failed row says why (jobFailReason, checked in the Swift logic test).
+    // jobFailReason itself is checked in test/helper/swift/activity/main.swift.
     expect(item).not.toMatch(/job\.turns/);
     expect(item).toContain('let reason = jobFailReason(job)');
     expect(item).toContain('if let r = reason { Text(verbatim: r)');
