@@ -282,7 +282,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
       let a = access.get(label);
       if (!a) {
         const clientId = cfg.gmail.clientId;
-        if (!clientId) throw new NoticeError(`Gmail needs accounts.gmail.clientId in config.json. ${CONNECT(label)}`);
+        if (!clientId) throw new NoticeError(`Gmail is not set up yet. ${CONNECT(label)}`);
         const rt = await lookupGmailToken(label, deps.secrets);
         if (!rt.value) throw new NoticeError(`The Gmail account "${label}" is not connected on this Mac${rt.notes.length ? ` (${rt.notes.join('; ')})` : ''}. ${CONNECT(label)}`);
         const clientSecret = (await lookupSecret('google-oauth-client-secret', deps.secrets)).value;
