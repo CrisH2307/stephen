@@ -445,7 +445,7 @@ private struct StatusRow: View {
   }
 
   private var terminalMark: some View {
-    Image(systemName: "terminal").foregroundColor(t.ink2).help("Running in Terminal. Stop it there with Ctrl-C.")
+    Image(systemName: "terminal").foregroundColor(t.ink2).help("Running in Terminal. Stop it there with Control C.")
       .accessibilityLabel("Running in Terminal. Stop it there with Control C.")
   }
 }
