@@ -109,7 +109,9 @@ function sliceMs(b: ReadBudget): number {
   return Math.max(50, Math.min(WALK_SLICE_MS, left));
 }
 
-function noteCut(b: ReadBudget, c: unknown): void {
+/** A child frame with a hidden root is just a hidden subtree of the page, so only the top frame's 'root' counts. */
+function noteCut(b: ReadBudget, c: unknown, depth: number): void {
+  if (c === 'root' && depth > 0) return;
   if (!b.cut && (c === 'chars' || c === 'time' || c === 'nodes' || c === 'root')) b.cut = c;
 }
 
@@ -183,7 +185,7 @@ async function walkFrame(
     timeMs: timeMs || 50,
   });
   const res = r.value;
-  noteCut(b, res.cut);
+  noteCut(b, res.cut, depth);
   const lines: OutLine[] = [];
   let hidden = Number.isSafeInteger(res.hidden) && res.hidden > 0 ? res.hidden : 0;
   const push = (l: OutLine): void => {
@@ -192,7 +194,7 @@ async function walkFrame(
   };
   for (const nd of Array.isArray(res.nodes) ? res.nodes : []) {
     if (b.chars <= 0) {
-      noteCut(b, 'chars');
+      noteCut(b, 'chars', depth);
       break;
     }
     if (!nd || typeof nd !== 'object') continue;
@@ -305,7 +307,7 @@ async function collectFind(
   if (!timeMs && depth > 0) return;
   const r = await rtx(frame, 'find', { query, limit, timeMs: timeMs || 50 });
   const res = r.value;
-  noteCut(b, res.cut);
+  noteCut(b, res.cut, depth);
   const k = frameIndex(page, frame);
   const base = order.n;
   const cands = (Array.isArray(res.cands) ? res.cands : []) as RtFindCand[];
@@ -387,7 +389,7 @@ async function frameText(page: Page, frame: Frame, rootN: number, depth: number,
   const timeMs = sliceMs(b);
   if (depth > 0 && (!timeMs || b.chars <= 0)) return [];
   const r = await rtx(frame, 'readText', { rootN, maxChars: Math.max(1, b.chars), timeMs: timeMs || 50 });
-  noteCut(b, r.value.cut);
+  noteCut(b, r.value.cut, depth);
   const lines: string[] = [];
   const push = (t: string): void => {
     lines.push(t);
@@ -395,7 +397,7 @@ async function frameText(page: Page, frame: Frame, rootN: number, depth: number,
   };
   for (const it of Array.isArray(r.value.items) ? r.value.items : []) {
     if (b.chars <= 0) {
-      noteCut(b, 'chars');
+      noteCut(b, 'chars', depth);
       break;
     }
     if (typeof it === 'string') {
