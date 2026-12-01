@@ -159,7 +159,8 @@ final class AppWindowController: NSObject, NSWindowDelegate {
 
     let appItem = NSMenuItem(title: "Stephen", action: nil, keyEquivalent: "")
     let appMenu = NSMenu(title: "Stephen")
-    let ask = NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: "")
+    let ask = NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: " ")
+    ask.keyEquivalentModifierMask = [.control, .option, .command]
     ask.target = self
     appMenu.addItem(ask)
     let palette = NSMenuItem(title: "Search and actions…", action: #selector(paletteClicked(_:)), keyEquivalent: "k")
