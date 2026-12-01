@@ -2,13 +2,13 @@
  * Timers and reminders: the grammar (many spoken phrasings), times in the owner's zone, the 0600 store, firing
  * (on time, late, dropped), router replies, and `stephen listen --text` handling them with zero Claude runs.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { parseClock, parseDuration, parseTimerIntent, timerWords } from '../../src/timers/intent.js';
 import { clockText, durationText, TimerRouter } from '../../src/timers/router.js';
-import { TimerStore, type FiredItem } from '../../src/timers/store.js';
+import { TIMERS_UNREADABLE, TimerStore, type FiredItem } from '../../src/timers/store.js';
 import { runListen, type ListenEnv } from '../../src/voice/index.js';
 import { fakeClaudePath, readFakeLog, RecordingChimes, RecordingSpeaker } from '../voice/helpers.js';
 
@@ -157,6 +157,22 @@ describe('store and router', () => {
     expect(old.fired).toHaveLength(0);
     expect(old.store.list()).toHaveLength(0);
     old.store.stop();
+  });
+
+  it('an unreadable or foreign timers.json is never overwritten; a missing one works', async () => {
+    for (const body of ['{ not json', '{"version":1,"notItems":[]}']) {
+      const home = fresh();
+      const file = join(home, 'timers.json');
+      writeFileSync(file, body, { mode: 0o600 });
+      const h = setup(home);
+      expect(h.store.add('timer', NOW + MIN, 'tea')).toEqual({ error: TIMERS_UNREADABLE });
+      expect((await h.router.route('set a timer for 10 minutes'))!.reply).toBe(TIMERS_UNREADABLE);
+      expect(h.store.remove(['t1'])).toEqual([]);
+      h.store.tick();
+      expect(readFileSync(file, 'utf8')).toBe(body);
+    }
+    const ok = setup();
+    expect('error' in ok.store.add('timer', NOW + MIN, 'tea')).toBe(false);
   });
 
   it('text helpers', () => {
