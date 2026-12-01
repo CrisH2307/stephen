@@ -95,9 +95,11 @@ These are the safety surface. Do not change them; you may read them.
 ## 6. Checks before a PR
 
 ```bash
-npm run build && npm run typecheck && npx vitest run
+npm run build && npm run typecheck && npx vitest run test/voice   # the folder you touched
 ```
 
+Run the full suite (`npx vitest run`) only for a safety path or a contract change: the rule is in `AGENTS.md`,
+"Checks before a PR". CI runs the full suite on every PR.
 For a change under `helper/`, also run `npx vitest run test/helper` (it compiles the Swift app on the Mac).
 Put the results in the PR body. Mark anything that touches a rule in section 4 or 5 with `[DEV REVIEW]` in the
 title.
