@@ -20,6 +20,7 @@ What changed in each release, in plain words for the people who use Stephen.
 - The setup sheet says "Almost set" and names the permission that is still off, instead of "You're set".
 - Settings explain the wake word, F5 and About me in plain words, with an "Open settings file" button.
 - The Home suggestions are "Plan my day", "What's due this week?" and "Read my inbox".
+- The Terminal help and the listener lines, such as "Ready: hold F5 to talk", read in plain sentences with no long dashes.
 - When Claude Code's sign-in has expired, Stephen says it is signed out and how to fix it.
 - Only one Stephen listens on a Mac at a time. A second one says so and stops.
 - The helper has its own version, so an update that does not change the helper does not ask for Mac permissions again.
