@@ -248,7 +248,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       }
       let confirmation: AuditEntry['confirmation'] = 'not-needed';
       if (d.verdict === 'confirm') {
-        const outcome = await hub.confirmer().confirm(switchPrompt(browser, d.from, intent));
+        const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent));
         confirmation = outcome;
         if (outcome !== 'approved') {
           await hub.audit({ tool: 'browser_connect', browser, args: { mode: 'real', from: d.from }, confirmation, outcome: 'denied', ...(intent ? { intent } : {}) });

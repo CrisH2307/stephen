@@ -55,7 +55,7 @@ export function decideConnect(
   return { verdict: 'connect', mode: 'real', confirm: false };
 }
 
-export function switchPrompt(browser: BrowserName, from: ProfileMode, intent: string | undefined): { title: string; body: string } {
+export function switchPrompt(browser: BrowserName, intent: string | undefined): { title: string; body: string } {
   const what =
     browser === 'zen'
       ? 'Zen will be relaunched on your everyday profile with remote control enabled (Zen must be quit first).'
