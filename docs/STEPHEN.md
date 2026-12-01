@@ -1,16 +1,16 @@
-# Stephen — design (phase 1)
+# Stephen: design (phase 1)
 
 "Hey Stephen, open YouTube." Stephen is browser-hub grown into a voice-driven assistant for the user's Mac.
 Research: `docs/RESEARCH-STEPHEN.md`. Decisions the owner made (2026-10-30): **safe actions first, mouse
 control later**; **Claude Code (the user's login) first, API key later**.
 
-## ADR-002 — what phase 1 is (and is not)
+## ADR-002: what phase 1 is (and is not)
 
 **Decision.** Phase 1 adds three things to browser-hub and renames it:
 1. **Rename** to *Stephen* (CLI `stephen`, MCP server `stephen`, home `~/.stephen`, launcher "Zen for Stephen").
-2. **Safe desktop actions** — `open_app`, `open_url`, `desktop_status`. No mouse, no keyboard injection,
+2. **Safe desktop actions**: `open_app`, `open_url`, `desktop_status`. No mouse, no keyboard injection,
    no screenshots.
-3. **"Hey Stephen" listener** — `stephen listen`: local wake word → local speech-to-text → Claude Code
+3. **"Hey Stephen" listener**: `stephen listen`: local wake word → local speech-to-text → Claude Code
    headless (`claude -p`) with only Stephen's MCP tools → spoken reply.
 
 **Why no mouse yet.** Screen-reading agents follow injected on-screen instructions often (RedTeamCUA: a
@@ -65,7 +65,7 @@ a Swift menu-bar app (can't be built or tested in CI; phase 2 owns microphone/Ac
 
 | Worktree | Branch | Owns |
 |---|---|---|
-| wt-rename | `feat/rename-stephen` | all existing files (names, strings, paths, README, docs) — NOT `src/desktop/**`, `src/voice/**`, `test/desktop/**`, `test/voice/**`, `docs/STEPHEN.md`, `docs/DESKTOP.md`, `docs/VOICE.md` |
+| wt-rename | `feat/rename-stephen` | all existing files (names, strings, paths, README, docs), NOT `src/desktop/**`, `src/voice/**`, `test/desktop/**`, `test/voice/**`, `docs/STEPHEN.md`, `docs/DESKTOP.md`, `docs/VOICE.md` |
 | wt-desktop | `feat/desktop` | `src/desktop/**`, `test/desktop/**`, `docs/DESKTOP.md`; minimal additive hooks in `src/server/hub.ts` if unavoidable (reported) |
 | wt-voice | `feat/voice` | `src/voice/**`, `test/voice/**`, `docs/VOICE.md`, dependency entries in `package.json` |
 
