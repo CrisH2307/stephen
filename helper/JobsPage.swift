@@ -40,7 +40,7 @@ func jobsEarlierTitle(_ jobs: [JobRow]) -> String { return "Earlier (\(jobs.coun
 /** R7d: the Jobs page states, in plain words. */
 let JOBS_LOADING = "Loading your jobs..."
 let JOBS_LIST_FAILED = "Couldn't load your jobs right now."
-let JOBS_EMPTY = "No jobs yet. Say \"start a job to find 5 internships\"."
+let JOBS_EMPTY = "No jobs yet. Say \"start a job to\" and then the task."
 
 /** ADR-010: off while a job is queued or running; the line said next to the button then. */
 let JOB_EDIT_STOP_FIRST = "Stop the job first to change its request."
