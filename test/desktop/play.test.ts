@@ -29,6 +29,7 @@ function player(h: Setup, start: 'playing' | 'paused' | 'none') {
         : [];
     return [];
   });
+  h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
   h.engine.click.mockImplementation(async (_p: Page, ref: string) => {
     if (ref.endsWith(':e7') && p.state === 'paused') p.state = 'playing';
   });

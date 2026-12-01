@@ -54,6 +54,16 @@ describe('play_media starts playback by clicking Play, never by a blind toggle',
     expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing/);
   });
 
+  it('the button already says Pause when it is described for the click: no click is sent at all', async () => {
+    const h = await attached();
+    youtubePlayer(h, 'paused');
+    const describe = h.engine.describe.getMockImplementation() as (pg: Page, ref: string) => Promise<ElementInfo>;
+    h.engine.describe.mockImplementation(async (pg: Page, ref: string) => ({ ...(await describe(pg, ref)), name: 'Pause (k)' }));
+    const text = textOf(await h.call('play_media', { query: 'One Call Away Charlie Puth', intent }));
+    expect(h.engine.click).not.toHaveBeenCalled();
+    expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm/);
+  });
+
   it('the button is gone before the click (an ad or consent layer): nothing is clicked, honest reply', async () => {
     const { h, text } = await play('paused', { autostart: 'gone' });
     expect(buttonClicks(h)).toEqual([]);

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
-import { FakePage } from '../server/fakes.js';
+import { element, FakePage } from '../server/fakes.js';
 import { setupDesktop, standardMac, textOf } from './fakes.js';
 import { youtubePlayer } from './youtube-player.js';
 
@@ -153,6 +153,7 @@ describe('play_media still reuses the YouTube tab and presses play', () => {
       if (q === 'play') return state.s === 'paused' ? [{ ref: `${tab}:e7`, role: 'button', name: 'Play (k)', context: '' }] : [];
       return [];
     });
+    h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
     h.engine.click.mockImplementation(async (_p: Page, ref: string) => {
       if (ref.endsWith(':e7')) state.s = 'playing';
     });
