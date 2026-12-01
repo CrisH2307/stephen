@@ -27,13 +27,13 @@ export function claimListenLock(home: string, pid: number = process.pid, alive: 
   // The pid is written before the lock appears (link), so a starter never reads an empty lock and takes it for stale.
   const mine = `${path}.${pid}`;
   removeServeLock(mine);
-  const fd = openSync(mine, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
   try {
-    writeSync(fd, `${pid}\n`);
-  } finally {
-    closeSync(fd);
-  }
-  try {
+    const fd = openSync(mine, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
+    try {
+      writeSync(fd, `${pid}\n`);
+    } finally {
+      closeSync(fd);
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         linkSync(mine, path);
