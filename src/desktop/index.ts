@@ -157,7 +157,8 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     'Play / pause / toggle / next / previous for the music that is on, in ONE call. Without `player` it controls, in this order: ' +
       'the YouTube Music tab in Zen or Chrome, else a YouTube video tab (through the browser safety checks, like play_media), ' +
       'else Spotify or Apple Music if that app is already running (it never opens one; for "pause", only a playing one). ' +
-      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked.',
+      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked. ' +
+      'Use toggle only when the user asks to toggle. Never call toggle to retry a play or pause.',
     {
       action: z.enum(MEDIA_ACTIONS).describe('play, pause, toggle (play/pause), next or previous.'),
       player: z.enum(PLAYERS).optional().describe('Only when the user names the app: "Spotify" or "Music" (Apple Music). Leave out for YouTube Music / YouTube / whatever is playing.'),
@@ -413,6 +414,11 @@ export class Desktop {
         await this.audit({ tool, args: { ...args, via: 'media_key' }, outcome: 'ok', intent: clean(intent, 200) });
         const key = action === 'next' || action === 'previous' ? action : 'play/pause';
         return okResult(`Pressed the Mac's ${key} media key (the app playing sound reacts: Zen, YouTube, Spotify or Music).`);
+      }
+      // The helper's fixed "play" refusals (src/voice/helper-link.ts MAKING_SOUND, CANNOT_TELL): a plain answer.
+      if (k.reason.endsWith('so nothing was pressed.')) {
+        await this.audit({ tool, args: { ...args, via: 'media_key', pressed: false }, outcome: 'ok', intent: clean(intent, 200) });
+        return okResult(k.reason);
       }
       tabNote += `; the media key didn't work either (${k.reason})`;
     }
