@@ -19,6 +19,7 @@
 
 import AppKit
 import CoreAudio
+import Carbon.HIToolbox
 import CoreGraphics
 
 // ───────────────────────────── arguments, log ─────────────────────────────
@@ -484,6 +485,24 @@ var appWindow: AppWindowController? = nil
 var appModel: AppModel? = nil
 var askBox: AskBoxController? = nil
 
+/// Control Option Command Space. Option Command Space is the Finder search key and Control Option Space switches the input source, so neither is free.
+let ASK_HOTKEY_CODE = UInt32(kVK_Space)
+let ASK_HOTKEY_MODIFIERS = UInt32(controlKey | optionKey | cmdKey)
+var askHotKeyPress: () -> Void = {}
+
+/// A system hot key: it needs no permission and takes the key, so the app in front does not also get it. false when macOS refuses it.
+func registerAskHotKey(_ onPress: @escaping () -> Void) -> Bool {
+  askHotKeyPress = onPress
+  var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+  let installed = InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+    DispatchQueue.main.async { askHotKeyPress() }
+    return noErr
+  }, 1, &spec, nil, nil)
+  guard installed == noErr else { return false }
+  var ref: EventHotKeyRef?
+  return RegisterEventHotKey(ASK_HOTKEY_CODE, ASK_HOTKEY_MODIFIERS, EventHotKeyID(signature: OSType(0x5354_4550), id: 1), GetApplicationEventTarget(), 0, &ref) == noErr
+}
+
 /** The one AppModel (window and Ask box). Created at launch and kept connected while the helper runs. */
 @MainActor
 func sharedAppModel() -> AppModel {
@@ -599,6 +618,9 @@ MainActor.assumeIsolated {
   }
   box.cancelTalk = { core.handleKeyDown(keyCode: KEYCODE_ESCAPE, isRepeat: false) }
   askBox = box
+  if !registerAskHotKey({ MainActor.assumeIsolated { askBox?.toggle() } }) {
+    log("The Ask box key (Control Option Command Space) is taken by another app.")
+  }
 
   var granted = CGPreflightListenEventAccess()
   if !granted {
