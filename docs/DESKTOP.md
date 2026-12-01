@@ -329,7 +329,7 @@ The policy is evaluated in this order. The first rule that matches wins.
    Mail, Messages, Slack, Discord, Teams and Zoom become exfiltration channels once phase 2 adds typing,
    so phase 2 treats them as view-only (see below). Nothing on the built-in list runs code it is handed;
    a test asserts that the allow-list and the hard block never overlap.
-4. **Anything else: ask the human.** The prompt reads "Stephen wants to open «AppName» (bundle id …)",
+4. **Anything else: ask the human.** The prompt reads "Stephen wants to open the app «AppName» (com.example.app)",
    followed by the real path of the app, its bundle id, the code-signature result, why Stephen is asking
    (not on the allow-list; claims an allow-listed id outside the standard folders; signature did not
    verify), Claude's stated intent (marked unverified), and how to allow the app permanently. If the
