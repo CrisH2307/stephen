@@ -79,7 +79,7 @@ Listening for "hey stephen"…
   follow-ups off: every command is a fresh session, exactly as in phase 1.
 
   **The invariant: Claude's memory and the safety gate's memory live and die together.** Each command is a new
-  `claude -p`, and each one starts a new Stephen server. The gate's memory (which private pages were read, that
+  `claude -p`, and each one starts a new Stephen server. The gate's memory (which private pages were read, which
   taints later sends to other sites, and which destinations you approved after that) used to live only in that
   server. Resuming Claude while the new server started from nothing let data read in command 1 leave in command 2
   without a prompt (review #3 finding 1). Now every server of a conversation is started with
@@ -374,7 +374,7 @@ turns all of this off: "remember …" then goes to Claude like any other command
 ## Model
 
 `voice.claudeModel` defaults to **`"sonnet"`** (the owner's choice after testing, 2026-10-31; `"haiku"` is faster but less smart) (`claude --model haiku`; Claude Code 2.1.316 lists `sonnet`, `opus`,
-`haiku`, `fable` as aliases for the latest model of each family , and haiku resolved to `claude-haiku-5-5` here).
+`haiku`, `fable` as aliases for the latest model of each family; haiku resolved to `claude-haiku-5-5` here).
 `"sonnet"`, `"opus"` or a full model name work too, and `"default"` drops `--model` (Claude Code's own default).
 
 | | haiku | sonnet (default) |
@@ -516,7 +516,7 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4 
    YouTube". Whisper heard "Hey Stepping…", so nothing was sent to Claude.
 3. **Busy rules.** While Claude is working, "Hey Stephen" cancels the command (it never starts a new one). While
    Stephen is speaking its reply, the wake word is ignored, so Stephen's own voice can't trigger it.
-4. **The cooldown** (`cooldownSec`, default 20 s; only without Stephen Helper, with it, the wake word is ignored
+4. **The cooldown** (`cooldownSec`, default 20 s; only without Stephen Helper; with it, the wake word is ignored
    whenever the Mac is playing sound instead, and push-to-talk needs no wake word at all). The busy rules end when the reply ends, but a video or page
    Stephen just opened keeps talking. If it says "Hey Stephen, open …", nothing in the audio tells it apart from
    you. So after every command that reached Claude, the wake word is ignored for 20 s. Press **Enter** in the

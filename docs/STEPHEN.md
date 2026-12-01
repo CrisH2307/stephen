@@ -10,7 +10,7 @@ control later**; **Claude Code (the user's login) first, API key later**.
 1. **Rename** to *Stephen* (CLI `stephen`, MCP server `stephen`, home `~/.stephen`, launcher "Zen for Stephen").
 2. **Safe desktop actions**: `open_app`, `open_url`, `desktop_status`. No mouse, no keyboard injection,
    no screenshots.
-3. **"Hey Stephen" listener**: `stephen listen`: local wake word → local speech-to-text → Claude Code
+3. **"Hey Stephen" listener** (`stephen listen`): local wake word → local speech-to-text → Claude Code
    headless (`claude -p`) with only Stephen's MCP tools → spoken reply.
 
 **Why no mouse yet.** Screen-reading agents follow injected on-screen instructions often (RedTeamCUA: a

@@ -344,7 +344,7 @@ Google Maps tab, not four.
 1. The gate decision for the target URL is made first, exactly as before (`tab_open` request, new tab).
 2. A tab already showing the exact page (the `#fragment` ignored) is **focused, not reloaded**
    ("Switched to the tab that already had this page (z3)"); audited as `tab_open` with `reused: "focus"`.
-3. Else a tab on the same site, the current tab first, then the most recently used, is **navigated**
+3. Else a tab on the same site (the current tab first, then the most recently used) is **navigated**
    through `hub.perform` as kind `navigate` (landing check, audit with `reused: "navigate"`, page facts):
    "Loaded … in your existing Google Maps tab (z1)".
 4. Else a new tab. Tabs with a pending dialog and `chrome:`/`about:`/`file:` (any non-web) tabs are never reused.
