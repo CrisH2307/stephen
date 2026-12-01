@@ -134,6 +134,10 @@ export function describeAction(req: ActionRequest): string {
       return `run JavaScript on ${where}`;
     case 'tab_close':
       return `close a tab on ${where}`;
+    case 'tab_focus':
+      return `focus a tab on ${where}`;
+    case 'connect':
+      return `connect ${req.browser}`;
     case 'hover':
       return `hover ${targetRef(req)} on ${where}`;
     case 'scroll':

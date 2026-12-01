@@ -266,6 +266,8 @@ export type ActionKind =
   | 'evaluate'
   | 'tab_open'
   | 'tab_close'
+  | 'tab_focus'
+  | 'connect'
   | 'read';
 
 export interface ActionRequest {

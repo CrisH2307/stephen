@@ -5,7 +5,8 @@
  * Rule table (id → verdict → trigger):
  *   blocked-url          deny     navigate/tab_open target not http(s)/about:blank or on a blocked list;
  *                                 any other action/read on a page (or frame) that is not http(s)/about:blank/
- *                                 about:srcdoc or is on a blocked list; click on a link into a blocked site
+ *                                 about:srcdoc or is on a blocked list; click on a link into a blocked site;
+ *                                 tab_focus/connect only on a web page on a blocked list
  *   missing-element      deny     click/type/select/upload without live element facts (fail closed)
  *   secret-field         deny     type/select/upload into a secret field; a text-producing key or paste
  *                                 combo while a secret field has focus
@@ -365,6 +366,10 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
       const why = blockedTargetReason(target, lists);
       if (why) fire('blocked-url', 'deny', 'high', why);
     }
+  } else if (kind === 'tab_focus' || kind === 'connect') {
+    // Focus and connect never touch page content, so only the blocked list applies (not the non-web page rule).
+    const u = parseUrl(req.pageUrl);
+    if (u?.isWeb && findMatch(u, lists.blocked)) fire('blocked-url', 'deny', 'high', blockedListMessage(u.host));
   } else if (kind !== 'tab_close' && !(kind === 'dialog' && req.dialog?.accept === false)) {
     // Closing a tab / dismissing a dialog only de-escalates, so they stay allowed everywhere.
     const why =
