@@ -1,5 +1,5 @@
 /** One listener per home: `<home>/run/listen.lock` holds the pid of the running `stephen listen`. */
-import { closeSync, constants as fsConstants, mkdirSync, openSync, writeSync } from 'node:fs';
+import { closeSync, constants as fsConstants, linkSync, mkdirSync, openSync, renameSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { commandOf } from '../lib/process.js';
 import { readServeLock, removeServeLock, serveRunDir } from '../server/instance.js';
@@ -24,30 +24,58 @@ let exitHook = false;
 export function claimListenLock(home: string, pid: number = process.pid, alive: (pid: number) => boolean = isListener): boolean {
   const path = listenLockPath(home);
   mkdirSync(serveRunDir(home), { recursive: true, mode: 0o700 });
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let fd: number;
-    try {
-      fd = openSync(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      const holder = readServeLock(path);
-      if (holder === pid) return true;
-      if (holder !== null && alive(holder)) return false;
-      removeServeLock(path);
-      continue;
-    }
-    try {
-      writeSync(fd, `${pid}\n`);
-    } finally {
-      closeSync(fd);
-    }
-    if (pid === process.pid && !exitHook) {
-      exitHook = true;
-      process.on('exit', () => releaseListenLock(home));
-    }
-    return true;
+  // The pid is written before the lock appears (link), so a starter never reads an empty lock and takes it for stale.
+  const mine = `${path}.${pid}`;
+  removeServeLock(mine);
+  const fd = openSync(mine, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW, 0o600);
+  try {
+    writeSync(fd, `${pid}\n`);
+  } finally {
+    closeSync(fd);
   }
-  return false;
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        linkSync(mine, path);
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+        const holder = readServeLock(path);
+        if (holder === pid) return true;
+        if (holder !== null && alive(holder)) return false;
+        removeStale(path, holder, `${mine}.stale`);
+        continue;
+      }
+      if (pid === process.pid && !exitHook) {
+        exitHook = true;
+        process.on('exit', () => releaseListenLock(home));
+      }
+      return true;
+    }
+    return false;
+  } finally {
+    removeServeLock(mine);
+  }
+}
+
+/**
+ * Remove the lock only if it still holds the stale `holder`. A plain unlink could delete the lock another starter
+ * just took, and then both would run. Rename is atomic, so we look at what we took and put back a live one.
+ * ponytail: a third starter in the same instant can still slip in while the lock is away; flock if that ever matters.
+ */
+function removeStale(path: string, holder: number | null, aside: string): void {
+  try {
+    renameSync(path, aside);
+  } catch {
+    return;
+  }
+  if (readServeLock(aside) !== holder) {
+    try {
+      linkSync(aside, path);
+    } catch {
+      /* someone took the lock meanwhile */
+    }
+  }
+  removeServeLock(aside);
 }
 
 /** Remove the lock if `pid` holds it. Never throws. */
