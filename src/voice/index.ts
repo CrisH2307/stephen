@@ -193,6 +193,18 @@ async function connectHelper(env: ListenEnv, home: string): Promise<{ bridge: He
   return HelperBridge.connect(link);
 }
 
+/** 128 + the signal number, the exit code a shell reports for a process a signal ended. */
+export const TERMINATE_EXIT_CODE = { SIGTERM: 143, SIGHUP: 129 } as const;
+
+/**
+ * SIGTERM or SIGHUP: no second chance like Ctrl-C. Kill Claude first, because `exit` handlers cannot wait for it,
+ * then exit so the `exit` handler closes the sockets and removes the lock.
+ */
+export function terminateNow(signal: keyof typeof TERMINATE_EXIT_CODE, killClaude: () => void, exit: (code: number) => void): void {
+  killClaude();
+  exit(TERMINATE_EXIT_CODE[signal]);
+}
+
 /** Enter on a terminal stdin (line mode, so Ctrl-C still raises SIGINT). No-op when stdin isn't a terminal. */
 export function watchEnterKey(onEnter: () => void): () => void {
   const stdin = process.stdin;
@@ -928,9 +940,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     phone?.closeSync();
     if (settings.personaFile) removePersonaFile(settings.personaFile);
   };
+  const killClaudeNow = () => {
+    claude?.killNow();
+    warm?.killNow();
+  };
+  const onSigterm = () => terminateNow('SIGTERM', killClaudeNow, (code) => process.exit(code));
+  const onSighup = () => terminateNow('SIGHUP', killClaudeNow, (code) => process.exit(code));
   const signals = env.signals ?? true;
   if (signals) {
     process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
+    process.on('SIGHUP', onSighup);
     process.on('exit', onExit);
   }
   try {
@@ -1113,6 +1133,8 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     bridge?.close();
     if (signals) {
       process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+      process.off('SIGHUP', onSighup);
       process.off('exit', onExit);
     }
   }
