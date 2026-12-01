@@ -88,8 +88,12 @@ interface ReadBudget {
   chars: number;
   /** Epoch ms after which no more frames are walked. */
   until: number;
-  cut: WalkCut;
+  /** 'root': the page itself was judged hidden, so nothing was read (shown as STOPPED_EARLY). */
+  cut: WalkCut | 'root';
 }
+
+/** Stephen's own words, never page text: an empty read must not pass for an empty page (R53). */
+const STOPPED_EARLY = 'page read stopped early: nothing on this page could be read, try a screenshot';
 
 function readBudget(maxChars: number): ReadBudget {
   return { chars: Math.max(0, maxChars), until: Date.now() + WALK_BUDGET_MS, cut: '' };
@@ -106,7 +110,7 @@ function sliceMs(b: ReadBudget): number {
 }
 
 function noteCut(b: ReadBudget, c: unknown): void {
-  if (!b.cut && (c === 'chars' || c === 'time' || c === 'nodes')) b.cut = c;
+  if (!b.cut && (c === 'chars' || c === 'time' || c === 'nodes' || c === 'root')) b.cut = c;
 }
 
 function isBlank(url: string): boolean {
@@ -257,8 +261,8 @@ async function snapshot(page: Page, tab: TabId, opts: SnapshotOptions): Promise<
         lines: walk.lines,
         hidden: walk.hidden,
         maxChars: opts.maxChars,
-        cut: budget.cut,
-        emptyHint:
+        cut: budget.cut === 'root' ? '' : budget.cut,
+        emptyHint: budget.cut === 'root' ? `(${STOPPED_EARLY})` :
           opts.filter === 'interactive'
             ? '(no interactive elements visible — try filter "all", scroll, or read_text)'
             : '(nothing visible)',
@@ -431,12 +435,14 @@ async function readText(page: Page, opts: { scope?: Ref; maxChars: number }): Pr
         throw opts.scope ? remapStale(e, opts.scope) : e;
       }
       const full = lines.join('\n');
-      const tooBig = budget.cut === 'time' || budget.cut === 'nodes';
-      const note = tooBig
+      const early = budget.cut === 'time' || budget.cut === 'nodes' || budget.cut === 'root';
+      const note = budget.cut === 'root'
+        ? `\n[${STOPPED_EARLY}]`
+        : early
         ? '\n[page too large: stopped reading part-way — use read_text with a scope ref, or find]'
         : `\n[truncated at ${opts.maxChars} chars — use read_text with a scope ref, or find]`;
       const t = truncateText(full, Math.max(0, opts.maxChars - note.length));
-      const truncated = t.truncated || tooBig;
+      const truncated = t.truncated || early;
       return {
         text: truncated ? t.text + note : t.text,
         url: page.url(),
