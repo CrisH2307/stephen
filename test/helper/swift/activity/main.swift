@@ -120,6 +120,12 @@ func jobOf(_ status: String, error: String = "") -> JobRow {
 check(jobFailReason(jobOf("failed", error: "It ran out of turns (12) before finishing.")) == "It ran out of turns (12) before finishing.", "job reason from the listener")
 check(jobFailReason(jobOf("timeout")) == "It ran past its time limit.", "job reason timeout")
 check(jobFailReason(jobOf("failed")) == "It stopped before finishing.", "job reason fallback")
+for raw in ["Claude Code exited (code 1) without a result.", "Claude Code reported an error (error_during_execution).",
+            "Claude Code didn't start (unknown).", "Claude Code couldn't be started (EACCES)"] {
+  check(jobFailReason(jobOf("failed", error: raw)) == "It stopped before finishing.", "code word hidden: \(raw)")
+}
+check(jobFailReason(jobOf("failed", error: "The sandbox isn't available on this computer, so the job didn't start (nothing ran).")) == "The sandbox isn't available on this computer, so the job didn't start (nothing ran).", "plain bracket kept")
+check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before finishing.")) == "It reached the $5 budget before finishing.", "budget line kept")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
 
 if failed > 0 { exit(1) }

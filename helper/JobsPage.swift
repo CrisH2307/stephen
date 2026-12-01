@@ -42,11 +42,15 @@ let JOBS_LOADING = "Loading your jobs..."
 let JOBS_LIST_FAILED = "Couldn't load your jobs right now."
 let JOBS_EMPTY = "No jobs yet. Say \"start a job to\" and then the task."
 
-/** U9: why a failed job stopped, one line on its row. The listener writes job.error for people (src/jobs/runner.ts). */
+/** U9: why a failed job stopped, one line on its row. A listener line with a code word in brackets (src/jobs/runner.ts
+ * fallbacks, like "(error_during_execution)" or "(code 1)") gets the plain line instead. */
 func jobFailReason(_ job: JobRow) -> String? {
   guard jobFailed(job) else { return nil }
-  if !job.error.isEmpty { return job.error }
-  return job.status == "timeout" ? "It ran past its time limit." : "It stopped before finishing."
+  if job.status == "timeout" && job.error.isEmpty { return "It ran past its time limit." }
+  if job.error.isEmpty || job.error.range(of: #"\((code -?\d+|\w*_\w*|[A-Z][A-Z0-9]+|unknown)\)"#, options: .regularExpression) != nil {
+    return "It stopped before finishing."
+  }
+  return job.error
 }
 /** ADR-010: the longest edited request (src/jobs/spec.ts EDIT_REQUEST_MAX; a test keeps them equal), so it is never cut. */
 let JOB_EDIT_MAX = 440
@@ -179,7 +183,6 @@ private struct JobItem: View {
           .accessibilityHint(expanded ? "Hides the summary" : "Shows the summary")
           .accessibilityAddTraits(.isButton)
           if job.isRunning { QuietButton("Stop", destructive: true, action: stop).accessibilityLabel("Stop job: \(job.task)") }
-          // ADR-010: no Edit request while the job is queued or running; Stop is the only button then.
           else {
             QuietButton("Edit request", symbol: "pencil") { draft = job.request; editing = true }
               .accessibilityLabel("Edit the request of job: \(job.task)")
