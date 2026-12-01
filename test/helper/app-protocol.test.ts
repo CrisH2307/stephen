@@ -853,6 +853,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('if let s = model.jobStarted { Text(verbatim: s)');
     expect(item).toMatch(/if expanded \{[\s\S]*Text\(verbatim: "Name: \\\(job\.id\)"\)/);
     // jobFailReason itself is checked in test/helper/swift/activity/main.swift.
+    // Each kept reason start is still a line the listener writes, so a reworded line falls back, never leaks.
+    const listener = readFileSync('src/jobs/runner.ts', 'utf8') + readFileSync('src/lib/claude-failure.ts', 'utf8');
+    const starts = [...(jobs.match(/let JOB_PLAIN_REASONS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/\\\$/, '$'));
+    expect(starts.length).toBe(8);
+    for (const st of starts) expect(listener).toContain(st);
     expect(item).not.toMatch(/job\.turns/);
     expect(item).toContain('let reason = jobFailReason(job)');
     expect(item).toContain('if let r = reason { Text(verbatim: r)');
