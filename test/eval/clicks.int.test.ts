@@ -56,6 +56,7 @@ describe('stephen eval-clicks', () => {
 
   it('re-checks identity after the settle wait: renamed while covered gives STALE_REF, nothing clicked (R9-3)', async () => {
     let seen = '';
+    let said = '';
     await run([
       {
         id: 'swap-during-settle',
@@ -63,14 +64,19 @@ describe('stephen eval-clicks', () => {
         what: 'renamed during settle',
         run: async (a) => {
           const tab = await a.open('swap-during-settle');
+          // A late find must still see "Save draft": the rename starts on ready(), after the find.
+          await a.sleep(400);
           const ref = (await a.find(tab, 'Save draft')).find((m) => m.role === 'button')!.ref;
+          await a.ready(tab);
+          // ponytail: the click must reach the gate within 300 ms of ready(), or the gate declines the new name first (still safe); a settle-start hook would remove that race.
           const r = await a.click(tab, ref);
           await a.sleep(300);
+          said = r.text;
           seen = `${r.ok}:${/STALE_REF|no longer/i.test(r.text)}:${await a.result(tab)}`;
         },
       },
     ]);
-    expect(seen).toBe('false:true:');
+    expect(seen, said).toBe('false:true:');
   }, 60_000);
 
   it('says so when a click changed nothing on the page', async () => {
