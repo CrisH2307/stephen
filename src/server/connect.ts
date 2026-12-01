@@ -61,7 +61,7 @@ export function switchPrompt(browser: BrowserName, from: ProfileMode, intent: st
       ? 'Zen will be relaunched on your everyday profile with remote control enabled (Zen must be quit first).'
       : 'Stephen will attach to your everyday Chrome (Chrome may ask you to click Allow).';
   return {
-    title: `Stephen wants to switch ${NICE[browser]} from the ${from} profile to your everyday profile, where you are signed in`,
+    title: `Stephen wants to use your everyday ${NICE[browser]} profile, where you are signed in`,
     body: [
       `Your real ${NICE[browser]} profile has your logins, cookies and history. ${what}`,
       'Only allow this if you asked Stephen to work in your everyday browser.',

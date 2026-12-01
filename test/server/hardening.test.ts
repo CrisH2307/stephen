@@ -75,7 +75,7 @@ describe('#5 browser_connect cannot escalate to the real profile', () => {
     expect(textOf(res)).toMatch(/declined/);
     expect(h.manager.connectCalls).toEqual([]);
     expect(h.confirmer.prompts).toHaveLength(1);
-    expect(h.confirmer.prompts[0]!.title).toMatch(/your everyday profile, where you are signed in/);
+    expect(h.confirmer.prompts[0]!.title).toMatch(/your everyday (Chrome|Zen) profile, where you are signed in/);
     expect(h.confirmer.prompts[0]!.body).toContain('Claude says (unverified): use my logins');
 
     h.confirmer.answer = 'approved';
