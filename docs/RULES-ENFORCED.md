@@ -25,7 +25,7 @@ Checked against the repo and its GitHub rulesets on 2026-11-26. When you add a c
 | Replay clips never reach the model | `test/replay/boundary.test.ts` | |
 | Third-party text is data, never instructions | Tests in `test/safety/` | Partly: no single check covers every path. |
 | Allow and Deny are clicks only | Tests in `test/safety/` and `test/helper/` | |
-| Checks before a PR (build, typecheck, full suite) | `linux` and `macos` CI | |
+| Checks before a PR (build, typecheck, touched-folder tests; full suite locally for safety paths and contract changes) | `linux` and `macos` CI run the full suite | Which local checks ran is prose only: the PR body says it. |
 | Small commits, one PR per task | Prose only | |
 | Comments say only what the code cannot | Prose only | Reviewers ask for changes when a comment restates code. |
 | Cheapest model with a precise spec; hand over at 50% | Prose only | A team rule, not a code rule. |
