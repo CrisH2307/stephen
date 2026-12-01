@@ -30,6 +30,8 @@ assistant for the Mac. It runs on macOS 14 (Sonoma) or newer. Other systems are 
   npx vitest run test/helper   # also, if you changed helper/
   ```
 
+  Agents working on the owner's Mac follow the narrower rule in `AGENTS.md`, "Checks before a PR".
+
 - Run one test suite at a time.
 - CI runs on `linux` and `macos`. For a first-time contributor, a maintainer must approve the CI run before it starts.
 
