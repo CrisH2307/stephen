@@ -507,9 +507,17 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(said).toContain('Text(verbatim: bubble.text)');
     expect(said).not.toContain('bubble.detail');
     expect(said).not.toContain('bubble.source');
-    expect(said).toContain('.accessibilityLabel("You: \\(bubble.text)")');
+    expect(said).toContain('.accessibilityLabel(Text(verbatim: "You: " + bubble.text))');
     expect(client).not.toContain('heardLabel');
     expect(client).not.toContain('From: F5');
+  });
+
+  it('U7, U31: the Allow card title is never cut, and spoken labels read page and model text as is', () => {
+    const chat = read('Components/ChatThread.swift');
+    expect(chat).not.toMatch(/\.accessibilityLabel\("[^\n]*\\\(/);
+    const title = chat.split('\n').find((l) => l.includes('Text(verbatim: question.title)')) ?? '';
+    expect(title).not.toBe('');
+    expect(title).not.toContain('.lineLimit(');
   });
 
   it('R10a-5: Esc with a waiting question denies the first one (Ask box panel, Ask box view, main window Home)', () => {
