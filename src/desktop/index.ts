@@ -681,7 +681,7 @@ export function appPrompt(
     'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned — check that it is the app you expect.',
   };
   return {
-    title: `Stephen wants to open «${name}» (bundle id ${app.bundleId})`,
+    title: `Stephen wants to open the app «${name}» (${app.bundleId})`,
     body: [
       `App: ${clean(app.realPath, 300)}`,
       `Bundle id: ${app.bundleId}`,
@@ -725,7 +725,7 @@ export function everydayPrompt(browser: BrowserName, href: string, agent: boolea
 
 export function httpPrompt(href: string, host: string, intent: string): ConfirmPrompt {
   return {
-    title: `Stephen wants to open an insecure (http://) page on ${clean(host, 120)}`,
+    title: `Stephen wants to open a page on ${clean(host, 120)} that is not secure (http)`,
     body: [
       `Address: ${clean(href, 500)}`,
       'http:// pages are not encrypted: anyone on the network can read or change them. Prefer the https:// address when the site has one.',
