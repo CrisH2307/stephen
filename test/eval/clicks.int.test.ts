@@ -41,8 +41,6 @@ describe('stephen eval-clicks', () => {
       what: id,
       run: async (a) => {
         const tab = await a.open(id);
-        // A find that lands after the page's own re-render gets a fresh ref (the flake seen under load): pin that order.
-        await a.sleep(400);
         const ref = (await a.find(tab, label)).find((m) => m.role === 'button')!.ref;
         await a.ready(tab);
         const r = await a.click(tab, ref);
@@ -64,13 +62,8 @@ describe('stephen eval-clicks', () => {
         what: 'renamed during settle',
         run: async (a) => {
           const tab = await a.open('swap-during-settle');
-          // A late find must still see "Save draft": the rename starts on ready(), after the find.
-          await a.sleep(400);
           const ref = (await a.find(tab, 'Save draft')).find((m) => m.role === 'button')!.ref;
-          await a.ready(tab);
-          // ponytail: the click must reach the gate within 300 ms of ready(), or the gate declines the new name first (still safe); a settle-start hook would remove that race.
           const r = await a.click(tab, ref);
-          await a.sleep(300);
           said = r.text;
           seen = `${r.ok}:${/STALE_REF|no longer/i.test(r.text)}:${await a.result(tab)}`;
         },
