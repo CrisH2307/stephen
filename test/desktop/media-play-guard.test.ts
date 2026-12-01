@@ -17,7 +17,7 @@ const PRESSED = "Pressed the Mac's play/pause media key (the app playing sound r
 async function keyPath(audio: 'on' | 'silent' | 'no answer' | 'stale silent') {
   const fake = new FakeHelper();
   const bridge = new HelperBridge(fake);
-  if (audio === 'stale silent') fake.emit({ type: 'audio', playing: false, at: Date.now() });
+  await Promise.resolve(); // the bridge's first query is answered: silent
   fake.playing = audio === 'on' || audio === 'stale silent';
   fake.answerQueries = audio === 'on' || audio === 'silent';
   const mac = standardMac();

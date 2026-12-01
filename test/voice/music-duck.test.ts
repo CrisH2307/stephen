@@ -299,7 +299,7 @@ describe('"play" never pauses what is already playing (R45)', () => {
   it('the helper link: a stale "silent" value is not trusted when the query times out', async () => {
     const fake = new FakeHelper();
     const bridge = new HelperBridge(fake);
-    fake.emit({ type: 'audio', playing: false, at: Date.now() });
+    await Promise.resolve(); // the bridge's first query is answered: silent
     fake.answerQueries = false;
     fake.playing = true;
     expect(await bridge.media('play')).toEqual({ ok: false, reason: CANNOT_TELL });
