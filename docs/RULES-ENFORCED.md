@@ -2,7 +2,8 @@
 
 Each rule in `AGENTS.md`, and what stops a PR that breaks it today. "Prose only" means nothing checks it: an
 agent or a reviewer has to notice. Those rows are the queue for new checks (a rule with no enforcer drifts).
-Checked against the repo and its GitHub rulesets on 2026-11-26. When you add a check, change its row here.
+Checked against the repo and its GitHub rulesets on 2026-11-26; rows added since carry their own date in AGENTS.md.
+When you add a check, change its row here.
 
 | Rule | Enforced by | Notes |
 |---|---|---|
