@@ -388,7 +388,7 @@ private struct StatusRow: View {
         if collapsed {
           VStack(alignment: .leading, spacing: Space.s) {
             pill
-            railButton.padding(.leading, Space.s)
+            railButton.padding(.leading, Space.s - 4)  // centres the 28 pt button under the dot
           }
         } else {
           HStack(spacing: Space.s) {
