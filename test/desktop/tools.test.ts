@@ -5,7 +5,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config.js';
-import { Desktop, registerDesktopTools } from '../../src/desktop/index.js';
+import { appPrompt, Desktop, registerDesktopTools } from '../../src/desktop/index.js';
 import { parseDesktopConfig } from '../../src/desktop/config.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { Hub } from '../../src/server/hub.js';
@@ -170,6 +170,16 @@ describe('open_app', () => {
     expect(textOf(r)).toMatch(msg);
     expect(h.mac.opens()).toEqual([]);
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_app', outcome: 'denied', confirmation: answer });
+  });
+
+  it('the open app card has no long dashes in its title or body, for every rule', () => {
+    const app = { name: 'Steam', path: '/Applications/Steam.app', realPath: '/Applications/Steam.app', bundleId: 'com.valvesoftware.steam' };
+    const cards = [
+      appPrompt(app, intent, 'unlisted'),
+      appPrompt(app, intent, 'non-standard-location'),
+      appPrompt(app, intent, 'bad-signature', { ok: false, detail: 'x' }),
+    ];
+    for (const card of cards) expect(card.title + card.body).not.toMatch(/[—–]/);
   });
 
   it('desktop.allowedApps skips the question; desktop.blockedApps refuses', async () => {
