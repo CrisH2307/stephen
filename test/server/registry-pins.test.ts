@@ -87,7 +87,7 @@ const SCHEMA_SHA256: Record<string, string> = {
   open_app: '738441e6592ef91c180d448a3d98e294f4f3c250f1e4bc026c7eccd29c156c36',
   open_url: '8d56d078165fe84f2c4968f8ba0b8b882755daaa7c4f8522c9581e52c5d7258a',
   play_media: 'a9b222ec42b208613f2ae60e8c39a04bb58b94fb855edccc8d457dc44b8def29',
-  media_control: '10b54cbd22daf190d978f39b83cfa013707f08034cd945a949e81b2a86d90134',
+  media_control: 'abdbf57483ba365e8cdd8f3ff94808cfbd0536594637edb1a898f4ef389f4471',
   volume: '56cff3b50a29f97cff6da38c4745e03eed37a174b0472ea30e10089b2a4c2b0c',
   desktop_status: '1ca55c371632fbd8d1cf7d7b146c7abb2b0ea9805d5ef5e746241a2db2308cf8',
   canvas_due: '8f44c2dcc6f379640baf8ea97585d9141a56c74c2160cf0d24036a6ca8817f5c',

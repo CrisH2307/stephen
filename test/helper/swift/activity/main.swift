@@ -112,5 +112,12 @@ check(railStartStop(.starting)?.symbol == "stop.fill" && railStartStop(.starting
 check(railStartStop(.running(fromApp: true))?.symbol == "stop.fill" && railStartStop(.running(fromApp: true))?.label == "Stop Stephen", "rail: running from app")
 check(railStartStop(.running(fromApp: false)) == nil, "rail: running from Terminal")
 
+// R7: Activity says loading, failed or empty in words, never "nothing" before the read worked.
+check(activityState(auditOk: nil, rowCount: 0) == .loading, "activity loading")
+check(activityState(auditOk: nil, rowCount: 3) == .loading, "activity loading with old rows")
+check(activityState(auditOk: false, rowCount: 0) == .failed, "activity failed")
+check(activityState(auditOk: true, rowCount: 0) == .empty, "activity empty")
+check(activityState(auditOk: true, rowCount: 2) == .rows, "activity rows")
+
 if failed > 0 { exit(1) }
 print("ok")

@@ -167,6 +167,7 @@ final class AppModel: ObservableObject {
 
   @Published private(set) var audit: [AuditEntry] = []
   @Published private(set) var auditNotice: String? = nil
+  @Published private(set) var auditListOk: Bool? = nil
 
   @Published private(set) var accounts: [AccountRow] = []
   @Published private(set) var accountsNotice: String? = nil
@@ -807,8 +808,10 @@ final class AppModel: ObservableObject {
       if msg.type == "audit" {
         self.assign(\.audit, msg.auditEntries ?? [])
         self.assign(\.auditNotice, nil)
+        self.assign(\.auditListOk, true)
       } else {
         self.assign(\.auditNotice, plainFailure(msg.message, RECENT_ACTIONS_FAILED))
+        self.assign(\.auditListOk, false)
       }
     }
   }
