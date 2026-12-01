@@ -9,8 +9,9 @@
 ## Flow
 1. Work happens on a feature branch cut from `main`. Its PR targets **`qa`** (or its parent branch when stacked). A
    feature PR never targets `main`, so the Merge button cannot put untested work on `main`.
-2. The agent runs the full suite and the Swift compile on the branch and shows the result. The agent asks before a
-   commit and does not push or merge; the owner pushes the branch and merges the PR into `qa`.
+2. The agent runs the checks from `AGENTS.md` ("Checks before a PR") and the Swift compile on the branch and shows
+   the result. The agent asks before a commit and does not push or merge; the owner pushes the branch and merges the
+   PR into `qa`.
 3. The owner tests `qa` on the Mac: `git checkout qa && git pull && npm install && npm run build && node dist/cli.js
    install-helper`, then the batch's MAC-TEST-PLAN section.
 4. A failed check is fixed on its own feature branch (never on `qa` directly), with its own PR to `qa`, then retested.
