@@ -1,8 +1,8 @@
 // Stephen Helper: Jobs (UI-V4-IA-PLAN section 6.4). Intro line with the caution (R9), then Running (open), Failed
 // (open, never an accordion: a failed job is never hidden, however old), then the closed accordion Earlier (N) for
 // the rest. Each row: the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), the status in words, Stop on
-// running rows only (the owner's own click, as before). An open row: the job's own summary (labelled as written by
-// the job, so check it), turns, and Reveal in Finder for the output folder.
+// running rows only (the owner's own click, as before), and on a failed row one line saying why. An open row: the
+// job's own summary (labelled as written by the job, so check it), its name, and Reveal in Finder for the output folder.
 
 import AppKit
 import SwiftUI
@@ -42,8 +42,12 @@ let JOBS_LOADING = "Loading your jobs..."
 let JOBS_LIST_FAILED = "Couldn't load your jobs right now."
 let JOBS_EMPTY = "No jobs yet. Say \"start a job to\" and then the task."
 
-/** ADR-010: off while a job is queued or running; the line said next to the button then. */
-let JOB_EDIT_STOP_FIRST = "Stop the job first to change its request."
+/** U9: why a failed job stopped, one line on its row. The listener writes job.error for people (src/jobs/runner.ts). */
+func jobFailReason(_ job: JobRow) -> String? {
+  guard jobFailed(job) else { return nil }
+  if !job.error.isEmpty { return job.error }
+  return job.status == "timeout" ? "It ran past its time limit." : "It stopped before finishing."
+}
 /** ADR-010: the longest edited request (src/jobs/spec.ts EDIT_REQUEST_MAX; a test keeps them equal), so it is never cut. */
 let JOB_EDIT_MAX = 440
 
@@ -145,6 +149,7 @@ private struct JobItem: View {
   var body: some View {
     let s = jobStatusWord(job.status)
     let used = jobUsedText(job, now: Date().timeIntervalSince1970 * 1000.0)
+    let reason = jobFailReason(job)
     VStack(spacing: 0) {
       if !first { Rectangle().fill(t.line).frame(height: 1) }
       VStack(alignment: .leading, spacing: Space.s) {
@@ -158,6 +163,8 @@ private struct JobItem: View {
                   .fixedSize(horizontal: false, vertical: true)
                 if !used.isEmpty { Text(verbatim: used).font(TypeScale.secondary).foregroundColor(t.ink2) }
                 if let v = jobVersionText(job) { Text(verbatim: v).font(TypeScale.secondary).foregroundColor(t.ink2) }
+                if let r = reason { Text(verbatim: r).font(TypeScale.secondary).foregroundColor(t.ink).lineLimit(expanded ? nil : 2)
+                  .fixedSize(horizontal: false, vertical: true) }
               }
               Spacer(minLength: Space.m)
               StatusPill(s.word, kind: s.kind)
@@ -168,24 +175,23 @@ private struct JobItem: View {
           }
           .buttonStyle(.plain)
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel("\(job.task). \(s.word). \(used)")
+          .accessibilityLabel([job.task, s.word, reason ?? "", used].filter { !$0.isEmpty }.joined(separator: ". "))
           .accessibilityHint(expanded ? "Hides the summary" : "Shows the summary")
           .accessibilityAddTraits(.isButton)
           if job.isRunning { QuietButton("Stop", destructive: true, action: stop).accessibilityLabel("Stop job: \(job.task)") }
-          // [DEV REVIEW] ADR-010: Edit request is off while the job is queued or running (Stop is next to it).
-          QuietButton("Edit request", symbol: "pencil") { draft = job.request; editing = true }
-            .disabled(job.isRunning)
-            .accessibilityLabel("Edit the request of job: \(job.task)")
+          // ADR-010: no Edit request while the job is queued or running; Stop is the only button then.
+          else {
+            QuietButton("Edit request", symbol: "pencil") { draft = job.request; editing = true }
+              .accessibilityLabel("Edit the request of job: \(job.task)")
+          }
         }
-        if job.isRunning { Text(verbatim: JOB_EDIT_STOP_FIRST).font(TypeScale.secondary).foregroundColor(t.ink2) }
         if editing && !job.isRunning { editor }
         if expanded {
           if !job.summary.isEmpty { Text(verbatim: "Summary, written by the job").sectionLabelStyle(t) }
           Text(verbatim: bodyText).font(TypeScale.secondary).foregroundColor(t.ink).textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-          Text(verbatim: "\(job.turns) turns").font(TypeScale.secondary).foregroundColor(t.ink2)
           // ADR-010: the job's real id (an edited job's -v<N>), shown once it exists; the dialog never names it.
-          Text(verbatim: "Job \(job.id)").font(TypeScale.secondary).foregroundColor(t.ink2).textSelection(.enabled)
+          Text(verbatim: "Name: \(job.id)").font(TypeScale.secondary).foregroundColor(t.ink2).textSelection(.enabled)
           if !job.folder.isEmpty {
             QuietButton("Open output folder", symbol: "folder") {
               NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: job.folder)])
@@ -224,7 +230,6 @@ private struct JobItem: View {
 
   private var bodyText: String {
     if !job.summary.isEmpty { return job.summary }
-    if !job.error.isEmpty { return job.error }
     return job.isRunning ? "Still working. The summary appears here when it finishes." : "No summary."
   }
 }

@@ -113,5 +113,14 @@ check(activityState(auditOk: false, rowCount: 0) == .failed, "activity failed")
 check(activityState(auditOk: true, rowCount: 0) == .empty, "activity empty")
 check(activityState(auditOk: true, rowCount: 2) == .rows, "activity rows")
 
+// U9: a failed job's row says why in one line; other rows say nothing extra.
+func jobOf(_ status: String, error: String = "") -> JobRow {
+  return try! JSONDecoder().decode(JobRow.self, from: Data(#"{"id":"j","task":"t","status":"\#(status)","error":"\#(error)"}"#.utf8))
+}
+check(jobFailReason(jobOf("failed", error: "It ran out of turns (12) before finishing.")) == "It ran out of turns (12) before finishing.", "job reason from the listener")
+check(jobFailReason(jobOf("timeout")) == "It ran past its time limit.", "job reason timeout")
+check(jobFailReason(jobOf("failed")) == "It stopped before finishing.", "job reason fallback")
+check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
+
 if failed > 0 { exit(1) }
 print("ok")
