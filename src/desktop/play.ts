@@ -16,7 +16,7 @@
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
-import { isHubError } from '../errors.js';
+import { HubError, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { wrapUntrusted } from '../safety/index.js';
 import { clean, redactUrl } from '../safety/text.js';
@@ -181,7 +181,8 @@ export class MediaPlayer {
       if (pause.some((m) => m.role === 'button' && PAUSE_RE.test(m.name.trim()))) out = { state: 'playing' };
       else {
         const play = await hub.guarded(tab, () => hub.engine.find(page, tab, 'play', 10), 'find');
-        const btn = play.find((m) => m.role === 'button' && PLAY_RE.test(m.name.trim()));
+        const btns = play.filter((m) => m.role === 'button' && PLAY_RE.test(m.name.trim()));
+        const btn = btns.find((m) => /\bk\b/i.test(m.name)) ?? btns[0];
         if (btn) out = { state: 'paused', playRef: btn.ref };
       }
       await hub.noteReads(tab, page, ticket);
@@ -241,6 +242,7 @@ export class MediaPlayer {
       const res = await hub.withTab(tab, 'write', async () => {
         hub.assertNoDialog(tab);
         const el = await hub.describe(tab, page, ref);
+        if (!PLAY_RE.test(el.name.trim())) throw new HubError('STALE_REF', `${ref} is no longer a Play button`);
         return hub.action({ tool: TOOL, kind: 'click', tab, page, intent, ref, element: el, run: () => hub.engine.click(page, ref), done: `Clicked Play (${ref})` });
       });
       return res.isError ? { failed: 'the Play button was not clicked' } : 'clicked';
