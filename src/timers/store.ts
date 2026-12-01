@@ -17,6 +17,7 @@ export const MAX_TEXT = 200;
 export const MAX_WAKE_ITEMS = 5;
 export const LATE_DROP_MS = 12 * 3600 * 1000;
 const MAX_SET_TIMEOUT = 2 ** 31 - 1;
+export const TIMERS_UNREADABLE = "I can't read your saved timers, so I won't change them.";
 
 export interface TimerItem {
   id: string;
@@ -73,6 +74,8 @@ export class TimerStore {
   private timer: NodeJS.Timeout | null = null;
   private seq = 0;
   private started = false;
+  /** Set when timers.json exists but cannot be used: the store then never writes, so the owner's file is kept. */
+  private unreadable = false;
   readonly path: string;
   constructor(private readonly o: TimerStoreOptions) {
     this.path = join(o.home, TIMERS_FILE);
@@ -86,8 +89,10 @@ export class TimerStore {
   private load(): void {
     const r = readPrivateJsonFile(this.path);
     if ('missing' in r) return;
-    if ('error' in r) {
-      this.o.log?.(`timers file ${this.path} ${r.error} — starting with no timers`);
+    if ('error' in r || !Array.isArray((r.state as { items?: unknown } | null)?.items)) {
+      this.unreadable = true;
+      const why = 'error' in r ? r.error : 'is not a Stephen timers file';
+      this.o.log?.(`timers file ${this.path} ${why}; kept as is, timers are off until it is fixed`);
       return;
     }
     this.items = parseTimerItems(r.state);
@@ -95,6 +100,7 @@ export class TimerStore {
   }
 
   private save(): void {
+    if (this.unreadable) return;
     try {
       writePrivateJsonFileSync(this.path, { version: 1, items: this.items });
     } catch (e) {
@@ -107,6 +113,7 @@ export class TimerStore {
   }
 
   add(kind: TimerItem['kind'], dueAt: number, text: string, durationMs?: number, wake = false): TimerItem | { error: string } {
+    if (this.unreadable) return { error: TIMERS_UNREADABLE };
     if (this.items.length >= MAX_TIMERS) return { error: `I can only keep ${MAX_TIMERS} timers and reminders. Cancel one first.` };
     if (wake && this.items.filter((i) => i.wake).length >= MAX_WAKE_ITEMS) {
       return { error: `That's ${MAX_WAKE_ITEMS} set by "Hey Stephen" already. Hold F5 to set more.` };
@@ -162,8 +169,6 @@ export class TimerStore {
     const now = this.now();
     const due = this.items.filter((i) => i.dueAt <= now);
     if (due.length) {
-      this.items = this.items.filter((i) => i.dueAt > now);
-      this.save();
       const fired = due.filter((i) => now - i.dueAt <= LATE_DROP_MS).map((i) => ({ ...i, late: now - i.dueAt > 60_000 }));
       if (fired.length) {
         try {
@@ -172,6 +177,10 @@ export class TimerStore {
           this.o.log?.(`timer alert failed (${(e as Error).message})`);
         }
       }
+      // ponytail: deleted after the alert, so a crash in between says it again on start; twice beats never for a reminder.
+      const ids = new Set(due.map((i) => i.id));
+      this.items = this.items.filter((i) => !ids.has(i.id));
+      this.save();
     }
     this.arm();
   }
