@@ -122,7 +122,7 @@ describe('listener: joins a request that stopped on "and" / "then" / "um"', () =
     await t.listener.run();
     expect(t.runner.prompts).toEqual(['open notion and play some lofi']);
     expect(t.chimes.played.filter((c) => c === 'wake')).toHaveLength(2); // "still listening" chime
-    expect(t.lines).toContain('Heard "open notion and" — still listening…');
+    expect(t.lines).toContain('Heard "open notion and": still listening…');
     expect(t.lines).toContain('Heard: "open notion and play some lofi"');
   });
 
