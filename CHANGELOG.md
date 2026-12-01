@@ -13,6 +13,8 @@ What changed in each release, in plain words for the people who use Stephen.
 ### Changed
 - "Play" never pauses what is already playing. If the Mac is already making sound, Stephen presses nothing and says so.
 - The Allow cards have plain titles. An app card still shows the app id, so a fake app is easy to spot.
+- The card that asks before opening an app reads in plain sentences.
+- The Activity page says when it is loading, says when it could not load with a Try again button, and says it is empty only after a good read.
 - When Gmail, Canvas, Google Calendar or Notion is not connected, Stephen says so in one short sentence and points to Settings, Connected. It gives the steps when you ask how.
 - Doctor, in Terminal and in the app, marks optional fixes with "!" and ends with "Stephen works" when nothing blocks it.
 - The setup sheet says "Almost set" and names the permission that is still off, instead of "You're set".
