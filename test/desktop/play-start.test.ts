@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
+import type { ElementInfo } from '../../src/types.js';
 import { element } from '../server/fakes.js';
 import { setupDesktop, standardMac, textOf } from './fakes.js';
 import { initialData, page, video } from './media-fixtures.js';
@@ -170,11 +171,11 @@ describe('play_media fallback: the search page and the first result', () => {
       hiddenOmitted: 0,
       truncated: false,
     }));
-    const playerDescribe = h.engine.describe.getMockImplementation()!;
+    const playerDescribe = h.engine.describe.getMockImplementation() as (pg: Page, ref: string) => Promise<ElementInfo>;
     h.engine.describe.mockImplementation(async (pg: Page, ref: string) =>
       ref.endsWith(':e5') ? element(ref, { role: 'link', tag: 'a', name: label, text: null, href: WATCH, frameUrl: results }) : playerDescribe(pg, ref),
     );
-    const playerClick = h.engine.click.getMockImplementation()!;
+    const playerClick = h.engine.click.getMockImplementation() as (pg: Page, ref: string) => Promise<void>;
     h.engine.click.mockImplementation(async (pg: Page, ref: string) => {
       if (ref.endsWith(':e5')) await (pg as unknown as { goto(u: string): Promise<unknown> }).goto(WATCH);
       else await playerClick(pg, ref);
