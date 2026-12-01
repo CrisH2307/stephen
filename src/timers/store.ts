@@ -169,8 +169,6 @@ export class TimerStore {
     const now = this.now();
     const due = this.items.filter((i) => i.dueAt <= now);
     if (due.length) {
-      this.items = this.items.filter((i) => i.dueAt > now);
-      this.save();
       const fired = due.filter((i) => now - i.dueAt <= LATE_DROP_MS).map((i) => ({ ...i, late: now - i.dueAt > 60_000 }));
       if (fired.length) {
         try {
@@ -179,6 +177,10 @@ export class TimerStore {
           this.o.log?.(`timer alert failed (${(e as Error).message})`);
         }
       }
+      // ponytail: deleted after the alert, so a crash in between says it again on start; twice beats never for a reminder.
+      const ids = new Set(due.map((i) => i.id));
+      this.items = this.items.filter((i) => !ids.has(i.id));
+      this.save();
     }
     this.arm();
   }

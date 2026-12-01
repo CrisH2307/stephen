@@ -175,6 +175,36 @@ describe('store and router', () => {
     expect('error' in ok.store.add('timer', NOW + MIN, 'tea')).toBe(false);
   });
 
+  it('a timer leaves the file only after its alert ran', () => {
+    const home = fresh();
+    const clock = { t: NOW };
+    let onDiskDuringAlert: string[] = [];
+    let added = '';
+    const store: TimerStore = new TimerStore({
+      home,
+      now: () => clock.t,
+      onFire: () => {
+        onDiskDuringAlert = new TimerStore({ home, now: () => clock.t }).list().map((i) => i.text);
+        added = (store.add('timer', NOW + 60 * MIN, 'later') as { id: string }).id;
+      },
+    });
+    store.add('reminder', NOW + MIN, 'stretch');
+    store.start();
+    clock.t = NOW + MIN;
+    store.tick();
+    store.stop();
+    expect(onDiskDuringAlert).toEqual(['stretch']);
+    expect(new TimerStore({ home }).list().map((i) => i.id)).toEqual([added]);
+
+    const home2 = fresh();
+    const throwing = new TimerStore({ home: home2, now: () => clock.t, onFire: () => { throw new Error('speaker gone'); } });
+    throwing.add('timer', clock.t, 'tea');
+    throwing.start();
+    throwing.stop();
+    expect(throwing.list()).toEqual([]);
+    expect(new TimerStore({ home: home2 }).list()).toEqual([]);
+  });
+
   it('text helpers', () => {
     expect(durationText(90 * MIN)).toBe('1 hour 30 minutes');
     expect(durationText(45_000)).toBe('45 seconds');
