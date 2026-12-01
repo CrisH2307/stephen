@@ -326,4 +326,14 @@ describe('stephen accounts', () => {
     expect(out[1]).toBe('Due in the next 7 days: 2 (1 already done).');
     expect(await runAccountsCli(['nope'], env)).toBe(2);
   });
+
+  it('test canvas with a token but no address prints the plain setup line, not the model notice', async () => {
+    const { runAccountsCli } = await import('../../src/connect/accounts-cli.js');
+    const f = join(tmp, 'env-cli-no-url');
+    writeFileSync(f, `CANVAS_API=${TOKEN}\n`, { mode: 0o600 });
+    const err: string[] = [];
+    expect(await runAccountsCli(['test', 'canvas'], { out: () => {}, err: (l: string) => err.push(l), secrets: { platform: 'linux' as const, envFile: f }, accounts: {} })).toBe(1);
+    expect(err.join('\n')).toContain('Canvas is not set up yet. Set "accounts"');
+    expect(err.join('\n')).not.toContain('Tell the user');
+  });
 });
