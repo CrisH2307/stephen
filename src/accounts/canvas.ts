@@ -19,6 +19,8 @@ export const CANVAS_URL_MISSING = notConnected(
   'they set "accounts": {"canvas": {"url": "https://<their school>.instructure.com"}} in ~/.stephen/config.json (or CANVAS_URL in Stephen\'s .env).',
   'try the Canvas website',
 );
+/** The same setup step, for `stephen accounts test canvas` (printed to the person in Terminal, not read by the model). */
+export const CANVAS_URL_STEPS = 'Canvas is not set up yet. Set "accounts": {"canvas": {"url": "https://<your school>.instructure.com"}} in ~/.stephen/config.json (or CANVAS_URL in Stephen\'s .env).';
 
 /** The parts of a planner item Stephen uses (Canvas returns many more). */
 export interface PlannerItem {
