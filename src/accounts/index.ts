@@ -25,7 +25,7 @@ import { CanvasClient, CANVAS_URL_MISSING, clampDays, formatAnnouncements, forma
 import { parseAccountsConfig, type AccountsConfig } from './config.js';
 import { AccountHttpError, ApiClient, type FetchFn } from './http.js';
 import { MAX_QUERY_CHARS, MAX_TODOS, NO_TODO_DATABASE, NotionClient, formatSearch } from './notion.js';
-import { accountBlock, field } from './result.js';
+import { accountBlock, field, notConnected } from './result.js';
 import { WEATHER_ORIGIN, fetchWeather, formatWeather, type WeatherDay } from './weather.js';
 import { GMAIL_LABEL_RE, lookupGmailToken, lookupSecret, type SecretDeps, type SecretName } from './secrets.js';
 import { GMAIL_ID_RE, GmailAccess, GmailClient, GmailQueryError, MAX_DAYS as GMAIL_MAX_DAYS, MAX_FROM_CHARS, MAX_SEARCH, MAX_SUBJECT_CHARS, WAKE_MAIL_FOOTER, WAKE_MAIL_READ_NOTICE, buildGmailQuery, formatMessage, formatSearchLine, formatWakeSearchLine } from './gmail.js';
@@ -95,7 +95,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
     let client: CanvasClient | null = null;
     const canvas = async (): Promise<CanvasClient> => {
       if (client) return client;
-      const token = await secret('canvas-token', 'Canvas is not connected yet: the user should put CANVAS_API=<access token> in Stephen\'s .env file (or the Keychain item "stephen-canvas"). Tell them that; do not try the Canvas website instead.');
+      const token = await secret('canvas-token', notConnected('Canvas is not connected yet.', 'they put CANVAS_API=<access token> in Stephen\'s .env file (or the Keychain item "stephen-canvas").', 'try the Canvas website'));
       const url = cfg.canvas.url ?? (await lookupSecret('canvas-url', deps.secrets)).value;
       if (!url) throw new NoticeError(CANVAS_URL_MISSING);
       client = new CanvasClient({ origin: url, token, ...(deps.fetch ? { fetch: deps.fetch } : {}), ...(deps.allowLoopbackHttp ? { allowLoopbackHttp: true } : {}) });
@@ -177,7 +177,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
         range: z.enum(['today', 'tomorrow', 'week']).optional().describe('today (default) = from now to midnight, tomorrow, or week = the next 7 days.'),
       },
       async ({ range }) => {
-        const feed = await secret('calendar-ics', 'Google Calendar is not connected yet: the user should put GOOGLE_CALENDAR_ICS=<the calendar\'s "Secret address in iCal format"> in Stephen\'s .env file (Google Calendar → Settings → the calendar → Integrate calendar). Tell them that; do not open the Calendar website instead.');
+        const feed = await secret('calendar-ics', notConnected('Google Calendar is not connected yet.', 'they put GOOGLE_CALENDAR_ICS=<the calendar\'s "Secret address in iCal format"> in Stephen\'s .env file (Google Calendar → Settings → the calendar → Integrate calendar).', 'open the Calendar website'));
         let where: { origin: string; path: string };
         try {
           where = calendarFeed(feed);
@@ -199,8 +199,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
 
   // ═════════════════════════════ Notion (internal integration token) ═════════════════════════════
   if (cfg.notion.enabled) {
-    const SETUP =
-      'Notion is not connected yet: the user should put NOTION_API=<internal integration token> in Stephen\'s .env file (or the Keychain item "stephen-notion"), and share the to-do database with the integration (database ⋯ menu → Connections). Tell them that; do not open the Notion website instead.';
+    const SETUP = notConnected('Notion is not connected yet.', 'they put NOTION_API=<internal integration token> in Stephen\'s .env file (or the Keychain item "stephen-notion"), and share the to-do database with the integration (database ⋯ menu → Connections).', 'open the Notion website');
     let client: NotionClient | null = null;
     const notion = async (): Promise<NotionClient> => {
       if (client) return client;
@@ -262,7 +261,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
     /** `serve --trust wake` (docs/REVIEW-7.md R7-2): who and when only, no reading. */
     const wake = hub.deps.trust === 'wake';
     const CONNECT = (label: string) =>
-      `The user should run \`stephen connect gmail ${label}\` in Terminal (it opens Google's sign-in once${cfg.gmail.clientId ? '' : '; first set accounts.gmail.clientId in config.json to their Google Cloud OAuth client id'}). Tell them that; do not open the Gmail website instead.`;
+      `Tell the user that in one short plain sentence, and that the steps are in Stephen's window under Settings, Connected. Do not say file names, keys or commands unless they ask how. If they ask how: they run \`stephen connect gmail ${label}\` in Terminal (it opens Google's sign-in once${cfg.gmail.clientId ? '' : '; first set accounts.gmail.clientId in config.json to their Google Cloud OAuth client id'}). Do not open the Gmail website instead.`;
     const access = new Map<string, GmailAccess>();
     /** `<label>:<id>` of every message gmail_search returned (oldest first, capped). */
     const listed = new Set<string>();
