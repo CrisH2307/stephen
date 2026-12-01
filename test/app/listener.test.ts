@@ -19,7 +19,7 @@ import { Assistant, type CommandReport } from '../../src/voice/assistant.js';
 import type { AudioSource } from '../../src/voice/audio.js';
 import { historyRecorder } from '../../src/voice/command-log.js';
 import { parseVoiceConfig } from '../../src/voice/config.js';
-import { HelperBridge, assistantHooks } from '../../src/voice/helper-link.js';
+import { HelperBridge, MAKING_SOUND, assistantHooks } from '../../src/voice/helper-link.js';
 import { Listener } from '../../src/voice/listener.js';
 import { MemoryRouter } from '../../src/voice/memory-router.js';
 import { FakeHelper, FakeRunner, FakeTranscriber, FakeVad, FRAME, SPEECH, ScriptedSpotter } from '../voice/fakes.js';
@@ -217,6 +217,9 @@ describe('typed chat in the listener queue', () => {
     t.fake.playing = true;
     expect(await press('pause')).toEqual({ ok: true });
     expect(t.fake.sent.filter((c) => c.type === 'media_key')).toEqual([{ type: 'media_key', key: 'next' }, { type: 'media_key', key: 'play_pause' }]);
+    // play presses it only while the Mac is silent (R45); the refusal crosses app.sock word for word.
+    expect(await press('play')).toEqual({ ok: false, reason: MAKING_SOUND });
+    t.fake.playing = false;
     t.fake.mediaKeyAnswer = { ok: false, message: 'Stephen Helper needs the Accessibility permission' };
     expect(await press('play')).toEqual({ ok: false, reason: 'Stephen Helper needs the Accessibility permission' });
   });
