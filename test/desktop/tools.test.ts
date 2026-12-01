@@ -179,7 +179,7 @@ describe('open_app', () => {
       appPrompt(app, intent, 'non-standard-location'),
       appPrompt(app, intent, 'bad-signature', { ok: false, detail: 'x' }),
     ];
-    for (const card of cards) expect(card.title + card.body).not.toMatch(/[—–]/);
+    for (const card of cards) expect(card.title + card.body).not.toMatch(/[\u2014\u2013]/);
   });
 
   it('desktop.allowedApps skips the question; desktop.blockedApps refuses', async () => {
