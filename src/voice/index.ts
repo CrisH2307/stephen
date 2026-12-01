@@ -32,6 +32,7 @@ import { ProposalStore } from '../memory/proposals.js';
 import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
 import { DialogConfirmer } from '../safety/confirm.js';
+import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
 import { newServeInstance, serveLockPath, sweepServeLocks } from '../server/instance.js';
 import { commandFilePath, toolLogPath } from '../server/tool-log.js';
 import { buildReport, formatReport } from '../telemetry/cli.js';
@@ -445,6 +446,22 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       return 0;
     } catch (e) {
       err((e as Error).message);
+      return 1;
+    }
+  }
+
+  // Two listeners would run every command twice (NFR section 4). A `--text` one-shot runs next to a listener by design.
+  if (args.text === null && !args.dryRun) {
+    let free: boolean;
+    try {
+      free = claimListenLock(home);
+    } catch (e) {
+      console.error(`[stephen] listen lock: ${(e as Error).message}`);
+      err(LISTEN_LOCK_FAILED);
+      return 1;
+    }
+    if (!free) {
+      err(ALREADY_LISTENING);
       return 1;
     }
   }
