@@ -42,15 +42,16 @@ let JOBS_LOADING = "Loading your jobs..."
 let JOBS_LIST_FAILED = "Couldn't load your jobs right now."
 let JOBS_EMPTY = "No jobs yet. Say \"start a job to\" and then the task."
 
-/** U9: why a failed job stopped, one line on its row. A listener line with a code word in brackets (src/jobs/runner.ts
- * fallbacks, like "(error_during_execution)" or "(code 1)") gets the plain line instead. */
+/** The starts of the plain failure lines the listener writes (src/jobs/runner.ts, src/lib/claude-failure.ts). Its
+ * other lines carry code words or tool ids, so they never reach the row. */
+let JOB_PLAIN_REASONS = ["It ran out of turns", "It reached the $", "The sandbox isn't available", "I can't find Claude Code",
+                         "Claude Code is signed out", "Claude is busy", "I can't reach Claude", "You've reached your Claude plan limit"]
+
+/** U9: why a failed job stopped, one line on its row. */
 func jobFailReason(_ job: JobRow) -> String? {
   guard jobFailed(job) else { return nil }
-  if job.status == "timeout" && job.error.isEmpty { return "It ran past its time limit." }
-  if job.error.isEmpty || job.error.range(of: #"\((code -?\d+|\w*_\w*|[A-Z][A-Z0-9]+|unknown)\)"#, options: .regularExpression) != nil {
-    return "It stopped before finishing."
-  }
-  return job.error
+  if JOB_PLAIN_REASONS.contains(where: { job.error.hasPrefix($0) }) { return job.error }
+  return job.status == "timeout" ? "It ran past its time limit." : "It stopped before finishing."
 }
 /** ADR-010: the longest edited request (src/jobs/spec.ts EDIT_REQUEST_MAX; a test keeps them equal), so it is never cut. */
 let JOB_EDIT_MAX = 440
