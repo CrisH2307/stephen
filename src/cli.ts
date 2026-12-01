@@ -69,7 +69,7 @@ import {
 export const NODE_RANGE = '^20.19.0 || >=22.12.0';
 const MIN_CHROME = 144;
 
-const HELP = `stephen ${packageVersion()} — lets Claude use your Mac's browsers (Zen and Chrome), from Claude Code or by voice
+const HELP = `stephen ${packageVersion()}: lets Claude use your Mac's browsers (Zen and Chrome), from Claude Code or by voice
 
 Usage:
   stephen [serve]        Run the MCP server on stdio (what Claude Code starts; tools are mcp__stephen__*)
@@ -156,7 +156,7 @@ export async function startConfigCheck(env: NodeJS.ProcessEnv = process.env): Pr
 }
 
 async function serve(argv: string[] = []): Promise<void> {
-  // stdout carries MCP JSON-RPC only — route all console output to stderr before anything can log.
+  // stdout carries MCP JSON-RPC only: route all console output to stderr before anything can log.
   console.log = console.error.bind(console);
   console.info = console.error.bind(console);
   console.debug = console.error.bind(console);
@@ -446,7 +446,7 @@ export async function doctor(network = false, json = false): Promise<number> {
       ok: true,
       info: true,
       label: 'Zen mode',
-      detail: `${cfg.zen.mode} · launch: ${zenAttach ? 'never' : 'auto'}${zenAttach ? ` — ${ZEN_ATTACH_ONLY_LABEL}` : cfg.zen.mode === 'agent' ? ' — Stephen starts a separate agent Zen window' : ' — Stephen relaunches Zen on your profile when Zen is quit'}`,
+      detail: `${cfg.zen.mode} · launch: ${zenAttach ? 'never' : 'auto'}${zenAttach ? `: ${ZEN_ATTACH_ONLY_LABEL}` : cfg.zen.mode === 'agent' ? '. Stephen starts a separate agent Zen window' : '. Stephen relaunches Zen on your profile when Zen is quit'}`,
     });
     if (cfg.zen.mode === 'real') {
       const prof = await tryCall(() => resolveZenRealProfile(cfg!));
@@ -471,11 +471,11 @@ export async function doctor(network = false, json = false): Promise<number> {
         add({
           ok: false,
           label: 'Stephen-ready Zen running',
-          detail: 'no — Zen is open normally (without Stephen access)',
+          detail: 'no: Zen is open normally (without Stephen access)',
           fix: `${ZEN_WHY_LAUNCHER} Quit Zen (⌘Q) and reopen it for Stephen. ${openHint} Your tabs come back if Zen restores your previous session.`,
         });
       } else {
-        add({ ok: true, info: true, label: 'Stephen-ready Zen running', detail: `no — Zen is not open. ${zenAttach ? openHint : 'Stephen starts it when needed (launch: auto).'}` });
+        add({ ok: true, info: true, label: 'Stephen-ready Zen running', detail: `no: Zen is not open. ${zenAttach ? openHint : 'Stephen starts it when needed (launch: auto).'}` });
       }
       add({ ok: true, info: true, label: 'Zen running normally (without Stephen access)', detail: running && readiness === 'none' ? 'yes' : 'no' });
       add({
@@ -489,7 +489,7 @@ export async function doctor(network = false, json = false): Promise<number> {
           ok: !running || readiness !== 'none',
           label: 'Zen is not running (real-profile mode, launch: auto)',
           detail: running ? 'Zen is running' : 'not running',
-          fix: 'Quit Zen (⌘Q) before Stephen connects — it relaunches Zen with remote control on your profile.',
+          fix: 'Quit Zen (⌘Q) before Stephen connects: it relaunches Zen with remote control on your profile.',
         });
       }
     } else {
