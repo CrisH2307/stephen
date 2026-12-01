@@ -45,6 +45,8 @@ export interface ServerDeps {
    * and when only, and refuse to read a message (src/accounts/index.ts). Absent: trusted.
    */
   trust?: 'wake';
+  /** Tests: an action or private-read tool that returns without a gate decision throws instead of only auditing. */
+  strictGateDecisions?: boolean;
 }
 
 /**
