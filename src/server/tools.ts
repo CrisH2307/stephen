@@ -221,7 +221,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
   );
 
   tool(
-    'publicRead',
+    'action',
     'browser_connect',
     'Connect a browser',
     'Connect to Chrome or Zen explicitly (other tools also connect on demand), in the profile mode the user configured. mode "agent" (a separate Stephen profile) is always allowed. mode "real" (the user\'s everyday profile) is only possible if the user configured it; switching a connected browser from agent to real asks the user first. Returns the browser status and its open tabs. If it fails, relay the error\'s instructions to the user.',
@@ -238,6 +238,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         await hub.audit({ tool: 'browser_connect', browser, args: { mode: mode ?? null }, outcome: 'denied', error: 'real profile not configured', ...(intent ? { intent } : {}) });
         throw new HubError('DENIED', d.message);
       }
+      const g = await gate().check({ kind: 'connect', tool: 'browser_connect', browser, tab: 'new', pageUrl: 'about:blank', intent: intent ?? '' });
+      if (!g.allowed) throw hub.denied(g, 'about:blank');
       let confirmation: AuditEntry['confirmation'] = 'not-needed';
       if (d.verdict === 'confirm') {
         const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent));
@@ -347,7 +349,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
   );
 
   tool(
-    'publicRead',
+    'action',
     'tab_focus',
     'Focus a tab',
     'Brings a tab to the front in its browser window and makes it the current tab. Returns its title and URL.',
@@ -355,6 +357,9 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     ACT,
     async ({ tab }) =>
       hub.withTab(tab, 'write', async () => {
+        const urlBefore = safeUrl(await hub.page(tab));
+        const g = await gate().check(hub.baseRequest('tab_focus', 'tab_focus', tab, urlBefore, ''));
+        if (!g.allowed) throw hub.denied(g, urlBefore);
         await manager.focusTab(tab);
         const page = await hub.page(tab);
         const pending = hub.dialogs.get(tab);
