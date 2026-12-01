@@ -388,7 +388,7 @@ private struct StatusRow: View {
         if collapsed {
           VStack(alignment: .leading, spacing: Space.s) {
             pill
-            railButton.padding(.leading, Space.s - 4)  // centres the 28 pt button under the dot
+            railButton.padding(.leading, Space.s - 4)
           }
         } else {
           HStack(spacing: Space.s) {
@@ -420,7 +420,7 @@ private struct StatusRow: View {
     case .starting, .running(fromApp: true):
       QuietButton("Stop") { problem = nil; control.stop { problem = $0 } }
     case .running(fromApp: false):
-      // Started in Terminal: only Ctrl-C there stops it (StephenControl.stop refuses).
+      // Started in Terminal: only Control C there stops it (StephenControl.stop refuses).
       terminalMark
     }
   }
