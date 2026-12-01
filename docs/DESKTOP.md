@@ -167,8 +167,8 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    - **Not attached:** returns the search URL with a clear note: the results are up for the user to pick,
      and attaching Zen ("Zen for Stephen") lets Stephen start videos hands-free. Never "I can't".
 6. **Result** (short, for a spoken reply): `Playing on YouTube in Zen — tab z1.` plus the title, channel
-   and length inside `<untrusted_web_content source="youtube">`. `"<title>" — <channel> (<duration>)` is
-   page-controlled text, so it is wrapped like every other page text (and can't close the wrapper).
+   and length inside `<untrusted_web_content source="youtube">`. The title, channel and length text is
+   page-controlled, so it is wrapped like every other page text (and can't close the wrapper).
 
 Why not let the model search and click: that took 4 to 6 model turns (search page, snapshot, pick, click,
 check) with a big snapshot in context, and failed outright when Zen wasn't attached (`open -a` gives no tab).
