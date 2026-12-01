@@ -34,6 +34,9 @@ export const PTT_NEEDS_HELPER =
 export const AUDIO_QUERY_WAIT_MS = 300;
 /** How long to wait for the helper's `media_key_done` (an older helper never answers). */
 export const MEDIA_KEY_WAIT_MS = 1500;
+/** Why "play" pressed nothing: the only media key is a toggle, so on sound it would pause (R45). */
+export const MAKING_SOUND = 'The Mac is already making sound, so nothing was pressed.';
+export const CANNOT_TELL = 'Could not tell if the Mac is making sound, so nothing was pressed.';
 export type { MediaKeyAction };
 
 export class HelperBridge {
@@ -119,16 +122,21 @@ export class HelperBridge {
    */
   queryAudio(waitMs: number = AUDIO_QUERY_WAIT_MS): Promise<boolean> {
     if (!this.connected) return Promise.resolve(false);
+    return this.askAudio(waitMs).then((v) => v ?? this.playing ?? false);
+  }
+
+  /** A fresh `audio` answer, or null when none came within `waitMs`. */
+  private askAudio(waitMs: number): Promise<boolean | null> {
     return new Promise((resolve) => {
       let settled = false;
-      const finish = (v: boolean) => {
+      const finish = (v: boolean | null) => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         off();
         resolve(v);
       };
-      const timer = setTimeout(() => finish(this.playing ?? false), waitMs);
+      const timer = setTimeout(() => finish(null), waitMs);
       const off = this.link.on('audio', (e) => finish(e.playing));
       this.link.send({ type: 'query_audio' });
     });
@@ -136,11 +144,16 @@ export class HelperBridge {
 
   /**
    * Press a Mac media key through the helper (issue #205) and wait for its answer. `pause` presses play/pause only
-   * while sound is playing (the key is a toggle: on silence it would start the music).
+   * while sound is playing (the key is a toggle: on silence it would start the music). `play` presses it only on a
+   * fresh "silent" answer: on sound it would pause, and a stale value can be wrong.
    */
   async media(action: MediaKeyAction, waitMs: number = MEDIA_KEY_WAIT_MS): Promise<{ ok: true } | { ok: false; reason: string }> {
     if (!this.connected) return { ok: false, reason: "Stephen Helper isn't connected" };
     if (action === 'pause' && !(await this.queryAudio())) return { ok: false, reason: 'nothing is playing' };
+    if (action === 'play') {
+      const sound = await this.askAudio(AUDIO_QUERY_WAIT_MS);
+      if (sound !== false) return { ok: false, reason: sound ? MAKING_SOUND : CANNOT_TELL };
+    }
     const key: MediaKey = action === 'next' || action === 'previous' ? action : 'play_pause';
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
