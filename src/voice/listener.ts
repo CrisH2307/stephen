@@ -889,7 +889,7 @@ export class Listener {
         lat?.end(id, 'no_speech');
         return 'error';
       }
-      this.d.status(`Heard: "${text}". Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
+      this.d.status(`Heard: "${text}", over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
       lat?.end(id, 'error');
       await this.auditMedia({ verb: null }, 'denied', 'not a media command over sound (hold F5)', id);
       await previous;

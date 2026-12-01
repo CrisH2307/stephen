@@ -446,7 +446,7 @@ export async function doctor(network = false, json = false): Promise<number> {
       ok: true,
       info: true,
       label: 'Zen mode',
-      detail: `${cfg.zen.mode} · launch: ${zenAttach ? 'never' : 'auto'}${zenAttach ? `: ${ZEN_ATTACH_ONLY_LABEL}` : cfg.zen.mode === 'agent' ? '. Stephen starts a separate agent Zen window' : '. Stephen relaunches Zen on your profile when Zen is quit'}`,
+      detail: `${cfg.zen.mode} · launch: ${zenAttach ? 'never' : 'auto'}${zenAttach ? `, ${ZEN_ATTACH_ONLY_LABEL}` : cfg.zen.mode === 'agent' ? '. Stephen starts a separate agent Zen window' : '. Stephen relaunches Zen on your profile when Zen is quit'}`,
     });
     if (cfg.zen.mode === 'real') {
       const prof = await tryCall(() => resolveZenRealProfile(cfg!));
