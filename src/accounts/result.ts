@@ -123,3 +123,8 @@ export function accountBlock(source: PrivateDataSource | 'weather', header: stri
     (footer ? `\n${footer}` : '')
   );
 }
+
+/** A "not connected" notice: one plain sentence for the person; file names, keys and commands only when they ask how. */
+export function notConnected(what: string, how: string, instead: string): string {
+  return `${what} Tell the user that in one short plain sentence, and that the steps are in Stephen's window under Settings, Connected. Do not say file names, keys or commands unless they ask how. If they ask how: ${how} Do not ${instead} instead.`;
+}
