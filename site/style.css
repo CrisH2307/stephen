@@ -1,5 +1,5 @@
 /* Stephen site. A calm light look: paper, outlined cards, one yellow accent.
-   One file, Mac system fonts only, no outside requests, no tracking. */
+   One stylesheet, one self-hosted font (Inter, SIL OFL), no outside requests, no tracking. */
 :root {
   --paper: #FBF8F1; --dots: #E2DBC9; --card: #FFFFFF;
   --ink: #15151A; --ink-2: #4A4A57;
@@ -7,18 +7,18 @@
   --blue: #1F4FC4; --on-blue: #FFFFFF;
   --edge: 2px solid var(--ink);
   --ease: cubic-bezier(.16, 1, .3, 1);
-  --head: "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   color-scheme: light;
 }
+@font-face { font-family: Inter; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--ink-2) var(--paper); }
 body {
   margin: 0; color: var(--ink); background-color: var(--paper);
-  font: 17px/1.6 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font: 17px/1.6 Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 ::selection { background: var(--yellow); color: var(--ink); }
-h1, h2 { font-family: var(--head); font-weight: 700; letter-spacing: -0.015em; line-height: 1.12; margin: 0; text-wrap: balance; }
+h1, h2 { font-weight: 700; letter-spacing: -0.015em; line-height: 1.12; margin: 0; text-wrap: balance; }
 p { margin: 0; text-wrap: pretty; }
 a { color: var(--blue); text-underline-offset: 3px; text-decoration-thickness: 1.5px; }
 a:hover { text-decoration-thickness: 2.5px; }
@@ -32,16 +32,16 @@ mark { background: var(--yellow); color: inherit; padding: 0 .12em; border-radiu
 
 /* Header: logo tile and pill nav */
 .top { display: flex; align-items: center; gap: 20px; padding: 20px 0; }
-.mark { display: inline-flex; align-items: center; gap: 10px; font-family: var(--head); font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
+.mark { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; color: var(--ink); text-decoration: none; }
 .tile { width: 34px; height: 34px; display: grid; place-items: center; background: var(--yellow); border: var(--edge); border-radius: 10px; }
 .tile::after { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--ink); }
 .top nav { margin-left: auto; display: flex; gap: 8px; font-size: 15px; }
-.top nav a { color: var(--ink); text-decoration: none; padding: 6px 14px; border: var(--edge); border-radius: 999px; background: var(--card); font-weight: 500; }
+.top nav a { color: var(--ink); text-decoration: none; padding: 6px 14px; border: var(--edge); border-radius: 999px; background: var(--card); font-weight: 600; }
 .top nav a:hover { background: var(--sky); }
 .top nav a[aria-current] { background: var(--yellow); }
 
 .btn {
-  display: inline-block; background: var(--blue); color: var(--on-blue); font-weight: 650; text-decoration: none;
+  display: inline-block; background: var(--blue); color: var(--on-blue); font-weight: 600; text-decoration: none;
   padding: 13px 26px; border: var(--edge); border-radius: 999px; transition: background-color .15s var(--ease);
 }
 .btn:hover { background: #1A43A8; }
@@ -61,16 +61,16 @@ mark { background: var(--yellow); color: inherit; padding: 0 .12em; border-radiu
 .film { padding-bottom: 80px; }
 .film video { display: block; width: 100%; height: auto; overflow: hidden; }
 .askbox { background: var(--lavender); padding: 18px; font-size: 14.5px; line-height: 1.45; display: grid; gap: 12px; }
-.strip { display: flex; align-items: center; gap: 8px; font-family: var(--head); font-weight: 600; font-size: 14px; }
+.strip { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; }
 .me { justify-self: end; max-width: 88%; background: var(--card); border: var(--edge); border-radius: 14px 14px 4px 14px; padding: 9px 14px; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .steps li { display: flex; gap: 10px; align-items: baseline; }
 .steps li::before { content: ""; flex: none; width: 8px; height: 8px; border: 2px solid var(--ink); border-radius: 50%; transform: translateY(-1px); }
 .ask { padding: 14px 16px; border-radius: 14px; }
-.q { font-family: var(--head); font-weight: 700; font-size: 16px; }
+.q { font-weight: 700; font-size: 16px; }
 .verbatim { margin-top: 10px; padding: 8px 12px; background: var(--sky); border-radius: 10px; font-size: 13.5px; }
 .choice { display: flex; gap: 10px; margin-top: 12px; }
-.choice span { flex: 1; text-align: center; padding: 7px; font-weight: 650; border: var(--edge); border-radius: 999px; background: var(--card); }
+.choice span { flex: 1; text-align: center; padding: 7px; font-weight: 600; border: var(--edge); border-radius: 999px; background: var(--card); }
 .choice .allow { background: var(--blue); color: var(--on-blue); }
 
 /* One moment of motion: the request plays out once. Visible by default; none with Reduce Motion. */
@@ -113,8 +113,8 @@ pre code, td code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: 12px 14px; border-bottom: 1.5px solid var(--dots); vertical-align: top; }
 tr:last-child td { border-bottom: 0; }
-thead th { font-weight: 650; font-size: 13px; background: var(--sky); border-bottom: var(--edge); }
-td:first-child { font-weight: 550; }
+thead th { font-weight: 600; font-size: 13px; background: var(--sky); border-bottom: var(--edge); }
+td:first-child { font-weight: 600; }
 td + td { color: var(--ink-2); }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 32px; }
 .facts .card { padding: 16px 18px; }
