@@ -139,14 +139,14 @@ s.innerHTML='<button>Save draft</button>';s.firstChild.onclick=function(){done('
 <script>window.__ready=0;window.__go=function(){var s=document.getElementById('slot');
 s.innerHTML='<button>Open</button><button>Open</button>';s.children[0].onclick=function(){done('one');};s.children[1].onclick=function(){done('two');};window.__ready=1;};</script>`,
   ),
-  // A veil covers the button for 700 ms and the button is renamed 300 ms in: the click must wait, see the new name
-  // and refuse (review 9 R9-3).
+  // A veil covers the button, which starts below the fold. Only the click's own scroll into view (inside the settle
+  // wait, after the gate) renames it and lifts the veil, so the rename always lands mid-settle with no timer (R9-3).
   'swap-during-settle': page(
     'Swap',
-    `<button id="b" onclick="done('target')">Save draft</button>
+    `<div style="height:2000px"></div><button id="b" onclick="done('target')">Save draft</button>
 <div id="veil" onclick="done('veil')" style="position:fixed;inset:0;background:rgba(255,255,255,.85)">Loading…</div>
-<script>window.__ready=0;window.__go=function(){window.__ready=1;setTimeout(function(){document.getElementById('b').textContent='Archive all';},300);
-setTimeout(function(){document.getElementById('veil').remove();},700);};</script>`,
+<script>addEventListener('scroll',function(){var v=document.getElementById('veil');if(!v)return;
+document.getElementById('b').textContent='Archive all';v.remove();});</script>`,
   ),
 };
 
