@@ -1,8 +1,8 @@
 # ADR-008: Tier 1 fast path: the listener calls Stephen's own tools in a second `serve`, behind the same gate
 
-**Status:** Proposed. Paper only; no code ships with this ADR. E1 may start only after the owner accepts it, the
-command grammar has run in shadow mode on the labelled set (E6a), the Mac measurements below are in, and
-Review 10b has read the build.
+**Status:** Accepted by the owner on 2026-12-01, for step 1 only (open an app, volume). No code ships with this ADR.
+E1 may start only after the command grammar has run in shadow mode on the labelled set (E6a), the Mac measurements
+below are in, and Review 10b has read the build.
 **Date:** 2026-11-12
 **Deciders:** Cris (owner), Claude (designer)
 **Reviewed:** 2026-11-12, one independent read-only design review. It found three blockers in the first draft
