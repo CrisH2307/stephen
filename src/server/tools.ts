@@ -109,7 +109,7 @@ export function closePrompt(url: string, title: string, intent: string): { title
   }
   const clean = (t: string, n: number) => t.replace(/[\s"«»]+/g, ' ').trim().slice(0, n);
   return {
-    title: `${host || 'a browser page'} — Stephen wants to close one of YOUR tabs`,
+    title: `${host || 'a browser page'}: Stephen wants to close one of your own tabs`,
     body: [
       'Stephen did not open this tab; it is one of yours. Unsaved work in it may be lost (the page may still ask "Leave page?").',
       `Claude says (unverified): «${clean(intent, 300)}»`,
