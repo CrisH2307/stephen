@@ -118,7 +118,7 @@ struct ChatBubbleRow: View {
       }
       .frame(maxWidth: .infinity, alignment: .trailing)
       .accessibilityElement(children: .combine)
-      .accessibilityLabel("You: \(bubble.text)")
+      .accessibilityLabel(Text(verbatim: "You: " + bubble.text))
     case .reply:
       // The work first, small and folded; the answer after it, as the main text (owner, 2026-11-09).
       VStack(alignment: .leading, spacing: Space.s) {
@@ -128,7 +128,7 @@ struct ChatBubbleRow: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.surface2))
           .overlay(RoundedRectangle(cornerRadius: Corner.list).stroke(t.line, lineWidth: 1))
-          .accessibilityLabel("Stephen: \(bubble.text)")
+          .accessibilityLabel(Text(verbatim: "Stephen: " + bubble.text))
         if bubble.steps.isEmpty && !bubble.detail.isEmpty {
           Text(verbatim: bubble.detail).font(TypeScale.secondary).foregroundColor(t.ink2)
         }
@@ -235,7 +235,7 @@ struct ActionChain: View {
         .foregroundColor(t.ink2).frame(minHeight: 24).contentShape(Rectangle())  // a 24 pt target (#145)
       }
       .buttonStyle(.plain)
-      .accessibilityLabel("What Stephen did: \(summary)")
+      .accessibilityLabel(Text(verbatim: "What Stephen did: " + summary))
       .accessibilityHint(open ? "Hides the steps" : "Shows the steps")
       if open {
         VStack(alignment: .leading, spacing: 4) {
@@ -281,15 +281,15 @@ struct ConfirmMessage: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Space.s) {
       Text(verbatim: "Needs your OK").safetyLabelStyle(t)
-      Text(verbatim: question.title).font(t.paper ? paperHead(16) : TypeScale.body.weight(.semibold)).foregroundColor(t.ink).lineLimit(3)
+      Text(verbatim: question.title).font(t.paper ? paperHead(16) : TypeScale.body.weight(.semibold)).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
       ScrollView {
         Text(verbatim: question.body).font(TypeScale.secondary).foregroundColor(t.paper ? t.ink : t.ink2).textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(t.paper ? Space.s : 0)
           .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.paper ? Theme.sky : Color.clear))
       }
-      .frame(maxHeight: 160).fixedSize(horizontal: false, vertical: true)
-      .accessibilityLabel("Details: \(question.body)")
+      .frame(maxHeight: 110).fixedSize(horizontal: false, vertical: true)
+      .accessibilityLabel(Text(verbatim: "Details: " + question.body))
       ConfirmButtons(question: question, waiting: waiting, answer: answer)
     }
     .padding(Space.m)
