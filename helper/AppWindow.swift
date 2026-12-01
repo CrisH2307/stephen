@@ -99,7 +99,7 @@ final class AppWindowController: NSObject, NSWindowDelegate {
     super.init()
   }
 
-  /// The Ask Stephen menu item: open the Ask box. No shortcut since UI v4: ⌘K is the palette (plan 5.3, open question Q1).
+  /// The Ask Stephen menu item: open the Ask box. Its key is Control Option Command Space (main.swift); ⌘K is the palette (plan 5.3, open question Q1).
   @objc func askClicked(_ sender: Any?) { actions.ask() }
 
   /// ⌘K, "Search and actions…": the main window comes forward first, then the palette opens in it. Never over the Ask
@@ -159,7 +159,8 @@ final class AppWindowController: NSObject, NSWindowDelegate {
 
     let appItem = NSMenuItem(title: "Stephen", action: nil, keyEquivalent: "")
     let appMenu = NSMenu(title: "Stephen")
-    let ask = NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: "")
+    let ask = NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: " ")
+    ask.keyEquivalentModifierMask = [.control, .option, .command]
     ask.target = self
     appMenu.addItem(ask)
     let palette = NSMenuItem(title: "Search and actions…", action: #selector(paletteClicked(_:)), keyEquivalent: "k")

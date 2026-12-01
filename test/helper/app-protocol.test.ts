@@ -1654,7 +1654,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // App menu (plan 5.3): ⌘K is "Search and actions…", which brings the main window forward first. Ask Stephen stays.
     const app = read('AppWindow.swift');
     expect(app).toContain('NSMenuItem(title: "Search and actions…", action: #selector(paletteClicked(_:)), keyEquivalent: "k")');
-    expect(app).toContain('NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: "")');
+    expect(app).toContain('NSMenuItem(title: "Ask Stephen", action: #selector(askClicked(_:)), keyEquivalent: " ")');
+    expect(app).toContain('ask.keyEquivalentModifierMask = [.control, .option, .command]');
     expect(app).toMatch(/func paletteClicked\(_ sender: Any\?\) \{\s*show\(\)\s*nav\.paletteOpen = true/);
   });
 

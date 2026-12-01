@@ -58,7 +58,7 @@ Rule for the builder: if a screen starts to look like a specific other product, 
 - Bottom: status row (dot + word: Listening / Stopped / Offline) with **Start/Stop** (P2). Quit is ⌘Q in the menu.
 
 ## 5. Ask box (a chat thread, in the menu bar)
-A 360 pt panel under Stephen's menu bar icon, 14 pt corners. Opened by clicking the icon, ⌘K, or F5. It is a real chat,
+A 360 pt panel under Stephen's menu bar icon, 14 pt corners. Opened by clicking the icon, Control Option Command Space from any app, or F5. It is a real chat,
 like the ones people already know: the current conversation as a scrolling thread, your messages on the right in a soft
 bubble, Stephen's replies on the left, the input at the bottom. (v3.1 showed one thing at a time and only the last
 reply; the owner asked for a thread.) The thread is the same one Home shows, from the one chat in `AppModel`.
@@ -161,7 +161,7 @@ expand; none with Reduce Motion. Icons: SF Symbols, regular, 16/18 pt.
    all five themes. TS mirror tests for every new protocol message (`test/helper/app-protocol.test.ts` pattern).
 
 ## 11. Open questions for the owner
-1. Ask box shortcut: ⌘K only inside the app, or also a global one (⌥⌘Space, needs the helper)?
+1. Ask box shortcut: answered. A global key, Control Option Command Space, opens and closes the Ask box from any app. ⌘K is Search and actions.
 2. Length and Tone options (§8): keep these three each?
 3. Personal: may you edit About you and Routines here, or view only at first?
 4. Memory budget: what counts as "full" (the size Stephen loads into each chat)? Suggest 8 KB to start.
