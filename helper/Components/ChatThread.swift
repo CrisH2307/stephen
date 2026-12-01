@@ -288,7 +288,7 @@ struct ConfirmMessage: View {
           .padding(t.paper ? Space.s : 0)
           .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.paper ? Theme.sky : Color.clear))
       }
-      .frame(maxHeight: 110).fixedSize(horizontal: false, vertical: true)
+      .frame(maxHeight: 84).fixedSize(horizontal: false, vertical: true)
       .accessibilityLabel(Text(verbatim: "Details: " + question.body))
       ConfirmButtons(question: question, waiting: waiting, answer: answer)
     }
