@@ -397,9 +397,19 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     const sx = window.scrollX;
     const sy = window.scrollY;
     if (r.right + sx < 0 || r.bottom + sy < 0 || r.left + sx >= docW || r.top + sy >= docH) return 'subtree';
-    if (r.width === 0 || r.height === 0) return overflowClips(cs) ? 'subtree' : 'zero';
+    // ponytail: a zero-size clipping box other than body or html still hides positioned children whose containing
+    // block is outside it (here and in quickHidden); not seen on real pages yet.
+    if (r.width === 0 || r.height === 0) return overflowClips(cs) && !viewportOverflow(el) ? 'subtree' : 'zero';
     if (cs.visibility === 'hidden' || cs.visibility === 'collapse') return 'self';
     return '';
+  }
+  /** html's overflow, and body's while html's is visible, apply to the viewport, not their own box (R53: YouTube). */
+  function viewportOverflow(el: Element): boolean {
+    const de = document.documentElement;
+    if (el === de) return true;
+    if (el !== document.body || !de) return false;
+    const hs = css(de);
+    return hs.overflowX === 'visible' && hs.overflowY === 'visible';
   }
   /** Cheaper check used inside name computation. */
   function quickHidden(el: Element): boolean {
