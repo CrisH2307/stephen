@@ -23,6 +23,7 @@ import type {
 import { DialogTracker, type PendingDialog } from './dialogs.js';
 import type { ServerDeps } from './index.js';
 import { TabLocks, type TabAccess } from './locks.js';
+import { noteGateCheck } from './registry.js';
 import {
   NoticeError,
   describeError,
@@ -215,7 +216,14 @@ export class Hub {
       const elicit = this.makeElicit();
       this.elicitSupported = elicit !== undefined;
       const sdeps: SafetyDeps = { ...(elicit ? { elicit } : {}), ...(this.deps.trust ? { trust: this.deps.trust } : {}) };
-      this.safetyInst = this.deps.safetyFactory(this.cfg, sdeps);
+      const inst = this.deps.safetyFactory(this.cfg, sdeps);
+      // Every gate.check, from action(), gateRead() or a tool's own call, counts as the tool's gate decision.
+      const check = inst.gate.check.bind(inst.gate);
+      inst.gate.check = (req) => {
+        noteGateCheck(req.kind);
+        return check(req);
+      };
+      this.safetyInst = inst;
     }
     return this.safetyInst;
   }

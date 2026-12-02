@@ -348,6 +348,15 @@ private struct SidebarView: View {
   }
 }
 
+/** The rail's start or stop button: symbol and spoken label, or nil when Stephen runs in Terminal (stopped there). */
+func railStartStop(_ l: ListenerStatus) -> (symbol: String, label: String)? {
+  switch l {
+  case .stopped: return ("play.fill", "Start Stephen")
+  case .starting, .running(fromApp: true): return ("stop.fill", "Stop Stephen")
+  case .running(fromApp: false): return nil
+  }
+}
+
 /** Dot + word, and Start/Stop for the listener this helper owns (StephenControl, ROADMAP P2). */
 private struct StatusRow: View {
   @Environment(\.stephenTheme) var t
@@ -374,10 +383,20 @@ private struct StatusRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Recording on. F5 commands are saved on this Mac for 30 days.")
       }
-      HStack(spacing: Space.s) {
-        StatusPill(s.word, kind: s.kind, showWord: !collapsed).padding(.leading, Space.s + 6)  // the dot sits under the icons
-        Spacer(minLength: 0)
-        startStop.opacity(collapsed ? 0 : 1).allowsHitTesting(!collapsed)
+      let pill = StatusPill(s.word, kind: s.kind, showWord: !collapsed).padding(.leading, Space.s + 6)  // the dot sits under the icons
+      Group {
+        if collapsed {
+          VStack(alignment: .leading, spacing: Space.s) {
+            pill
+            railButton.padding(.leading, Space.s - 4)
+          }
+        } else {
+          HStack(spacing: Space.s) {
+            pill
+            Spacer(minLength: 0)
+            startStop
+          }
+        }
       }
       .frame(width: SidebarMetrics.content(collapsed, sidebarWidth), alignment: .leading)
       .help(collapsed ? s.word : "")
@@ -401,9 +420,32 @@ private struct StatusRow: View {
     case .starting, .running(fromApp: true):
       QuietButton("Stop") { problem = nil; control.stop { problem = $0 } }
     case .running(fromApp: false):
-      // Started in Terminal: only Ctrl-C there stops it (StephenControl.stop refuses).
-      Image(systemName: "terminal").foregroundColor(t.ink2).help("Running in Terminal. Stop it there with Ctrl-C.")
-        .accessibilityLabel("Running in Terminal. Stop it there with Control C.")
+      // Started in Terminal: only Control C there stops it (StephenControl.stop refuses).
+      terminalMark
     }
+  }
+
+  /** The collapsed rail's button: visible, and the only Start or Stop there (U5). */
+  @ViewBuilder
+  private var railButton: some View {
+    if let b = railStartStop(control.listener) {
+      Button(action: {
+        problem = nil
+        if case .stopped = control.listener { control.start { problem = $0 } } else { control.stop { problem = $0 } }
+      }) {
+        Image(systemName: b.symbol).font(.system(size: 14)).foregroundColor(t.ink)
+          .frame(width: 28, height: 28).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(b.label)
+      .help(problem ?? b.label)
+    } else {
+      terminalMark
+    }
+  }
+
+  private var terminalMark: some View {
+    Image(systemName: "terminal").foregroundColor(t.ink2).help("Running in Terminal. Stop it there with Control C.")
+      .accessibilityLabel("Running in Terminal. Stop it there with Control C.")
   }
 }
