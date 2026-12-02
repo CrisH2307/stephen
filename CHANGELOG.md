@@ -12,7 +12,7 @@ What changed in each release, in plain words for the people who use Stephen.
 ### Changed
 - The Allow card in the Ask box shows the whole question, however long, with Deny and Allow always in view.
 - A failed job says why under its name in plain words. A running job shows only Stop.
-- Chat failure lines are plain sentences, never raw error text. A reply with no words says "Done."
+- Chat failure lines are plain sentences. A reply with no words says "Done."
 - The website home page is plainer, with one font.
 
 ### Fixed
