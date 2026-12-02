@@ -4,7 +4,7 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
-## 0.1.3 (2026-12-02)
+## 0.1.3 (2026-12-01)
 
 ### Added
 - With the sidebar collapsed, a Start or Stop button sits under the status dot.
