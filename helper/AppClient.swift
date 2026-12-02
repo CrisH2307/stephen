@@ -888,7 +888,7 @@ final class AppModel: ObservableObject {
     request(AppRequest.jobsEdit(newId(), jobId: jobId, text: text), timeout: APP_CONTROL_TIMEOUT_SECONDS) { [weak self] msg in
       guard let self = self else { return }
       // The real id (with its -v<N>) is known only now that the job started; the dialog never named it.
-      if msg.type == "job", let row = msg.job { self.jobsNotice = nil; self.jobStarted = "Job started: \(row.id)" } else { self.jobsNotice = plainFailure(msg.message, JOBS_EDIT_FAILED); self.jobStarted = nil }
+      if msg.type == "job", let row = msg.job { self.jobsNotice = nil; self.jobStarted = "Started the edited job. Its name is \(row.id)." } else { self.jobsNotice = plainFailure(msg.message, JOBS_EDIT_FAILED); self.jobStarted = nil }
       self.refreshJobs()
     }
   }

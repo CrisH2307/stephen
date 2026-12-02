@@ -113,5 +113,24 @@ check(activityState(auditOk: false, rowCount: 0) == .failed, "activity failed")
 check(activityState(auditOk: true, rowCount: 0) == .empty, "activity empty")
 check(activityState(auditOk: true, rowCount: 2) == .rows, "activity rows")
 
+// U9: a failed job's row says why in one line; other rows say nothing extra.
+func jobOf(_ status: String, error: String = "") -> JobRow {
+  return try! JSONDecoder().decode(JobRow.self, from: Data(#"{"id":"j","task":"t","status":"\#(status)","error":"\#(error)"}"#.utf8))
+}
+check(jobFailReason(jobOf("failed", error: "It ran out of turns (12) before finishing.")) == "It ran out of turns (12) before finishing.", "job reason from the listener")
+check(jobFailReason(jobOf("timeout")) == "It ran past its time limit.", "job reason timeout")
+check(jobFailReason(jobOf("failed")) == "It stopped before finishing.", "job reason fallback")
+for raw in ["Claude Code exited (code 1) without a result.", "Claude Code reported an error (error_during_execution).",
+            "Claude Code didn't start (unknown).", "Claude Code couldn't be started (EACCES)",
+            "Claude Code exited (code killed) without a result.", "Claude Code was not found.",
+            "Stopped at start: the job had the wrong tools (Bash, WebFetch; MCP servers: 1)."] {
+  check(jobFailReason(jobOf("failed", error: raw)) == "It stopped before finishing.", "code word hidden: \(raw)")
+}
+check(jobFailReason(jobOf("failed", error: "The sandbox isn't available on this computer, so the job didn't start (nothing ran).")) == "The sandbox isn't available on this computer, so the job didn't start (nothing ran).", "plain bracket kept")
+check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before finishing.")) == "It reached the $5 budget before finishing.", "budget line kept")
+check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limit. It resets at 3pm.")) == "You've reached your Claude plan limit. It resets at 3pm.", "plan limit kept")
+check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
+check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
+
 if failed > 0 { exit(1) }
 print("ok")
