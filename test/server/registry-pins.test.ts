@@ -104,10 +104,10 @@ const SCHEMA_SHA256: Record<string, string> = {
 
 const GATE_CLASS: Record<string, GateClass> = {
   browser_status: 'publicRead',
-  browser_connect: 'publicRead',
+  browser_connect: 'action',
   tabs_list: 'publicRead',
   tab_open: 'action',
-  tab_focus: 'publicRead',
+  tab_focus: 'action',
   tab_close: 'action',
   navigate: 'action',
   history: 'action',
@@ -259,6 +259,7 @@ async function harness() {
       },
     } as never,
     extraDeps: {
+      strictGateDecisions: true,
       desktop: standardMac().deps(),
       voice: { speaker: { speak: () => ({ done: Promise.resolve(), cancel() {} }) } },
       accounts: {
