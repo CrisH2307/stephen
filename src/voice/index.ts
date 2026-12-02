@@ -32,6 +32,7 @@ import { ProposalStore } from '../memory/proposals.js';
 import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
 import { DialogConfirmer } from '../safety/confirm.js';
+import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
 import { newServeInstance, serveLockPath, sweepServeLocks } from '../server/instance.js';
 import { commandFilePath, toolLogPath } from '../server/tool-log.js';
 import { buildReport, formatReport } from '../telemetry/cli.js';
@@ -190,6 +191,18 @@ async function connectHelper(env: ListenEnv, home: string): Promise<{ bridge: He
     if (!up) recordIncident(home, { part: 'helper', code: 'helper_lost', stage: 'run' });
   });
   return HelperBridge.connect(link);
+}
+
+/** 128 + the signal number, the exit code a shell reports for a process a signal ended. */
+export const TERMINATE_EXIT_CODE = { SIGTERM: 143, SIGHUP: 129 } as const;
+
+/**
+ * SIGTERM or SIGHUP: no second chance like Ctrl-C. Kill Claude first, because `exit` handlers cannot wait for it,
+ * then exit so the `exit` handler closes the sockets and removes the lock.
+ */
+export function terminateNow(signal: keyof typeof TERMINATE_EXIT_CODE, killClaude: () => void, exit: (code: number) => void): void {
+  killClaude();
+  exit(TERMINATE_EXIT_CODE[signal]);
 }
 
 /** Enter on a terminal stdin (line mode, so Ctrl-C still raises SIGINT). No-op when stdin isn't a terminal. */
@@ -445,6 +458,22 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       return 0;
     } catch (e) {
       err((e as Error).message);
+      return 1;
+    }
+  }
+
+  // Two listeners would run every command twice (NFR section 4). A `--text` one-shot runs next to a listener by design.
+  if (args.text === null && !args.dryRun) {
+    let free: boolean;
+    try {
+      free = claimListenLock(home);
+    } catch (e) {
+      console.error(`[stephen] listen lock: ${(e as Error).message}`);
+      err(LISTEN_LOCK_FAILED);
+      return 1;
+    }
+    if (!free) {
+      err(ALREADY_LISTENING);
       return 1;
     }
   }
@@ -911,9 +940,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     phone?.closeSync();
     if (settings.personaFile) removePersonaFile(settings.personaFile);
   };
+  const killClaudeNow = () => {
+    claude?.killNow();
+    warm?.killNow();
+  };
+  const onSigterm = () => terminateNow('SIGTERM', killClaudeNow, (code) => process.exit(code));
+  const onSighup = () => terminateNow('SIGHUP', killClaudeNow, (code) => process.exit(code));
   const signals = env.signals ?? true;
   if (signals) {
     process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
+    process.on('SIGHUP', onSighup);
     process.on('exit', onExit);
   }
   try {
@@ -1096,6 +1133,8 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     bridge?.close();
     if (signals) {
       process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+      process.off('SIGHUP', onSighup);
       process.off('exit', onExit);
     }
   }

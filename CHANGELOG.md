@@ -1,12 +1,39 @@
 # Changelog
 
-What changed in each release, in plain words for the people who use Stephen. The release PR adds the section
-(`docs/RELEASE-PLAN.md`), and `node scripts/release-notes.mjs <version>` turns it into the release notes.
-
-Format: one `## <version> (YYYY-MM-DD)` section per release, newest first, with `### Added`, `### Changed`,
-`### Fixed`, `### Removed` or `### Security` lists. One short sentence per bullet, about what a person notices.
+What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
+
+## 0.1.2 (2026-12-01)
+
+### Added
+- Press Control, Option, Command and Space in any app to open the Ask box. Press again to close it.
+- Typing `stephen` alone in Terminal shows the list of commands.
+
+### Changed
+- "Play" never pauses what is already playing. If the Mac is already making sound, Stephen presses nothing and says so.
+- The Allow cards have plain titles. An app card still shows the app id, so a fake app is easy to spot.
+- The card that asks before opening an app reads in plain sentences.
+- The Activity page says when it is loading, says when it could not load with a Try again button, and says it is empty only after a good read.
+- When Gmail, Canvas, Google Calendar or Notion is not connected, Stephen says so in one short sentence and points to Settings, Connected. It gives the steps when you ask how.
+- Doctor, in Terminal and in the app, marks optional fixes with "!" and ends with "Stephen works" when nothing blocks it.
+- The setup sheet says "Almost set" and names the permission that is still off, instead of "You're set".
+- Settings explain the wake word, F5 and About me in plain words, with an "Open settings file" button.
+- The Home suggestions are "Plan my day", "What's due this week?" and "Read my inbox".
+- The Terminal help and the listener lines, such as "Ready: hold F5 to talk", read in plain sentences with no long dashes.
+- When Claude Code's sign-in has expired, Stephen says it is signed out and how to fix it.
+- Only one Stephen listens on a Mac at a time. A second one says so and stops.
+- The helper has its own version, so an update that does not change the helper does not ask for Mac permissions again.
+- Stephen uses puppeteer-core 25.19.0 to drive Chrome.
+
+### Fixed
+- Closing the Terminal or logging out stops Stephen's Claude run and leaves no lock behind.
+- Two listeners starting at the same moment after a crash can no longer both run.
+- An unreadable timers file is kept as it is, and Stephen says so instead of wiping it. A reminder is never lost to a crash.
+- `stephen data` lists the listener lock file.
+
+### Security
+- cross-spawn is patched to 7.1.2. The bug it fixes only affects Windows.
 
 ## 0.1.1 (2026-11-26)
 
@@ -35,7 +62,7 @@ Format: one `## <version> (YYYY-MM-DD)` section per release, newest first, with 
 - A Canvas school is no longer set for you by default.
 - If Claude Code or Zen cannot start, Stephen says one plain sentence and keeps the raw reason in the log.
 - `stephen zen-launch` shows one plain line when Zen cannot open, and a shorter message when it works.
-- Proxy settings from your shell are no longer passed to Claude. If you need a proxy to reach Claude, tell Cris before you update.
+- Proxy settings from your shell are no longer passed to Claude.
 - Spoken and typed messages look the same, with no "From: F5" line.
 - When the helper does not build, `stephen setup` says why in one plain sentence.
 - When Claude Code stops in the middle of an answer, Stephen says one plain line and keeps the raw error text in the log only. A plan limit says the plan limit line.

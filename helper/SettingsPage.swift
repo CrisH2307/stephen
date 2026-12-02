@@ -249,7 +249,8 @@ private struct VoiceSettingsPane: View {
               FormRow("Wake word", detail: (voiceValue(model.configJSON, "wakeWord") ?? "true") == "true" ? "On" : "Off")
               FormRow("Wake phrases", detail: voiceValue(model.configJSON, "wakePhrases") ?? "hey stephen")
               FormRow("Push to talk", detail: "Hold F5 (Fn and Option work too)")
-              Note("Read only for now. Change the wake word in voice.wakeWord and voice.wakePhrases in config.json, then restart Stephen.")
+              Note("You don't need to change these. To change them, open the settings file, edit wakeWord or wakePhrases under voice, save, and restart Stephen.")
+              QuietButton("Open settings file") { openConfigFile(model.configPath) }
             }
           }
         }
@@ -613,13 +614,14 @@ private struct AboutYouSettingsPane: View {
     Form {
       if let n = model.personalNotice { Section { Note(n) } }
       Section {
-        if fields.isEmpty { FormRow("Nothing here yet", detail: "Stephen reads this from voice.aboutMe in config.json.") }
+        if fields.isEmpty { FormRow("Nothing here yet", detail: "Optional. Things you tell Stephen about yourself, like your name or school, show here.") }
         ForEach(Array(fields.enumerated()), id: \.offset) { _, f in FormRow(f.1, detail: f.0) }
         if let tz = a?.timeZone, !tz.isEmpty { FormRow(tz, detail: "Time zone") }
       } footer: { Note("Read only.") }
       Section {
         Accordion("Where this comes from", key: "acc.settings.aboutYou.source") {
-          Note("Stephen reads it from voice.aboutMe in config.json. Change it there.")
+          Note("This comes from aboutMe under voice in your settings file. To change it, open the file, edit it, save, and restart Stephen.")
+          QuietButton("Open settings file") { openConfigFile(model.configPath) }
         }
       }
     }

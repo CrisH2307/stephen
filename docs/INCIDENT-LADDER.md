@@ -135,7 +135,7 @@ Default without his answer: his normal login, fixed commands only.
 
 ## What changes in the repo
 
-- Close #330. Its workflow and `scripts/incident-bot.mjs` never reached `qa`.
+- #330 is closed. Its workflow never reached `qa`.
 - Bring over `src/telemetry/incident-bot.ts` and its tests (the parser and `checkFindings`), and the `incidentLine`
   export in `report.ts`.
 - Add `src/telemetry/incident-ladder.ts` (the move-up rule, the safety list, the caps, the marker) with one test

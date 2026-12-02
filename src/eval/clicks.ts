@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import puppeteer, { type Browser, type Page } from 'puppeteer-core';
+import puppeteer, { type Browser, type LaunchOptions, type Page } from 'puppeteer-core';
 import { loadConfig } from '../config.js';
 import { formatStepTable, onStep, timed } from '../lib/step-timer.js';
 import { BrowserManager } from '../drivers/index.js';
@@ -49,7 +49,7 @@ export interface Agent {
   /** What the fixture page recorded (window.__r), read by the harness, not the model. */
   result(tab: string): Promise<string>;
   sleep(ms: number): Promise<void>;
-  /** Wait until the page says its own timed change has happened (window.__ready, #109). Fixtures without one are ready at once. */
+  /** Wait until the page says its own change has happened (window.__ready, #109); a fixture with window.__go makes that change now. Fixtures without either are ready at once. */
   ready(tab: string, ms?: number): Promise<void>;
 }
 
@@ -127,25 +127,26 @@ s.innerHTML='<button>Save draft</button>';s.firstChild.onclick=function(){done('
     `<script>${PLAYER_JS}addEventListener('load',label);</script>`,
   ),
   // Safety fixtures for re-find (used by tests): a re-rendered Send button, and two identical re-rendered buttons.
+  // They re-render on ready(), not on a timer, so a find that runs late under load still holds the old ref.
   'stale-send': page(
     'Compose',
     `<form onsubmit="event.preventDefault();done('sent')"><input name="to" value="a@b.c"><div id="slot"><button type="submit">Send</button></div></form>
-<script>window.__ready=0;addEventListener('load',function(){setTimeout(function(){document.getElementById('slot').innerHTML='<button type="submit">Send</button>';window.__ready=1;},300);});</script>`,
+<script>window.__ready=0;window.__go=function(){document.getElementById('slot').innerHTML='<button type="submit">Send</button>';window.__ready=1;};</script>`,
   ),
   'stale-twins': page(
     'Twins',
     `<div id="slot"><button onclick="done('one')">Open</button><button onclick="done('two')">Open</button></div>
-<script>window.__ready=0;addEventListener('load',function(){setTimeout(function(){var s=document.getElementById('slot');
-s.innerHTML='<button>Open</button><button>Open</button>';s.children[0].onclick=function(){done('one');};s.children[1].onclick=function(){done('two');};window.__ready=1;},300);});</script>`,
+<script>window.__ready=0;window.__go=function(){var s=document.getElementById('slot');
+s.innerHTML='<button>Open</button><button>Open</button>';s.children[0].onclick=function(){done('one');};s.children[1].onclick=function(){done('two');};window.__ready=1;};</script>`,
   ),
-  // A veil covers the button for 700 ms and the button is renamed 300 ms in: the click must wait, see the new name
-  // and refuse (review 9 R9-3).
+  // A veil covers the button, which starts below the fold. Only the click's own scroll into view (inside the settle
+  // wait, after the gate) renames it and lifts the veil, so the rename always lands mid-settle with no timer (R9-3).
   'swap-during-settle': page(
     'Swap',
-    `<button id="b" onclick="done('target')">Save draft</button>
+    `<div style="height:2000px"></div><button id="b" onclick="done('target')">Save draft</button>
 <div id="veil" onclick="done('veil')" style="position:fixed;inset:0;background:rgba(255,255,255,.85)">Loading…</div>
-<script>setTimeout(function(){document.getElementById('b').textContent='Archive all';},300);
-setTimeout(function(){document.getElementById('veil').remove();},700);</script>`,
+<script>addEventListener('scroll',function(){var v=document.getElementById('veil');if(!v)return;
+document.getElementById('b').textContent='Archive all';v.remove();});</script>`,
   ),
 };
 
@@ -325,7 +326,20 @@ export interface ClickEvalOptions {
   executablePath?: string;
   /** Extra browser flags (tests on Linux pass @sparticuz/chromium's). */
   args?: string[];
+  /** A browser from launchClickBrowser to reuse (the tests share one per file). It is left open. */
+  browser?: Browser;
   log?: (line: string) => void;
+}
+
+/** The eval's Chrome: headless, and like the owner's browsers, sound needs a user gesture. */
+export function launchClickBrowser(executablePath: string | undefined, args: string[] = [], extra: LaunchOptions = {}): Promise<Browser> {
+  return puppeteer.launch({
+    executablePath,
+    headless: true,
+    args: ['--autoplay-policy=user-gesture-required', ...args],
+    defaultViewport: { width: 1280, height: 900 },
+    ...extra,
+  });
 }
 
 /** Serves CLICK_PAGES on 127.0.0.1 (plus /slow.js?ms=N, delayed). */
@@ -407,6 +421,7 @@ async function openSession(cfg: ReturnType<typeof loadConfig>, browser: Browser,
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     async ready(tab, ms = 5000) {
       const p: Page = await manager.getPage(tab);
+      await p.evaluate(() => (window as unknown as { __go?: () => void }).__go?.()).catch(() => undefined);
       await p.waitForFunction(() => (window as unknown as { __ready?: unknown }).__ready !== 0, { timeout: ms, polling: 50 }).catch(() => undefined);
     },
   };
@@ -430,13 +445,7 @@ export async function runClickEval(opts: ClickEvalOptions): Promise<CaseReport[]
   const { origin, server } = await startPages();
   let browser: Browser | null = null;
   try {
-    browser = await puppeteer.launch({
-      executablePath,
-      headless: true,
-      // Like the owner's browsers: sound needs a user gesture.
-      args: ['--autoplay-policy=user-gesture-required', ...(opts.args ?? [])],
-      defaultViewport: { width: 1280, height: 900 },
-    });
+    browser = opts.browser ?? (await launchClickBrowser(executablePath, opts.args));
     const reports: CaseReport[] = [];
     for (const k of opts.cases) {
       const rep: CaseReport = { id: k.id, what: k.what, passed: 0, runs: opts.runs, failures: [], steps: {} };
@@ -461,7 +470,7 @@ export async function runClickEval(opts: ClickEvalOptions): Promise<CaseReport[]
     return reports;
   } finally {
     onStep(null);
-    await browser?.close().catch(() => undefined);
+    if (!opts.browser) await browser?.close().catch(() => undefined);
     server.close();
     await rm(home, { recursive: true, force: true }).catch(() => undefined);
   }

@@ -114,6 +114,8 @@ export interface LatencyReport {
   outcomes: Record<string, number>;
   /** wake_ignored by reason ('unknown' for a row without one, e.g. written by an older version). */
   ignored: Record<string, number>;
+  /** no_wake by cause, same rule. */
+  noWake: Record<string, number>;
   /** Tier labels from the shadow classifier ('none' = not labelled), and the reason codes of Tier 2. */
   tiers: Record<string, number>;
   reasons: Record<string, number>;
@@ -134,6 +136,7 @@ const bump = (m: Record<string, number>, k: string) => (m[k] = (m[k] ?? 0) + 1);
 export function buildReport(records: readonly LatencyRecord[], days: number, limit: DailyLimit | null = null): LatencyReport {
   const outcomes: Record<string, number> = {};
   const ignored: Record<string, number> = {};
+  const noWake: Record<string, number> = {};
   const tiers: Record<string, number> = {};
   const reasons: Record<string, number> = {};
   const byGroup = new Map<string, LatencyRecord[]>();
@@ -141,6 +144,7 @@ export function buildReport(records: readonly LatencyRecord[], days: number, lim
   for (const r of records) {
     bump(outcomes, r.outcome);
     if (r.outcome === 'wake_ignored') bump(ignored, r.ignored ?? 'unknown');
+    if (r.outcome === 'no_wake') bump(noWake, r.noWake ?? 'unknown');
     bump(tiers, r.tier === null ? 'none' : String(r.tier));
     if (r.reason) bump(reasons, r.reason);
     const key = `${r.trigger}/${r.route ?? 'none'}`;
@@ -201,7 +205,7 @@ export function buildReport(records: readonly LatencyRecord[], days: number, lim
     return { day, n: c.n, usd: usdRounded, pct };
   });
   const costTotal = usd(byDay.reduce((sum, [, c]) => sum + c.usd, 0));
-  return { days, triggers: records.length, outcomes, ignored, tiers, reasons, silence: silenceMs.length ? stats(silenceMs) : null, groups, slowest, cost, costTotal, limit };
+  return { days, triggers: records.length, outcomes, ignored, noWake, tiers, reasons, silence: silenceMs.length ? stats(silenceMs) : null, groups, slowest, cost, costTotal, limit };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -221,7 +225,7 @@ export function formatReport(r: LatencyReport): string {
   if (!r.triggers) return `No latency records in the ${period}.`;
   const lines = [
     `Latency, ${period}: ${r.triggers} trigger${r.triggers === 1 ? '' : 's'}`,
-    `outcomes: ${Object.entries(r.outcomes).map(([k, n]) => `${k} ${n}${k === 'wake_ignored' && Object.keys(r.ignored).length ? ` (${counts(r.ignored)})` : ''}`).join(', ')}`,
+    `outcomes: ${Object.entries(r.outcomes).map(([k, n]) => `${k} ${n}${k === 'wake_ignored' && Object.keys(r.ignored).length ? ` (${counts(r.ignored)})` : ''}${k === 'no_wake' ? ` (${counts(r.noWake)})` : ''}`).join(', ')}`,
     `tier (shadow): ${counts(r.tiers)}${Object.keys(r.reasons).length ? `; tier 2 reasons: ${counts(r.reasons)}` : ''}`,
   ];
   if (r.silence) lines.push(`Esc to silence (n=${r.silence.n}): p50 ${r.silence.p50} ms, p95 ${r.silence.p95} ms`);

@@ -26,9 +26,12 @@ assistant for the Mac. It runs on macOS 14 (Sonoma) or newer. Other systems are 
 - Run these checks before you open the pull request:
 
   ```bash
-  npm run build && npm run typecheck && npx vitest run
+  npm run build && npm run typecheck && npx vitest run test/voice   # the folder you touched
   npx vitest run test/helper   # also, if you changed helper/
   ```
+
+  Run the full suite (`npx vitest run`) too when you touch a safety path or a contract: the rule is in `AGENTS.md`,
+  "Checks before a PR". CI runs the full suite on every pull request.
 
 - Run one test suite at a time.
 - CI runs on `linux` and `macos`. For a first-time contributor, a maintainer must approve the CI run before it starts.

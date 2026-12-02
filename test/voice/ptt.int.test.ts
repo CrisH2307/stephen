@@ -187,7 +187,7 @@ describe.skipIf(!models.ok)('push-to-talk pipeline (real models, fake helper, fa
     engines.spotter.restart();
     expect(await runListen([], { ...h.env, source })).toBe(0);
     expect(readFakeLog(h.log).map((r) => r.argv[1])).toEqual(['open youtube']);
-    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen" — sound is playing'))).toBe(true);
+    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen": sound is playing'))).toBe(true);
   });
 
   it('without the helper: the 20 s cooldown remains, and the install hint is printed once', async () => {
@@ -196,7 +196,7 @@ describe.skipIf(!models.ok)('push-to-talk pipeline (real models, fake helper, fa
     expect(await runListen([], { ...h.env, source: backToBack(h) })).toBe(0);
     expect(readFakeLog(h.log).map((r) => r.argv[1])).toEqual(['open youtube']);
     expect(h.out.filter((l) => l === HELPER_HINT)).toHaveLength(1);
-    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen" — the wake word is paused'))).toBe(true);
+    expect(h.out.some((l) => l.startsWith('Ignored "hey stephen": the wake word is paused'))).toBe(true);
   });
 
   it('--no-helper: never asks for the helper, no hint, cooldown applies', async () => {

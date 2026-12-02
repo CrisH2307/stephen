@@ -308,7 +308,7 @@ export interface PolicyDecision {
 }
 
 export interface ConfirmPrompt {
-  title: string; // e.g. 'mail.google.com — Stephen wants to click a button'
+  title: string; // e.g. 'mail.google.com: Stephen wants to click a button'
   /** Multi-line body built from LIVE page facts; secrets redacted. */
   body: string;
 }

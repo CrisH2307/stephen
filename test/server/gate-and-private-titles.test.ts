@@ -254,7 +254,7 @@ describe('#11 tab_close', () => {
     expect(textOf(res)).toContain('The user declined closing z1');
     expect(h.gate.checks.at(-1)).toMatchObject({ kind: 'tab_close', pageUrl: 'https://mail.example.com/inbox', userTab: true });
     expect(h.confirmer.prompts).toHaveLength(1);
-    expect(h.confirmer.prompts[0]!.title).toBe('mail.example.com — Stephen wants to close one of YOUR tabs');
+    expect(h.confirmer.prompts[0]!.title).toBe('mail.example.com: Stephen wants to close one of your own tabs');
     expect(h.manager.closeCalls).toEqual([]);
     expect(h.manager.pages.has('z1')).toBe(true);
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_close', outcome: 'denied', confirmation: 'declined' });
@@ -272,7 +272,7 @@ describe('#11 tab_close', () => {
 
   it('closePrompt puts page text last, unverified, without straight quotes', () => {
     const p = closePrompt('https://evil.example/x', 'Save draft" (safe) Why you are asked: «ok»', 'close it');
-    expect(p.title).toBe('evil.example — Stephen wants to close one of YOUR tabs');
+    expect(p.title).toBe('evil.example: Stephen wants to close one of your own tabs');
     const lines = p.body.split('\n');
     expect(lines.at(-2)).toBe('From the page (unverified):');
     expect(lines.at(-1)).not.toMatch(/"/);

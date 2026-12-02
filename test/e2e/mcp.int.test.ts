@@ -294,7 +294,7 @@ describe('Stephen end-to-end over stdio (Chrome agent mode, real Chromium)', () 
     expect(r.isError).toBe(true);
     expect(text(r)).toContain('declined');
     expect(prompts).toHaveLength(1);
-    expect(prompts[0]).toContain('one of YOUR tabs');
+    expect(prompts[0]).toContain('one of your own tabs');
     expect(text(await call('tabs_list', { browser: 'chrome' }))).toContain(`- ${popup}`);
   });
 

@@ -2,11 +2,22 @@
  * The click-reliability eval (src/eval/clicks.ts) through the real tool pipeline, and the P1 fixes it measures:
  * settle before clicking, re-find once on STALE_REF for clicks the gate allows without asking, verify after.
  */
-import { describe, expect, it } from 'vitest';
-import { CLICK_CASES, formatClickReport, formatStepTimings, runClickEval, type ClickCase } from '../../src/eval/clicks.js';
+import type { Browser } from 'puppeteer-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLICK_CASES, formatClickReport, formatStepTimings, launchClickBrowser, runClickEval, type ClickCase } from '../../src/eval/clicks.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
 
-const run = async (cases: readonly ClickCase[], runs = 1) => runClickEval({ runs, cases, executablePath: await chromiumPath(), args: chromiumArgs() });
+// One Chrome for the whole file, not a cold start per test (#475: one of four starts hung 30 s on the macOS runner).
+// dumpio: Chrome's own output goes to the log, so a start that hangs again shows what Chrome was doing.
+let browser: Browser;
+beforeAll(async () => {
+  browser = await launchClickBrowser(await chromiumPath(), chromiumArgs(), { dumpio: true });
+});
+afterAll(async () => {
+  await browser?.close();
+});
+
+const run = (cases: readonly ClickCase[], runs = 1) => runClickEval({ runs, cases, browser });
 
 describe('stephen eval-clicks', () => {
   it('every case passes (settle, re-find, focus) and the log folds refs', async () => {
@@ -23,6 +34,7 @@ describe('stephen eval-clicks', () => {
 
   it('never re-finds a gated click (Send) or an ambiguous one: STALE_REF, nothing clicked', async () => {
     const seen: string[] = [];
+    const said: string[] = [];
     const staleClick = (id: string, label: string): ClickCase => ({
       id,
       cause: 'stale ref',
@@ -32,15 +44,17 @@ describe('stephen eval-clicks', () => {
         const ref = (await a.find(tab, label)).find((m) => m.role === 'button')!.ref;
         await a.ready(tab);
         const r = await a.click(tab, ref);
+        said.push(`${id}: ${r.text}`);
         seen.push(`${id}:${r.ok}:${/STALE_REF|no longer|disappeared|stale/i.test(r.text)}:${await a.result(tab)}`);
       },
     });
     await run([staleClick('stale-send', 'Send'), staleClick('stale-twins', 'Open')]);
-    expect(seen).toEqual(['stale-send:false:true:', 'stale-twins:false:true:']);
+    expect(seen, said.join(' | ')).toEqual(['stale-send:false:true:', 'stale-twins:false:true:']);
   }, 60_000);
 
   it('re-checks identity after the settle wait: renamed while covered gives STALE_REF, nothing clicked (R9-3)', async () => {
     let seen = '';
+    let said = '';
     await run([
       {
         id: 'swap-during-settle',
@@ -50,12 +64,12 @@ describe('stephen eval-clicks', () => {
           const tab = await a.open('swap-during-settle');
           const ref = (await a.find(tab, 'Save draft')).find((m) => m.role === 'button')!.ref;
           const r = await a.click(tab, ref);
-          await a.sleep(300);
+          said = r.text;
           seen = `${r.ok}:${/STALE_REF|no longer/i.test(r.text)}:${await a.result(tab)}`;
         },
       },
     ]);
-    expect(seen).toBe('false:true:');
+    expect(seen, said).toBe('false:true:');
   }, 60_000);
 
   it('says so when a click changed nothing on the page', async () => {

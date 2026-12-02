@@ -43,6 +43,7 @@ function start(profile: string, extras: string[]): Promise<{ proc: ChildProcess;
       if (m?.[1]) done({ proc, url: m[1] });
     });
     proc.on('exit', (code) => fail(new Error(`fake zen exited ${code}: ${err}`)));
+    setTimeout(() => fail(new Error(`fake zen: no BiDi url after 45 s. Chrome said:\n${err.slice(-4000)}`)), 45_000).unref();
   });
 }
 

@@ -92,7 +92,8 @@ describe('doctor output', () => {
     expect(dj.problems).toBe(cj.problems);
     expect(dj.blocking).toBe(cj.blocking);
     expect(dj.checks).toContainEqual(expect.objectContaining({ label: 'Unknown config key', ok: true, info: true }));
-    const summary = (s: string) => s.split('\n').filter((l) => /problem|All good/.test(l)).join('\n');
+    const summary = (s: string) => s.split('\n').filter((l) => /problem|All good|Stephen works/.test(l)).join('\n');
+    expect(summary(await runDoctor(clean, false).then((r) => r.out))).not.toBe('');
     const cText = (await runDoctor(clean, false)).out;
     const dText = (await runDoctor(dirty, false)).out;
     expect(summary(dText)).toBe(summary(cText));
@@ -127,6 +128,19 @@ describe('doctor output', () => {
     const line = a.checks.find((c) => c.label === 'Unknown config key');
     expect(line).toMatchObject({ ok: false, detail: expect.stringContaining('"accounts.wether" is not a Stephen setting, so the account tools are off') });
     expect(line?.blocking).toBeFalsy();
+  });
+
+  it('text: ✗ marks a blocking problem, ! one Stephen works without, and the last line says which', async () => {
+    const soft = (await runDoctor({ accounts: { wether: {} } }, false)).out;
+    expect(soft).toMatch(/^! Unknown config key: /m);
+    // The test machine may have a real blocker of its own (no Chrome, a permission), so check the last line both ways.
+    const last = soft.trim().split('\n').at(-1);
+    if (/^✗ /m.test(soft)) expect(last).toMatch(/^\d+ problems? \(\d+ blocking\)\. Fix the ✗ lines first\.$/);
+    else expect(last).toMatch(/^Stephen works\. \d+ optional fix(es)? marked ! above\.$/);
+    const hard = await runDoctor({ desktop: { blockedApp: ['Steam'] } }, false);
+    expect(hard.out).toMatch(/^✗ Unknown config key: /m);
+    expect(hard.out.trim().split('\n').at(-1)).toMatch(/^\d+ problems? \(\d+ blocking\)\. Fix the ✗ lines first\.$/);
+    expect(hard.code).toBe(1);
   });
 
   it('an unknown key under accounts is listed by doctor, and a secret-looking one blocks the start', async () => {

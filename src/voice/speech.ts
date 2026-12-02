@@ -1,5 +1,5 @@
 /** Spoken replies (macOS `say`) and chimes (`afplay`). Both are injectable so tests never need a Mac. */
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 
 export const SPEECH_MAX_CHARS = 300;
 
@@ -61,41 +61,6 @@ const SOUNDS: Record<Chime, string> = {
   wake: '/System/Library/Sounds/Tink.aiff',
   done: '/System/Library/Sounds/Pop.aiff',
 };
-
-/** `say` reading the text from stdin (no argv quoting issues, nothing option-like). */
-export class SaySpeaker implements Speaker {
-  constructor(
-    private readonly voice: string | null,
-    private readonly rate: number | null,
-    private readonly onError: (msg: string) => void = () => {},
-  ) {}
-  speak(text: string): SpeakHandle {
-    const args: string[] = [];
-    if (this.voice) args.push('-v', this.voice);
-    if (this.rate) args.push('-r', String(this.rate));
-    const child = spawn('say', args, { stdio: ['pipe', 'ignore', 'pipe'], shell: false });
-    let err = '';
-    child.stderr?.setEncoding('utf8').on('data', (d: string) => (err += d));
-    const done = new Promise<void>((resolve) => {
-      child.once('error', (e: NodeJS.ErrnoException) => {
-        this.onError(e.code === 'ENOENT' ? '`say` is not available (macOS only) — reply shown as text only.' : `say failed: ${e.message}`);
-        resolve();
-      });
-      child.once('close', (code, signal) => {
-        if (code && !signal) this.onError(`say failed: ${err.trim().split('\n')[0] ?? `exit ${code}`}`);
-        resolve();
-      });
-    });
-    child.stdin?.on('error', () => {});
-    child.stdin?.end(text);
-    return {
-      done,
-      cancel: () => {
-        if (child.exitCode === null) child.kill('SIGTERM');
-      },
-    };
-  }
-}
 
 /** `afplay` with the macOS system sounds; fire-and-forget, silent when unavailable. */
 export class AfplayChimes implements Chimes {

@@ -37,7 +37,7 @@ func recentChatsTitle(_ words: [String]) -> String {
 }
 
 /** Suggestion chips: a click puts the words in the field, nothing is sent until Send. */
-let HOME_SUGGESTIONS = ["Plan my day", "Find internships", "Start a job"]
+let HOME_SUGGESTIONS = ["Plan my day", "What's due this week?", "Read my inbox"]
 
 struct HomeView: View {
   @Environment(\.stephenTheme) var t

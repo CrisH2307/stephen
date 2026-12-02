@@ -57,7 +57,7 @@ id is described by the query, not by its file name.
 
 ### `open_url {url, browser?, new_tab?, intent}`
 
-`new_tab: true` (1.8) opens a new tab instead of reusing one on the same site — for several pages of one site
+`new_tab: true` (1.8) opens a new tab instead of reusing one on the same site: for several pages of one site
 side by side (two Google Maps routes in one request) or when the user asks for a new tab. Same gate, same audit.
 
 Opens a web page in Zen or Chrome. The default browser is `defaultBrowser` from config. In phase 1,
@@ -104,7 +104,7 @@ URLs never open in any other app.
          webhook hosts…);
        - a query (or fragment) parameter value decodes (up to three rounds of percent-decoding) to an
          `http:`/`https:` URL, a scheme-relative `//host…`, or a bare host name (`chase.com`,
-         `www.chase.com/login`) — so a search for a domain name asks once too;
+         `www.chase.com/login`). So a search for a domain name asks once too;
        - the path contains a URL, plain or percent-encoded.
 
        The prompt shows the full URL, why it may forward, and the embedded address when there is one.
@@ -123,7 +123,7 @@ URLs never open in any other app.
 
 ### `play_media {query, service?, browser?, intent}`
 
-"Play One Call Away by Charlie Puth" in **one** tool call (phase 1.6, owner feedback: 10–20 s and "I can't
+"Play One Call Away by Charlie Puth" in **one** tool call (phase 1.6, owner feedback: 10 to 20 s and "I can't
 click a result"). `service` is `youtube` (default) or `youtube_music`; `browser` defaults to `defaultBrowser`.
 The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth"}`; nothing else.
 
@@ -135,8 +135,8 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    and the user is asked, with the full URL shown.
 3. **Resolve server-side, no browser needed** (`src/desktop/media.ts`). One `GET` of
    `https://www.youtube.com/results?search_query=<q>` with Node `fetch`: desktop Chrome User-Agent, no
-   cookies (`credentials: 'omit'`, no Cookie header), `redirect: 'manual'` (a 3xx — e.g. the EU consent
-   page — is a failure, never followed), **4 s** timeout (aborts the request), **3 MB** cap (declared
+   cookies (`credentials: 'omit'`, no Cookie header), `redirect: 'manual'` (a 3xx, e.g. the EU consent
+   page, is a failure, never followed), **4 s** timeout (aborts the request), **3 MB** cap (declared
    `content-length`, then counted while streaming). The URL is built from a fixed origin and path with the
    query as the only parameter, and checked again (`isAllowedFetchUrl`) right before the fetch: nothing but
    `www.youtube.com/results` is ever fetched. `ytInitialData` is cut out by brace matching (strings respected)
@@ -148,7 +148,7 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    (`tool: play_media`, `args: {fetch: "https://www.youtube.com/results?…", query, publicRead: true, ms, videoId, kind}`,
    or `outcome: error` with the reason).
 4. **Open `https://www.youtube.com/watch?v=<id>`** (`https://music.youtube.com/watch?v=<id>` for YouTube Music)
-   through `Desktop.openParsed` — **the exact code path of `open_url`**: `gate.check` as `tab_open` (taint and
+   through `Desktop.openParsed`. **The exact code path of `open_url`**: `gate.check` as `tab_open` (taint and
    first-destination rules, rate limit, audit), then the open YouTube tab (tab reuse) or a new tab in the attached browser (`hub.perform`, landing
    check) or `open -a <browser .app> <url>` with the agent-mode / redirector question.
    - **Attached:** Stephen makes sure it plays. It reads the player's Play/Pause button with the page engine
@@ -164,13 +164,13 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    - **Attached:** snapshot the results tab, `describe` the links in order and click the first one whose
      href is a `/watch?v=<11 chars>` link on youtube.com (through `hub.action`, like the `click` tool), then
      make sure it plays (step 4). Polls up to 5 s for the results to render.
-   - **Not attached:** returns the search URL with a clear note — the results are up for the user to pick,
+   - **Not attached:** returns the search URL with a clear note: the results are up for the user to pick,
      and attaching Zen ("Zen for Stephen") lets Stephen start videos hands-free. Never "I can't".
 6. **Result** (short, for a spoken reply): `Playing on YouTube in Zen — tab z1.` plus the title, channel
-   and length inside `<untrusted_web_content source="youtube">` — `"<title>" — <channel> (<duration>)` is
-   page-controlled text, so it is wrapped like every other page text (and can't close the wrapper).
+   and length inside `<untrusted_web_content source="youtube">`. The title, channel and length text is
+   page-controlled, so it is wrapped like every other page text (and can't close the wrapper).
 
-Why not let the model search and click: that took 4–6 model turns (search page, snapshot, pick, click,
+Why not let the model search and click: that took 4 to 6 model turns (search page, snapshot, pick, click,
 check) with a big snapshot in context, and failed outright when Zen wasn't attached (`open -a` gives no tab).
 play_media needs no browser connection for the lookup, and one model turn.
 
@@ -181,7 +181,7 @@ synthetic fixtures built from it), the consent redirect in the EU, and YouTube's
 
 For one-shot requests like "turn it down and play the next song" (`src/desktop/sound.ts`).
 
-- `volume`: `set` (level 0–100, required), `up` / `down` (step, default 10), `mute`, `unmute`. Standard Additions
+- `volume`: `set` (level 0 to 100, required), `up` / `down` (step, default 10), `mute`, `unmute`. Standard Additions
   `setVolume`; no app is touched.
 - `media_control`: `play`, `pause`, `toggle`, `next`, `previous`. Without `player` it picks, in order
   (`src/desktop/media-tab.ts`, PLAN-1.9 12.5 "YouTube Music first"):
@@ -202,7 +202,7 @@ For one-shot requests like "turn it down and play the next song" (`src/desktop/s
   reach the script as `run(argv)` strings, never as script text. Refused while the Mac is locked, counted by the
   shared rate limit, audited (with the resulting volume / player state).
 - **Mac-only checks pending:** the JXA `setVolume(null, {outputVolume, outputMuted})` call, and the Automation
-  prompt the first time Stephen controls Spotify / Music ("osascript wants to control Spotify" — allow it; if
+  prompt the first time Stephen controls Spotify / Music ("osascript wants to control Spotify": allow it; if
   denied, System Settings → Privacy & Security → Automation).
 - **Mac-only checks pending (YouTube Music):** press `?` on music.youtube.com and confirm `j` = next song, `k` =
   previous song, `Space` = play/pause (from third-party write-ups, medium confidence); the player-bar button names
@@ -329,7 +329,7 @@ The policy is evaluated in this order. The first rule that matches wins.
    Mail, Messages, Slack, Discord, Teams and Zoom become exfiltration channels once phase 2 adds typing,
    so phase 2 treats them as view-only (see below). Nothing on the built-in list runs code it is handed;
    a test asserts that the allow-list and the hard block never overlap.
-4. **Anything else: ask the human.** The prompt reads "Stephen wants to open «AppName» (bundle id …)",
+4. **Anything else: ask the human.** The prompt reads "Stephen wants to open the app «AppName» (com.example.app)",
    followed by the real path of the app, its bundle id, the code-signature result, why Stephen is asking
    (not on the allow-list; claims an allow-listed id outside the standard folders; signature did not
    verify), Claude's stated intent (marked unverified), and how to allow the app permanently. If the
@@ -344,7 +344,7 @@ Google Maps tab, not four.
 1. The gate decision for the target URL is made first, exactly as before (`tab_open` request, new tab).
 2. A tab already showing the exact page (the `#fragment` ignored) is **focused, not reloaded**
    ("Switched to the tab that already had this page (z3)"); audited as `tab_open` with `reused: "focus"`.
-3. Else a tab on the same site — the current tab first, then the most recently used — is **navigated**
+3. Else a tab on the same site (the current tab first, then the most recently used) is **navigated**
    through `hub.perform` as kind `navigate` (landing check, audit with `reused: "navigate"`, page facts):
    "Loaded … in your existing Google Maps tab (z1)".
 4. Else a new tab. Tabs with a pending dialog and `chrome:`/`about:`/`file:` (any non-web) tabs are never reused.

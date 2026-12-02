@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import { encodeCommand, parseHelperLine } from '../../src/helper/framing.js';
 import { Assistant } from '../../src/voice/assistant.js';
 import type { KeywordHit, Transcriber } from '../../src/voice/engine.js';
-import { HelperBridge, assistantHooks } from '../../src/voice/helper-link.js';
+import { CANNOT_TELL, HelperBridge, MAKING_SOUND, assistantHooks } from '../../src/voice/helper-link.js';
 import { Listener, type ListenerOptions } from '../../src/voice/listener.js';
-import { HOLD_F5, mediaCommand, type MediaCommand, type SoundControl } from '../../src/voice/media-command.js';
+import { HOLD_F5, mediaCommand, soundControl, type MediaCommand, type SoundControl } from '../../src/voice/media-command.js';
+import { PLAYERS_JXA } from '../../src/desktop/sound.js';
+import { standardMac, type FakeMac } from '../desktop/fakes.js';
 import { FakeHelper, FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSource, ScriptedSpotter, frames } from './fakes.js';
 import { RecordingChimes, RecordingSpeaker } from './helpers.js';
 
@@ -50,6 +52,8 @@ function setup(opts: {
   /** Sound playing from the first frame (default true). */
   playing?: boolean | null;
   sound?: boolean;
+  /** Use the real soundControl on this fake Mac (media keys through the fake helper) instead of FakeSound. */
+  mac?: FakeMac;
   transcriber?: Transcriber;
   o?: Partial<ListenerOptions>;
 }) {
@@ -83,11 +87,11 @@ function setup(opts: {
       chimes,
       status,
       helper: bridge,
-      sound: opts.sound === false ? null : sound,
+      sound: opts.sound === false ? null : opts.mac ? soundControl(opts.mac.deps(), () => bridge) : sound,
       audit: { append: async (e) => void audit.push(e) },
     },
   );
-  return { listener, runner, speaker, lines, sound, fake, audit };
+  return { listener, runner, speaker, chimes, lines, sound, fake, audit };
 }
 
 /** Wake at frame 12, speech 10–29, then silence. */
@@ -272,5 +276,74 @@ describe('helper media_key message (issue #205)', () => {
     });
     expect(parseHelperLine('{"type":"media_key_done","key":"eject","ok":true}').kind).toBe('invalid');
     expect(encodeCommand({ type: 'media_key', key: 'next' })).toBe('{"type":"media_key","key":"next"}\n');
+  });
+});
+
+describe('"play" never pauses what is already playing (R45)', () => {
+  const keys = (fake: FakeHelper) => fake.sent.filter((c) => c.type === 'media_key');
+
+  it('the helper link: sound on or unknown sends no key; silent sends one', async () => {
+    const fake = new FakeHelper();
+    const bridge = new HelperBridge(fake);
+    fake.playing = true;
+    expect(await bridge.media('play')).toEqual({ ok: false, reason: MAKING_SOUND });
+    fake.answerQueries = false;
+    expect(await bridge.media('play')).toEqual({ ok: false, reason: CANNOT_TELL });
+    expect(keys(fake)).toEqual([]);
+    fake.answerQueries = true;
+    fake.playing = false;
+    expect(await bridge.media('play')).toEqual({ ok: true });
+    expect(keys(fake)).toEqual([{ type: 'media_key', key: 'play_pause' }]);
+  });
+
+  it('the helper link: a stale "silent" value is not trusted when the query times out', async () => {
+    const fake = new FakeHelper();
+    const bridge = new HelperBridge(fake);
+    await Promise.resolve(); // the bridge's first query is answered: silent
+    fake.answerQueries = false;
+    fake.playing = true;
+    expect(await bridge.media('play')).toEqual({ ok: false, reason: CANNOT_TELL });
+    expect(keys(fake)).toEqual([]);
+  });
+
+  it('the helper link: an older helper that never answers the key keeps "did not answer" (the key may be pressed)', async () => {
+    const fake = new FakeHelper();
+    const bridge = new HelperBridge(fake);
+    fake.mediaKeyAnswer = null;
+    expect(await bridge.media('play', 20)).toEqual({ ok: false, reason: 'Stephen Helper did not answer (update it: stephen install-helper)' });
+    expect(keys(fake)).toEqual([{ type: 'media_key', key: 'play_pause' }]);
+  });
+
+  it('the helper link: toggle sends one key whatever the sound', async () => {
+    const fake = new FakeHelper();
+    const bridge = new HelperBridge(fake);
+    fake.playing = true;
+    expect(await bridge.media('toggle')).toEqual({ ok: true });
+    fake.answerQueries = false;
+    expect(await bridge.media('toggle')).toEqual({ ok: true });
+    expect(keys(fake).length).toBe(2);
+  });
+
+  it('wake word "play" over sound: no key, Spotify and Music still tried, a plain status line with the done chime, nothing spoken', async () => {
+    const mac = standardMac();
+    const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: ['hey stephen play'], mac });
+    await t.listener.run();
+    expect(keys(t.fake)).toEqual([]);
+    expect(mac.calls.some((c) => c.args[3] === PLAYERS_JXA && c.args[4] === 'status')).toBe(true);
+    expect(t.lines).toContain(MAKING_SOUND);
+    expect(t.lines.some((l) => l.startsWith("Couldn't"))).toBe(false);
+    expect(t.chimes.played).toContain('done');
+    expect(t.speaker.said).toEqual([]);
+    expect(t.audit.map((e) => [e.args, e.outcome])).toEqual([[{ verb: 'play' }, 'ok']]);
+  });
+
+  it('wake word "play" with Spotify running and paused: Spotify plays, no key', async () => {
+    const mac = standardMac();
+    mac.players.Spotify = { running: true, state: 'paused' };
+    const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: ['hey stephen play'], mac });
+    await t.listener.run();
+    expect(keys(t.fake)).toEqual([]);
+    expect(mac.players.Spotify.state).toBe('playing');
+    expect(t.lines).toContain('Playing.');
   });
 });

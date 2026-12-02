@@ -1,4 +1,4 @@
-# Stephen Helper — push-to-talk, Esc and "is the Mac playing sound?"
+# Stephen Helper: push-to-talk, Esc and "is the Mac playing sound?"
 
 **Stephen Helper.app** is a tiny menu-bar app (no Dock icon) that `stephen listen` uses for three things:
 
@@ -45,11 +45,11 @@ Then:
 1. **Grant Input Monitoring.** macOS shows *"Stephen Helper" would like to receive keystrokes from any
    application* → **Open System Settings** → turn **Stephen Helper** on under **Privacy & Security › Input
    Monitoring**. (No prompt? Go there yourself; if it isn't listed click **+** and pick
-   `~/Applications/Stephen Helper.app`.) The menu then says *Input Monitoring: granted* — the helper notices within
+   `~/Applications/Stephen Helper.app`.) The menu then says *Input Monitoring: granted*. The helper notices within
    2 s, no restart needed.
 2. **System Settings › Keyboard › "Press 🌐 key to" → "Do Nothing".** Otherwise holding Fn opens the emoji picker,
    switches input source or starts dictation.
-3. `stephen listen` — it starts the helper when needed (`open -a … --args --home <stephen home>`).
+3. `stephen listen`: it starts the helper when needed (`open -a … --args --home <stephen home>`).
 
 `stephen doctor` shows: helper installed, Xcode tools, helper running, Input Monitoring granted (read from the
 helper's `hello`). Note: the helper serves one client at a time, so `stephen doctor` briefly takes the connection
@@ -110,7 +110,7 @@ again brings the same one to the front. Size and position are remembered.
 
 | Tab | Shows |
 |---|---|
-| **Home** | The greeting, the date and a **Next up** line: how many jobs are running (with **See jobs**), or **Nothing waiting**. A large field to type to Stephen, with a mic button (**Talk**) and **Send**. The chips **Plan my day**, **Find internships** and **Start a job** only put their words in the field, nothing is sent until **Send**. Once you send a message, the chat shows here; **New chat** (⌘N) in the toolbar starts again, and the closed **Recent** accordion lists your last 3 chats with **View all** to open Conversations. |
+| **Home** | The greeting, the date and a **Next up** line: how many jobs are running (with **See jobs**), or **Nothing waiting**. A large field to type to Stephen, with a mic button (**Talk**) and **Send**. The chips **Plan my day**, **What's due this week?** and **Read my inbox** only put their words in the field, nothing is sent until **Send**. Once you send a message, the chat shows here; **New chat** (⌘N) in the toolbar starts again, and the closed **Recent** accordion lists your last 3 chats with **View all** to open Conversations. |
 | **Conversations** | Your past commands and Stephen's replies, grouped by day, with a search box and the chips **All**, **Refused** and **Failed**. Open a row to read the reply and every step (refused and failed steps always show), then **Open in chat** or **Edit** your message. **Load older** is at the end of the list, and the ⋯ menu in the toolbar has **Clear all…**, which asks first. This is where History went, and the audit lines now show as steps under each command. |
 | **Jobs** | Long tasks Stephen runs in the background, in **Running** and **Failed** sections and a closed **Earlier (N)** accordion for finished and stopped jobs. Each row shows the task, when it started, how long it ran, its cost and a status word. Open a row to read its summary (written by the job, so check it), its turns and **Open output folder**; **Edit request** changes the request (not while it runs), and **Stop** appears on running jobs. The list refreshes every 5 s only while a job is running. |
 | **Memory** | What Stephen remembers about you, with a search box, the chips **All**, **People**, **School**, **Places**, **Habits**, **Projects** and **New**, and a graph of the items (or a list). Select one to see where it came from and what is related, then **Edit** or **Forget** it. **New** holds suggestions from your chats: nothing is saved until you press **Keep**, and you can also **Edit** or **Skip** them. The **Tell Stephen** box adds an item (a question with ? searches instead), and the ⋯ menu has **Refresh** and **Forget all…**, which asks first. |
@@ -154,7 +154,7 @@ it too; the helper keeps running in the menu bar. All text is shown as plain tex
 - The event tap is **listen-only** and subscribes to modifier-key changes and key-downs. From key-downs the helper
   reads only the key code, and only to recognise Esc (53). It never reads characters, never stores or logs keys, and
   sends Node nothing but `ptt_down`/`ptt_up`/`esc` with timestamps.
-- From CoreAudio it reads only whether the output device is running — no audio data.
+- From CoreAudio it reads only whether the output device is running: no audio data.
 - It does not record from the microphone and makes no network connections. Its socket is reachable only by your user.
 
 ## Testing

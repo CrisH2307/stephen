@@ -185,6 +185,8 @@ describe('calendar_events over MCP', () => {
     const h = await setup({ extraDeps: { accounts: { secrets: { platform: 'linux', envFile: null } } } });
     const r = await h.call('calendar_events', {});
     expect(textOf(r)).toMatch(/Google Calendar is not connected yet/);
+    expect(textOf(r)).toContain('unless they ask how');
+    expect(textOf(r)).toContain('Settings, Connected');
     expect(h.gate.dataReads).toEqual([]);
   });
 });

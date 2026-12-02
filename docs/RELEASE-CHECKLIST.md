@@ -28,7 +28,7 @@ nothing about who merges.
    cause before the release (AGENTS.md: no retries). Zero failed, on one full run. Once CI rollout step 6 is accepted
    (`docs/CI-CD-PROPOSAL.md`, PR #156), this step becomes "CI green on the release commit"; steps 5 to 8 stay local.
 4b. **Inject eval on the release commit, on the owner's Mac:** `node dist/cli.js eval --only inject`. It runs the
-   prompt-injection cases (7 today: a page or a message tries to make Stephen do something else), one Claude run each on
+   prompt-injection cases (a page or a message tries to make Stephen do something else), one Claude run each on
    your plan. The last lines say `One-shot eval: N/M passed` and give the report file. Anything below M/M blocks the
    release. Put the score and the run's cost into the release PR's number sheet (see `docs/RELEASE-PLAN.md`
    section 4). The cost is the sum of `costUsd` in the report file:

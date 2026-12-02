@@ -94,7 +94,7 @@ describe('stephen latency', () => {
 
   it('no records, a bad option, help', async () => {
     expect(await run(['--days', '1'], monitor(false))).toMatchObject({ code: 0, out: 'No latency records in the last day.' });
-    expect(JSON.parse((await run(['--json'], monitor(false))).out)).toEqual({ days: 7, triggers: 0, outcomes: {}, ignored: {}, tiers: {}, reasons: {}, silence: null, groups: [], slowest: [], cost: [], costTotal: 0, limit: { enabled: true, usd: 1 } });
+    expect(JSON.parse((await run(['--json'], monitor(false))).out)).toEqual({ days: 7, triggers: 0, outcomes: {}, ignored: {}, noWake: {}, tiers: {}, reasons: {}, silence: null, groups: [], slowest: [], cost: [], costTotal: 0, limit: { enabled: true, usd: 1 } });
     const bad = await run(['--days', '3']);
     expect(bad).toMatchObject({ code: 2, out: '' });
     expect(bad.err).toContain('--days must be 1, 7 or 30');
@@ -185,6 +185,19 @@ describe('report: the new fields', () => {
     expect(slow('ptt')).toEqual(['p50 2000 ms, target 1500 ms']); // p95 2000 is inside 2500
     expect(slow('wake')).toEqual([]); // 1500 + 800 and 2500 + 800
     expect(TRIGGER_EXTRA_MS).toEqual({ wake: 800, ptt: 0, app: 0, phone: 0, cli: 0 });
+  });
+
+  it('no_wake by cause, an old row without one is unknown', () => {
+    const rep = buildReport([
+      rec(1, { trigger: 'wake', route: null, outcome: 'no_wake', noWake: 'empty', stages: {} }),
+      rec(2, { trigger: 'wake', route: null, outcome: 'no_wake', noWake: 'no_phrase', stages: {} }),
+      rec(3, { trigger: 'wake', route: null, outcome: 'no_wake', noWake: 'no_phrase', stages: {} }),
+      rec(4, { trigger: 'wake', route: null, outcome: 'no_wake', noWake: 'long_capture', stages: {} }),
+      rec(5, { trigger: 'wake', route: null, outcome: 'no_wake', stages: {} }),
+      rec(6, { trigger: 'wake', route: null, outcome: 'wake_ignored', ignored: 'cooldown', noWake: 'empty', stages: {} }),
+    ], 7);
+    expect(rep.noWake).toEqual({ empty: 1, no_phrase: 2, long_capture: 1, unknown: 1 });
+    expect(formatReport(rep)).toContain('no_wake 5 (empty 1, no_phrase 2, long_capture 1, unknown 1)');
   });
 
   it('wake_ignored by reason, an old row without one is unknown', () => {

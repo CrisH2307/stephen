@@ -9,8 +9,9 @@
 ## Flow
 1. Work happens on a feature branch cut from `main`. Its PR targets **`qa`** (or its parent branch when stacked). A
    feature PR never targets `main`, so the Merge button cannot put untested work on `main`.
-2. The agent runs the full suite and the Swift compile on the branch and shows the result. The agent asks before a
-   commit and does not push or merge; the owner pushes the branch and merges the PR into `qa`.
+2. The agent runs the checks from `AGENTS.md` ("Checks before a PR") and the Swift compile on the branch and shows
+   the result. The agent asks before a commit and does not push or merge; the owner pushes the branch and merges the
+   PR into `qa`.
 3. The owner tests `qa` on the Mac: `git checkout qa && git pull && npm install && npm run build && node dist/cli.js
    install-helper`, then the batch's MAC-TEST-PLAN section.
 4. A failed check is fixed on its own feature branch (never on `qa` directly), with its own PR to `qa`, then retested.
@@ -37,8 +38,9 @@
   and before it goes into a release PR. Do not stack several fixes for the same feature on the day it lands without a
   review. Why: the replay feature and three fixes landed on one day (#169), and the Claude CLI contract needed two
   more fixes (#65, #123).
-- **Mac click check for helper PRs (H2, #202).** A PR that changes `helper/` gets the two-minute click check in
-  `docs/MAC-TEST-PLAN.md` ("Two-minute click check") before merge, and says so in the PR.
+- **Mac click check for helper PRs (H2, #202).** A PR that changes anything under `helper/` waits for Cris's own
+  two-minute click check in `docs/MAC-TEST-PLAN.md` ("Two-minute click check") before merge, and says so in the PR
+  (Cris, 2026-11-29). Agent approvals do not replace it.
 
 ## History
 - Until 2026-11-10 feature PRs targeted `main` and the agent merged branches into `qa`. PR #44 was merged straight to

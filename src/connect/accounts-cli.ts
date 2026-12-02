@@ -6,7 +6,7 @@
 import { configFilePath, loadConfig } from '../config.js';
 import { updateConfigSection } from '../config-write.js';
 import { calendarFeed, formatInstances, instancesBetween, ownerZone, parseIcs, rangeWindow } from '../accounts/calendar.js';
-import { CANVAS_URL_MISSING, CanvasClient, formatDue } from '../accounts/canvas.js';
+import { CANVAS_URL_STEPS, CanvasClient, formatDue } from '../accounts/canvas.js';
 import { ApiClient } from '../accounts/http.js';
 import { NO_TODO_DATABASE, NotionClient } from '../accounts/notion.js';
 import { field } from '../accounts/result.js';
@@ -193,7 +193,7 @@ export async function runAccountsCli(argv: string[], e: AccountsCliEnv = {}): Pr
     }
     const url = cfg.canvas.url ?? (await lookupSecret('canvas-url', e.secrets)).value;
     if (!url) {
-      err(CANVAS_URL_MISSING);
+      err(CANVAS_URL_STEPS);
       return 1;
     }
     try {

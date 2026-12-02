@@ -39,7 +39,7 @@ import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
 import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
 export { parseDesktopConfig, type DesktopConfig } from './config.js';
-export type { DesktopDeps, DesktopFs, ExecFileFn, ExecResult } from './system.js';
+export type { DesktopDeps } from './system.js';
 
 /**
  * How openParsed opened a page: a tab in the attached browser (`how`: a new one, or an existing one reused —
@@ -157,7 +157,8 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     'Play / pause / toggle / next / previous for the music that is on, in ONE call. Without `player` it controls, in this order: ' +
       'the YouTube Music tab in Zen or Chrome, else a YouTube video tab (through the browser safety checks, like play_media), ' +
       'else Spotify or Apple Music if that app is already running (it never opens one; for "pause", only a playing one). ' +
-      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked.',
+      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked. ' +
+      'Use toggle only when the user asks to toggle. Never call toggle to retry a play or pause.',
     {
       action: z.enum(MEDIA_ACTIONS).describe('play, pause, toggle (play/pause), next or previous.'),
       player: z.enum(PLAYERS).optional().describe('Only when the user names the app: "Spotify" or "Music" (Apple Music). Leave out for YouTube Music / YouTube / whatever is playing.'),
@@ -413,6 +414,11 @@ export class Desktop {
         await this.audit({ tool, args: { ...args, via: 'media_key' }, outcome: 'ok', intent: clean(intent, 200) });
         const key = action === 'next' || action === 'previous' ? action : 'play/pause';
         return okResult(`Pressed the Mac's ${key} media key (the app playing sound reacts: Zen, YouTube, Spotify or Music).`);
+      }
+      // The helper's fixed "play" refusals (src/voice/helper-link.ts MAKING_SOUND, CANNOT_TELL): a plain answer.
+      if (k.reason.endsWith('so nothing was pressed.')) {
+        await this.audit({ tool, args: { ...args, via: 'media_key', pressed: false }, outcome: 'ok', intent: clean(intent, 200) });
+        return okResult(k.reason);
       }
       tabNote += `; the media key didn't work either (${k.reason})`;
     }
@@ -677,16 +683,16 @@ export function appPrompt(
   const why: Record<keyof typeof CONFIRM_WHY, string> = {
     unlisted: "This app is not on Stephen's allow-list.",
     'non-standard-location':
-      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications — check that it is the app you expect.',
-    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned — check that it is the app you expect.',
+      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications. Check that it is the app you expect.',
+    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned. Check that it is the app you expect.',
   };
   return {
-    title: `Stephen wants to open «${name}» (bundle id ${app.bundleId})`,
+    title: `Stephen wants to open the app «${name}» (${app.bundleId})`,
     body: [
       `App: ${clean(app.realPath, 300)}`,
       `Bundle id: ${app.bundleId}`,
       `Code signature: ${sig.ok ? 'valid' : `NOT verified (${clean(sig.detail, 200)})`}`,
-      `${why[rule]} Opening it only launches it or brings it to the front — Stephen cannot click or type in it.`,
+      `${why[rule]} Opening it only launches it or brings it to the front. Stephen cannot click or type in it.`,
       `Claude says (unverified): «${clean(intent, 300)}»`,
       `To allow it without asking next time, add "${app.bundleId}" to desktop.allowedApps in Stephen's config.json.`,
     ].join('\n'),
@@ -725,7 +731,7 @@ export function everydayPrompt(browser: BrowserName, href: string, agent: boolea
 
 export function httpPrompt(href: string, host: string, intent: string): ConfirmPrompt {
   return {
-    title: `Stephen wants to open an insecure (http://) page on ${clean(host, 120)}`,
+    title: `Stephen wants to open a page on ${clean(host, 120)} that is not secure (http)`,
     body: [
       `Address: ${clean(href, 500)}`,
       'http:// pages are not encrypted: anyone on the network can read or change them. Prefer the https:// address when the site has one.',
