@@ -507,9 +507,17 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(said).toContain('Text(verbatim: bubble.text)');
     expect(said).not.toContain('bubble.detail');
     expect(said).not.toContain('bubble.source');
-    expect(said).toContain('.accessibilityLabel("You: \\(bubble.text)")');
+    expect(said).toContain('.accessibilityLabel(Text(verbatim: "You: " + bubble.text))');
     expect(client).not.toContain('heardLabel');
     expect(client).not.toContain('From: F5');
+  });
+
+  it('U7, U31: the Allow card title is never cut, and spoken labels read page and model text as is', () => {
+    const chat = read('Components/ChatThread.swift');
+    expect(chat).not.toMatch(/\.accessibilityLabel\("[^\n]*\\\(/);
+    const title = chat.split('\n').find((l) => l.includes('Text(verbatim: question.title)')) ?? '';
+    expect(title).not.toBe('');
+    expect(title).not.toContain('.lineLimit(');
   });
 
   it('R10a-5: Esc with a waiting question denies the first one (Ask box panel, Ask box view, main window Home)', () => {
@@ -818,17 +826,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('ActivityPage.swift')).toContain('model.jobsListOk == false ? JOBS_LIST_FAILED : nil');
   });
 
-  // ADR-010 Edit request ([DEV REVIEW]): off while queued or running (with the line), the editor only sends the text,
+  // ADR-010 Edit request ([DEV REVIEW]): hidden while queued or running (Stop alone then), the editor only sends the text,
   // the listener shows the job dialog; "Version N of M"; all verbatim; the palette never reaches it.
-  it('ADR-010 Jobs: Edit request button and its disabled line, the editor, the version label, Text(verbatim:), not in the palette', () => {
+  it('ADR-010 Jobs: Edit request button, the editor, the version label, Text(verbatim:), not in the palette', () => {
     const jobs = read('JobsPage.swift');
     const item = jobs.match(/private struct JobItem: View \{([\s\S]*?)\n\}\n/)?.[1] ?? '';
     expect(item.length).toBeGreaterThan(1000);
-    // One button, off while the job is queued or running; Stop stays next to it (running rows only).
     expect(item.match(/QuietButton\("Edit request"/g)).toHaveLength(1);
-    expect(item).toMatch(/if job\.isRunning \{ QuietButton\("Stop"[^\n]*\n(\s*\/\/[^\n]*\n)?\s*QuietButton\("Edit request", symbol: "pencil"\) \{ draft = job\.request; editing = true \}\s*\.disabled\(job\.isRunning\)/);
-    expect(jobs).toContain('let JOB_EDIT_STOP_FIRST = "Stop the job first to change its request."');
-    expect(item).toContain('if job.isRunning { Text(verbatim: JOB_EDIT_STOP_FIRST)');
+    expect(item).toMatch(/if job\.isRunning \{ QuietButton\("Stop"[^\n]*\n(\s*\/\/[^\n]*\n)?\s*else \{\s*QuietButton\("Edit request", symbol: "pencil"\) \{ draft = job\.request; editing = true \}/);
+    expect(jobs).not.toContain('JOB_EDIT_STOP_FIRST');
     expect(item).toContain('if editing && !job.isRunning { editor }');
     // The editor: prefilled with the old request; Continue (off while running or empty) and Cancel; it only sends.
     expect(item).toMatch(/TextField\("Edit the request", text: \$draft\)/);
@@ -851,9 +857,18 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(item).toMatch(/QuietButton\("Continue"[^\n]*\n\s*\.disabled\([^\n]*\|\| jobEditCount\(draft\) > JOB_EDIT_MAX\)/);
     expect(item).toMatch(/guard [^\n]*jobEditCount\(draft\) <= JOB_EDIT_MAX else \{ return \}/);
     // The real id (an edited job's -v<N>) shows only once the job started: the started line and the open row.
-    expect(client).toContain('if msg.type == "job", let row = msg.job { self.jobsNotice = nil; self.jobStarted = "Job started: \\(row.id)" }');
+    expect(client).toContain('if msg.type == "job", let row = msg.job { self.jobsNotice = nil; self.jobStarted = "Started the edited job. Its name is \\(row.id)." }');
     expect(jobs).toContain('if let s = model.jobStarted { Text(verbatim: s)');
-    expect(item).toContain('Text(verbatim: "Job \\(job.id)")');
+    expect(item).toMatch(/if expanded \{[\s\S]*Text\(verbatim: "Name: \\\(job\.id\)"\)/);
+    // jobFailReason itself is checked in test/helper/swift/activity/main.swift.
+    // Each kept reason start is still a line the listener writes, so a reworded line falls back, never leaks.
+    const listener = readFileSync('src/jobs/runner.ts', 'utf8') + readFileSync('src/lib/claude-failure.ts', 'utf8');
+    const starts = [...(jobs.match(/let JOB_PLAIN_REASONS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => (m[1] ?? '').replace(/\\\$/, '$'));
+    expect(starts.length).toBe(8);
+    for (const st of starts) expect(listener).toContain(st);
+    expect(item).not.toMatch(/job\.turns/);
+    expect(item).toContain('let reason = jobFailReason(job)');
+    expect(item).toContain('if let r = reason { Text(verbatim: r)');
     // Version N of M, verbatim, only when there is more than one version.
     expect(jobs).toContain('return job.versions > 1 ? "Version \\(job.version) of \\(job.versions)" : nil');
     expect(item).toContain('if let v = jobVersionText(job) { Text(verbatim: v)');
@@ -1109,7 +1124,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(sign).toContain('.help("Your F5 commands are saved on this Mac for 30 days. Turn it off in Settings, Privacy and permissions.")');
     expect(sign).toContain('.accessibilityLabel("Recording on. F5 commands are saved on this Mac for 30 days.")');
     // Right next to the state row: the sign's block ends and the state row's HStack starts, nothing in between.
-    expect(row).toMatch(/if model\.recordingOn \{[\s\S]*?\n      \}\n      HStack\(spacing: Space\.s\) \{\n        StatusPill\(s\.word/);
+    expect(row).toMatch(/if model\.recordingOn \{[\s\S]*?\n      \}\n      let pill = StatusPill\(s\.word/);
     // Not inside an accordion, and not hidden when the sidebar is collapsed (the waveform stays).
     expect(row).not.toMatch(/Accordion|DisclosureGroup/);
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);

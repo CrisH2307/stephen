@@ -106,6 +106,12 @@ let notRunning = AppMessage(localError: STEPHEN_NOT_RUNNING, id: nil)
 check(doctorText(notRunning) == "Stephen isn't running. Press Start.", "doctor while stopped")
 check(latencyText(notRunning) == STEPHEN_NOT_RUNNING && phoneText(notRunning) == STEPHEN_NOT_RUNNING && zenProblem(notRunning) == STEPHEN_NOT_RUNNING, "speed, phone link and Zen while stopped")
 
+// The rail's button: Start when stopped, Stop while starting or when this helper started it, none for a Terminal listener.
+check(railStartStop(.stopped)?.symbol == "play.fill" && railStartStop(.stopped)?.label == "Start Stephen", "rail: stopped")
+check(railStartStop(.starting)?.symbol == "stop.fill" && railStartStop(.starting)?.label == "Stop Stephen", "rail: starting")
+check(railStartStop(.running(fromApp: true))?.symbol == "stop.fill" && railStartStop(.running(fromApp: true))?.label == "Stop Stephen", "rail: running from app")
+check(railStartStop(.running(fromApp: false)) == nil, "rail: running from Terminal")
+
 // R7: Activity says loading, failed or empty in words, never "nothing" before the read worked.
 check(activityState(auditOk: nil, rowCount: 0) == .loading, "activity loading")
 check(activityState(auditOk: nil, rowCount: 3) == .loading, "activity loading with old rows")
@@ -119,6 +125,25 @@ check(emptyReplyLine("error") == "Stephen couldn't finish that.", "empty reply e
 check(plainFailure("ECONNRESET", CHAT_RESUME_FAILED) == CHAT_RESUME_FAILED && plainFailure(nil, CHAT_STOP_FAILED) == CHAT_STOP_FAILED, "raw failure gets the fixed line")
 check(plainFailure("This conversation changed. Open it again.", CHAT_RESUME_FAILED) == "This conversation changed. Open it again.", "listener sentence kept")
 check(plainFailure("personal: ENOENT /Users/x/.stephen", PERSONAL_FAILED) == PERSONAL_FAILED, "raw personal error")
+
+// U9: a failed job's row says why in one line; other rows say nothing extra.
+func jobOf(_ status: String, error: String = "") -> JobRow {
+  return try! JSONDecoder().decode(JobRow.self, from: Data(#"{"id":"j","task":"t","status":"\#(status)","error":"\#(error)"}"#.utf8))
+}
+check(jobFailReason(jobOf("failed", error: "It ran out of turns (12) before finishing.")) == "It ran out of turns (12) before finishing.", "job reason from the listener")
+check(jobFailReason(jobOf("timeout")) == "It ran past its time limit.", "job reason timeout")
+check(jobFailReason(jobOf("failed")) == "It stopped before finishing.", "job reason fallback")
+for raw in ["Claude Code exited (code 1) without a result.", "Claude Code reported an error (error_during_execution).",
+            "Claude Code didn't start (unknown).", "Claude Code couldn't be started (EACCES)",
+            "Claude Code exited (code killed) without a result.", "Claude Code was not found.",
+            "Stopped at start: the job had the wrong tools (Bash, WebFetch; MCP servers: 1)."] {
+  check(jobFailReason(jobOf("failed", error: raw)) == "It stopped before finishing.", "code word hidden: \(raw)")
+}
+check(jobFailReason(jobOf("failed", error: "The sandbox isn't available on this computer, so the job didn't start (nothing ran).")) == "The sandbox isn't available on this computer, so the job didn't start (nothing ran).", "plain bracket kept")
+check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before finishing.")) == "It reached the $5 budget before finishing.", "budget line kept")
+check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limit. It resets at 3pm.")) == "You've reached your Claude plan limit. It resets at 3pm.", "plan limit kept")
+check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
+check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
 
 if failed > 0 { exit(1) }
 print("ok")

@@ -701,7 +701,7 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. Ha
 - [ ] `[hands]` **18.7** Do: say "start a job to find 5 internships". Open Jobs (⌘4) while it runs.
   See: the intro "Long tasks Stephen runs in the background. Each summary is written by the job: check it before you rely on it." The job is under Running (open), with a line like "Started 2:10 PM · 3 min · $0.12 spent", the word Running and a Stop button.
 - [ ] `[hands]` **18.8** Do: press Stop. Then open the row.
-  See: the job moves into the closed "Earlier (N)" accordion; open it and the row says Stopped with no Stop button. The open row shows "Summary, written by the job" (when there is one), the turns and "Open output folder". There is no separate footer line.
+  See: the job moves into the closed "Earlier (N)" accordion; open it and the row says Stopped with no Stop button. The open row shows "Summary, written by the job" (when there is one), "Name: <the job id>" and "Open output folder". No turn count. There is no separate footer line.
 - [ ] `[hands]` **18.9** Do: start a job that fails (for example stop the network, or wait for a timeout). Open Jobs.
   See: a "Failed" group, open, above Earlier, with the word Failed (or "Failed, timed out"). It is never inside the accordion. No Stop button on it.
 
@@ -802,16 +802,16 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen wit
 small file in the jobs inbox, then ask "start a job to write a short poem about rain" and allow the dialog. Let it
 finish. Start a second job, "start a job to write a long story about snow", and leave it running.
 - [ ] `[hands]` **22.1** Do: open Jobs (⌘4) and look at the running job's row.
-  See: `[DEV REVIEW]` "Edit request" is there but off (greyed, clicking does nothing), with the line "Stop the job first to change its request." under the row. Stop is next to it.
+  See: `[DEV REVIEW]` the running row has Stop and no "Edit request" button.
 - [ ] `[hands]` **22.2** Do: click Stop on the running job. When it says Stopped, look at its row again.
-  See: "Edit request" is on now, and the "Stop the job first" line is gone.
+  See: "Edit request" is there now, and Stop is gone.
 - [ ] `[hands]` **22.3** Do: on the finished poem job, click "Edit request".
   See: an editor opens with the old request prefilled ("write a short poem about rain"), a line that this starts a new job and that nothing starts until you allow it, and Continue and Cancel. Under the field, a counter "N of 440 characters". Cancel closes it. Nothing is sent.
   Then paste a long text (more than 440 characters) into the field. See: the counter turns red and Continue is off. Delete text until the counter is 440 or less: Continue is on again. (#269)
 - [ ] `[hands]` **22.4** Do: click "Edit request" again, change it to "write a short poem about rain in French" and click Continue. Read the dialog, then click Deny.
   See: `[DEV REVIEW]` the same "Stephen: start a background job?" dialog as a new job, with every field: "Edited job, from <old job id>.", the Task (it quotes "Earlier request (a record)" and then your edit), "Folder: a new folder in <your jobs folder>, next to the old one. Its name is shown when the job starts.", "Input files: a copy of the old job folder ... symlinks are skipped", Budgets, Web: off, Model. After Deny: a note "Okay, I didn't start it." No new row, no new folder in Stephen Jobs. The dialog names no version and nothing ending in `-v2`.
 - [ ] `[hands]` **22.5** Do: do 22.4 again and click Allow this time.
-  See: `[DEV REVIEW]` a new row appears (Waiting, then Running) with "Version 2 of 2", and the line "Job started: <id ending in -v2>" at the top. Opening the row shows "Job <id>". The old poem row shows "Version 1 of 2" and its summary is unchanged. In Finder, the new folder `...-v2` has a copy of the old folder's files; the old folder's files are unchanged (same dates).
+  See: `[DEV REVIEW]` a new row appears (Waiting, then Running) with "Version 2 of 2", and the line "Started the edited job. Its name is <id ending in -v2>." at the top. Opening the row shows "Name: <id>". While it runs, the row has Stop and no Edit request. The old poem row shows "Version 1 of 2" and its summary is unchanged. In Finder, the new folder `...-v2` has a copy of the old folder's files; the old folder's files are unchanged (same dates).
 - [ ] `[hands]` **22.6** Do: before 22.5, in Terminal make a symlink in the old poem folder: `ln -s ~/Documents "<old job folder>/docs-link"`. Then do 22.5.
   See: `[DEV REVIEW]` the new `-v2` folder has no `docs-link` and none of your Documents. The old folder still has the link.
 - [ ] `[hands]` **22.7** Do: edit a job whose request did not say "with web" while the old job had web on (or just check the dialog of 22.4).
