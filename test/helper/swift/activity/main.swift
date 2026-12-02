@@ -106,6 +106,12 @@ let notRunning = AppMessage(localError: STEPHEN_NOT_RUNNING, id: nil)
 check(doctorText(notRunning) == "Stephen isn't running. Press Start.", "doctor while stopped")
 check(latencyText(notRunning) == STEPHEN_NOT_RUNNING && phoneText(notRunning) == STEPHEN_NOT_RUNNING && zenProblem(notRunning) == STEPHEN_NOT_RUNNING, "speed, phone link and Zen while stopped")
 
+// The rail's button: Start when stopped, Stop while starting or when this helper started it, none for a Terminal listener.
+check(railStartStop(.stopped)?.symbol == "play.fill" && railStartStop(.stopped)?.label == "Start Stephen", "rail: stopped")
+check(railStartStop(.starting)?.symbol == "stop.fill" && railStartStop(.starting)?.label == "Stop Stephen", "rail: starting")
+check(railStartStop(.running(fromApp: true))?.symbol == "stop.fill" && railStartStop(.running(fromApp: true))?.label == "Stop Stephen", "rail: running from app")
+check(railStartStop(.running(fromApp: false)) == nil, "rail: running from Terminal")
+
 // R7: Activity says loading, failed or empty in words, never "nothing" before the read worked.
 check(activityState(auditOk: nil, rowCount: 0) == .loading, "activity loading")
 check(activityState(auditOk: nil, rowCount: 3) == .loading, "activity loading with old rows")
