@@ -4,6 +4,23 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
+## 0.1.3 (2026-12-01)
+
+### Added
+- With the sidebar collapsed, a Start or Stop button sits under the status dot.
+
+### Changed
+- The Allow card in the Ask box shows the whole question, however long, with Deny and Allow always in view.
+- A failed job says why under its name in plain words. A running job shows only Stop.
+- Chat failure lines are plain sentences. A reply with no words says "Done."
+- The website home page is plainer, with one font.
+
+### Fixed
+- On a YouTube video, "what's on this page", "pause" and "play" find the player again. If a page cannot be read, Stephen says so.
+
+### Security
+- Focusing a tab and connecting a browser now go through the same safety checks as other browser actions: they are logged, count toward the actions per minute limit, and are refused on a blocked site.
+
 ## 0.1.2 (2026-12-01)
 
 ### Added
