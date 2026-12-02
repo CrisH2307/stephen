@@ -93,6 +93,15 @@ let RECORDINGS_DELETE_FAILED = "Couldn't delete your recordings right now."
 let ACCOUNTS_FAILED = "Couldn't check your accounts right now."
 let JOBS_STOP_FAILED = "Couldn't stop that job right now."
 let JOBS_EDIT_FAILED = "Couldn't start the edited job right now."
+/** U16: the chat's own failure lines, used when the listener sends no plain sentence. */
+let CHAT_RESUME_FAILED = "Couldn't open that chat again. Try Open in chat once more."
+let CHAT_STOP_FAILED = "Couldn't stop it. Try Stop again."
+let PERSONAL_FAILED = "Couldn't read the Personal summary."
+
+/** U16: a reply with no words still gets one plain line. */
+func emptyReplyLine(_ outcome: String) -> String {
+  return outcome == "error" ? "Stephen couldn't finish that." : "Done."
+}
 
 /**
  * R7: a failed action in plain words, never a raw "error". The listener's own sentence is kept because it says what to
@@ -463,7 +472,7 @@ final class AppModel: ObservableObject {
   func resumeConversation(_ conv: String) {
     newChat()
     request(AppRequest.chatResume(newId(), conv: conv)) { [weak self] msg in
-      if msg.type == "error" { self?.addBubble(.problem, msg.message ?? "could not continue that chat", detail: "") }
+      if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_RESUME_FAILED), detail: "") }
     }
   }
 
@@ -527,7 +536,7 @@ final class AppModel: ObservableObject {
 
   func stopChat() {
     request(AppRequest.chatStop(newId())) { [weak self] msg in
-      if msg.type == "error" { self?.addBubble(.problem, msg.message ?? "could not stop", detail: "") }
+      if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_STOP_FAILED), detail: "") }
     }
   }
 
@@ -546,7 +555,7 @@ final class AppModel: ObservableObject {
       refreshJobs()
       return
     }
-    if reply.isEmpty { reply = "(no reply)" }
+    if reply.isEmpty { reply = emptyReplyLine(outcome) }
     let steps = msg.steps ?? []
     var detailParts: [String] = []
     let tools = msg.tools ?? []
@@ -848,7 +857,7 @@ final class AppModel: ObservableObject {
         self.assign(\.personal, p)
         self.assign(\.personalNotice, nil)
       } else {
-        self.assign(\.personalNotice, msg.message ?? "Couldn't read the Personal summary.")
+        self.assign(\.personalNotice, plainFailure(msg.message, PERSONAL_FAILED))
       }
     }
   }

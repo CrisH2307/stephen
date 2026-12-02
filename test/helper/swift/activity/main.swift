@@ -119,6 +119,13 @@ check(activityState(auditOk: false, rowCount: 0) == .failed, "activity failed")
 check(activityState(auditOk: true, rowCount: 0) == .empty, "activity empty")
 check(activityState(auditOk: true, rowCount: 2) == .rows, "activity rows")
 
+// U16: no raw chat lines. A reply with no words, and a failure without a plain sentence, read as fixed lines.
+check(emptyReplyLine("ok") == "Done." && emptyReplyLine("memory") == "Done.", "empty reply ok")
+check(emptyReplyLine("error") == "Stephen couldn't finish that.", "empty reply error")
+check(plainFailure("ECONNRESET", CHAT_RESUME_FAILED) == CHAT_RESUME_FAILED && plainFailure(nil, CHAT_STOP_FAILED) == CHAT_STOP_FAILED, "raw failure gets the fixed line")
+check(plainFailure("This conversation changed. Open it again.", CHAT_RESUME_FAILED) == "This conversation changed. Open it again.", "listener sentence kept")
+check(plainFailure("personal: ENOENT /Users/x/.stephen", PERSONAL_FAILED) == PERSONAL_FAILED, "raw personal error")
+
 // U9: a failed job's row says why in one line; other rows say nothing extra.
 func jobOf(_ status: String, error: String = "") -> JobRow {
   return try! JSONDecoder().decode(JobRow.self, from: Data(#"{"id":"j","task":"t","status":"\#(status)","error":"\#(error)"}"#.utf8))
