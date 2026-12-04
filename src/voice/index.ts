@@ -20,6 +20,7 @@ import { appControl } from '../app/control.js';
 import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
+import { writeDefaultBrowser } from '../app/browser.js';
 import { configFilePath, loadConfig } from '../config.js';
 import { HistoryConfigError, parseHistoryConfig, type HistoryConfig } from '../history/config.js';
 import { HistoryStore, localDate } from '../history/store.js';
@@ -43,7 +44,7 @@ import { defaultDesktopDeps } from '../desktop/system.js';
 import { listApps } from '../desktop/resolve.js';
 import { classify } from './grammar/classify.js';
 import { builtinLists } from './grammar/sites.js';
-import type { Confirmer } from '../types.js';
+import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
@@ -122,6 +123,7 @@ export interface ListenEnv {
     accounts?: Record<string, unknown>;
     jobs?: Record<string, unknown>;
     auditLogPath?: string;
+    defaultBrowser?: BrowserName;
     /** The owner's safety lists (T6: private fields hidden in audit.recent). Absent = the built-in lists only. */
     safety?: { blockedDomains: string[]; sensitiveDomains: string[] };
   };
@@ -263,6 +265,7 @@ interface LoadedVoice {
   jobs: JobsConfig;
   /** Raw "accounts" section (accounts.status). */
   accounts: unknown;
+  defaultBrowser: BrowserName;
   auditLogPath: string | null;
   /** The safety lists (built-in plus the owner's), for hiding private fields in audit.recent (T6). */
   lists: PolicyLists;
@@ -280,6 +283,7 @@ function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null
       app: parseAppConfig(c.app),
       jobs: parseJobsConfig(c.jobs),
       accounts: c.accounts ?? {},
+      defaultBrowser: c.defaultBrowser ?? 'zen',
       auditLogPath: c.auditLogPath ?? null,
       lists: compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] }),
     };
@@ -528,6 +532,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
   const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
+  let defaultBrowser = loaded.defaultBrowser;
   const settings: ClaudeSettings = {
     claudePath: cfg.claudePath,
     maxTurns: cfg.maxTurns,
@@ -846,13 +851,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       history,
       audit,
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
-      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on() }),
+      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
       ...(jobManager && jobRouter ? { jobs: appJobs(jobManager, jobRouter) } : {}),
       speakReplies: loaded.app.speakReplies,
       setTalk: (c) => void talk.set(c),
       setModel: (c) => void modelStore.set(c),
+      setBrowser: (b) => {
+        writeDefaultBrowser(configPath, b);
+        defaultBrowser = b;
+      },
       // The owner's Settings switch (app.sock replay.set / replay.delete, issue #48 PR 2).
       ...(rec.recorder ? { replay: { set: (on: boolean) => writeReplaySwitch(configPath, on), deleteAll: () => rec.recorder!.deleteAll(), on: rec.on } } : {}),
       openWindow: () => (b?.openWindow() ? null : "Stephen Helper isn't connected to stephen listen"),
