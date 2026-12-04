@@ -174,8 +174,7 @@ struct AskField: View {
           .buttonStyle(.plain).help("Talk").accessibilityLabel("Talk to Stephen")
       }
     }
-    // Large: the 24 pt mic plus 5 pt each side is 34 pt, the height of Send beside it on Home (#569).
-    .padding(.horizontal, large ? Space.l : Space.m).padding(.vertical, large ? 5 : 10)
+    .padding(.horizontal, large ? Space.l : Space.m).padding(.vertical, 10)
     .modifier(FieldFace(radius: large ? Corner.askBox : Corner.list))
   }
 }
