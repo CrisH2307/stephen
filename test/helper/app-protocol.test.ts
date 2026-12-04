@@ -753,6 +753,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const block = page.slice(page.indexOf('  private var proposals: some View {'), page.indexOf('  // MARK: about'));
     expect(block).toContain('Text(verbatim: p.text)');
     expect(block).toContain('" · third-party text, check it"');
+    // #551 item 3: "From your chats" repeats the heading; any other origin and third-party text are still named.
+    expect(block).toContain('if p.origin != "chat" || p.untrusted {');
     expect(block).toMatch(/PrimaryButton\("Keep"\) \{ model\.keepProposal\(p\.id\) \}/);
     expect(block).toContain('QuietButton("Edit")');
     expect(block).toContain('QuietButton("Skip") { model.skipProposal(p.id) }');
@@ -895,10 +897,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('Text(verbatim: "Summary, written by the job")');
     expect(jobs).toContain('Text(verbatim: job.task)');
     const body = jobs.match(/struct JobsView: View \{[\s\S]*?\n  var body: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
-    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running) } }');
+    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }');
     // A failed job is never hidden: its group is open, and not inside any Accordion.
     const failedLine = body.split('\n').find((l) => l.includes('GroupedList("Failed")')) ?? '';
-    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }');
+    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }');
+    // #551 item 3: no status word under a heading that already names it; Earlier keeps it (mixed statuses).
+    expect(body).toContain('GroupedList { rows(earlier) }');
+    expect(jobs).toContain('if showStatus { StatusPill(s.word, kind: s.kind) }');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
