@@ -97,7 +97,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     }
     func root() -> some View { return AppRootView(model: model, nav: nav, control: control, actions: WindowActions()) }
     let win = NSSize(width: 1080, height: 720)
-    let boxActions = AskBoxActions(close: {}, micDown: {}, micUp: {}, micCancel: {}, openApp: {}, reviewMemory: {}, openPermissions: {}, quit: {}, dragEnded: {}, resetPosition: {}, start: { _ in })
+    let boxActions = AskBoxActions(close: {}, micDown: {}, stop: {}, micCancel: {}, openApp: {}, reviewMemory: {}, openPermissions: {}, quit: {}, dragEnded: {}, resetPosition: {}, start: { _ in })
 
     let doctor: AppMessage = dec(#"{"type":"doctor","checks":[{"ok":true,"label":"Node","detail":"v22"},{"ok":true,"label":"Claude Code","detail":"signed in"},{"ok":false,"label":"Chrome remote debugging","detail":"off","fix":"Open Chrome, then turn it on."},{"ok":true,"label":"Microphone","detail":"allowed"}],"problems":1,"blocking":0}"#)
 

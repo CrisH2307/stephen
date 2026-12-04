@@ -61,7 +61,7 @@ func askBoxStateWord(connection: AppConnectionState, state: String, listening: B
 struct AskBoxActions {
   var close: () -> Void
   var micDown: () -> Void
-  var micUp: () -> Void
+  var stop: () -> Void
   /** Esc while the box's mic is on: cancel through the helper's Esc path (never sends). */
   var micCancel: () -> Void
   var openApp: () -> Void
@@ -183,11 +183,10 @@ struct AskBoxView: View {
         // instead of growing with every message.
         ChatThreadView(model: model, links: ChatLinks(permissions: actions.openPermissions)).frame(height: 340)
       }
-      // One field in both modes, so the mic turns into Stop in place (#545). Stop and Return end listening the
-      // F5 key-up way, which sends what was heard; they never send the typed draft.
+      // One field in both modes, so the mic turns into Stop in place (#545). Stop and Return never send the typed draft.
       AskField(listening ? "Listening…" : "Ask Stephen", text: $box.draft,
-               onMic: listening ? actions.micUp : actions.micDown, listening: listening,
-               onSubmit: listening ? actions.micUp : send)
+               onMic: listening ? actions.stop : actions.micDown, listening: listening,
+               onSubmit: listening ? actions.stop : send)
       if listening, box.keysOff {
         Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel.")
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
@@ -372,7 +371,7 @@ final class AskBoxController: NSObject {
 
   /** Home's mic: open the box and start listening; its Stop (or the box's Stop) ends listening and sends. */
   func talk() {
-    if box.micHeld || model.state == "recording" { return micUp() }
+    if box.micHeld || model.state == "recording" { return stop() }
     show(focus: true, selectField: false)
     micDown()
   }
@@ -385,6 +384,12 @@ final class AskBoxController: NSObject {
   private func micUp() {
     box.micHeld = false
     ptt(false)
+  }
+
+  /// Stop ends the box's own press the F5 key-up way, which sends what was heard. Listening started elsewhere (a
+  /// held F5, the wake word) is cancelled like Esc: a key-up only ends a press the helper saw start.
+  func stop() {
+    if box.micHeld { micUp() } else { cancelTalk() }
   }
 
   /// The card, and the fixed transparent panel around it. The panel is as tall as the card can get (strip, a 340 pt
@@ -419,7 +424,7 @@ final class AskBoxController: NSObject {
     let actions = AskBoxActions(
       close: { [weak self] in self?.close() },
       micDown: { [weak self] in self?.micDown() },
-      micUp: { [weak self] in self?.micUp() },
+      stop: { [weak self] in self?.stop() },
       micCancel: { [weak self] in self?.box.micHeld = false; self?.cancelTalk() },
       openApp: { [weak self] in self?.openWindow(nil) },
       reviewMemory: { [weak self] in self?.openWindow(.memory) },
