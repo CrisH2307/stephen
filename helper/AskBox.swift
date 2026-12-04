@@ -176,24 +176,20 @@ struct AskBoxView: View {
   @ViewBuilder
   private func content(_ mode: AskBoxMode) -> some View {
     switch mode {
-    case .chat:
-      if !model.thread.isEmpty || !model.confirms.isEmpty || model.isWorking {
+    case .chat, .listening:
+      let listening = mode == .listening
+      if !listening, !model.thread.isEmpty || !model.confirms.isEmpty || model.isWorking {
         // Fixed height once the chat has started (owner, 2026-11-09): the box keeps one size and a long chat scrolls,
         // instead of growing with every message.
         ChatThreadView(model: model, links: ChatLinks(permissions: actions.openPermissions)).frame(height: 340)
       }
-      AskField(text: $box.draft, onMic: actions.micDown, onSubmit: send)
-    case .listening:
-      // No live words or level from the listener yet (`heard` arrives once the words are final), so this names the
-      // state in words. Tapping sends when the box's mic started it.
-      Button { if box.micHeld { actions.micUp() } } label: {
-        Text(verbatim: "Listening…").font(TypeScale.body).foregroundColor(t.ink2)
-          .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(box.micHeld ? "Listening. Activate to send." : "Listening")
-      if box.keysOff {
-        Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: click to send, Esc to cancel.")
+      // One field in both modes, so the mic turns into Stop in place (#545). Stop and Return end listening the
+      // F5 key-up way, which sends what was heard; they never send the typed draft.
+      AskField(listening ? "Listening…" : "Ask Stephen", text: $box.draft,
+               onMic: listening ? actions.micUp : actions.micDown, listening: listening,
+               onSubmit: listening ? actions.micUp : send)
+      if listening, box.keysOff {
+        Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel.")
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
     case .offline:
@@ -374,9 +370,9 @@ final class AskBoxController: NSObject {
     panel?.orderOut(nil)
   }
 
-  /** Home's Talk button: open the box and start talking; press it again (or tap the box) to send. */
+  /** Home's mic: open the box and start listening; its Stop (or the box's Stop) ends listening and sends. */
   func talk() {
-    if box.micHeld { return micUp() }
+    if box.micHeld || model.state == "recording" { return micUp() }
     show(focus: true, selectField: false)
     micDown()
   }
