@@ -1157,6 +1157,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
     expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
     expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
+    // A version with no conv can't be edited, so Send is off rather than silent.
+    expect(edit).toContain('.disabled(model.isWorking || shown.conv.isEmpty || ');
     expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
     expect(chat.match(/sendChat\(/g)).toHaveLength(1);
     expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
@@ -1165,7 +1167,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
     const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
     expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
-    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*if self\.chatSince == since && self\.openedConv == nil \{ self\.openedConv = opened \}\s*if msg\.message == "busy" \{/);
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == "timed out" \|\| msg\.message == "not connected"\s*if !lost && self\.chatSince == since && self\.openedConv == nil \{ self\.openedConv = opened \}\s*if msg\.message == "busy" \{/);
     // An edit in a named opened chat carries the name to the new conversation, like the first Send.
     expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
   });
