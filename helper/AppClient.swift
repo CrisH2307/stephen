@@ -474,7 +474,7 @@ final class AppModel: ObservableObject {
       // re-sends only typed bubbles (R10a-2).
       if let text = msg.text, msg.source != "app" {
         // #548: the listener never continues an earlier chat from a heard command, so it must not land in one.
-        if openedConv != nil { newChat() }
+        if openedConv != nil || namedConv != nil { newChat() }
         addBubble(.said, text, detail: "", source: heardSource(msg.source))
       }
     case "chat.done":
@@ -516,10 +516,12 @@ final class AppModel: ObservableObject {
         if let conv = resumed, self.namedConv == conv { self.continuing = (entryId, conv) }
       } else if msg.type == "error" {
         // A refused first Send must not leave the arm for a later, unrelated Send. Only "busy" surely ran nothing, so
-        // only then does the chat stay open to retry.
+        // only then does the chat stay open to retry; otherwise the next Send starts a new chat, so the name goes too.
         if let conv = resumed {
           self.cancelResume()
-          if msg.message == "busy" && self.chatSince == since { self.openedConv = conv }
+          if self.chatSince == since {
+            if msg.message == "busy" { self.openedConv = conv } else if self.namedConv == conv { self.namedConv = nil }
+          }
         }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
@@ -547,7 +549,6 @@ final class AppModel: ObservableObject {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
     namedConv = nil
-    continuing = nil
     if resumeArmed { cancelResume() }
   }
 

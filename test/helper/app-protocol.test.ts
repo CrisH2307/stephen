@@ -1032,11 +1032,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
     expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
     // A refused first Send drops the arm and keeps the chat open, unless New chat or a heard command came first.
-    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if msg\.message == "busy" && self\.chatSince == since \{ self\.openedConv = conv \}\s*\}/);
+    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if self\.chatSince == since \{\s*if msg\.message == "busy" \{ self\.openedConv = conv \} else if self\.namedConv == conv \{ self\.namedConv = nil \}\s*\}\s*\}/);
     // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
     expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*continuing = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
-    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // New chat before the first reply does not drop the name copy to the continued conv.
+    expect(app.match(/continuing = nil/g)).toHaveLength(1);
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // The one caller: the page's openInChat, which the row's Open in chat button runs.
     expect(uses(/\bopenConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
