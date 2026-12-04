@@ -33,6 +33,8 @@ import type { CommandReport } from '../../src/voice/assistant.js';
 import { parseVoiceConfig } from '../../src/voice/config.js';
 import { TalkStore, talkFromConfig } from '../../src/app/talk.js';
 import { ModelStore } from '../../src/app/model.js';
+import { writeDefaultBrowser } from '../../src/app/browser.js';
+import { loadConfig } from '../../src/config.js';
 import { AppConfirmer } from '../../src/safety/app-confirm.js';
 import { buildConfirmer } from '../../src/safety/confirm.js';
 import { TestClient, sleep, type Msg } from './helpers.js';
@@ -140,6 +142,7 @@ async function harness(o: Partial<AppServerOptions> = {}, home = mkdtempSync(joi
     settings: () => appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: '/Users/cris/.stephen/config.json', talk: talk.get() }),
     setTalk: (c) => void talk.set(c),
     setModel: (c) => void new ModelStore(join(home, 'config.json'), { model: 'sonnet', effort: null }).set(c),
+    setBrowser: (b) => writeDefaultBrowser(join(home, 'config.json'), b),
     replay: { set: () => {}, deleteAll: async () => 0, on: () => false },
     accounts: () => accountsStatus({ canvas: { enabled: false } }, { platform: 'linux', envFile: null }),
     jobs: {
@@ -214,7 +217,7 @@ describe('protocol fixture (test/fixtures/app-protocol-v1.jsonl) against the rea
     // (opened only then: an earlier Ask box would take the fixture's confirm.ask).
     let win: TestClient | null = null;
     for (const req of requests) {
-      const windowOnly = req.type.startsWith('chat.resume') || req.type === 'chat.edit' || req.type === 'history.deleteVersion';
+      const windowOnly = req.type.startsWith('chat.resume') || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set';
       if (windowOnly && !win) {
         win = await h.connect();
         await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
@@ -521,6 +524,42 @@ describe('memory, history, settings, audit, window', () => {
     // refused without a store
     const none = await harness({ setModel: undefined }, mkdtempSync(join(tmp, 'model2-')));
     expect(await none.client.request({ id: 'm', type: 'model.set', model: 'haiku' })).toEqual({ id: 'm', type: 'error', message: 'not available in this listener' });
+  });
+
+  it('browser.set from the window saves defaultBrowser (other keys kept), ends the warm conversation, and the next serve reads it', async () => {
+    const home = mkdtempSync(join(tmp, 'browser-'));
+    const file = join(home, 'config.json');
+    writeFileSync(file, JSON.stringify({ defaultBrowser: 'zen', voice: { wakeWord: false } }), { mode: 0o644 });
+    let current: 'zen' | 'chrome' = 'zen';
+    const settings = () => ({ ...appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: file, defaultBrowser: current }) });
+    const h = await harness({ settings, setBrowser: (b) => (writeDefaultBrowser(file, b), (current = b)) }, home);
+    expect(await h.client.request({ id: 'g', type: 'settings.get' })).toMatchObject({ config: { defaultBrowser: 'zen' } });
+    const win = await h.connect();
+    await win.request({ id: 'w', type: 'hello', version: '1', confirms: true });
+    const r = await win.request({ id: 'b', type: 'browser.set', browser: 'chrome' });
+    expect(r).toMatchObject({ id: 'b', type: 'settings', config: { defaultBrowser: 'chrome' } });
+    expect(h.calls.ends).toBeGreaterThan(0);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ defaultBrowser: 'chrome', voice: { wakeWord: false } });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    // The next command's `stephen serve` loads config.json at its start: it gets the new default.
+    expect(loadConfig(undefined, { HOME: home, STEPHEN_HOME: home }).defaultBrowser).toBe('chrome');
+    await win.request({ id: 'b2', type: 'browser.set', browser: 'zen' });
+    expect(loadConfig(undefined, { HOME: home, STEPHEN_HOME: home }).defaultBrowser).toBe('zen');
+  });
+
+  it('browser.set is refused from a non-window connection, for a bad value, and without a setter; config.json is not touched', async () => {
+    const home = mkdtempSync(join(tmp, 'browser-no-'));
+    const file = join(home, 'config.json');
+    writeFileSync(file, JSON.stringify({ defaultBrowser: 'zen' }));
+    const h = await harness({}, home);
+    expect(await h.client.request({ id: 'b', type: 'browser.set', browser: 'chrome' })).toEqual({ id: 'b', type: 'error', message: 'Only the Stephen window can change the browser.' });
+    const win = await h.connect();
+    await win.request({ id: 'w', type: 'hello', version: '1', confirms: true });
+    expect(await win.request({ id: 'b2', type: 'browser.set', browser: 'safari' })).toEqual({ id: 'b2', type: 'error', message: 'browser must be zen or chrome' });
+    expect(h.calls.ends).toBe(0);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ defaultBrowser: 'zen' });
+    const none = await harness({ setBrowser: undefined }, mkdtempSync(join(tmp, 'browser2-')));
+    expect(await none.client.request({ id: 'b', type: 'browser.set', browser: 'chrome' })).toEqual({ id: 'b', type: 'error', message: 'not available in this listener' });
   });
 
   it('replay.set writes only voice.replay.enabled; settings.get shows it; replay.delete runs the delete', async () => {
