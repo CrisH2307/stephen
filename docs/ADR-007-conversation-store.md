@@ -150,7 +150,8 @@ Same-user processes stay out of scope (SYSTEM-DESIGN section 5).
 ## Tests that must exist before v2 (resume) merges
 
 - The serve argv of a resumed conversation contains `--assume-private-read` and the new command's trust.
-- Resume has one entry point: the owner's first Send in the window after opening an earlier chat. No voice phrase, phone command or model tool reaches it.
+- Resume has one entry point: the owner's first Send in the window after opening an earlier chat. No voice phrase,
+  phone command or model tool reaches it.
 - The wrapper: the resumed prompt holds the old turns only inside the fixed wrapper, at most 10 turns and 16 KB.
 - Content rule, all 9 pairs of stored and current trust: a turn is in the replayed text only when the current
   trust is at least the stored one. In particular a wake resume of a trusted conversation gets no trusted turn.
