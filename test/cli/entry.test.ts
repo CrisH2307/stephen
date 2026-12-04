@@ -1,6 +1,6 @@
 /**
- * #109: cli.js runs `main` only as the program. Importing it (tests do) used to start `serve`, a real MCP server in
- * the test process, whose late `console.log = console.error` made the doctor test in test/compat.test.ts read nothing.
+ * #109: cli-main.js runs `main` only when cli.js calls it. Importing it (tests do) used to start `serve`, a real MCP
+ * server in the test process, whose late `console.log = console.error` made the doctor test in test/compat.test.ts read nothing.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
@@ -11,8 +11,8 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-entry-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-describe('cli.js entry (#109)', () => {
-  it('importing cli.js starts nothing and leaves console.log alone', async () => {
+describe('cli entry (#109)', () => {
+  it('importing cli-main.js starts nothing and leaves console.log alone', async () => {
     const log = console.log;
     const monitors = process.listenerCount('uncaughtExceptionMonitor');
     const keep = { HOME: process.env.HOME, STEPHEN_HOME: process.env.STEPHEN_HOME, STEPHEN_CONFIG: process.env.STEPHEN_CONFIG };
@@ -21,25 +21,13 @@ describe('cli.js entry (#109)', () => {
     process.env.STEPHEN_HOME = join(tmp, '.stephen');
     process.env.STEPHEN_CONFIG = join(tmp, 'none.json');
     try {
-      await import('../../src/cli.js');
+      await import('../../src/cli-main.js');
       await new Promise((r) => setTimeout(r, 200)); // serve swapped console.log again after async imports
       expect(console.log).toBe(log);
       expect(process.listenerCount('uncaughtExceptionMonitor')).toBe(monitors);
     } finally {
       for (const [k, v] of Object.entries(keep)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
     }
-  });
-
-  it('isEntry: the file itself and a link to it, nothing else', async () => {
-    const { isEntry } = await import('../../src/cli.js');
-    const self = resolve('src/cli.ts');
-    const link = join(tmp, 'stephen');
-    symlinkSync(self, link);
-    expect(isEntry(self)).toBe(true);
-    expect(isEntry(link)).toBe(true);
-    expect(isEntry(resolve('node_modules/vitest/vitest.mjs'))).toBe(false);
-    expect(isEntry(join(tmp, 'missing.js'))).toBe(false);
-    expect(isEntry(undefined)).toBe(false);
   });
 
   const dist = resolve('dist/cli.js');
@@ -54,7 +42,7 @@ describe('cli.js entry (#109)', () => {
   });
 
   it('bare `stephen` typed in a terminal prints the help and exits 0 instead of waiting as a server', async () => {
-    const { main } = await import('../../src/cli.js');
+    const { main } = await import('../../src/cli-main.js');
     const tty = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
     Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);

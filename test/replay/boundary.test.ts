@@ -61,9 +61,9 @@ function allText(dir: string): string {
 describe('imports', () => {
   const refs = scanSrc();
 
-  it('only the listener (src/voice/index.ts) and, on demand, src/cli.ts load src/replay/', () => {
+  it('only the listener (src/voice/index.ts) and, on demand, src/cli-main.ts load src/replay/', () => {
     const from = [...new Set(refs.filter((r) => r.resolved?.startsWith('src/replay/') && !r.from.startsWith('src/replay/')).map((r) => `${r.from}${r.dynamic ? ' (dynamic)' : ''}`))].sort();
-    expect(from).toEqual(['src/cli.ts (dynamic)', 'src/voice/index.ts']);
+    expect(from).toEqual(['src/cli-main.ts (dynamic)', 'src/voice/index.ts']);
   });
 
   for (const importers of [FORBIDDEN, CLAUDE_REACHABLE]) {
@@ -125,7 +125,7 @@ describe('the model cannot turn it on (must-have 2)', () => {
     // Claude's reach (test/memory/boundary.test.ts). src/app/data-cli.ts (`stephen data`, B6) only names the folder
     // and the delete command; it reads sizes, never the switch. src/telemetry/incident-ladder.ts only names the replay
     // files as safety paths (a copy of scripts/safety-paths.mjs); it never reads or writes the switch.
-    expect(files).toEqual(['src/app/data-cli.ts', 'src/app/protocol.ts', 'src/app/replay-switch.ts', 'src/app/server.ts', 'src/app/settings.ts', 'src/cli.ts', 'src/lib/owner-only.ts', 'src/replay/recorder.ts', 'src/telemetry/incident-ladder.ts', 'src/telemetry/latency.ts', 'src/voice/config.ts', 'src/voice/grammar/classify.ts', 'src/voice/index.ts', 'src/voice/listener.ts']);
+    expect(files).toEqual(['src/app/data-cli.ts', 'src/app/protocol.ts', 'src/app/replay-switch.ts', 'src/app/server.ts', 'src/app/settings.ts', 'src/cli-main.ts', 'src/lib/owner-only.ts', 'src/replay/recorder.ts', 'src/telemetry/incident-ladder.ts', 'src/telemetry/latency.ts', 'src/voice/config.ts', 'src/voice/grammar/classify.ts', 'src/voice/index.ts', 'src/voice/listener.ts']);
     // The listener and the recorder only read the switch; the one writer is src/app/replay-switch.ts.
     for (const f of ['src/voice/index.ts', 'src/voice/listener.ts', 'src/replay/recorder.ts']) {
       expect(readFileSync(join(REPO_ROOT, f), 'utf8'), f).not.toMatch(/updateConfigSection|config-write/);
