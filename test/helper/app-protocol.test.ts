@@ -1094,7 +1094,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   it('#548: the thread pencil is reachable by Tab and Space, shown on hover or keyboard focus', () => {
     const said = read('Components/ChatThread.swift').match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
-    expect(said).toMatch(/\.focusable\(\)\.focused\(\$pencilFocused\)\s*\.onKeyPress\(\.space\) \{ editing = true; return \.handled \}\s*\.opacity\(hovering \|\| pencilFocused \? 1 : 0\)/);
+    expect(said).toMatch(/\.focusable\(interactions: \.activate\)\.focused\(\$pencilFocused\)\s*\.onKeyPress\(\.space\) \{ editing = true; return \.handled \}\s*\.opacity\(hovering \|\| pencilFocused \? 1 : 0\)/);
+    // VoiceOver keeps its one Edit action; the editor takes focus so the keyboard user can type at once.
+    expect(said).toContain('.help("Edit this message").accessibilityHidden(true)');
+    expect(read('Components/ChatThread.swift')).toContain('.onAppear { model.loadVersions(entry.id); fieldFocused = true }');
     // Hover alone no longer adds the pencil, or Tab could never reach it.
     expect(said).not.toMatch(/if [^{]*hovering[^{]*\{/);
   });
@@ -1120,7 +1123,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Delete only from its confirm alert; the version switch and opening only read.
     expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
     expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
-    expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
+    expect(edit).toContain('.onAppear { model.loadVersions(entry.id); fieldFocused = true }');
     expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
     expect(chat.match(/sendChat\(/g)).toHaveLength(1);
     expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
