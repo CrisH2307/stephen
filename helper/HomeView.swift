@@ -1,6 +1,6 @@
 // Stephen Helper: Home (UI-V4-IA-PLAN section 6.1), a chat layout. With no messages: "Morning, Cris.", the date and the
 // Next up line ("1 job running · See jobs", or "Nothing waiting"; only what app.sock already knows), a large centred
-// composer with Talk and Send, three suggestion chips, and the Recent accordion. With messages: the same thread as the Ask box (ChatThreadView)
+// composer with the mic and Send, three suggestion chips, and the Recent accordion. With messages: the same thread as the Ask box (ChatThreadView)
 // and the composer at the bottom. No weather, no cards. The chat title and New chat (⌘N) are in the window toolbar
 // (UI v4, MainWindow.swift).
 //
@@ -114,7 +114,7 @@ struct HomeView: View {
     .accessibilityElement(children: .contain)
   }
 
-  /// The one composer, the same in both states (large, Talk and Send).
+  /// The one composer, the same in both states (large, the mic and Send).
   private var composer: some View {
     HStack(spacing: Space.s) {
       AskField(text: $nav.draft, onMic: actions.talk, listening: model.state == "recording", large: true, onSubmit: send).focused($composerFocused)
