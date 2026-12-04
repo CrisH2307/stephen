@@ -41,6 +41,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
        {"ts":"\(ago(120))","tool":"click","kind":"click","element":"button \\"Send\\"","urlBefore":"https://mail.example.com/","outcome":"ok","confirmation":"approved"},
        {"ts":"\(ago(180))","tool":"fill_form","kind":"submit","urlBefore":"https://example.com/form","outcome":"denied","verdict":"deny"}]
       """)
+      model.auditListOk = true
       let nowMs = Date().timeIntervalSince1970 * 1000
       model.jobs = dec("""
       [{"id":"2026-11-29-sort","task":"Sort the files in my Downloads folder","status":"running","createdAt":\(nowMs - 600000),"startedAt":\(nowMs - 590000),"turns":4,"folder":"Downloads","request":"Sort the files in my Downloads folder"},
@@ -135,6 +136,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.versions = [:]
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
+      d.set(true, forKey: "acc.jobs.earlier"); nav.page = .jobs; shot("jobs-earlier-\(theme)", win, root()); d.set(false, forKey: "acc.jobs.earlier")
       model.names.rename("c2", to: "Focus music"); nav.page = .conversations; shot("conversations-named-\(theme)", win, root())
       let kept = model.chat; model.chat = []
       nav.page = .home; d.set(true, forKey: "acc.home.recent"); shot("home-recent-\(theme)", win, root())

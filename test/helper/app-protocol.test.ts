@@ -69,10 +69,14 @@ const RESPONSES: Record<string, string[]> = {
   // #548: opening an earlier chat on Home reads its branch view. Read only.
   'history.conversation': ['history', 'error'],
   'history.deleteVersion': ['ok', 'error'],
+  // Issue #575: the default browser. Window only; the Settings picker that sends it is #576.
+  'browser.set': ['settings', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
 const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
+/** Request types the window does not send yet (the Settings browser picker is #576). */
+const NOT_IN_WINDOW_YET = ['browser.set'];
 /** Responses only the gate reads. */
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
@@ -329,7 +333,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   const window = ['AppWindow.swift', 'MainWindow.swift', 'HomeView.swift', 'Palette.swift', 'SettingsPage.swift', 'MemoryPage.swift'].map(read).join('\n');
 
   it('AppClient sends every request type and handles every response and push type', () => {
-    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t));
+    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t) && !NOT_IN_WINDOW_YET.includes(t));
     const windowResponses = RESPONSE_TYPES.filter((t) => !GATE_ONLY_RESPONSES.includes(t));
     for (const t of [...windowRequests, ...windowResponses, ...PUSH_TYPES]) expect(client, t).toContain(`"${t}"`);
     expect(client).toContain('APP_MAX_LINE_BYTES = 256 * 1024');
@@ -795,6 +799,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const block = page.slice(page.indexOf('  private var proposals: some View {'), page.indexOf('  // MARK: about'));
     expect(block).toContain('Text(verbatim: p.text)');
     expect(block).toContain('" · third-party text, check it"');
+    // #551 item 3: "From your chats" repeats the heading; any other origin and third-party text are still named.
+    expect(block).toContain('if p.origin != "chat" || p.untrusted {');
     expect(block).toMatch(/PrimaryButton\("Keep"\) \{ model\.keepProposal\(p\.id\) \}/);
     expect(block).toContain('QuietButton("Edit")');
     expect(block).toContain('QuietButton("Skip") { model.skipProposal(p.id) }');
@@ -937,10 +943,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('Text(verbatim: "Summary, written by the job")');
     expect(jobs).toContain('Text(verbatim: job.task)');
     const body = jobs.match(/struct JobsView: View \{[\s\S]*?\n  var body: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
-    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running) } }');
+    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }');
     // A failed job is never hidden: its group is open, and not inside any Accordion.
     const failedLine = body.split('\n').find((l) => l.includes('GroupedList("Failed")')) ?? '';
-    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }');
+    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }');
+    // #551 item 3: no status word under a heading that already names it; Earlier keeps it (mixed statuses).
+    expect(body).toContain('GroupedList { rows(earlier) }');
+    expect(jobs).toContain('if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
@@ -1140,6 +1149,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('SidebarSection("Talk", collapsed: collapsed) { rows(Page.talk) }');
     expect(main).toContain('SidebarSection("Control", collapsed: collapsed) { rows(Page.control) }');
     expect(main).toContain('.keyboardShortcut(p.key!, modifiers: .command)');
+    // #549: no shortcut label on the row; the shortcut lives in the tooltip.
+    const row = read('Components/Sidebar.swift');
+    expect(row).not.toContain('Text(verbatim: shortcut)');
+    expect(row).toContain('.help(shortcut.map { "\\(title) (\\($0))" } ?? title)');
     expect(main).toContain('.keyboardShortcut("\\\\", modifiers: .command)');
     // The state row sits at the bottom left (owner, 2026-11-21): after both groups and the spacer, the last view in the
     // sidebar's column.
@@ -1428,9 +1441,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(control).toContain('let MODEL_EVENTS: Set<String> = ["downloading", "extracting", "installed", "done", "failed"]');
     expect(control.match(/p\.standardError = FileHandle\.nullDevice/g)?.length).toBeGreaterThanOrEqual(2);
     for (const e of ['downloading', 'extracting', 'installed']) expect(sheet).toContain(`case "${e}": return "`);
-    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Retry.');
+    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Try again.');
     expect(sheet).toContain('Text(verbatim: modelSetupLine(models, progress))');
-    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Retry" : "Download")');
+    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Try again" : "Download")');
     expect(sheet).toContain('.frame(width: 560, height: 560'); // fits the 860 x 640 minimum window (scrolls inside)
   });
 
