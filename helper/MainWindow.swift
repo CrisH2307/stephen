@@ -127,6 +127,10 @@ private struct MainWindowView: View {
         WindowToolbar(model: model, nav: nav)
         if !model.confirms.isEmpty { questionBanner }
         detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+          // A click on the page does not take focus from a text field on macOS, so it ends the rename here.
+          .simultaneousGesture(TapGesture().onEnded {
+            if nav.nameDraft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }
+          })
           // Safety (plan 7.5.4): while the palette is open, the question card's buttons and its Esc are off.
           .environment(\.paletteOpen, nav.paletteOpen)
           // Over the page, under the banner: the palette never covers the waiting question's banner.
@@ -246,7 +250,7 @@ private struct WindowToolbar: View {
   }
 
   private func startRename() {
-    nameBefore = model.threadTitle
+    nameBefore = model.nameForEditing
     nav.nameDraft = nameBefore
     DispatchQueue.main.async { nameFocused = true }
   }
