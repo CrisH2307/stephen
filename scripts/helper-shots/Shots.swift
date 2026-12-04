@@ -27,7 +27,8 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     func ago(_ min: Double) -> String { return iso.string(from: Date().addingTimeInterval(-min * 60)) }
     func fill() {
       model.history = dec("""
-      [{"id":"h1","ts":"\(ago(12))","source":"app","said":"What is due this week?","reply":"Two things: the Lab 4 report on Thursday and a quiz on Friday.","outcome":"ok","ms":4200,"conv":"c1","steps":[{"text":"Read your course list","status":"ok"}]},
+      [{"id":"h0","ts":"\(ago(5))","source":"app","said":"And what does the quiz cover?","reply":"Chapters 6 and 7.","outcome":"ok","ms":2100,"conv":"c1"},
+       {"id":"h1","ts":"\(ago(12))","source":"app","said":"What is due this week?","reply":"Two things: the Lab 4 report on Thursday and a quiz on Friday.","outcome":"ok","ms":4200,"conv":"c1","steps":[{"text":"Read your course list","status":"ok"}]},
        {"id":"h2","ts":"\(ago(50))","source":"voice-ptt","said":"Play some lofi","reply":"Playing lofi beats.","outcome":"ok","ms":6100,"conv":"c2","steps":[{"text":"Opened a tab on music.example.com","status":"ok"},{"text":"Clicked button \\"Play\\"","status":"ok"}]},
        {"id":"h3","ts":"\(ago(60*26))","source":"app","said":"Send the form on example.com","reply":"","outcome":"refused","ms":900,"conv":"c3","steps":[{"text":"Submit a form on example.com","status":"refused"}]},
        {"id":"h4","ts":"\(ago(60*27))","source":"voice-wake","said":"What's the weather?","reply":"12 degrees and cloudy.","outcome":"ok","ms":3000,"conv":"c4"}]
@@ -134,7 +135,10 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.versions = [:]
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
-      nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
+      model.names.rename("c2", to: "Focus music"); nav.page = .conversations; shot("conversations-named-\(theme)", win, root())
+      let kept = model.chat; model.chat = []
+      nav.page = .home; d.set(true, forKey: "acc.home.recent"); shot("home-recent-\(theme)", win, root())
+      d.set(false, forKey: "acc.home.recent"); model.names.clear(); model.chat = kept; nav.page = .conversations
       d.set(true, forKey: "sidebarCollapsed"); shot("sidebar-collapsed-\(theme)", win, root()); d.set(false, forKey: "sidebarCollapsed")
       nav.page = .settings
       for pane in SettingsItem.allCases { selectSettingsPane(pane); shot("settings-\(pane.rawValue)-\(theme)", win, root()) }
