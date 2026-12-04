@@ -62,12 +62,13 @@ struct HomeView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .stephenAnimation(Motion.bar, value: glide)
     // Ready to type again: after New chat (toolbar, ⌘N) and when the palette closes (its Ask row fills the composer).
-    .onChange(of: empty) { e in if e { composerFocused = true; model.refreshHistory() } }
+    .onChange(of: empty) { e in if e { composerFocused = true; model.refreshHistory(); model.refreshAudit() } }
     .onChange(of: nav.paletteOpen) { open in if !open { composerFocused = true } }
     .onAppear {
       model.refreshSettings()  // the name for the greeting
       model.refreshJobs()
       model.refreshHistory()
+      model.refreshAudit()  // an older line's refusals, shown when its row opens
       // Ready to type when Home opens (#149). Next turn: the field must be in the window before it can take focus.
       DispatchQueue.main.async { composerFocused = true }
     }
