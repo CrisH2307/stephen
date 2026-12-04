@@ -233,7 +233,7 @@ describe('synced folders', () => {
     expect(syncedFolder(join(user, '.stephen', 'replay'), user)).toBeNull();
   });
 
-  it('Desktop and Documents count as synced only while iCloud lists them (#278)', () => {
+  it('Desktop and Documents count as synced only while iCloud lists them (#278)', async () => {
     const home = join(tmp, 'icloud-user');
     const cloudDocs = join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
     const under = (name: string) => syncedFolder(join(home, name, 'stephen', 'replay'), home);
@@ -250,6 +250,14 @@ describe('synced folders', () => {
     expect(syncedFolder(join(home, '.stephen', 'replay'), home)).toBeNull();
     expect(syncedFolder(join(home, 'DesktopX', 'replay'), home)).toBeNull();
     expect(syncedFolder(join(home, 'Dropbox', 'replay'), home)).toBe('Dropbox');
+
+    const logs: string[] = [];
+    const desk = join(home, 'Desktop', 'stephen');
+    const r = new ReplayRecorder({ home: desk, enabled: () => true, log: (c) => logs.push(c), userHome: home, excludeFromBackups: async () => {} });
+    expect(r.capture(clip(1))).toBe(true);
+    await r.idle();
+    expect(existsSync(join(desk, 'replay'))).toBe(false);
+    expect(logs).toEqual(['replay_write_failed']);
   });
 
   it('in any letter case: ~/dropbox is ~/Dropbox on APFS (#169)', () => {
