@@ -648,7 +648,9 @@ final class AppModel: ObservableObject {
         // The listener's own refusals ran nothing, so the chat is still the one just opened. A lost answer may have run
         // the edit, so then the next Send starts fresh rather than resume the old chat.
         let lost = msg.message == "timed out" || msg.message == "not connected"
-        if !lost && self.chatSince == since && self.openedConv == nil { self.openedConv = opened }
+        if self.chatSince == since && self.openedConv == nil {
+          if !lost { self.openedConv = opened } else if let o = opened, self.namedConv == o { self.namedConv = nil }
+        }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
@@ -705,7 +707,7 @@ final class AppModel: ObservableObject {
       refreshHistory { [weak self] entries in
         guard let self = self, let new = entries.first(where: { $0.id == c.entryId })?.conv, !new.isEmpty else { return }
         self.names.copy(from: c.from, to: new)
-        if self.namedConv == c.from { self.namedConv = new }
+        if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }
       }
     }
     let outcome = msg.outcome ?? "ok"
