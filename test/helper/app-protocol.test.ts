@@ -386,7 +386,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('Conversations shows loading, error with Refresh, and empty only after a good list', () => {
     const conv = read('ConversationsPage.swift');
     expect(client).toContain('@Published private(set) var historyListOk: Bool? = nil');
-    const refresh = client.slice(client.indexOf('func refreshHistory()'), client.indexOf('func loadOlderHistory('));
+    const refresh = client.slice(client.indexOf('func refreshHistory('), client.indexOf('func loadOlderHistory('));
     expect(refresh).toContain('self.assign(\\.historyListOk, true)');
     expect(refresh).toContain('self.assign(\\.historyListOk, false)');
     expect(refresh).not.toContain('msg.message ?? "error"');
@@ -503,6 +503,42 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The source is optional: Stephen's bubbles (reply, problem, info) are nil, which is never .typed.
     expect(client).toContain('var source: Source? = nil');
     expect(client).toContain('case typed, spoken, wakeWord, phone, cli');
+  });
+
+  describe('#548 rename: the name stays in the helper', () => {
+    const fn = (src: string, name: string) => src.match(new RegExp(`func ${name}\\([\\s\\S]*?\\n  \\}`))?.[0] ?? '';
+
+    it('no app.sock request carries a conversation name', () => {
+      const proto = read('AppProtocol.swift');
+      const request = proto.match(/struct AppRequest[\s\S]*?\n\}/)?.[0] ?? '';
+      const fields = request.split('\n').filter((l) => /^\s*(var|let) /.test(l));
+      expect(fields.length).toBeGreaterThan(3);
+      for (const f of fields) expect(f).not.toMatch(/name/i);
+      expect(proto).not.toMatch(/conversationNames|ConversationNames|namedConv/);
+      // Every place the model touches names: none builds a request.
+      for (const f of ['renameThread', 'clean', 'rename', 'copy']) expect(fn(client, f), f).not.toContain('AppRequest');
+      expect(client).toMatch(/self\.names\.copy\(from: c\.from, to: new\)/);
+    });
+
+    it('Clear history clears the names, only after the listener said ok', () => {
+      const ok = fn(client, 'clearHistory').split('} else {')[0];
+      expect(ok).toContain('if msg.type == "ok"');
+      expect(ok).toContain('self.names.clear()');
+    });
+
+    it('Esc puts the old name back; Return and a click elsewhere save; the title stays verbatim', () => {
+      const main = read('MainWindow.swift');
+      expect(main).toContain('.onExitCommand { nav.nameDraft = nil }');
+      expect(main).toContain('.onSubmit { saveName() }');
+      expect(main).toContain('.onChange(of: nameFocused) { focused in if !focused { saveName() } }');
+      const save = fn(main, 'saveName');
+      expect(save).toContain('guard let draft = nav.nameDraft else { return }');
+      expect(save.indexOf('nav.nameDraft = nil')).toBeLessThan(save.indexOf('model.renameThread'));
+      expect(main).toContain('Text(verbatim: title(online: online))');
+      // Only an opened conversation (it has a conv) can be renamed.
+      expect(fn(main, 'canRename')).toContain('model.namedConv != nil');
+      expect(fn(client, 'openConversation')).toContain('namedConv = conv.isEmpty ? nil : conv');
+    });
   });
 
   it('owner 2026-11-26: no source label under a said bubble ("From: F5" is gone), typed or spoken', () => {
@@ -982,7 +1018,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app.match(/AppRequest\.chatResume\(/g)).toHaveLength(1);
     // Opening: newChat first (it hides everything before it), then the read. No send, no resume, nothing armed.
     const open = app.match(/func openConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*request\(AppRequest\.historyConversation\(newId\(\), conv: conv\)\)/);
+    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*request\(AppRequest\.historyConversation\(newId\(\), conv: conv\)\)/);
     expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
     // Its turns are .stored, never .typed: Try again never re-sends them.
     expect(open).toContain('self.addBubble(.said, e.said, detail: "", source: .stored)');
@@ -997,7 +1033,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if msg\.message == "busy" && self\.chatSince == since \{ self\.openedConv = conv \}\s*\}/);
     // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
     expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*continuing = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // The one caller: the page's openInChat, which the row's Open in chat button runs.
     expect(uses(/\bopenConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
