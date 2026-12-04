@@ -212,6 +212,8 @@ private struct WindowToolbar: View {
     HStack(spacing: Space.m) {
       if let draft = nav.nameDraft {
         TextField("Name", text: Binding(get: { draft }, set: { nav.nameDraft = $0 })).textFieldStyle(.plain).font(TypeScale.section).foregroundColor(t.ink)
+          .padding(.horizontal, Space.s).padding(.vertical, 4)
+          .overlay(RoundedRectangle(cornerRadius: Corner.row).stroke(t.lineStrong, lineWidth: 1))
           .focused($nameFocused)
           .onSubmit { saveName() }
           // Esc: the draft goes first, so the focus loss that follows saves nothing.
