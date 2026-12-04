@@ -16,6 +16,8 @@ export interface HelperCheck {
   blocking?: boolean;
 }
 
+export const ACCESSIBILITY_CHECK = 'Accessibility granted to Stephen Helper (media keys)';
+
 export interface HelperDoctorDeps {
   platform: NodeJS.Platform;
   appPath: string;
@@ -74,7 +76,7 @@ export async function helperDoctorChecks(stephenHome: string, deps: HelperDoctor
       ok: true,
       info: true,
       label: `${HELPER_APP_NAME} running`,
-      detail: `no (${probe.reason}) — \`stephen listen\` starts it; Input Monitoring and Accessibility can only be checked while it runs`,
+      detail: `no (${probe.reason}). \`stephen listen\` starts it; Input Monitoring and Accessibility can only be checked while it runs`,
     });
     return checks;
   }
@@ -94,10 +96,10 @@ export async function helperDoctorChecks(stephenHome: string, deps: HelperDoctor
       ? { ok: true, info: true, label: 'Accessibility for Stephen Helper (media keys)', detail: 'unknown: this helper is older; `stephen install-helper` updates it' }
       : {
           ok: post,
-          // #577: Cris counts this as blocking, because voice pause and stop silently do nothing without it.
+          // #577: blocking, because voice pause and stop silently do nothing without it.
           blocking: true,
-          label: 'Accessibility granted to Stephen Helper (media keys)',
-          detail: post ? 'yes' : 'no, so voice pause and stop do not work. Turn it on in System Settings > Privacy & Security > Accessibility.',
+          label: ACCESSIBILITY_CHECK,
+          detail: post ? 'yes' : 'no, so voice pause and stop do not work',
           fix:
             'System Settings › Privacy & Security › Accessibility → turn on "Stephen Helper". After a rebuild, remove it (−) and add it again. ' +
             `Log: ${helperLogPath(stephenHome)}`,
