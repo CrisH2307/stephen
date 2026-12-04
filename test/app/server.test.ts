@@ -139,7 +139,7 @@ async function harness(o: Partial<AppServerOptions> = {}, home = mkdtempSync(joi
     endConversation: () => calls.ends++,
     history,
     audit: { recent: async (n) => AUDIT.slice(0, n) },
-    settings: () => appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: '/Users/cris/.stephen/config.json', talk: talk.get() }),
+    settings: () => appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: '/Users/cris/.stephen/config.json', talk: talk.get(), defaultBrowser: 'zen' }),
     setTalk: (c) => void talk.set(c),
     setModel: (c) => void new ModelStore(join(home, 'config.json'), { model: 'sonnet', effort: null }).set(c),
     setBrowser: (b) => writeDefaultBrowser(join(home, 'config.json'), b),
@@ -468,6 +468,7 @@ describe('memory, history, settings, audit, window', () => {
     expect(config.memory).toEqual({ enabled: true, confirmWakeWord: true, maxItems: 30 });
     expect(config.history).toEqual({ enabled: true, retentionDays: 7 });
     expect(config.app).toEqual({ enabled: true, speakReplies: false });
+    expect(config.defaultBrowser).toBe('zen');
     const text = JSON.stringify(config);
     for (const leak of ['"elevenlabs":', 'apiKeyFile', 'elevenlabs-key', 'claudePath', '/.local/bin/claude', 'YEBbZ0itqHW31uoXSBns']) expect(text).not.toContain(leak);
     const keys: string[] = [];
