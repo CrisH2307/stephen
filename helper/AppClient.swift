@@ -456,10 +456,11 @@ final class AppModel: ObservableObject {
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
       } else if msg.type == "error" {
-        // A refused first Send must not leave the arm for a later, unrelated Send; the chat stays open to retry.
+        // A refused first Send must not leave the arm for a later, unrelated Send. Only "busy" surely ran nothing, so
+        // only then does the chat stay open to retry.
         if let conv = resumed {
           self.cancelResume()
-          if self.chatSince == since { self.openedConv = conv }
+          if msg.message == "busy" && self.chatSince == since { self.openedConv = conv }
         }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
