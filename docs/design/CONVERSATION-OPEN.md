@@ -1,8 +1,8 @@
 # Design note: #548, open a conversation by clicking it, rename it by its name
 
 Status: approved by the owner on 2026-12-03, with all four decisions below. Code: #561, #562, #563, #564.
-Describes `qa` on 2026-12-03. Requirement: issue #548 (part of #551, the 0.1.4 goals). Related: #293 (edit inside a past conversation), ADR-007 (conversation store and resume), ADR-010 (edit and
-resend). Reviewed once by an independent agent; its findings are folded in.
+Describes `qa` on 2026-12-03. Requirement: issue #548 (part of #551, the 0.1.4 goals). Related:
+#293 (edit inside a past conversation), ADR-007 (conversation store and resume), ADR-010 (edit and resend). Reviewed once by an independent agent; its findings are folded in.
 
 ## What the owner asked for
 
