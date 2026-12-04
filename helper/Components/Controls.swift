@@ -143,11 +143,13 @@ struct AskField: View {
   @Binding var text: String
   var hint: String? = nil
   var onMic: (() -> Void)? = nil
+  /// Stephen is listening: the mic turns into Stop, and onMic ends listening (#545).
+  var listening: Bool = false
   /// Home's centred composer: bigger text and more room.
   var large: Bool = false
   let onSubmit: () -> Void
-  init(_ placeholder: String = "Ask Stephen", text: Binding<String>, hint: String? = nil, onMic: (() -> Void)? = nil, large: Bool = false, onSubmit: @escaping () -> Void) {
-    self.placeholder = placeholder; self._text = text; self.hint = hint; self.onMic = onMic; self.large = large; self.onSubmit = onSubmit
+  init(_ placeholder: String = "Ask Stephen", text: Binding<String>, hint: String? = nil, onMic: (() -> Void)? = nil, listening: Bool = false, large: Bool = false, onSubmit: @escaping () -> Void) {
+    self.placeholder = placeholder; self._text = text; self.hint = hint; self.onMic = onMic; self.listening = listening; self.large = large; self.onSubmit = onSubmit
   }
   var body: some View {
     HStack(alignment: .bottom, spacing: Space.s) {
@@ -168,10 +170,13 @@ struct AskField: View {
       if let hint = hint, text.isEmpty { Text(verbatim: hint).font(TypeScale.secondary).foregroundColor(t.ink2).accessibilityHidden(true) }
       if let onMic = onMic {
         Button(action: onMic) {
-          Image(systemName: "mic").font(.system(size: 16)).foregroundColor(t.ink2)
+          Image(systemName: listening ? "stop.fill" : "mic").font(.system(size: 16)).foregroundColor(listening ? t.ink : t.ink2)
             .frame(width: 24, height: 24).contentShape(Rectangle())  // a 24 pt target (#145)
+            .contentTransition(.symbolEffect(.replace))
+            .stephenAnimation(value: listening)
         }
-          .buttonStyle(.plain).help("Talk").accessibilityLabel("Talk to Stephen")
+          .buttonStyle(.plain).help(listening ? "Stop listening" : "Start listening")
+          .accessibilityLabel(listening ? "Stop listening" : "Start listening")
       }
     }
     .padding(.horizontal, large ? Space.l : Space.m).padding(.vertical, large ? Space.l : 10)
