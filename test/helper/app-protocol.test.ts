@@ -530,6 +530,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       const main = read('MainWindow.swift');
       expect(main).toContain('.onExitCommand { nav.nameDraft = nil }');
       expect(main).toContain('.onSubmit { saveName() }');
+      expect(main).toContain('if nav.nameDraft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }');
+      expect(main).toContain('nameBefore = model.nameForEditing');
       expect(main).toContain('.onChange(of: nameFocused) { focused in if !focused { saveName() } }');
       const save = fn(main, 'saveName');
       expect(save).toContain('guard let draft = nav.nameDraft else { return }');
