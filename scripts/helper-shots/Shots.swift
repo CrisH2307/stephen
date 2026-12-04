@@ -118,6 +118,10 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
         ChatBubble(id: 4, kind: .problem, text: "Stephen didn't do that. Sending a form needs your click.", detail: ""),
       ]
       model.openedConv = "c_0123456789abcdef"; shot("home-opened-\(theme)", win, root()); model.openedConv = nil
+      model.namedConv = "c_0123456789abcdef"; model.names.rename("c_0123456789abcdef", to: "Week plan")
+      shot("home-named-\(theme)", win, root())
+      nav.nameDraft = "Week plan"; shot("home-rename-\(theme)", win, root()); nav.nameDraft = nil
+      model.names.clear(); model.namedConv = nil
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
       nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
