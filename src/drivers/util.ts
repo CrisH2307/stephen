@@ -3,7 +3,7 @@ import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { dirname } from 'node:path';
 import type { Readable } from 'node:stream';
-import puppeteer, { type Browser, type ConnectOptions } from 'puppeteer-core';
+import type { Browser, ConnectOptions } from 'puppeteer-core';
 import { ensurePrivateDir, isInside } from '../lib/fs.js';
 import type { ResolvedConfig } from '../types.js';
 
@@ -33,7 +33,8 @@ export const realClock: Clock = {
 };
 
 export const defaultSpawn: SpawnFn = (command, args, options) => nodeSpawn(command, [...args], options);
-export const defaultConnect: ConnectFn = (options) => puppeteer.connect(options);
+// Loaded on first connect: puppeteer-core is the heaviest import, and most commands never connect (#581).
+export const defaultConnect: ConnectFn = async (options) => (await import('puppeteer-core')).default.connect(options);
 
 /** Marker error for withTimeout. */
 export class TimeoutError extends Error {
