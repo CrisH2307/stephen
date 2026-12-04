@@ -608,10 +608,15 @@ final class AppModel: ObservableObject {
     showStored(c.entries)
   }
 
+  /// [DEV REVIEW] Safety: the row no longer shows refusals, so every stored step shows here, a refusal with no reply
+  /// too. An older line without stored steps gets them from the audit join, as Conversations did.
   private func showStored(_ entries: [HistoryEntry]) {
     for e in entries {
       addBubble(.said, e.said, detail: "", source: .stored, entry: e)
-      if !e.reply.isEmpty { addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: e.steps) }
+      let steps = conversationLines(entry: e, audit: audit, parse: parseDate).map { l in
+        ChatStep(text: l.text, status: l.status == .ok ? "ok" : l.status == .refused ? "refused" : "failed")
+      }
+      if !e.reply.isEmpty || !steps.isEmpty { addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: steps) }
     }
   }
 
@@ -886,7 +891,7 @@ final class AppModel: ObservableObject {
   /** The row's name: the stored name, else the first line of the oldest loaded turn. */
   func conversationName(_ c: Conversation) -> String {
     if let name = names.byConv[c.conv] { return name }
-    return ConversationNames.clean(c.entries.last?.said ?? "") ?? ""
+    return ConversationNames.clean(c.entries.last?.said ?? "") ?? "New chat"
   }
 
   func conversationTime(_ c: Conversation, now: Date = Date()) -> String {
