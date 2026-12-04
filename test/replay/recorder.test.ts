@@ -233,6 +233,25 @@ describe('synced folders', () => {
     expect(syncedFolder(join(user, '.stephen', 'replay'), user)).toBeNull();
   });
 
+  it('Desktop and Documents count as synced only while iCloud lists them (#278)', () => {
+    const home = join(tmp, 'icloud-user');
+    const cloudDocs = join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
+    const under = (name: string) => syncedFolder(join(home, name, 'stephen', 'replay'), home);
+    mkdirSync(join(home, 'Desktop'), { recursive: true });
+    mkdirSync(join(home, 'Documents'), { recursive: true });
+    mkdirSync(cloudDocs, { recursive: true });
+    expect(under('Desktop')).toBeNull();
+    expect(under('Documents')).toBeNull();
+
+    mkdirSync(join(cloudDocs, 'Desktop'));
+    symlinkSync(join(home, 'Documents'), join(cloudDocs, 'Documents'));
+    expect(under('Desktop')).toBe('iCloud (Desktop and Documents)');
+    expect(under('Documents')).toBe('iCloud (Desktop and Documents)');
+    expect(syncedFolder(join(home, '.stephen', 'replay'), home)).toBeNull();
+    expect(syncedFolder(join(home, 'DesktopX', 'replay'), home)).toBeNull();
+    expect(syncedFolder(join(home, 'Dropbox', 'replay'), home)).toBe('Dropbox');
+  });
+
   it('in any letter case: ~/dropbox is ~/Dropbox on APFS (#169)', () => {
     mkdirSync(join(user, 'Dropbox'), { recursive: true });
     if (!existsSync(join(user, 'dropbox'))) return; // a case-sensitive disk
