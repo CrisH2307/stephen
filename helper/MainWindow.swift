@@ -59,7 +59,6 @@ final class WindowNav: ObservableObject {
   @Published var conversationOpen: String? = nil
   /// Settings > About's doctor result, so the palette's "Run doctor" shows it there.
   @Published var doctor = ""
-  /// #548: the top bar name's text while it is being renamed; nil when it is not.
   @Published var nameDraft: String? = nil
 }
 
