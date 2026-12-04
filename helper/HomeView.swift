@@ -1,8 +1,8 @@
 // Stephen Helper: Home (UI-V4-IA-PLAN section 6.1), a chat layout. With no messages: "Morning, Cris.", the date and the
 // Next up line ("1 job running · See jobs", or "Nothing waiting"; only what app.sock already knows), a large centred
-// composer with Talk and Send, three suggestion chips, and the Recent accordion (#548: the 3 newest conversations). With messages: the same thread as the Ask box (ChatThreadView)
-// and the composer at the bottom. No weather, no cards. The chat title and New chat (⌘N) are in the window toolbar
-// (UI v4, MainWindow.swift).
+// composer with Talk and Send, three suggestion chips, and the Recent accordion (#548: the 3 newest conversations).
+// With messages: the same thread as the Ask box (ChatThreadView) and the composer at the bottom. No weather, no cards.
+// The chat title and New chat (⌘N) are in the window toolbar (UI v4, MainWindow.swift).
 //
 // Motion: one layout, not two swapped views. The composer is the same view in both states; the space under it shrinks
 // to nothing when the chat starts, so the composer glides from the centre to the bottom while the greeting and chips
@@ -155,7 +155,6 @@ struct HomeView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
-
 
   private func send() {
     if model.sendChat(draft) { draft = "" }  // the reply shows right here in the thread
