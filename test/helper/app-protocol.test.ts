@@ -492,7 +492,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(said.filter((l) => l.endsWith('source: .typed)'))).toHaveLength(2);
     expect(said).toContain('addBubble(.said, text, detail: "", source: heardSource(msg.source))');
     // #548: an opened earlier chat's turns.
-    expect(said).toContain('addBubble(.said, e.said, detail: "", source: .stored)');
+    expect(said).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
     // Heard sources map to their own case; unknown or missing maps to .other. No path returns .typed.
     const map = client.match(/func heardSource\(_ source: String\?\) -> ChatBubble\.Source \{([\s\S]*?)\n\}/)?.[1] ?? '';
     for (const [s, c] of [['voice-ptt', 'spoken'], ['voice-wake', 'wakeWord'], ['phone', 'phone'], ['cli', 'cli']]) {
@@ -1023,7 +1023,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*request\(AppRequest\.historyConversation\(newId\(\), conv: conv\)\)/);
     expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
     // Its turns are .stored, never .typed: Try again never re-sends them.
-    expect(open).toContain('self.addBubble(.said, e.said, detail: "", source: .stored)');
+    expect(open).toContain('self.addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
     expect(open).not.toContain('.typed');
     // A late answer after New chat, a heard command or the first Send adds nothing.
     expect(open).toContain('guard let self = self, self.openedConv == conv else { return }');
@@ -1104,8 +1104,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(uses(/"chat\.edit"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatEdit\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/AppRequest\.historyDeleteVersion\(/g)).toEqual(['AppClient.swift']);
-    // editMessage is called once, by the page's sendEdit, which only the editor's sendDraft reaches (through `send`).
-    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
+    // editMessage is called by the page's sendEdit, which only the editor's sendDraft reaches (through `send`), and by
+    // the thread's editor (#548, checked below).
+    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'Components/ChatThread.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
     expect(conv).toMatch(/private func sendEdit\(_ old: HistoryEntry, _ conv: String, _ text: String\) \{\s*model\.editMessage\(old, viewing: conv, text: text\)\s*\}/);
     expect(conv.match(/\bsendEdit\(/g)).toHaveLength(2); // defined once, passed once as the row's `send`
@@ -1130,6 +1131,39 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(pal).not.toMatch(/editMessage|chatEdit|deleteVersion|loadVersions|versions/);
     for (const m of ['editMessage', 'deleteVersion', 'loadVersions', 'versions']) expect(PALETTE_MEMBERS).not.toContain(m);
     for (const m of ['editMessage', 'deleteVersion', 'loadVersions', 'versions']) expect(PALETTE_READS).not.toContain(m);
+  });
+
+  it('#548 PR 3: Edit in an opened chat only on a saved message, the source line first, sends only through chat.edit', () => {
+    const chat = read('Components/ChatThread.swift');
+    // The pencil and the VoiceOver action exist only for editableEntry (a stored .said bubble with a conv).
+    expect(chat).toContain('let editable = model == nil ? nil : editableEntry(bubble)');
+    expect(chat).toContain('if editable != nil && hovering && !editing {');
+    expect(chat).toContain('.modifier(EditAction(on: editable != nil && !editing) { editing = true })');
+    expect(chat).toContain('if editing, let e = editable, let model = model {');
+    const said = chat.match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said.match(/editing = true/g)).toHaveLength(2);
+    expect(chat.match(/StoredMessageEdit\(model:/g)).toHaveLength(1);
+    const edit = chat.match(/struct StoredMessageEdit: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const body = edit.match(/var body: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    // A heard message says where it came from before anything else in the editor.
+    expect(body).toMatch(/^\s*VStack\(alignment: \.leading, spacing: Space\.s\) \{\s*if let line = editSourceLine\(shown\.source\) \{\s*Text\(verbatim: line\)/);
+    // The one send: the owner's draft, for the shown version and its conv. Return and the Send button reach it.
+    expect(edit.replace(/\/\/[^\n]*/g, '').match(/model\.\w+\(/g)?.sort()).toEqual(['model.deleteVersion(', 'model.editMessage(', 'model.loadVersions(']);
+    expect(edit).toContain('if model.editMessage(shown, viewing: shown.conv, text: draft) { close() }');
+    expect(edit.match(/\bsendDraft\(\)/g)).toHaveLength(3);
+    // Delete only from its confirm alert; the version switch and opening only read.
+    expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
+    expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
+    expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
+    expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
+    expect(chat.match(/sendChat\(/g)).toHaveLength(1);
+    expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
+    // The model: only a stored .said bubble with a conv is editable, and an edit leaves the opened state.
+    const app = read('AppClient.swift');
+    expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
+    const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
+    expect(fn).toContain('if self.chatSince == since && self.openedConv == nil { self.openedConv = opened }');
   });
 
   it('main window (UI v4 shell): two sidebar groups, shortcuts, remembered collapse, Start/Stop at the bottom left, Home', () => {
