@@ -991,11 +991,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(open).toContain('guard let self = self, self.openedConv == conv else { return }');
     // The first Send: chatResume, then chatSend, in that order, and openedConv cleared so later Sends send no resume.
     const send = app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '';
-    expect(send).toMatch(/if let conv = openedConv \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
+    expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
     expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
-    expect(send.match(/openedConv = /g)).toHaveLength(1);
-    // openedConv is set only by openConversation and cleared by the first Send, New chat and a heard command.
-    expect(app.match(/openedConv = conv\b/g)).toHaveLength(1);
+    // A refused first Send drops the arm and keeps the chat open, unless New chat or a heard command came first.
+    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if self\.chatSince == since \{ self\.openedConv = conv \}\s*\}/);
+    // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
+    expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // The one caller: the page's openInChat, which the row's Open in chat button runs.
@@ -1010,7 +1011,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/Continuing an earlier chat/g)).toEqual([]);
-    expect(uses(/cancelResume\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
+    expect(uses(/cancelResume\(/g)).toEqual(['AppClient.swift', 'AppClient.swift', 'AppClient.swift']);
     expect(app).toContain('case "resume":\n      resumeArmed = msg.armed ?? false');
     // The palette never reaches it: not in its source, and its allow list stays as it is (checked by the tests below).
     const pal = read('Palette.swift');

@@ -96,7 +96,7 @@ let ACCOUNTS_FAILED = "Couldn't check your accounts right now."
 let JOBS_STOP_FAILED = "Couldn't stop that job right now."
 let JOBS_EDIT_FAILED = "Couldn't start the edited job right now."
 /** U16: the chat's own failure lines, used when the listener sends no plain sentence. */
-let CHAT_RESUME_FAILED = "Couldn't continue that chat. Your message started a new one."
+let CHAT_RESUME_FAILED = "Couldn't continue that chat."
 let CHAT_OPEN_FAILED = "Couldn't open that chat. Try again from Conversations."
 let CHAT_STOP_FAILED = "Couldn't stop it. Try Stop again."
 let PERSONAL_FAILED = "Couldn't read the Personal summary."
@@ -443,7 +443,9 @@ final class AppModel: ObservableObject {
     addBubble(.said, text, detail: "", source: .typed)
     // #548, ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
     // chat.send on the same socket. Later Sends are ordinary follow-ups.
-    if let conv = openedConv {
+    let resumed = openedConv
+    let since = chatSince
+    if let conv = resumed {
       openedConv = nil
       request(AppRequest.chatResume(newId(), conv: conv)) { [weak self] msg in
         if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_RESUME_FAILED), detail: "") }
@@ -454,6 +456,11 @@ final class AppModel: ObservableObject {
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
       } else if msg.type == "error" {
+        // A refused first Send must not leave the arm for a later, unrelated Send; the chat stays open to retry.
+        if let conv = resumed {
+          self.cancelResume()
+          if self.chatSince == since { self.openedConv = conv }
+        }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
