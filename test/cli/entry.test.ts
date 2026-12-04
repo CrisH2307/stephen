@@ -11,7 +11,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-entry-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-describe('cli entry (#109)', () => {
+describe('cli entry (#109, #580)', () => {
   it('importing cli-main.js starts nothing and leaves console.log alone', async () => {
     const log = console.log;
     const monitors = process.listenerCount('uncaughtExceptionMonitor');
@@ -39,6 +39,13 @@ describe('cli entry (#109)', () => {
       expect(r.status).toBe(0);
       expect(r.stdout).toContain('Usage:');
     }
+  });
+
+  it.skipIf(!existsSync(dist))('the built cli still starts on a Node without the compile cache call (Node 20)', () => {
+    const noCache = 'data:text/javascript,import m from "node:module"; delete m.enableCompileCache;';
+    const r = spawnSync(process.execPath, ['--import', noCache, dist, '--version'], { encoding: 'utf8', timeout: 30_000, env: { ...process.env, HOME: tmp, STEPHEN_HOME: join(tmp, '.stephen') } });
+    expect(r.status).toBe(0);
+    expect(r.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
   });
 
   it('bare `stephen` typed in a terminal prints the help and exits 0 instead of waiting as a server', async () => {
