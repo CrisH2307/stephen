@@ -12,7 +12,7 @@ func jobStatusWord(_ status: String) -> (word: String, kind: StatusKind) {
   switch status {
   case "queued": return ("Waiting", .warn)
   case "running": return ("Running", .ok)
-  case "done": return ("Finished", .idle)
+  case "done": return ("Done", .ok)
   case "stopped": return ("Stopped", .idle)
   case "timeout": return ("Failed, timed out", .bad)
   default: return ("Failed", .bad)
