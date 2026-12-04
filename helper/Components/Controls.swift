@@ -143,7 +143,7 @@ struct AskField: View {
   @Binding var text: String
   var hint: String? = nil
   var onMic: (() -> Void)? = nil
-  /// Home's centred composer: bigger text and wider side padding.
+  /// Home's centred composer: bigger text and more room.
   var large: Bool = false
   let onSubmit: () -> Void
   init(_ placeholder: String = "Ask Stephen", text: Binding<String>, hint: String? = nil, onMic: (() -> Void)? = nil, large: Bool = false, onSubmit: @escaping () -> Void) {
