@@ -60,12 +60,14 @@ const RESPONSES: Record<string, string[]> = {
   // Settings > Privacy and permissions (issue #48 PR 2): the replay recorder switch and its Delete; only the owner's click.
   'replay.set': ['settings', 'error'],
   'replay.delete': ['ok', 'error'],
-  // ADR-007 v2 resume: Open in chat on a Conversations row arms; Cancel on Home and New chat drop it. Window only.
+  // ADR-007 rule 1 (#548): the first Send after opening an earlier chat arms; New chat drops it. Window only.
   'chat.resume': ['ok', 'error'],
   'chat.resume.cancel': ['ok', 'error'],
   // ADR-010 edit and resend: Send in a row's inline editor; the versions switch (read only); Delete this version. Window only.
   'chat.edit': ['chat.accepted', 'error'],
   'history.versions': ['versions', 'error'],
+  // #548: opening an earlier chat on Home reads its branch view. Read only.
+  'history.conversation': ['history', 'error'],
   'history.deleteVersion': ['ok', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
@@ -75,7 +77,7 @@ const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
 // replay (#208): the "Recording on" sign follows the listener's push, not a cached settings answer.
-// resume (ADR-007 v2): the "Continuing an earlier chat" line follows the listener's arm.
+// resume (ADR-007 v2): New chat drops a stale arm.
 const PUSH_TYPES = ['state', 'heard', 'chat.done', 'confirm', 'confirm.end', 'replay', 'resume'];
 const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
@@ -483,12 +485,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat).toContain('if isLast, let retry = retry { QuietButton("Try again", action: retry) }');
   });
 
-  it('R10a-2 siblings: spoken, wake word, phone, cli and unknown bubbles are never typed; typed and edited ones are', () => {
+  it('R10a-2 siblings: spoken, wake word, phone, cli, unknown and stored bubbles are never typed; typed and edited ones are', () => {
     // Every .said bubble names its source. Typed paths (sendChat, editMessage) are .typed; nothing else is.
     const said = [...client.matchAll(/addBubble\(\.said, [^\n]*/g)].map((m) => m[0]);
-    expect(said).toHaveLength(3);
+    expect(said).toHaveLength(4);
     expect(said.filter((l) => l.endsWith('source: .typed)'))).toHaveLength(2);
     expect(said).toContain('addBubble(.said, text, detail: "", source: heardSource(msg.source))');
+    // #548: an opened earlier chat's turns.
+    expect(said).toContain('addBubble(.said, e.said, detail: "", source: .stored)');
     // Heard sources map to their own case; unknown or missing maps to .other. No path returns .typed.
     const map = client.match(/func heardSource\(_ source: String\?\) -> ChatBubble\.Source \{([\s\S]*?)\n\}/)?.[1] ?? '';
     for (const [s, c] of [['voice-ptt', 'spoken'], ['voice-wake', 'wakeWord'], ['phone', 'phone'], ['cli', 'cli']]) {
@@ -953,10 +957,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const s of ['entry.said', 'shown.said', 'shown.reply', 'facts', 'l.text']) expect(conv).toContain(`Text(verbatim: ${s})`);
     // Stored steps become the same step lines (shown by the verbatim ForEach above).
     expect(conv).toContain('if !entry.steps.isEmpty { return entry.steps.map { DoneLine(text: $0.text, status: StepStatus($0.status)) } }');
-    // Only reads, Load older, Clear all and (ADR-007 v2) the resume arm: nothing sends stored text anywhere.
+    // Only reads, Load older, Clear all and (#548) opening a chat on Home: nothing sends stored text anywhere.
     const calls = [...new Set(conv.match(/model\.\w+(?=\()/g) ?? [])].sort();
     // ADR-010 adds the edit (editMessage, behind the editor's Send), the versions read and Delete this version.
-    expect(calls).toEqual(['model.clearHistory', 'model.deleteVersion', 'model.editMessage', 'model.loadOlderHistory', 'model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.resumeConversation', 'model.sourceLabel', 'model.timeText']);
+    expect(calls).toEqual(['model.clearHistory', 'model.deleteVersion', 'model.editMessage', 'model.loadOlderHistory', 'model.loadVersions', 'model.openConversation', 'model.refreshAudit', 'model.refreshHistory', 'model.sourceLabel', 'model.timeText']);
     expect(conv).not.toMatch(/AppRequest|\.send\(|chatSend/);
     expect(conv).not.toMatch(/(Button|QuietButton)\("(Retry|Try again|Continue|Resume|Resend|Ask again)/i);
     // The one Send is the inline editor's (ADR-010, checked below).
@@ -965,45 +969,53 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('AppProtocol.swift')).toContain('case id, ts, source, said, reply, outcome, tools, followUp, ms, conv, steps, editOf }');
   });
 
-  // ADR-007 v2 ([DEV REVIEW]): resume has one entry point, the Open in chat button on an open Conversations row.
-  it('ADR-007 v2: the helper sends chat.resume only from the Conversations row button; the palette cannot', () => {
+  // ADR-007 rule 1, #548 ([DEV REVIEW]): opening an earlier chat only reads; the owner's first Send there arms the resume.
+  it('#548: opening sends no chat.send and no chat.resume; only the first Send after it sends chat.resume, then chat.send', () => {
     const all = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
     const uses = (re: RegExp) => all.flatMap((f) => (read(f).match(re) ?? []).map(() => f));
-    // The wire type is built in one place, and that builder is called in one place: resumeConversation.
+    // The wire types are built in one place, and each builder is called in one place.
     expect(uses(/"chat\.resume"/g)).toEqual(['AppProtocol.swift']);
+    expect(uses(/"history\.conversation"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatResume\(/g)).toEqual(['AppClient.swift']);
+    expect(uses(/AppRequest\.historyConversation\(/g)).toEqual(['AppClient.swift']);
     const app = read('AppClient.swift');
-    const fn = app.match(/func resumeConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(fn).toContain('request(AppRequest.chatResume(newId(), conv: conv))');
-    // It only arms: no chat.send in it, and sendChat never sends chat.resume.
-    expect(fn).not.toMatch(/chatSend|sendChat/);
-    expect(app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '').not.toMatch(/chatResume|resume/i);
-    // resumeConversation is called once in the whole helper: the page's openInChat, which the row button runs.
-    expect(uses(/\bresumeConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
+    expect(app.match(/AppRequest\.chatResume\(/g)).toHaveLength(1);
+    // Opening: newChat first (it hides everything before it), then the read. No send, no resume, nothing armed.
+    const open = app.match(/func openConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*request\(AppRequest\.historyConversation\(newId\(\), conv: conv\)\)/);
+    expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
+    // Its turns are .stored, never .typed: Try again never re-sends them.
+    expect(open).toContain('self.addBubble(.said, e.said, detail: "", source: .stored)');
+    expect(open).not.toContain('.typed');
+    // A late answer after New chat, a heard command or the first Send adds nothing.
+    expect(open).toContain('guard let self = self, self.openedConv == conv else { return }');
+    // The first Send: chatResume, then chatSend, in that order, and openedConv cleared so later Sends send no resume.
+    const send = app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(send).toMatch(/if let conv = openedConv \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
+    expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
+    expect(send.match(/openedConv = /g)).toHaveLength(1);
+    // openedConv is set only by openConversation and cleared by the first Send, New chat and a heard command.
+    expect(app.match(/openedConv = conv\b/g)).toHaveLength(1);
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // The one caller: the page's openInChat, which the row's Open in chat button runs.
+    expect(uses(/\bopenConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
-    expect(conv.match(/\bresumeConversation\(/g)).toHaveLength(1);
-    expect(conv).toMatch(/private func openInChat\(_ conv: String\) \{\s*model\.resumeConversation\(conv\)\s*nav\.page = \.home\s*\}/);
+    expect(conv).toMatch(/private func openInChat\(_ conv: String\) \{\s*model\.openConversation\(conv\)\s*nav\.page = \.home\s*\}/);
     expect(conv).toContain('openInChat: row.entry.conv.isEmpty ? nil : { openInChat(row.entry.conv) },');
-    // ADR-010: the shown version's own conversation is the only other thing Open in chat continues.
     expect(conv).toContain('continueVersion: { openInChat($0) },');
     const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // ADR-010: the row's own entry continues its conversation; another shown version continues its own branch.
     expect(item).toMatch(/if let open = openInChat, expanded \{\s*HStack\(spacing: Space\.s\) \{\s*(\/\/[^\n]*\n\s*)*QuietButton\("Open in chat", symbol: "bubble\.left", action: shown\.id == entry\.id \? open : \{ continueVersion\(shown\.conv\) \}\)/);
-    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bopen\b(?!InChat)/g)).toHaveLength(2); // bound once, used once: only the button runs it
-    // Cancel: Home's line and New chat send chat.resume.cancel; the line is verbatim.
+    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bopen\b(?!InChat)/g)).toHaveLength(2);
+    // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
-    const home = read('HomeView.swift');
-    expect(home).toContain('if model.resumeArmed { resumeLine }');
-    expect(home).toContain('Text(verbatim: "Continuing an earlier chat. Your next message goes with it.")');
-    expect(home).toContain('QuietButton("Cancel") { model.cancelResume() }');
-    expect(read('AskBox.swift')).toContain('if model.resumeArmed { Text(verbatim: "Continuing an earlier chat")');
-    // The arm follows the listener's push only.
+    expect(uses(/Continuing an earlier chat/g)).toEqual([]);
+    expect(uses(/cancelResume\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
     expect(app).toContain('case "resume":\n      resumeArmed = msg.armed ?? false');
     // The palette never reaches it: not in its source, and its allow list stays as it is (checked by the tests below).
     const pal = read('Palette.swift');
     expect(pal).not.toMatch(/resume|chatResume/i);
-    expect(PALETTE_MEMBERS).not.toContain('resumeConversation');
+    expect(PALETTE_MEMBERS).not.toContain('openConversation');
     expect(PALETTE_MEMBERS).not.toContain('cancelResume');
   });
 
@@ -1528,7 +1540,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('⌘K palette allow-list test catches planted calls', () => {
     for (const planted of [
       'control.start { _ in }', 'control.phoneOn { _ in }', 'appRequestOnce(appSocketPath, .phoneOn("p")) { _ in }',
-      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.resumeConversation(r.entry.id)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
+      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.openConversation(r.entry.conv)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
     ]) expect(paletteCallProblems(`struct P { func go() { ${planted} } }`), planted).not.toEqual([]);
     expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.newChat() } }')).toEqual([]);
   });

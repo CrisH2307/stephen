@@ -145,5 +145,11 @@ check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limi
 check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
 
+// #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
+let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
+let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")
+check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
+check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
+
 if failed > 0 { exit(1) }
 print("ok")
