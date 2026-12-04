@@ -12,7 +12,7 @@ func jobStatusWord(_ status: String) -> (word: String, kind: StatusKind) {
   switch status {
   case "queued": return ("Waiting", .warn)
   case "running": return ("Running", .ok)
-  case "done": return ("Finished", .idle)
+  case "done": return ("Done", .ok)
   case "stopped": return ("Stopped", .idle)
   case "timeout": return ("Failed, timed out", .bad)
   default: return ("Failed", .bad)
@@ -105,9 +105,9 @@ struct JobsView: View {
             Text(verbatim: JOBS_EMPTY).font(TypeScale.body).foregroundColor(t.ink2)
           }
         }
-        if !running.isEmpty { GroupedList("Running") { rows(running) } }
+        if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }
         // [DEV REVIEW] Safety: failed jobs are never inside a closed accordion.
-        if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }
+        if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }
         if !earlier.isEmpty {
           Accordion(jobsEarlierTitle(earlier), key: "acc.jobs.earlier") { GroupedList { rows(earlier) } }
         }
@@ -130,9 +130,10 @@ struct JobsView: View {
     .onReceive(model.$state.dropFirst().removeDuplicates()) { s in if s == "idle" { model.refreshJobs() } }
   }
 
-  private func rows(_ jobs: [JobRow]) -> some View {
+  /// `status: false` under a heading that already names the status (#551 item 3).
+  private func rows(_ jobs: [JobRow], status: Bool = true) -> some View {
     ForEach(Array(jobs.enumerated()), id: \.element.id) { i, job in
-      JobItem(job: job, first: i == 0, expanded: openId == job.id,
+      JobItem(job: job, first: i == 0, expanded: openId == job.id, showStatus: status,
               toggle: { openId = openId == job.id ? nil : job.id }, stop: { model.stopJob(job.id) },
               edit: { model.editJob(job.id, request: $0) })
     }
@@ -144,6 +145,7 @@ private struct JobItem: View {
   let job: JobRow
   let first: Bool
   let expanded: Bool
+  let showStatus: Bool
   let toggle: () -> Void
   let stop: () -> Void
   /** ADR-010 Edit request: the edited text goes to the listener, which shows the job dialog again. */
@@ -172,7 +174,8 @@ private struct JobItem: View {
                   .fixedSize(horizontal: false, vertical: true) }
               }
               Spacer(minLength: Space.m)
-              StatusPill(s.word, kind: s.kind)
+              // "Waiting" is not what the Running heading says, so a queued job keeps its word.
+              if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }
               Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
                 .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 24, height: 24).accessibilityHidden(true)
             }

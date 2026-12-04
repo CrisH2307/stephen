@@ -31,6 +31,7 @@ struct SidebarRow: View {
   let symbol: String
   let selected: Bool
   var collapsed: Bool = false
+  /// Shown in the tooltip only, never on the row (#549).
   var shortcut: String? = nil
   /// nil = the sidebar's content width (it animates between rail and full); a list elsewhere passes its own width.
   var width: CGFloat? = nil
@@ -42,7 +43,7 @@ struct SidebarRow: View {
   }
   var body: some View {
     Button(action: action) {
-      // The icon sits at the same x in both states; the label and shortcut fade while the width animates (clipped).
+      // The icon sits at the same x in both states; the label fades while the width animates (clipped).
       HStack(spacing: Space.s) {
         Image(systemName: symbol).font(.system(size: 16, weight: selected ? .semibold : .regular))
           .foregroundColor(selected ? t.accent : t.ink2).frame(width: 20)
@@ -57,7 +58,6 @@ struct SidebarRow: View {
         Text(verbatim: title).font(TypeScale.body.weight(selected ? .semibold : .regular)).foregroundColor(t.ink)
           .lineLimit(1).fixedSize().opacity(collapsed ? 0 : 1)
         Spacer(minLength: 0)
-        if let shortcut = shortcut { Text(verbatim: shortcut).font(TypeScale.secondary).foregroundColor(t.ink2).opacity(collapsed ? 0 : 1) }
       }
       .padding(.horizontal, Space.s).padding(.vertical, 8)
       .frame(width: width ?? SidebarMetrics.content(collapsed, sidebarWidth), alignment: .leading)
@@ -73,7 +73,7 @@ struct SidebarRow: View {
       .stephenAnimation(value: selected)
     }
     .buttonStyle(.plain)
-    .help(title)
+    .help(shortcut.map { "\(title) (\($0))" } ?? title)
     .accessibilityLabel(badge == 0 ? title : "\(title), \(badge == 1 ? "1 question waiting" : "\(badge) questions waiting")")
     .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
   }

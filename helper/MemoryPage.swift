@@ -497,8 +497,11 @@ struct MemoryPage: View {
             } else {
               Text(verbatim: p.text).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: model.originLabel(p.origin) + (p.untrusted ? " · third-party text, check it" : ""))
-              .font(TypeScale.secondary).foregroundColor(p.untrusted ? t.warn : t.ink2)
+            // The heading already says "from your chats"; any other origin, or third-party text, is still named.
+            if p.origin != "chat" || p.untrusted {
+              Text(verbatim: model.originLabel(p.origin) + (p.untrusted ? " · third-party text, check it" : ""))
+                .font(TypeScale.secondary).foregroundColor(p.untrusted ? t.warn : t.ink2)
+            }
             HStack(spacing: Space.s) {
               if editingProposal == p.id {
                 PrimaryButton("Keep") { keepEdited(p) }

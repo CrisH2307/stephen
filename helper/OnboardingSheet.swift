@@ -1,5 +1,5 @@
 // F9 first-run setup in the Stephen window (docs/ARCHITECTURE-PLAN.md F9). F9a: Claude Code present and signed in.
-// F9b: the voice models, downloaded with progress and Retry (`stephen voice-setup --json-progress`).
+// F9b: the voice models, downloaded with progress and Try again (`stephen voice-setup --json-progress`).
 // F9c: the three Mac permissions, read live from macOS, with Open Settings; then the first command to try.
 // Every line here is Stephen's own fixed text, chosen by a code word from `stephen setup --status`; nothing from Claude
 // Code, a page or the network is shown (#382, #390). Installing is the person's: the sheet only opens the official page
@@ -35,7 +35,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
       case "keywords": return "The voice models are in place, but Stephen can't use your wake phrase with them. Change it in Settings, Voice, then press Check again."
       case "busy": return "Another download of the voice models is running. Wait for it to finish, then press Check again."
       case "config": return "Stephen's settings file has a problem. Run stephen doctor in Terminal, then press Check again."
-      default: return "The download stopped. Check the internet, then press Retry. What was already downloaded is kept."
+      default: return "The download stopped. Check the internet, then press Try again. What was already downloaded is kept."
       }
     default: break
     }
@@ -120,7 +120,7 @@ struct OnboardingSheet: View {
         ProgressView(value: Double(p.event == "installed" ? p.index : p.index - 1), total: Double(p.total)).tint(t.accent)
       }
       if models == "missing" && !downloading && (progress?.event != "failed" || progress?.reason == "download" || progress?.reason == "") {
-        PrimaryButton(progress?.event == "failed" ? "Retry" : "Download") { download() }
+        PrimaryButton(progress?.event == "failed" ? "Try again" : "Download") { download() }
       }
     }
     .padding(Space.m)
