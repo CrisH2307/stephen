@@ -67,10 +67,14 @@ const RESPONSES: Record<string, string[]> = {
   'chat.edit': ['chat.accepted', 'error'],
   'history.versions': ['versions', 'error'],
   'history.deleteVersion': ['ok', 'error'],
+  // Issue #575: the default browser. Window only; the Settings picker that sends it is #576.
+  'browser.set': ['settings', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
 const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
+/** Request types the window does not send yet (the Settings browser picker is #576). */
+const NOT_IN_WINDOW_YET = ['browser.set'];
 /** Responses only the gate reads. */
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
@@ -327,7 +331,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   const window = ['AppWindow.swift', 'MainWindow.swift', 'HomeView.swift', 'Palette.swift', 'SettingsPage.swift', 'MemoryPage.swift'].map(read).join('\n');
 
   it('AppClient sends every request type and handles every response and push type', () => {
-    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t));
+    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t) && !NOT_IN_WINDOW_YET.includes(t));
     const windowResponses = RESPONSE_TYPES.filter((t) => !GATE_ONLY_RESPONSES.includes(t));
     for (const t of [...windowRequests, ...windowResponses, ...PUSH_TYPES]) expect(client, t).toContain(`"${t}"`);
     expect(client).toContain('APP_MAX_LINE_BYTES = 256 * 1024');
