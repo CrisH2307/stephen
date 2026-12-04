@@ -531,7 +531,7 @@ describe('memory, history, settings, audit, window', () => {
     const file = join(home, 'config.json');
     writeFileSync(file, JSON.stringify({ defaultBrowser: 'zen', voice: { wakeWord: false } }), { mode: 0o644 });
     let current: 'zen' | 'chrome' = 'zen';
-    const settings = () => ({ ...appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: file, defaultBrowser: current }) });
+    const settings = () => appSettings({ voice: parseVoiceConfig(VOICE_RAW), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: file, defaultBrowser: current });
     const h = await harness({ settings, setBrowser: (b) => (writeDefaultBrowser(file, b), (current = b)) }, home);
     expect(await h.client.request({ id: 'g', type: 'settings.get' })).toMatchObject({ config: { defaultBrowser: 'zen' } });
     const win = await h.connect();
