@@ -68,7 +68,7 @@
  *    model. That `chat.send` continues the conversation (a new Claude process, `--assume-private-read`, the old turns
  *    quoted in one wrapper; src/history/resume.ts). Any other command, `chat.resume.cancel` and RESUME_ARM_MS clear
  *    the arm.
- *  - `{id, type:"chat.resume.cancel"}` (Cancel on Home, New chat) → `{id, type:"ok"}`.
+ *  - `{id, type:"chat.resume.cancel"}` (New chat, or a refused first Send) → `{id, type:"ok"}`.
  *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, so New chat can drop a stale arm.
  *  - `{id, type:"history.conversation", conv}` (#548, opening an earlier chat on Home) → `{id, type:"history",
  *    entries}`: that conversation's branch view, oldest first, the same lines a resume quotes. The oldest are dropped

@@ -72,8 +72,9 @@ back as quoted data.
 
 **How it works, step by step.**
 
-1. Resume is an owner's first Send in the window, after opening an earlier chat, and nothing else (amended for #548;
-   opening only shows the chat and arms nothing). No voice phrase, no phone command and no model tool can resume a chat. So the resuming command always has window trust, and the owner is at the Mac to
+1. Resume is an owner's first Send in the window, after opening an earlier chat, and nothing else (amended for
+   #548; opening only shows the chat and arms nothing). No voice phrase, no phone command and no model tool can
+   resume a chat. So the resuming command always has window trust, and the owner is at the Mac to
    answer a question.
 2. The listener ends the current conversation (as for any new one) and starts a new Claude process. The old Claude
    session is never reopened.
@@ -149,7 +150,7 @@ Same-user processes stay out of scope (SYSTEM-DESIGN section 5).
 ## Tests that must exist before v2 (resume) merges
 
 - The serve argv of a resumed conversation contains `--assume-private-read` and the new command's trust.
-- Resume has one entry point: an owner click in the window. No voice phrase, phone command or model tool reaches it.
+- Resume has one entry point: the owner's first Send in the window after opening an earlier chat. No voice phrase, phone command or model tool reaches it.
 - The wrapper: the resumed prompt holds the old turns only inside the fixed wrapper, at most 10 turns and 16 KB.
 - Content rule, all 9 pairs of stored and current trust: a turn is in the replayed text only when the current
   trust is at least the stored one. In particular a wake resume of a trusted conversation gets no trusted turn.
