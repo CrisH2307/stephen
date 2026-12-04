@@ -108,8 +108,8 @@ is a separate issue.
 ### Quit
 
 - Quit stops the listener the helper started, then exits. The stop goes in `shutdownAndExit`
-  (`helper/main.swift`), which the menu, the Ask box, `core.onQuit` and the helper's signal handlers all call. SIGTERM, because the listener's SIGTERM path kills Claude's
-  group first and its exit handler removes the lock and the phone link. If it still runs after 3 s, SIGKILL. The helper
+  (`helper/main.swift`), which the menu, the Ask box, `core.onQuit` and the helper's signal handlers all call.
+  SIGTERM, because the listener's SIGTERM path kills Claude's group first and its exit handler removes the lock and the phone link. If it still runs after 3 s, SIGKILL. The helper
   waits for this (at most about 3 s), because delayed timers do not fire after `exit`.
 - The `StephenControl` class comment changes with it.
 - A Terminal listener and running jobs are left alone. See the decisions below.
@@ -138,13 +138,13 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 1. Start Stephen from the menu. Note the pid in `<home>/run/listen.pid`.
 2. `kill -9 <pid>`. Time until the menu says "Stop Stephen" again and a voice command works. Target: 10 s. Write the
    number in the PR.
-3. During a long spoken command, `kill -9` the listener. After the restart, `pgrep -f claude` shows no leftover
-   Claude from the old listener, the command did not finish on its own, and no Allow question from it appears.
+3. During a long spoken command, `kill -9` the listener. After the restart, `pgrep -f "serve --instance"` shows no
+   leftover Claude from the old listener, the command did not finish on its own, and no Allow question from it appears.
 4. Break `launch.json`: point `cli` at a file that runs `process.exit(1)`, and keep the file owner-only with no
    group or world write, or Start refuses it before running anything. Press Start. Within about 15 s the window shows
    the plain line, no exit code. Fix it, press Start, it runs.
-5. Press Stop: no restart. Quit the helper: `pgrep -f "cli.js listen"` and `pgrep -f claude` show nothing from
-   Stephen within 5 s.
+5. Press Stop: no restart. Quit the helper: `pgrep -f "cli.js listen"` and `pgrep -f "serve --instance"` show
+   nothing within 5 s.
 6. Update the Reliability row in `REQUIREMENTS.md` with the measured time, in the same PR.
 
 ## Decisions for Cris
