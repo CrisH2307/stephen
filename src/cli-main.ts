@@ -46,7 +46,6 @@ import { execNoThrow } from './lib/process.js';
 import { runUpdate } from './update.js';
 import { pageEngine } from './page/index.js';
 import { createSafety } from './safety/index.js';
-import { SELFTEST_USAGE, emergencyCleanup, parseSelftestArgs, runSelftest } from './selftest/index.js';
 import { packageVersion, serveStdio } from './server/index.js';
 import { recordIncident } from './telemetry/incidents.js';
 import type { ResolvedConfig } from './types.js';
@@ -558,6 +557,7 @@ export async function doctor(network = false, json = false): Promise<number> {
 // ───────────────────────────── selftest ─────────────────────────────
 
 async function selftest(argv: string[]): Promise<number> {
+  const { SELFTEST_USAGE, emergencyCleanup, parseSelftestArgs, runSelftest } = await import('./selftest/index.js');
   const opts = parseSelftestArgs(argv);
   if ('error' in opts) {
     console.error(`${opts.error}\nUsage: ${SELFTEST_USAGE}`);
