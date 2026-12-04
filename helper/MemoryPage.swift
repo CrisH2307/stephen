@@ -301,7 +301,7 @@ struct MemoryPage: View {
         ForEach(nodes) { n in
           if let at = layout.points[n.id] { node(n).position(at) }
         }
-        if nodes.isEmpty, let line = memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: true) {
+        if nodes.isEmpty, let line = memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true) {
           Text(verbatim: line)
             .font(TypeScale.secondary).foregroundColor(t.ink2).position(x: center.x, y: center.y + 40)
         }

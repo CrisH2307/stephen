@@ -373,7 +373,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
     // Both empty lines (graph and list) go through memoryEmptyLine; no other "Nothing saved yet".
-    expect(mem.match(/memoryEmptyLine\(total: nodes\.count, listOk: model\.graphListOk/g)).toHaveLength(2);
+    // The graph's local `nodes` is the filtered list, so its total must be the page's (#148).
+    expect(mem).toContain('memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true)');
+    expect(mem).toContain('memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: false)');
     expect(mem.match(/"Nothing saved yet/g)).toHaveLength(2);
     const fn = mem.match(/func memoryEmptyLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(fn).toContain('if total > 0 { return "Nothing matches." }');
