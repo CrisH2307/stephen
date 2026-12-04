@@ -35,6 +35,8 @@ describe('parseAppRequest', () => {
     ['model.set', { id: 'a', type: 'model.set', model: 'haiku', effort: 'low', x: 1 }, { id: 'a', type: 'model.set', model: 'haiku', effort: 'low' }],
     ['model.set effort only', { id: 'a', type: 'model.set', effort: 'default' }, { id: 'a', type: 'model.set', effort: 'default' }],
     ['replay.set', { id: 'a', type: 'replay.set', enabled: true, x: 1 }, { id: 'a', type: 'replay.set', enabled: true }],
+    ['browser.set zen', { id: 'a', type: 'browser.set', browser: 'zen', x: 1 }, { id: 'a', type: 'browser.set', browser: 'zen' }],
+    ['browser.set chrome', { id: 'a', type: 'browser.set', browser: 'chrome' }, { id: 'a', type: 'browser.set', browser: 'chrome' }],
     ['replay.delete', { id: 'a', type: 'replay.delete', x: 1 }, { id: 'a', type: 'replay.delete' }],
     ['audit.recent', { id: 'a', type: 'audit.recent', limit: 200 }, { id: 'a', type: 'audit.recent', limit: 200 }],
     ['accounts.status', { id: 'a', type: 'accounts.status', x: 1 }, { id: 'a', type: 'accounts.status' }],
@@ -76,6 +78,10 @@ describe('parseAppRequest', () => {
     ['settings.set no values', line({ id: 'a', type: 'settings.set' }), { kind: 'invalid', id: 'a', message: 'values must be an object' }],
     ['replay.set without enabled', line({ id: 'a', type: 'replay.set' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
     ['replay.set "true" as text', line({ id: 'a', type: 'replay.set', enabled: 'true' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
+    ['browser.set without browser', line({ id: 'a', type: 'browser.set' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set safari', line({ id: 'a', type: 'browser.set', browser: 'safari' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set "Chrome" with a capital', line({ id: 'a', type: 'browser.set', browser: 'Chrome' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set a list', line({ id: 'a', type: 'browser.set', browser: ['zen'] }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
     ['model.set empty', line({ id: 'a', type: 'model.set' }), { kind: 'invalid', id: 'a', message: 'give a model or an effort' }],
     ['model.set bad model', line({ id: 'a', type: 'model.set', model: 'haiku; rm -rf /' }), { kind: 'invalid', id: 'a', message: 'model must be a model alias or name like "haiku"' }],
     ['model.set bad effort', line({ id: 'a', type: 'model.set', effort: 'turbo' }), { kind: 'invalid', id: 'a', message: 'effort must be default or one of low, medium, high, xhigh, max' }],
@@ -96,7 +102,7 @@ describe('parseAppRequest', () => {
 
   it('knows every request type of the table plus window.open, the confirm pair and the P2 control requests', () => {
     expect([...APP_REQUEST_TYPES].sort()).toEqual(
-      ['audit.recent', 'chat.send', 'chat.stop', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.deleteVersion', 'jobs.edit'].sort(),
+      ['audit.recent', 'chat.send', 'chat.stop', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.deleteVersion', 'jobs.edit', 'browser.set'].sort(),
     );
   });
 
