@@ -1395,9 +1395,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(control).toContain('let MODEL_EVENTS: Set<String> = ["downloading", "extracting", "installed", "done", "failed"]');
     expect(control.match(/p\.standardError = FileHandle\.nullDevice/g)?.length).toBeGreaterThanOrEqual(2);
     for (const e of ['downloading', 'extracting', 'installed']) expect(sheet).toContain(`case "${e}": return "`);
-    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Retry.');
+    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Try again.');
     expect(sheet).toContain('Text(verbatim: modelSetupLine(models, progress))');
-    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Retry" : "Download")');
+    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Try again" : "Download")');
     expect(sheet).toContain('.frame(width: 560, height: 560'); // fits the 860 x 640 minimum window (scrolls inside)
   });
 
