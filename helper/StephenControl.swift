@@ -75,6 +75,7 @@ func appRequestOnce(
     var off = 0
     while off < out.count {
       let n = out.withUnsafeBytes { Darwin.write(r.fd, $0.baseAddress! + off, out.count - off) }
+      if n < 0 && errno == EINTR { continue }
       if n <= 0 { return answer(AppMessage(localError: REQUEST_SEND_FAILED, id: req.id)) }
       off += n
     }
@@ -101,7 +102,7 @@ let DOCTOR_FAILED = "Couldn't run the doctor checks right now."
 let REQUEST_ENCODE_FAILED = "Stephen Helper couldn't build the request. Try again."
 let REQUEST_SEND_FAILED = "Couldn't reach Stephen. Try again."
 let REQUEST_TIMED_OUT = "Stephen didn't answer in time. Try again."
-let REQUEST_CONNECTION_CLOSED = "Stephen stopped before it answered. Try again."
+let REQUEST_CONNECTION_CLOSED = "Stephen ended the request before it answered. Try again."
 let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."
 let LISTEN_START_FAILED = "Couldn't start Stephen right now. Try again in a moment."
 let REPORT_RUN_FAILED = "Couldn't make the problem report right now."
