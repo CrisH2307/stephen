@@ -129,6 +129,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       let form: HistoryEntry = dec(#"{"id":"h3","source":"voice-wake","said":"Send the form on example.com","conv":"c3"}"#)
       let formOld: HistoryEntry = dec(#"{"id":"h0","source":"voice-wake","said":"Open the form on example.com","conv":"c2"}"#)
       model.chat[0].entry = due; model.chat[2].entry = form
+      shot("home-edit-rest-\(theme)", win, root())
       SHOTS_HOVERING = true; shot("home-edit-pencil-\(theme)", win, root()); SHOTS_HOVERING = false
       model.chat[0].entry = nil; model.versions = ["h3": HistoryVersions(entries: [formOld, form], expired: false)]
       SHOTS_EDITING = true; shot("home-edit-open-\(theme)", win, root()); SHOTS_EDITING = false
