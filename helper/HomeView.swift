@@ -117,7 +117,7 @@ struct HomeView: View {
   /// The one composer, the same in both states (large, Talk and Send).
   private var composer: some View {
     HStack(spacing: Space.s) {
-      AskField(text: $nav.draft, onMic: actions.talk, large: true, onSubmit: send).focused($composerFocused)
+      AskField(text: $nav.draft, onMic: actions.talk, listening: model.state == "recording", large: true, onSubmit: send).focused($composerFocused)
       PrimaryButton("Send", action: send)
     }
   }
