@@ -558,10 +558,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(field).toMatch(/onKeyPress\(keys: \[\.return\][\s\S]*?modifiers\.contains\(\.shift\) else \{ return \.ignored \}[\s\S]*?insertNewlineIgnoringFieldEditor/);
     expect(field).toContain('.onSubmit(onSubmit)');
     expect(field).not.toMatch(/confirm|approve|answer|Allow/i);
-    // What Return calls in the Ask box and on Home only sends the draft.
+    // What Return calls in the Ask box and on Home only sends the draft, or (box, while listening) ends listening.
     for (const file of ['AskBox.swift', 'HomeView.swift']) {
       const src = read(file);
-      expect(src).toMatch(/AskField\([^\n]*onSubmit: send\)/);
+      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? actions\.micUp : )?send\)/);
       const send = src.match(/private func send\(\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
       expect(send.trim()).toMatch(/^if model\.sendChat\((box\.)?draft\) \{ (box\.)?draft = "" \}/);
     }
@@ -640,12 +640,27 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toMatch(/Image\(systemName: "chevron\.right"\)[\s\S]*?frame\(width: 24, height: 24\)/);
     expect(lists).toContain('Button(action: onSelect) {');
     expect(lists).toMatch(/"play\.circle"[\s\S]*?frame\(width: 24, height: 24\)/);
-    expect(read('Components/Controls.swift')).toMatch(/Image\(systemName: "mic"\)[^\n]*\n\s*\.frame\(width: 24, height: 24\)/);
+    expect(read('Components/Controls.swift')).toMatch(/Image\(systemName: listening \? "stop\.fill" : "mic"\)[^\n]*\n\s*\.frame\(width: 24, height: 24\)/);
     expect(read('Components/ChatThread.swift')).toContain('.foregroundColor(t.ink2).frame(minHeight: 24)');
     const memory = read('MemoryPage.swift');
     // The ⋯ menu and the Related links (the "‹ Personal" back link, the third one, went in UI v4 step d).
     expect(memory).toContain('.menuStyle(.borderlessButton).fixedSize().frame(minWidth: 24, minHeight: 24)');
     expect(memory).toMatch(/Text\(verbatim: r\.text\)[^\n]*\n\s*\.frame\(minHeight: 24\)/);
+  });
+
+  it('#545: one mic button turns into Stop while listening, in the Ask box and on Home', () => {
+    const controls = read('Components/Controls.swift'), box = read('AskBox.swift'), home = read('HomeView.swift');
+    // The icon changes in place, animated only without Reduce Motion, and VoiceOver names what a click does.
+    expect(controls).toMatch(/\.contentTransition\(\.symbolEffect\(\.replace\)\)\s*\.stephenAnimation\(value: listening\)/);
+    expect(controls).toContain('.accessibilityLabel(listening ? "Stop listening" : "Start listening")');
+    // The box keeps one field in both modes; Stop and Return end listening through the existing F5 key-up (micUp).
+    expect(box).toContain('case .chat, .listening:');
+    expect(box).toContain('onMic: listening ? actions.micUp : actions.micDown, listening: listening,');
+    expect(box).toContain('onSubmit: listening ? actions.micUp : send)');
+    expect(box).not.toContain('Activate to send');
+    // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
+    expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
+    expect(box).toContain('if box.micHeld || model.state == "recording" { return micUp() }');
   });
 
   // Any write to the questions list: =, +=, subscript, or a mutating method. Any confirm.answer request, with or
