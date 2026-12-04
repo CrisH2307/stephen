@@ -558,7 +558,7 @@ Give a few real commands first (see the start of section 13).
 
 ### 14.8 Last: the key listener off (do this at the end)
 - [ ] `[hands]` **14.38** Do: in System Settings, Privacy & Security, Input Monitoring, turn off Stephen Helper. Quit and reopen Stephen Helper when macOS asks. In the Stephen window click the mic button on Home, say "what time is it", press Esc in the Ask box.
-  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: click to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
+  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
 
 Send back: the output of `node dist/cli.js doctor` (the Claude Code line), `node dist/cli.js latency --days 1`, and any box you could not tick.
 
