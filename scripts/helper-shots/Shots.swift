@@ -111,6 +111,13 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.chat = []; model.confirms = []; fill()
       nav.page = .home; shot("home-empty-\(theme)", win, root())
       thread(); shot("home-thread-\(theme)", win, root())
+      model.chat = [
+        ChatBubble(id: 1, kind: .said, text: "What's due this week?", detail: "", source: .stored),
+        ChatBubble(id: 2, kind: .reply, text: "Lab 4 is due Friday and the reading quiz is Wednesday.", detail: "", steps: [dec(#"{"text":"Read Canvas","status":"ok"}"#)]),
+        ChatBubble(id: 3, kind: .said, text: "Send the form on example.com", detail: "", source: .stored),
+        ChatBubble(id: 4, kind: .problem, text: "Stephen didn't do that. Sending a form needs your click.", detail: ""),
+      ]
+      model.openedConv = "c_0123456789abcdef"; shot("home-opened-\(theme)", win, root()); model.openedConv = nil
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
       nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
