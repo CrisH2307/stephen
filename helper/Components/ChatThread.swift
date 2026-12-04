@@ -106,6 +106,7 @@ struct ChatBubbleRow: View {
   var model: AppModel? = nil
   @State private var hovering = false
   @State private var editing = false
+  @FocusState private var pencilFocused: Bool
 
   /// A step was refused: the message says where the rules live (L1). Never hidden in the folded chain.
   private var refused: Bool { return bubble.steps.contains { StepStatus($0.status) == .refused } }
@@ -118,13 +119,18 @@ struct ChatBubbleRow: View {
       VStack(alignment: .trailing, spacing: Space.s) {
         HStack(spacing: Space.s) {
           Spacer(minLength: Space.xxl)
-          // VoiceOver gets the same Edit as an action on the message, so the hover-only pencil is hidden from it.
-          if editable != nil && hovering && !editing {
+          // Kept in the tree while hidden so Tab can reach it (#548); it shows on hover or keyboard focus.
+          // VoiceOver gets the same Edit as an action on the message, so the pencil is hidden from it.
+          if editable != nil && !editing {
             Button { editing = true } label: {
               Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Edit this message").accessibilityHidden(true)
+            // .focusable() lets Tab reach it without the system's keyboard navigation setting; Space then needs its own key.
+            .buttonStyle(.plain).focusable().focused($pencilFocused)
+            .onKeyPress(.space) { editing = true; return .handled }
+            .opacity(hovering || pencilFocused ? 1 : 0)
+            .help("Edit this message").accessibilityHidden(true)
           }
           Text(verbatim: bubble.text).font(TypeScale.body).foregroundColor(t.ink).textSelection(.enabled)
             .padding(.horizontal, Space.m).padding(.vertical, Space.s)
