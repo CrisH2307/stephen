@@ -72,8 +72,8 @@ back as quoted data.
 
 **How it works, step by step.**
 
-1. Resume is a click on "Continue" in the window's recents, and nothing else. No voice phrase, no phone command and
-   no model tool can resume a chat. So the resuming command always has window trust, and the owner is at the Mac to
+1. Resume is an owner's first Send in the window, after opening an earlier chat, and nothing else (amended for #548;
+   opening only shows the chat and arms nothing). No voice phrase, no phone command and no model tool can resume a chat. So the resuming command always has window trust, and the owner is at the Mac to
    answer a question.
 2. The listener ends the current conversation (as for any new one) and starts a new Claude process. The old Claude
    session is never reopened.
