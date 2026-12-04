@@ -205,6 +205,8 @@ final class AppModel: ObservableObject {
   @Published private(set) var suggestions: [MemoryProposal] = []
   @Published private(set) var memoryUsage: UsageBar? = nil
   @Published private(set) var memoryPageNotice: String? = nil
+  /** #148: the item the owner just forgot, not sent yet so Undo can drop it. A quit inside the window keeps the item. */
+  @Published private(set) var heldForget: GraphNode? = nil
 
   /** The gate's questions waiting for a click, oldest first. Cleared when the connection drops (the gate falls back). */
   /// Set only here and in AppConfirm.swift (the Allow / Deny code); a test checks no other file changes it. Not
@@ -220,6 +222,7 @@ final class AppModel: ObservableObject {
   /** Who wants the connection ("window", "askbox"); it closes when nobody does. */
   private var users: Set<String> = []
   private var retryItem: DispatchWorkItem? = nil
+  private var forgetTimer: DispatchWorkItem? = nil
   /** Wait before the next connect: 3 s, then 6 s, then 10 s while Stephen stays unreachable (#202 C1). */
   private var retryDelay = APP_RETRY_SECONDS
   /** The current wait: how long it is, and how much of it has passed (checked in steps of at most 3 s). */
@@ -264,7 +267,8 @@ final class AppModel: ObservableObject {
 
   func closed(_ who: String) {
     users.remove(who)
-    if users.isEmpty { link.close() }
+    // A held forget still goes out after its window; sendHeldForget closes the link once it is answered.
+    if users.isEmpty && heldForget == nil { link.close() }
   }
 
   func retry() {
@@ -577,13 +581,45 @@ final class AppModel: ObservableObject {
   func updateMemory(_ memId: String, text: String) {
     memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text))
   }
-  func forgetMemory(_ memId: String) { memoryRequest(AppRequest.memoryForget(newId(), memId: memId)) }
-  func clearMemory() { memoryRequest(AppRequest.memoryClear(newId())) }
+  /** #148: Undo by delaying the send, never by a re-add (that would be a memory write that skips Keep). */
+  func forgetMemory(_ n: GraphNode) {
+    sendHeldForget()
+    let item = DispatchWorkItem { [weak self] in self?.sendHeldForget() }
+    forgetTimer = item
+    assign(\.heldForget, n)
+    DispatchQueue.main.asyncAfter(deadline: .now() + FORGET_UNDO_SECONDS, execute: item)
+  }
 
-  private func memoryRequest(_ req: AppRequest) {
+  func undoForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    assign(\.heldForget, nil)
+  }
+
+  private func sendHeldForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    guard let n = heldForget else { return }
+    assign(\.heldForget, nil)
+    // Off the graph now, so it doesn't show again until the refresh answers.
+    assign(\.graphNodes, graphNodes.filter { $0.id != n.id })
+    memoryRequest(AppRequest.memoryForget(newId(), memId: n.id)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type != "memory" && !self.graphNodes.contains(n) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
+      if self.users.isEmpty { self.link.close() } else { self.refreshMemoryPage() }
+    }
+  }
+
+  func clearMemory() {
+    undoForget()  // the clear removes it too
+    memoryRequest(AppRequest.memoryClear(newId()))
+  }
+
+  private func memoryRequest(_ req: AppRequest, then done: ((AppMessage) -> Void)? = nil) {
     let isChange = req.type != "memory.list"
     request(req) { [weak self] msg in
       guard let self = self else { return }
+      defer { done?(msg) }
       if msg.type == "memory" {
         self.assign(\.memory, msg.items ?? [])
         self.assign(\.memoryNotice, isChange ? "Saved. Stephen starts a fresh conversation with the next command." : nil)
