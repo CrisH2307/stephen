@@ -427,6 +427,18 @@ describe('doctor: helper lines', () => {
     expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Accessibility') });
   });
 
+  it('issue #577: Accessibility off is blocking, says voice pause and stop do not work; not running never claims it is off', async () => {
+    const hello = (postEvents: boolean) => doctorDeps({ files: [exe, sock], probe: async () => ({ running: true, hello: { type: 'hello', version: '1', inputMonitoring: true, postEvents } }) });
+    expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({
+      ok: false,
+      blocking: true,
+      detail: 'no, so voice pause and stop do not work. Turn it on in System Settings > Privacy & Security > Accessibility.',
+    });
+    const off = await helperDoctorChecks('/h', doctorDeps({ files: [exe, sock], probe: async () => ({ running: false, reason: 'refused' }) }));
+    expect(off.filter((c) => !c.ok)).toEqual([]);
+    expect(off.at(-1)!.detail).toContain('Accessibility can only be checked while it runs');
+  });
+
   it('running without Input Monitoring → ✗ with the Settings path; not running → info line', async () => {
     const denied = await helperDoctorChecks('/h', doctorDeps({ files: [exe, sock], probe: async () => ({ running: true, hello: { type: 'hello', version: '1', inputMonitoring: false } }) }));
     expect(denied.at(-2)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Input Monitoring') });
