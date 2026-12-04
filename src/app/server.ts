@@ -496,11 +496,6 @@ export class AppServer {
     }
   }
 
-  /**
-   * history.deleteVersion (ADR-010), [DEV REVIEW]: the window's "Delete this version" click, behind a confirm in the
-   * helper. Checked here, not trusted from the page: only a version's own line of a message with two or more versions,
-   * and never while another branch still shows a line it would delete (deleteVersionRefusal).
-   */
   /** browser.set (issue #575), [DEV REVIEW]: only from the window, like chat.edit; a serve's gate connection is refused. */
   private browserSet(sock: Socket, req: Extract<AppRequest, { type: 'browser.set' }>): AppMessage {
     const { id } = req;
@@ -517,6 +512,11 @@ export class AppServer {
     }
   }
 
+  /**
+   * history.deleteVersion (ADR-010), [DEV REVIEW]: the window's "Delete this version" click, behind a confirm in the
+   * helper. Checked here, not trusted from the page: only a version's own line of a message with two or more versions,
+   * and never while another branch still shows a line it would delete (deleteVersionRefusal).
+   */
   private deleteVersion(sock: Socket, req: Extract<AppRequest, { type: 'history.deleteVersion' }>): AppMessage {
     if (!this.isWindow(sock)) return { id: req.id, type: 'error', message: 'Only the Stephen window can delete a version.' };
     const history = this.o.history;
