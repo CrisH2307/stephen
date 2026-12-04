@@ -531,7 +531,7 @@ export class AppServer {
     return why === null ? { id: req.id, type: 'ok' } : { id: req.id, type: 'error', message: why };
   }
 
-  /** The resume arm changed (ADR-007 v2): tell the window, for the "Continuing an earlier chat" line. */
+  /** The resume arm changed (ADR-007 v2): tell the window, so New chat can drop a stale arm. */
   resumeArmed(armed: boolean): void {
     this.broadcast({ type: 'resume', armed });
   }
@@ -645,6 +645,15 @@ export class AppServer {
           const line = all.find((e) => e.id === req.entryId);
           const expired = line?.conv ? branchView(all, line.conv).expired : false;
           return fitList(versions.reverse(), (e) => ({ id, type: 'versions', entries: [...e].reverse(), expired }));
+        } catch (e) {
+          return { id, type: 'error', message: (e as Error).message };
+        }
+      }
+      case 'history.conversation': {
+        if (!this.o.history?.all) return { id, type: 'error', message: 'not available in this listener' };
+        try {
+          const lines = branchView(this.o.history.all(), req.conv).lines;
+          return fitList([...lines].reverse(), (e) => ({ id, type: 'history', entries: [...e].reverse() }));
         } catch (e) {
           return { id, type: 'error', message: (e as Error).message };
         }
