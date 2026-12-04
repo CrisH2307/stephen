@@ -1670,7 +1670,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(page).not.toMatch(/historyDays|GroupedList\(group|day\.title/);
     expect(read('AppClient.swift')).not.toMatch(/historyDays|HistoryDay\b/);
     // The opened chat shows each turn's steps, refusals included, where they happened.
-    expect(read('AppClient.swift')).toMatch(/private func showStored[\s\S]*?steps: e\.steps\)/);
+    const stored = read('AppClient.swift').match(/private func showStored[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(stored).toContain('conversationLines(entry: e, audit: audit, parse: parseDate)');
+    expect(stored).toContain('if !e.reply.isEmpty || !steps.isEmpty {');
   });
 
   it('⌘K palette: while open, the question card buttons and its Esc are off; the banner stays above it', () => {

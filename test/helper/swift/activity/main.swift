@@ -223,6 +223,11 @@ model.openRow(groups[2])
 check(model.thread.map { $0.text } == ["old line one"] && model.thread.allSatisfy { $0.source == .stored }, "no-conv line shows")
 check(model.openedConv == nil && model.namedConv == nil, "no-conv line opens read only: no continue, no rename")
 check(model.thread.allSatisfy { editableEntry($0) == nil }, "no-conv line has no Edit")
+check(Array(groups.prefix(3)).map { $0.id } == ["c_a", "c_b", "line.h2"], "Home Recent: the 3 newest conversations")
+// A refusal with no reply still shows its steps when the chat opens: the row no longer shows them.
+model.openRow(groupConversations([line(#"{"id":"h9","said":"send the form","outcome":"refused","steps":[{"text":"Submit a form","status":"refused"}]}"#)])[0])
+check(model.thread.count == 2 && model.thread[1].steps.map { $0.status } == ["refused"], "a refused turn shows its step")
+check(model.conversationName(groupConversations([line(#"{"id":"h8","said":"  "}"#)])[0]) == "New chat", "an empty message is named New chat")
 
 if failed > 0 { exit(1) }
 print("ok")
