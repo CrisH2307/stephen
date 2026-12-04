@@ -127,6 +127,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.confirms = []
       model.state = "recording"
       shot("askbox-listening-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      nav.page = .home; shot("home-listening-\(theme)", win, root())
       model.state = "idle"
       shot("askbox-thread-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
       model.connection = .offline; model.offlineReason = nil; control.listener = .stopped
