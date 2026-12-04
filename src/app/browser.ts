@@ -6,9 +6,7 @@
 import { updateConfigSection } from '../config-write.js';
 import type { BrowserName } from '../types.js';
 
-export const BROWSERS: readonly BrowserName[] = ['zen', 'chrome'];
-
-export const isBrowser = (v: unknown): v is BrowserName => (BROWSERS as readonly unknown[]).includes(v);
+export const isBrowser = (v: unknown): v is BrowserName => v === 'zen' || v === 'chrome';
 
 export function writeDefaultBrowser(file: string, browser: BrowserName): void {
   updateConfigSection(file, 'defaultBrowser', () => browser);
