@@ -1033,11 +1033,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
     expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
     // A refused first Send drops the arm and keeps the chat open, unless New chat or a heard command came first.
-    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if msg\.message == "busy" && self\.chatSince == since \{ self\.openedConv = conv \}\s*\}/);
+    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if self\.chatSince == since \{\s*if msg\.message == "busy" \{ self\.openedConv = conv \} else if self\.namedConv == conv \{ self\.namedConv = nil \}\s*\}\s*\}/);
     // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
     expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*continuing = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
-    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // New chat before the first reply does not drop the name copy to the continued conv.
+    expect(app.match(/continuing = nil/g)).toHaveLength(1);
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // #548 PR 4: the one caller is openRow, which a Conversations or Home Recent row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
     expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
@@ -1114,6 +1116,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
     expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
     expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
+    // A version with no conv can't be edited, so Send is off rather than silent.
+    expect(edit).toContain('.disabled(model.isWorking || shown.conv.isEmpty || ');
     expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
     expect(chat.match(/sendChat\(/g)).toHaveLength(1);
     expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
@@ -1122,7 +1126,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
     const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
     expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
-    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*if self\.chatSince == since && self\.openedConv == nil \{ self\.openedConv = opened \}\s*if msg\.message == "busy" \{/);
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == "timed out" \|\| msg\.message == "not connected"\s*if !lost && self\.chatSince == since && self\.openedConv == nil \{ self\.openedConv = opened \}\s*if msg\.message == "busy" \{/);
     // An edit in a named opened chat carries the name to the new conversation, like the first Send.
     expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
   });

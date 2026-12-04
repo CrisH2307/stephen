@@ -227,7 +227,7 @@ struct StoredMessageEdit: View {
         .onSubmit { sendDraft() }
       HStack(spacing: Space.s) {
         QuietButton("Send", symbol: "paperplane") { sendDraft() }
-          .disabled(model.isWorking || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          .disabled(model.isWorking || shown.conv.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         QuietButton("Cancel") { close() }
         if all.count > 1 { QuietButton("Delete this version", destructive: true) { confirmDelete = true } }
       }
