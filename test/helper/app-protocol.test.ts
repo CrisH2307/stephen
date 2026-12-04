@@ -1152,7 +1152,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(edit).toContain('if model.editMessage(shown, viewing: shown.conv, text: draft) { close() }');
     expect(edit.match(/\bsendDraft\(\)/g)).toHaveLength(3);
     // Delete only from its confirm alert; the version switch and opening only read.
-    expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
+    expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
     expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
     expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
     expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
@@ -1163,7 +1163,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
     const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
     expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
-    expect(fn).toContain('if self.chatSince == since && self.openedConv == nil { self.openedConv = opened }');
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*if self\.chatSince == since && self\.openedConv == nil \{ self\.openedConv = opened \}\s*if msg\.message == "busy" \{/);
+    // An edit in a named opened chat carries the name to the new conversation, like the first Send.
+    expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
   });
 
   it('main window (UI v4 shell): two sidebar groups, shortcuts, remembered collapse, Start/Stop at the bottom left, Home', () => {
