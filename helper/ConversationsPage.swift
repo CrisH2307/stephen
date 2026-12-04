@@ -105,6 +105,12 @@ func conversationsShown(_ all: [Conversation], audit: [AuditEntry], parse: (Stri
   return all.filter { c in c.entries.contains { hits.contains($0.id) } }
 }
 
+private let relativeDayFormatter: DateFormatter = {
+  let f = DateFormatter()
+  f.locale = Locale(identifier: "en_US_POSIX")
+  return f
+}()
+
 /** #548: when a conversation last changed, in words: "Just now", "35 minutes ago", "Yesterday", "Monday", "Nov 2". */
 func relativeTimeText(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
   let minutes = Int(now.timeIntervalSince(date) / 60)
@@ -116,8 +122,7 @@ func relativeTimeText(_ date: Date, now: Date, calendar: Calendar = .current) ->
   }
   let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
   if days == 1 { return "Yesterday" }
-  let f = DateFormatter()
-  f.locale = Locale(identifier: "en_US_POSIX")
+  let f = relativeDayFormatter
   f.timeZone = calendar.timeZone
   let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
   f.dateFormat = days < 7 ? "EEEE" : sameYear ? "MMM d" : "MMM d, yyyy"
@@ -199,11 +204,11 @@ struct ConversationsPage: View {
         .frame(maxWidth: 720, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
-      // A palette or Activity result names a line: bring its conversation into view.
+      // A palette or Activity result names a line: bring its conversation into view, even past a chip.
       .onAppear {
-        if let id = nav.conversationOpen, let c = shown.first(where: { $0.entries.contains { $0.id == id } }) {
-          proxy.scrollTo(c.id, anchor: .top)
-        }
+        guard let id = nav.conversationOpen, let c = model.conversations.first(where: { $0.entries.contains { $0.id == id } }) else { return }
+        filter = "all"
+        DispatchQueue.main.async { proxy.scrollTo(c.id, anchor: .top) }
       }
     }
     .onAppear { model.refreshHistory(); model.refreshAudit() }
@@ -267,7 +272,7 @@ struct ConversationRow: View {
       }
       .buttonStyle(.plain)
       .onHover { hovering = $0 }
-      // A String, not a literal: a literal would treat the stored name as a localization key.
+      // Verbatim: the name is stored text, never a localization key.
       .accessibilityLabel(Text(verbatim: "\(name), \(time)"))
       .accessibilityHint("Opens this chat on Home")
     }
