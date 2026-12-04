@@ -589,12 +589,11 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in an inline editor (a Conversations row's, or the one under your message in an
-   * opened chat), and nothing else, calls this. It
-   * sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version
-   * on screen; the listener builds the earlier
-   * turns from its own store and runs it through the normal send path (every Allow asked again). false (nothing sent)
-   * when the text is empty, the listener is offline or a command runs.
+   * ADR-010, [DEV REVIEW]: Send (or Return) in an inline editor (a Conversations row's, or the one under your message in
+   * an opened chat), and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
+   * stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
+   * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
+   * listener is offline or a command runs.
    */
   @discardableResult
   func editMessage(_ old: HistoryEntry, viewing conv: String, text raw: String) -> Bool {
@@ -611,9 +610,11 @@ final class AppModel: ObservableObject {
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
         self.editsInFlight.insert(entryId)
+        if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }
       } else if msg.type == "error" {
+        // Every refusal ran nothing, so the chat is still the one just opened.
+        if self.chatSince == since && self.openedConv == nil { self.openedConv = opened }
         if msg.message == "busy" {
-          if self.chatSince == since && self.openedConv == nil { self.openedConv = opened }
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
           let m = plainFailure(msg.message, CONVERSATIONS_EDIT_FAILED)
