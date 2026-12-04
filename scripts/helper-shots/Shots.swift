@@ -38,6 +38,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
        {"ts":"\(ago(120))","tool":"click","kind":"click","element":"button \\"Send\\"","urlBefore":"https://mail.example.com/","outcome":"ok","confirmation":"approved"},
        {"ts":"\(ago(180))","tool":"fill_form","kind":"submit","urlBefore":"https://example.com/form","outcome":"denied","verdict":"deny"}]
       """)
+      model.auditListOk = true
       let nowMs = Date().timeIntervalSince1970 * 1000
       model.jobs = dec("""
       [{"id":"2026-11-29-sort","task":"Sort the files in my Downloads folder","status":"running","createdAt":\(nowMs - 600000),"startedAt":\(nowMs - 590000),"turns":4,"folder":"Downloads","request":"Sort the files in my Downloads folder"},
@@ -114,6 +115,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
       model.heldForget = model.graphNodes.first; nav.page = .memory; shot("memory-forget-undo-\(theme)", win, root()); model.heldForget = nil
+      d.set(true, forKey: "acc.jobs.earlier"); nav.page = .jobs; shot("jobs-earlier-\(theme)", win, root()); d.set(false, forKey: "acc.jobs.earlier")
       nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
       d.set(true, forKey: "sidebarCollapsed"); shot("sidebar-collapsed-\(theme)", win, root()); d.set(false, forKey: "sidebarCollapsed")
       nav.page = .settings

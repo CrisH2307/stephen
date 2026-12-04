@@ -12,7 +12,8 @@
  *   0600) holding only `{v, code, at}`; the code is one of LABEL_CODES, never free text. A label goes with its clip
  *   (purge by age or count, `delete`). `stephen replay accuracy` counts them (numbers only).
  * - Kept out of Time Machine (the backup-exclude attribute) and Spotlight (.metadata_never_index). Refuses to write when the
- *   folder resolves into iCloud Drive, ~/Library/CloudStorage or ~/Dropbox.
+ *   folder resolves into a synced folder (`syncedFolder`): iCloud Drive, Desktop and Documents when iCloud syncs
+ *   them, ~/Library/CloudStorage, Dropbox, Google Drive or OneDrive.
  * - Purged at listener start, every 6 hours while the listener runs, and on each write, by the clip's own start
  *   time (30 days; a start more than a day in the future is dropped), at most 100 clips and 50 MB of audio per day.
  * - Writes run after the command was handed off, one at a time, never awaited by the listener; a failure is
@@ -102,6 +103,12 @@ export function syncedFolder(path: string, userHome: string = homedir()): string
     [join(u, 'My Drive'), 'Google Drive'],
   ];
   for (const [dir, name] of places) if (isInside(p, dir)) return name;
+  // "Desktop & Documents Folders" syncs ~/Desktop and ~/Documents in place; iCloud Drive then lists an entry for each.
+  // ponytail: the entry can outlive turning the sync off, which refuses more, never less.
+  const cloudDocs = join(u, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
+  for (const name of ['Desktop', 'Documents']) {
+    if (isInside(p, join(u, name)) && lstatSync(join(cloudDocs, name), { throwIfNoEntry: false })) return 'iCloud (Desktop and Documents)';
+  }
   // "OneDrive" or "OneDrive - <organization>".
   const top = isInside(p, u) ? relative(u, p).split(sep)[0] : undefined;
   return top && /^OneDrive( - .+)?$/.test(top) ? 'OneDrive' : null;

@@ -6,6 +6,7 @@
  * Every program runs through `deps` so the tests never start a real install.
  */
 
+import { ACCESSIBILITY_CHECK } from './helper/doctor.js';
 import { HELPER_UNCHANGED, SDK_FIX, helperFailure, type HelperFailure } from './helper/install.js';
 import { firstLine } from './lib/process.js';
 
@@ -146,7 +147,8 @@ export async function runSetup(deps: SetupDeps): Promise<number> {
   }
   if (!doc) return stop(`Run \`stephen doctor\` and read the first red line, ${AGAIN}`, firstLine(d.stderr || d.stdout));
   const red = doc.checks.filter((c) => !c.ok && !c.info);
-  const blocker = red.find((c) => c.blocking);
+  // #577: setup lists Accessibility in the permission steps below, so this one blocking check is only a note here.
+  const blocker = red.find((c) => c.blocking && c.label !== ACCESSIBILITY_CHECK);
   if (blocker) return stop(blocker.fix ?? `Fix "${blocker.label}", ${AGAIN}`, `${blocker.label}${blocker.detail ? `: ${blocker.detail}` : ''}`);
   for (const c of red) log(`    note: ${c.label}${c.fix ? `. ${c.fix}` : ''}`);
   ok(red.length ? 'ready (the notes above are not blocking)' : 'all green');
