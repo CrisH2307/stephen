@@ -613,8 +613,10 @@ final class AppModel: ObservableObject {
         self.editsInFlight.insert(entryId)
         if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }
       } else if msg.type == "error" {
-        // Every refusal ran nothing, so the chat is still the one just opened.
-        if self.chatSince == since && self.openedConv == nil { self.openedConv = opened }
+        // The listener's own refusals ran nothing, so the chat is still the one just opened. A lost answer may have run
+        // the edit, so then the next Send starts fresh rather than resume the old chat.
+        let lost = msg.message == "timed out" || msg.message == "not connected"
+        if !lost && self.chatSince == since && self.openedConv == nil { self.openedConv = opened }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
