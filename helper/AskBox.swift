@@ -184,9 +184,10 @@ struct AskBoxView: View {
         ChatThreadView(model: model, links: ChatLinks(permissions: actions.openPermissions)).frame(height: 340)
       }
       // One field in both modes, so the mic turns into Stop in place (#545). Stop and Return never send the typed draft.
+      // Return ends only the box's own press: on wake word or F5 listening it would be Esc and drop the words.
       AskField(listening ? "Listening…" : "Ask Stephen", text: $box.draft,
                onMic: listening ? actions.stop : actions.micDown, listening: listening,
-               onSubmit: listening ? actions.stop : send)
+               onSubmit: listening ? { if box.micHeld { actions.stop() } } : send)
       if listening, box.keysOff {
         Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel.")
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)

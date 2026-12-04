@@ -561,7 +561,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // What Return calls in the Ask box and on Home only sends the draft, or (box, while listening) ends listening.
     for (const file of ['AskBox.swift', 'HomeView.swift']) {
       const src = read(file);
-      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? actions\.stop : )?send\)/);
+      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? \{ if box\.micHeld \{ actions\.stop\(\) \} \} : )?send\)/);
       const send = src.match(/private func send\(\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
       expect(send.trim()).toMatch(/^if model\.sendChat\((box\.)?draft\) \{ (box\.)?draft = "" \}/);
     }
@@ -656,7 +656,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The box keeps one field in both modes; Stop and Return end listening (stop() itself runs in activity/main.swift).
     expect(box).toContain('case .chat, .listening:');
     expect(box).toContain('onMic: listening ? actions.stop : actions.micDown, listening: listening,');
-    expect(box).toContain('onSubmit: listening ? actions.stop : send)');
+    expect(box).toContain('onSubmit: listening ? { if box.micHeld { actions.stop() } } : send)');
     expect(box).not.toContain('Activate to send');
     // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
     expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
