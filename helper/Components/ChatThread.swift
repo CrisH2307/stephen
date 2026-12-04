@@ -126,7 +126,7 @@ struct ChatBubbleRow: View {
               Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
             }
-            // Tab reaches it even with the system's keyboard navigation setting off; Space then needs its own key.
+            // Tab reaches it even with the system's keyboard navigation setting off; onKeyPress keeps Space working if activate does not.
             .buttonStyle(.plain).focusable(interactions: .activate).focused($pencilFocused)
             .onKeyPress(.space) { editing = true; return .handled }
             .opacity(hovering || pencilFocused ? 1 : 0)
@@ -240,7 +240,8 @@ struct StoredMessageEdit: View {
       }
     }
     .frame(maxWidth: 420, alignment: .leading)
-    .onAppear { model.loadVersions(entry.id); fieldFocused = true }
+    // Focus set in the same pass can be dropped before the field joins the window's focus chain.
+    .onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }
     .alert("Delete this version?", isPresented: $confirmDelete) {
       // ponytail: the thread keeps the deleted turns until the chat is opened again; an edit on them is refused.
       Button("Delete", role: .destructive) { model.deleteVersion(shown.id); close() }
