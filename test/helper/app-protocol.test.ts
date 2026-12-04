@@ -391,6 +391,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(mem).toMatch(/QuietButton\("Forget", destructive: true\) \{\s*model\.forgetMemory\(n\)\s*selected = nil\s*\}/);
     expect(mem).toMatch(/Text\(verbatim: "Forgot \\\(h\.text\)"\)[\s\S]*QuietButton\("Undo"[^\n]*\{ model\.undoForget\(\) \}/);
     expect(mem).toContain('model.graphNodes.filter { $0.id != model.heldForget?.id }');
+    expect(mem).toMatch(/\.id\(h\.id\)\s*\.onAppear \{ AccessibilityNotification\.Announcement\("Forgot \\\(h\.text\)\. Undo/);
     expect(mem.match(/model\.graphNodes/g)).toHaveLength(1);
     const body = (name: string) => client.slice(client.indexOf(`func ${name}(`), client.indexOf('\n  }\n', client.indexOf(`func ${name}(`)));
     const forget = body('forgetMemory');
@@ -404,6 +405,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const send = body('sendHeldForget');
     expect(send).toMatch(/forgetTimer\?\.cancel\(\)\s*forgetTimer = nil\s*guard let n = heldForget else \{ return \}\s*assign\(\\\.heldForget, nil\)/);
     expect(send.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    expect(send).toContain('!self.graphNodes.contains(where: { $0.id == n.id })');
     expect(client.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
     // Closing the window doesn't drop a held forget; the link closes once it is answered.
     expect(client).toContain('if users.isEmpty && heldForget == nil { link.close() }');

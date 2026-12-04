@@ -166,6 +166,9 @@ struct MemoryPage: View {
             Text(verbatim: "Forgot \(h.text)").font(TypeScale.secondary).foregroundColor(t.ink2).lineLimit(1)
             QuietButton("Undo", symbol: "arrow.uturn.backward") { model.undoForget() }
           }
+          // Focus stays on the inspector, so VoiceOver must hear about Undo before the window ends.
+          .id(h.id)
+          .onAppear { AccessibilityNotification.Announcement("Forgot \(h.text). Undo is at the top of the page.").post() }
         }
         // R7: loading and error in words, with Try again. Empty is said in the graph and list, only after a good read.
         if nodes.isEmpty && model.graphListOk == nil {
