@@ -380,7 +380,7 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
 - [ ] `[hands]` **11.6.7** Do: open Conversations (⌘2), search, and read a chat. Open Jobs (⌘4), start a job, press Stop, press Open output folder.
   See: Conversations is one list by day. A click on a row shows the reply and its actions; "Refused: …" lines show even on a closed row. In Jobs, Stop moves the job to Earlier as Stopped. Open output folder opens it.
 - [ ] `[hands]` **11.6.8** Do: open a site with Stephen, then open Activity (⌘3). Click a line.
-  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "stopped by you". The click opens that chat in Conversations. On a mail site, no button labels show.
+  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "Stopped by you". A finished one says "Done", the same word as Jobs and Conversations. The click opens that chat in Conversations. On a mail site, no button labels show.
 
 ## 12. UI v3.2 (chat thread, Home chat, sidebar motion, spacing)
 Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
