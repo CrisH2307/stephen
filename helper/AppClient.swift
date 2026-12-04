@@ -605,7 +605,7 @@ final class AppModel: ObservableObject {
     assign(\.graphNodes, graphNodes.filter { $0.id != n.id })
     memoryRequest(AppRequest.memoryForget(newId(), memId: n.id)) { [weak self] msg in
       guard let self = self else { return }
-      if msg.type != "memory" && !self.graphNodes.contains(n) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
+      if msg.type != "memory" && !self.graphNodes.contains(where: { $0.id == n.id }) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
       if self.users.isEmpty { self.link.close() } else { self.refreshMemoryPage() }
     }
   }
