@@ -109,3 +109,5 @@
 {"from":"node","kind":"response","msg":{"id":"a49","type":"error","message":"This conversation changed. Open it again."}}
 {"from":"app","kind":"request","msg":{"id":"a50","type":"history.deleteVersion","entryId":"h_0123456789abcdef"}}
 {"from":"node","kind":"response","msg":{"id":"a50","type":"error","message":"That message is no longer saved."}}
+{"from":"app","kind":"request","msg":{"id":"a51","type":"history.conversation","conv":"c_0123456789abcdef"}}
+{"from":"node","kind":"response","msg":{"id":"a51","type":"history","entries":[]}}
