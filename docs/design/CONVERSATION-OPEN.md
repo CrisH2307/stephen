@@ -1,7 +1,7 @@
 # Design note: #548, open a conversation by clicking it, rename it by its name
 
-Status: proposal, no code yet. Describes `qa` on 2026-12-03. Requirement: issue #548 (part of #551, the 0.1.4
-goals). Related: #293 (edit inside a past conversation), ADR-007 (conversation store and resume), ADR-010 (edit and
+Status: approved by the owner on 2026-12-03, with all four decisions below. Code: #561, #562, #563, #564.
+Describes `qa` on 2026-12-03. Requirement: issue #548 (part of #551, the 0.1.4 goals). Related: #293 (edit inside a past conversation), ADR-007 (conversation store and resume), ADR-010 (edit and
 resend). Reviewed once by an independent agent; its findings are folded in.
 
 ## What the owner asked for
@@ -152,16 +152,14 @@ removes them from the row.
 Each UI PR has before and after pictures (`scripts/helper-shots`) and waits for the owner's two-minute Mac click
 check.
 
-## Decisions for the owner
+## Decisions (approved 2026-12-03)
 
 1. **One row per conversation** instead of one per command, showing only the name and the time (owner's picture,
-   2026-12-03). Recommended: yes. A name only makes sense for a conversation.
-2. **Edit and "Delete this version" move onto your message in the opened chat** (PR 3). Recommended: yes. The other
+   2026-12-03). A name only makes sense for a conversation.
+2. **Edit and "Delete this version" move onto your message in the opened chat** (PR 3). The other
    choice is to drop them until #293.
-3. **A continued chat is a new row** that keeps the old name, until the two are linked later. Recommended: yes, for
-   0.1.4.
+3. **A continued chat is a new row** that keeps the old name, until the two are linked later, for 0.1.4.
 4. **Your first Send continues an opened chat**, and just opening it does not. This amends ADR-007 rule 1.
-   Recommended: yes.
 
 ## Not in scope
 
