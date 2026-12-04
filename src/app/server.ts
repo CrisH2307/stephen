@@ -31,7 +31,7 @@ import type { ProposalStore } from '../memory/proposals.js';
 import { memoryGraph } from './memory-graph.js';
 import type { ModelChanges } from './model.js';
 import { truncate } from '../safety/text.js';
-import type { AuditEntry } from '../types.js';
+import type { AuditEntry, BrowserName } from '../types.js';
 import { BUILTIN_PRIVATE, hidePrivateFields, type ChatStep } from './steps.js';
 import type { CommandReport, ResumeRequest } from '../voice/assistant.js';
 import { cleanTypedCommand } from '../voice/transcript.js';
@@ -113,6 +113,8 @@ export interface AppServerOptions {
   setTalk?: (changes: Partial<TalkState>) => void;
   /** model.set (Settings > Model): validated changes in; applies from the next command. Absent = read-only. */
   setModel?: (changes: ModelChanges) => void;
+  /** browser.set: saves config.json's defaultBrowser; applies from the next command. Absent = read-only. */
+  setBrowser?: (browser: BrowserName) => void;
   /**
    * replay.set / replay.delete (Settings > Privacy and permissions, issue #48 PR 2): `set` writes voice.replay.enabled to
    * config.json, `deleteAll` is `stephen replay delete --all` (behind any queued write). Absent = not available.
@@ -364,6 +366,10 @@ export class AppServer {
       this.send(sock, this.deleteVersion(sock, req));
       return;
     }
+    if (req.type === 'browser.set') {
+      this.send(sock, this.browserSet(sock, req));
+      return;
+    }
     if (req.type === 'chat.resume' || req.type === 'chat.resume.cancel') {
       this.send(sock, this.resumeRequest(sock, req));
       return;
@@ -495,6 +501,22 @@ export class AppServer {
    * helper. Checked here, not trusted from the page: only a version's own line of a message with two or more versions,
    * and never while another branch still shows a line it would delete (deleteVersionRefusal).
    */
+  /** browser.set (issue #575), [DEV REVIEW]: only from the window, like chat.edit; a serve's gate connection is refused. */
+  private browserSet(sock: Socket, req: Extract<AppRequest, { type: 'browser.set' }>): AppMessage {
+    const { id } = req;
+    if (!this.o.setBrowser) return { id, type: 'error', message: 'not available in this listener' };
+    if (!this.isWindow(sock)) return { id, type: 'error', message: 'Only the Stephen window can change the browser.' };
+    try {
+      this.o.setBrowser(req.browser);
+      // A warm conversation's serve read the old default when it started: end it so the next command uses the new one.
+      this.memoryChanged();
+      const s = this.o.settings();
+      return { id, type: 'settings', config: s.config, configPath: s.configPath };
+    } catch {
+      return { id, type: 'error', message: 'could not save the setting' };
+    }
+  }
+
   private deleteVersion(sock: Socket, req: Extract<AppRequest, { type: 'history.deleteVersion' }>): AppMessage {
     if (!this.isWindow(sock)) return { id: req.id, type: 'error', message: 'Only the Stephen window can delete a version.' };
     const history = this.o.history;
@@ -613,7 +635,7 @@ export class AppServer {
   }
 
   private async answer(
-    req: Exclude<AppRequest, { type: 'chat.send' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' }>,
+    req: Exclude<AppRequest, { type: 'chat.send' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' }>,
   ): Promise<AppMessage> {
     const { id } = req;
     const mem = this.o.memory;
