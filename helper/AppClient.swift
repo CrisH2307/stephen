@@ -673,7 +673,7 @@ final class AppModel: ObservableObject {
       refreshHistory { [weak self] entries in
         guard let self = self, let new = entries.first(where: { $0.id == c.entryId })?.conv, !new.isEmpty else { return }
         self.names.copy(from: c.from, to: new)
-        if self.namedConv == c.from { self.namedConv = new }
+        if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }
       }
     }
     let outcome = msg.outcome ?? "ok"

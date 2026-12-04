@@ -1037,6 +1037,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
     // New chat before the first reply does not drop the name copy to the continued conv.
     expect(app.match(/continuing = nil/g)).toHaveLength(1);
+    // The title moves to the continued conv, unless the old chat was opened again meanwhile.
+    expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // The one caller: the page's openInChat, which the row's Open in chat button runs.
