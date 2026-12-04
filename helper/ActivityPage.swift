@@ -201,7 +201,7 @@ struct ActivityPage: View {
     .onAppear { model.refreshAudit(); model.refreshJobs(); model.refreshHistory() }
   }
 
-  /** Conversations with that entry open. Only navigates. */
+  /** Conversations, scrolled to that entry. Only navigates. */
   private func open(_ id: String) {
     nav.conversationQuery = ""
     nav.conversationOpen = id

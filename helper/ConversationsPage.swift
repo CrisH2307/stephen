@@ -246,7 +246,6 @@ struct ConversationsPage: View {
   }
 }
 
-
 /** #548: one conversation: its name on the left, when it last changed on the right. The whole row is the button. */
 struct ConversationRow: View {
   @Environment(\.stephenTheme) var t
