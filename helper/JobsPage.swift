@@ -174,7 +174,8 @@ private struct JobItem: View {
                   .fixedSize(horizontal: false, vertical: true) }
               }
               Spacer(minLength: Space.m)
-              if showStatus { StatusPill(s.word, kind: s.kind) }
+              // "Waiting" is not what the Running heading says, so a queued job keeps its word.
+              if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }
               Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
                 .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 24, height: 24).accessibilityHidden(true)
             }

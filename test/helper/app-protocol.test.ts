@@ -903,7 +903,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }');
     // #551 item 3: no status word under a heading that already names it; Earlier keeps it (mixed statuses).
     expect(body).toContain('GroupedList { rows(earlier) }');
-    expect(jobs).toContain('if showStatus { StatusPill(s.word, kind: s.kind) }');
+    expect(jobs).toContain('if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
