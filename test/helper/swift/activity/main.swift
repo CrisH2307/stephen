@@ -187,5 +187,42 @@ names.clear()
 check(names.byConv.isEmpty && ConversationNames(defaults).byConv.isEmpty, "Clear history clears names")
 defaults.removePersistentDomain(forName: suite)
 
+// #548 PR 4: one row per conversation, newest first, in the order history.list gives (newest first).
+let turns = [
+  line(#"{"id":"h5","ts":"2026-11-26T14:50:00Z","said":"and tomorrow?","conv":"c_a"}"#),
+  line(#"{"id":"h4","ts":"2026-11-26T14:40:00Z","said":"play lofi","conv":"c_b","outcome":"error"}"#),
+  line(#"{"id":"h3","ts":"2026-11-26T14:30:00Z","said":"plan my day\nthen more","conv":"c_a"}"#),
+  line(#"{"id":"h2","ts":"2026-11-25T09:00:00Z","said":"old line one"}"#),
+  line(#"{"id":"h1","ts":"2026-11-25T08:00:00Z","said":"old line two"}"#),
+]
+let groups = groupConversations(turns)
+check(groups.map { $0.id } == ["c_a", "c_b", "line.h2", "line.h1"], "grouped by conv, newest first: \(groups.map { $0.id })")
+check(groups[0].entries.map { $0.id } == ["h5", "h3"] && groups[0].newest.id == "h5", "a conversation holds its turns, newest first")
+check(groups[2].conv.isEmpty && groups[2].entries.count == 1, "a line with no conv is its own conversation")
+// Chips and search match any turn of a conversation.
+check(conversationsShown(groups, audit: [], parse: parse, query: "plan my").map { $0.id } == ["c_a"], "search matches an older turn")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "failed").map { $0.id } == ["c_b"], "Failed chip keeps the conversation")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "refused").isEmpty, "Refused chip with no refusal")
+check(conversationsShown(groups, audit: [], parse: parse, query: "").count == 4, "All keeps every conversation")
+// The row's time, in words.
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+let at = { (iso: String) in ISO8601DateFormatter().date(from: iso)! }  // now is Thursday 2026-11-26 15:00 UTC
+check(relativeTimeText(at("2026-11-26T14:59:40Z"), now: now, calendar: utc) == "Just now", "just now")
+check(relativeTimeText(at("2026-11-26T14:25:00Z"), now: now, calendar: utc) == "35 minutes ago", "minutes")
+check(relativeTimeText(at("2026-11-26T14:00:00Z"), now: now, calendar: utc) == "1 hour ago", "one hour")
+check(relativeTimeText(at("2026-11-25T23:00:00Z"), now: now, calendar: utc) == "Yesterday", "yesterday")
+check(relativeTimeText(at("2026-11-23T10:00:00Z"), now: now, calendar: utc) == "Monday", "weekday this week")
+check(relativeTimeText(at("2026-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2", "older date")
+check(relativeTimeText(at("2025-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2, 2025", "last year")
+// The row's name: the stored name, else the first line of the oldest loaded turn. A line with no conv opens read only:
+// its turns show, but nothing is opened (the next message starts a new chat), named or editable.
+let model = AppModel(socketPath: "/nonexistent/app.sock", log: { _ in })
+check(model.conversationName(groups[0]) == "plan my day", "name falls back to the first message: \(model.conversationName(groups[0]))")
+model.openRow(groups[2])
+check(model.thread.map { $0.text } == ["old line one"] && model.thread.allSatisfy { $0.source == .stored }, "no-conv line shows")
+check(model.openedConv == nil && model.namedConv == nil, "no-conv line opens read only: no continue, no rename")
+check(model.thread.allSatisfy { editableEntry($0) == nil }, "no-conv line has no Edit")
+
 if failed > 0 { exit(1) }
 print("ok")
