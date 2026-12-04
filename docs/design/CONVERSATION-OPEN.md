@@ -36,14 +36,21 @@ a stored name.
 
 ### Conversations page
 
-- **One row per conversation**, not per command. The row shows the conversation's name, one facts line
-  ("Stephen app · 2:10 PM · 4 messages · 1 refused") and one status word: Refused, then Failed, then Stopped, then
-  Done, from the worst turn. "4 messages" is new; the rest are today's words.
+- **One row per conversation**, not per command. The row shows two things only: the conversation's name on the
+  left, and when it last changed on the right, in words ("35 minutes ago", "Yesterday", "Monday"). No facts line,
+  no status word, no icon and no day headings. Newest first.
+
+  ```
+  Presentation prep and project review                                35 minutes ago
+  ──────────────────────────────────────────────────────────────────────────────────
+  Play some lofi                                                         1 hour ago
+  ```
 - **Click the row** and the conversation opens on Home: every saved turn of it, with its steps, as a normal chat.
   The composer is under it.
 - **Nothing else on the row.** No Edit, Open in chat, version or delete buttons, and no arrow: the whole row is the
   button, and it highlights on hover like the sidebar rows.
-- Search and the All, Refused and Failed chips stay. A conversation matches when any of its turns matches.
+- Search and the All, Refused and Failed chips stay above the list. A conversation matches when any of its turns
+  matches. A refusal or failure shows inside the opened chat, where it happened, not on the row.
 - A line saved before conversation ids existed (no `conv`) is a one-turn conversation. It opens read only: no
   rename, no Edit, and the next message starts a new chat.
 
@@ -64,7 +71,8 @@ a stored name.
 
 ### Home Recent
 
-- The 3 newest conversations, grouped the same way. Each row opens its conversation. "View all" stays.
+- The 3 newest conversations, in the same two-part row (name, time). Each row opens its conversation. "View all"
+  stays.
 
 ### Ask box
 
@@ -77,9 +85,8 @@ a stored name.
    `{type:"history", entries}` with that conversation's branch view: `branchView(history.all(), conv).lines`, the
    same lines a resume quotes from. So the screen shows exactly what the model would be given (the last 10 of them).
    Capped by `fitList` like `history.list`. Nothing in it writes.
-2. **The list.** The helper groups the loaded `history.list` pages by `conv`. ponytail: the facts line of a
-   conversation whose first turns are on an older page counts only the loaded turns until "Load older"; the opened
-   chat is always complete, because it uses step 1.
+2. **The list.** The helper groups the loaded `history.list` pages by `conv`. The row's time is the newest turn's
+   time, so the loaded pages are always enough for it. The opened chat is always complete, because it uses step 1.
 3. **Opening.** A row click calls one helper function, `openConversation(conv)`: `newChat()` first (it hides
    everything before it), then `history.conversation`, then the turns go into the thread as bubbles with
    `source: .stored` (a new `ChatBubble.Source` case). It sends nothing to the model and arms nothing. The helper
@@ -138,16 +145,17 @@ removes them from the row.
    "Delete this version" with its confirm, on saved `.said` bubbles only. Same `chat.edit` and delete requests.
    Tests: no Edit on a reply, an unsaved bubble or a no-`conv` line; a heard bubble shows its source line first.
 4. **One row per conversation.** Group by `conv`; the row click calls `openConversation`; Edit, Open in chat and the
-   version buttons leave the row. Home Recent shows the 3 newest conversations and opens them the same way. Tests:
-   grouping, the status word order, chips match any turn, a no-`conv` line opens read only.
+   version buttons leave the row, and so do the facts line, the status word, the chevron and the day headings. Home
+   Recent shows the 3 newest conversations and opens them the same way. Tests: grouping, the row holds only the name
+   and the time, newest first, chips match any turn, a no-`conv` line opens read only.
 
 Each UI PR has before and after pictures (`scripts/helper-shots`) and waits for the owner's two-minute Mac click
 check.
 
 ## Decisions for the owner
 
-1. **One row per conversation** instead of one per command. Recommended: yes. A name only makes sense for a
-   conversation.
+1. **One row per conversation** instead of one per command, showing only the name and the time (owner's picture,
+   2026-12-03). Recommended: yes. A name only makes sense for a conversation.
 2. **Edit and "Delete this version" move onto your message in the opened chat** (PR 3). Recommended: yes. The other
    choice is to drop them until #293.
 3. **A continued chat is a new row** that keeps the old name, until the two are linked later. Recommended: yes, for
