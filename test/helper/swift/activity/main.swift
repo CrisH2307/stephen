@@ -145,5 +145,17 @@ check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limi
 check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
 
+// #545: Stop ends the box's own press the F5 key-up way (sends) and cancels listening started elsewhere like Esc.
+MainActor.assumeIsolated {
+  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }))
+  var calls: [String] = []
+  ask.ptt = { calls.append("ptt \($0)") }
+  ask.cancelTalk = { calls.append("esc") }
+  ask.box.micHeld = true; ask.stop()
+  check(calls == ["ptt false"] && !ask.box.micHeld, "stop ends the box's press: \(calls)")
+  calls = []; ask.stop()
+  check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
+}
+
 if failed > 0 { exit(1) }
 print("ok")

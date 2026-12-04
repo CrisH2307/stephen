@@ -561,7 +561,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // What Return calls in the Ask box and on Home only sends the draft, or (box, while listening) ends listening.
     for (const file of ['AskBox.swift', 'HomeView.swift']) {
       const src = read(file);
-      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? actions\.micUp : )?send\)/);
+      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? actions\.stop : )?send\)/);
       const send = src.match(/private func send\(\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
       expect(send.trim()).toMatch(/^if model\.sendChat\((box\.)?draft\) \{ (box\.)?draft = "" \}/);
     }
@@ -653,14 +653,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The icon changes in place, animated only without Reduce Motion, and VoiceOver names what a click does.
     expect(controls).toMatch(/\.contentTransition\(\.symbolEffect\(\.replace\)\)\s*\.stephenAnimation\(value: listening\)/);
     expect(controls).toContain('.accessibilityLabel(listening ? "Stop listening" : "Start listening")');
-    // The box keeps one field in both modes; Stop and Return end listening through the existing F5 key-up (micUp).
+    // The box keeps one field in both modes; Stop and Return end listening (stop() itself runs in activity/main.swift).
     expect(box).toContain('case .chat, .listening:');
-    expect(box).toContain('onMic: listening ? actions.micUp : actions.micDown, listening: listening,');
-    expect(box).toContain('onSubmit: listening ? actions.micUp : send)');
+    expect(box).toContain('onMic: listening ? actions.stop : actions.micDown, listening: listening,');
+    expect(box).toContain('onSubmit: listening ? actions.stop : send)');
     expect(box).not.toContain('Activate to send');
     // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
     expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
-    expect(box).toContain('if box.micHeld || model.state == "recording" { return micUp() }');
+    expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
   });
 
   // Any write to the questions list: =, +=, subscript, or a mutating method. Any confirm.answer request, with or
