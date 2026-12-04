@@ -235,6 +235,7 @@ struct StoredMessageEdit: View {
     .frame(maxWidth: 420, alignment: .leading)
     .onAppear { model.loadVersions(entry.id) }
     .alert("Delete this version?", isPresented: $confirmDelete) {
+      // ponytail: the thread keeps the deleted turns until the chat is opened again; an edit on them is refused.
       Button("Delete", role: .destructive) { model.deleteVersion(shown.id); close() }
       Button("Cancel", role: .cancel) {}
     } message: {
