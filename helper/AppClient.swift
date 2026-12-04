@@ -542,7 +542,16 @@ final class AppModel: ObservableObject {
     if resumeArmed { cancelResume() }
   }
 
-  /** #548: the owner renamed the chat in Home's title. An empty name goes back to the first message. */
+  /** The rename field's start: the saved name, else the whole first line (the title cuts it at 40 with "…"). */
+  var nameForEditing: String {
+    if let conv = namedConv, let name = names.byConv[conv] { return name }
+    return ConversationNames.clean(thread.first(where: { $0.kind == .said })?.text ?? "") ?? ""
+  }
+
+  /**
+   * #548: the owner renamed the chat in Home's title. An empty name goes back to the first message. ponytail: a rename
+   * while the first reply runs names the old conv (the new one is not known yet); the copy then carries it over.
+   */
   func renameThread(_ raw: String) {
     if let conv = namedConv { names.rename(conv, to: raw) }
   }
