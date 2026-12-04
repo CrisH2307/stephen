@@ -1088,6 +1088,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('SidebarSection("Talk", collapsed: collapsed) { rows(Page.talk) }');
     expect(main).toContain('SidebarSection("Control", collapsed: collapsed) { rows(Page.control) }');
     expect(main).toContain('.keyboardShortcut(p.key!, modifiers: .command)');
+    // #549: no shortcut label on the row; the shortcut lives in the tooltip.
+    const row = read('Components/Sidebar.swift');
+    expect(row).not.toContain('Text(verbatim: shortcut)');
+    expect(row).toContain('.help(shortcut.map { "\\(title) (\\($0))" } ?? title)');
     expect(main).toContain('.keyboardShortcut("\\\\", modifiers: .command)');
     // The state row sits at the bottom left (owner, 2026-11-21): after both groups and the spacer, the last view in the
     // sidebar's column.
