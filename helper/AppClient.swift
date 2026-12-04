@@ -125,11 +125,27 @@ func plainFailure(_ message: String?, _ fallback: String) -> String {
   return m
 }
 
-struct HistoryDay: Identifiable {
-  /** Day key, e.g. "2026-11-01" (local time). */
-  let id: String
-  let title: String
+/** #548: one Conversations row: the turns of one conv in the loaded pages, newest first. A line with no conv is its own. */
+struct Conversation: Identifiable, Equatable {
+  let conv: String
   let entries: [HistoryEntry]
+  var id: String { return conv.isEmpty ? "line." + (entries.first?.id ?? "") : conv }
+  var newest: HistoryEntry { return entries[0] }
+}
+
+/**
+ * #548: group history (newest first) by conv, keeping that order, so the newest conversation comes first.
+ * ponytail: only the loaded pages; a long chat whose first turn is on an older page is named by its oldest loaded turn.
+ */
+func groupConversations(_ history: [HistoryEntry]) -> [Conversation] {
+  var order: [String] = []
+  var byKey: [String: [HistoryEntry]] = [:]
+  for e in history {
+    let key = e.conv.isEmpty ? "line." + e.id : e.conv
+    if byKey[key] == nil { order.append(key) }
+    byKey[key, default: []].append(e)
+  }
+  return order.map { k in Conversation(conv: byKey[k]![0].conv, entries: byKey[k]!) }
 }
 
 /**
@@ -294,7 +310,6 @@ final class AppModel: ObservableObject {
   private let isoFractional = ISO8601DateFormatter()
   private let isoPlain = ISO8601DateFormatter()
   private let dayKeyFormatter = DateFormatter()
-  private let dayTitleFormatter = DateFormatter()
   private let timeFormatter = DateFormatter()
 
   static let historyPageSize = 50
@@ -309,8 +324,6 @@ final class AppModel: ObservableObject {
     isoPlain.formatOptions = [.withInternetDateTime]
     dayKeyFormatter.locale = Locale(identifier: "en_US_POSIX")
     dayKeyFormatter.dateFormat = "yyyy-MM-dd"
-    dayTitleFormatter.dateStyle = .full
-    dayTitleFormatter.timeStyle = .none
     timeFormatter.dateStyle = .none
     timeFormatter.timeStyle = .short
     link.onLine = { [weak self] line in self?.receive(line) }
@@ -581,10 +594,24 @@ final class AppModel: ObservableObject {
         self.addBubble(.problem, plainFailure(msg.message, CHAT_OPEN_FAILED), detail: "")
         return
       }
-      for e in msg.historyEntries ?? [] {
-        self.addBubble(.said, e.said, detail: "", source: .stored, entry: e)
-        if !e.reply.isEmpty { self.addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: e.steps) }
-      }
+      self.showStored(msg.historyEntries ?? [])
+    }
+  }
+
+  /**
+   * #548: a row click. A line saved before conv ids opens read only from the loaded line: no request, no openedConv
+   * (the next message starts a new chat), no name (no rename) and no Edit (editableEntry needs a conv).
+   */
+  func openRow(_ c: Conversation) {
+    if !c.conv.isEmpty { return openConversation(c.conv) }
+    newChat()
+    showStored(c.entries)
+  }
+
+  private func showStored(_ entries: [HistoryEntry]) {
+    for e in entries {
+      addBubble(.said, e.said, detail: "", source: .stored, entry: e)
+      if !e.reply.isEmpty { addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: e.steps) }
     }
   }
 
@@ -854,25 +881,16 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /** History grouped by local day, newest day first (entries arrive newest first). */
-  var historyDays: [HistoryDay] {
-    var days: [HistoryDay] = []
-    var key = ""
-    var title = ""
-    var bucket: [HistoryEntry] = []
-    for e in history {
-      let date = parseDate(e.ts)
-      let k = date.map { dayKeyFormatter.string(from: $0) } ?? "unknown"
-      if k != key {
-        if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-        key = k
-        title = date.map { dayTitleFormatter.string(from: $0) } ?? "Unknown date"
-        bucket = []
-      }
-      bucket.append(e)
-    }
-    if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-    return days
+  var conversations: [Conversation] { return groupConversations(history) }
+
+  /** The row's name: the stored name, else the first line of the oldest loaded turn. */
+  func conversationName(_ c: Conversation) -> String {
+    if let name = names.byConv[c.conv] { return name }
+    return ConversationNames.clean(c.entries.last?.said ?? "") ?? ""
+  }
+
+  func conversationTime(_ c: Conversation, now: Date = Date()) -> String {
+    return parseDate(c.newest.ts).map { relativeTimeText($0, now: now) } ?? ""
   }
 
   // MARK: settings, audit
