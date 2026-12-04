@@ -212,10 +212,9 @@ struct ConversationsPage: View {
     }
   }
 
-  /// ADR-007 v2, [DEV REVIEW]: the one entry point of a resume. It arms it and opens Home; nothing goes to the model
-  /// until the owner sends the next message from the window.
+  /// #548, [DEV REVIEW]: shows the chat on Home. It arms nothing; the owner's first Send there continues it.
   private func openInChat(_ conv: String) {
-    model.resumeConversation(conv)
+    model.openConversation(conv)
     nav.page = .home
   }
 
