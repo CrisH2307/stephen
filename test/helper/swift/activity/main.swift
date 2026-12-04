@@ -151,6 +151,19 @@ let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't fini
 check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
 check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
 
+// #548 PR 3: Edit only on your saved message with a conv. Never a reply, a bubble typed now or a line with no conv.
+func line(_ json: String) -> HistoryEntry { return try! JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8)) }
+let saved = line(#"{"id":"h1","source":"voice-wake","said":"read my email","conv":"c1"}"#)
+check(editableEntry(ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored, entry: saved))?.id == "h1", "stored message is editable")
+check(editableEntry(ChatBubble(id: 2, kind: .reply, text: "Done.", detail: "", source: .stored, entry: saved)) == nil, "no Edit on a reply")
+check(editableEntry(ChatBubble(id: 3, kind: .said, text: "read my email", detail: "", source: .typed, entry: saved)) == nil, "no Edit on an unsaved bubble")
+check(editableEntry(ChatBubble(id: 4, kind: .said, text: "read my email", detail: "", source: .stored)) == nil, "no Edit without the saved line")
+check(editableEntry(ChatBubble(id: 5, kind: .said, text: "old", detail: "", source: .stored, entry: line(#"{"id":"h0","said":"old"}"#))) == nil, "no Edit on a line with no conv")
+// A heard message says where it came from; a typed one says nothing.
+check(editSourceLine(saved.source) == "Heard by the wake word. It may not have been you. Check the words before you send.", "wake word source line")
+check(editSourceLine("phone") != nil && editSourceLine("voice-ptt") != nil, "phone and F5 source lines")
+check(editSourceLine("app") == nil, "no source line for typed")
+
 // #548 rename: one line, at most 60 characters; empty goes back to the first message; the copy keeps the old name.
 let suite = "stephen-test-names-\(UUID().uuidString)"
 let defaults = UserDefaults(suiteName: suite)!
