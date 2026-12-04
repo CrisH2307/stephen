@@ -206,7 +206,6 @@ struct ActivityPage: View {
     nav.conversationQuery = ""
     nav.conversationOpen = id
     nav.page = .conversations
-    model.loadVersions(id)
   }
 }
 
