@@ -266,7 +266,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private let menu = NSMenu()
   private let header: NSMenuItem
   private let permission: NSMenuItem
-  /** #591: LISTEN_GAVE_UP, only while the restarts gave up. */
   private let gaveUpItem = NSMenuItem(title: LISTEN_GAVE_UP, action: nil, keyEquivalent: "")
   private var state: UIState = .idle
   private var granted = false
