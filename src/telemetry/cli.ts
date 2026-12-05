@@ -14,6 +14,7 @@
  * would be a fast row that hides a slow reply, or a slow one that is not the reply's fault. The other outcomes of a
  * group are shown as counts. Wake triggers get TRIGGER_EXTRA_MS on top of the base target. Also shown: wake_ignored by
  * reason, tool names with p50, cold versus warm, Esc to silence, wake to chime, and the tier labels (shadow mode).
+ * Goal #552 is judged on wake to first audio (the first spoken word) of the ok wake rows.
  */
 import { localDate } from '../history/store.js';
 import { loadConfig } from '../config.js';
@@ -26,6 +27,7 @@ export const LATENCY_HELP = `stephen latency: how long Stephen takes, from the l
   stephen latency [--days 1|7|30] [--json]   default: the last 7 days
 
 Per trigger and route: p50 and p95 of each step, measured from end of speech.
+"wake →" rows and the Goal #552 line run from the wake word instead.
 "OVER" marks a group that is slower than the plan's target. Then the 10 slowest commands by id.
 Cost per day shows the daily limit (voice.dailyLimit) and the percent used.`;
 
@@ -53,7 +55,8 @@ export function parseLatencyArgs(argv: string[]): LatencyArgs | { error: string 
 
 /** `speech` = end of speech, or the trigger itself for a typed command. */
 type From = LatencyStage | 'speech' | 'trigger';
-export const SPANS: readonly { name: string; from: From; to: LatencyStage }[] = [
+/** `wake` = shown only for wake word rows. */
+export const SPANS: readonly { name: string; from: From; to: LatencyStage; wake?: true }[] = [
   { name: 'endpoint', from: 'speechEnd', to: 'captureEnd' },
   { name: 'asr', from: 'captureEnd', to: 'asrDone' },
   { name: 'handoff', from: 'asrDone', to: 'commandStart' },
@@ -63,6 +66,7 @@ export const SPANS: readonly { name: string; from: From; to: LatencyStage }[] = 
   { name: 'speech → audio', from: 'speech', to: 'firstAudio' },
   { name: 'speech → done', from: 'speech', to: 'done' },
   { name: 'wake → chime', from: 'trigger', to: 'chime' },
+  { name: 'wake → audio', from: 'trigger', to: 'firstAudio', wake: true },
 ];
 /** Rows from a model run's own numbers (LatencyRecord.modelMs and so on), shown after the spans. */
 export const MODEL_ROWS: Record<(typeof LATENCY_MODEL_FIELDS)[number], string> = { modelMs: 'model', toolMs: 'tools', firstTokenMs: 'first token' };
@@ -71,6 +75,9 @@ export const TOTAL_SPAN = 'speech → reply';
 
 /** Plan 7.1, in ms. Local routers: Tier 1 action done. Model: Tier 2 full answer. */
 export const TARGETS = { local: { p50: 1500, p95: 2500 }, model: { p50: 4000, p95: 8000 } } as const;
+
+/** Goal #552: wake word to the first spoken word, p95, in ms. */
+export const WAKE_GOAL_P95 = 8000;
 
 /**
  * Extra ms on top of the base target, per trigger. The plan allows the wake word +0.8 s until the wake endpoint work
@@ -121,6 +128,8 @@ export interface LatencyReport {
   reasons: Record<string, number>;
   /** Cancel to the reply going silent (all rows with the number). */
   silence: SpanStats | null;
+  /** Goal #552: wake → audio of the ok wake rows, all routes together. */
+  goal: SpanStats | null;
   groups: LatencyGroup[];
   slowest: { id: string; ts: string; trigger: string; route: string; outcome: string; ms: number }[];
   /** Model cost per local day (USD, 2 decimals), newest first; n = records with a cost. */
@@ -164,6 +173,7 @@ export function buildReport(records: readonly LatencyRecord[], days: number, lim
       const rs = all.filter((r) => r.outcome === 'ok'); // R10a-7: only ok commands are timed
       const spans: Record<string, SpanStats> = {};
       for (const s of SPANS) {
+        if (s.wake && trigger !== 'wake') continue;
         const v = rs.map((r) => spanMs(r, s.from, s.to)).filter((x): x is number => x !== null);
         if (v.length) spans[s.name] = stats(v);
       }
@@ -188,6 +198,10 @@ export function buildReport(records: readonly LatencyRecord[], days: number, lim
       return { trigger, route, n: all.length, outcomes: groupOutcomes, spans, tools, starts, over };
     });
   const silenceMs = records.flatMap((r) => (r.silenceMs === undefined ? [] : [r.silenceMs]));
+  const wakeMs = records.flatMap((r) => {
+    const ms = r.trigger === 'wake' && r.outcome === 'ok' ? spanMs(r, 'trigger', 'firstAudio') : null;
+    return ms === null ? [] : [ms];
+  });
   const slowest = records
     .flatMap((r) => {
       if (r.outcome !== 'ok') return [];
@@ -205,7 +219,7 @@ export function buildReport(records: readonly LatencyRecord[], days: number, lim
     return { day, n: c.n, usd: usdRounded, pct };
   });
   const costTotal = usd(byDay.reduce((sum, [, c]) => sum + c.usd, 0));
-  return { days, triggers: records.length, outcomes, ignored, noWake, tiers, reasons, silence: silenceMs.length ? stats(silenceMs) : null, groups, slowest, cost, costTotal, limit };
+  return { days, triggers: records.length, outcomes, ignored, noWake, tiers, reasons, silence: silenceMs.length ? stats(silenceMs) : null, goal: wakeMs.length ? stats(wakeMs) : null, groups, slowest, cost, costTotal, limit };
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -228,6 +242,7 @@ export function formatReport(r: LatencyReport): string {
     `outcomes: ${Object.entries(r.outcomes).map(([k, n]) => `${k} ${n}${k === 'wake_ignored' && Object.keys(r.ignored).length ? ` (${counts(r.ignored)})` : ''}${k === 'no_wake' ? ` (${counts(r.noWake)})` : ''}`).join(', ')}`,
     `tier (shadow): ${counts(r.tiers)}${Object.keys(r.reasons).length ? `; tier 2 reasons: ${counts(r.reasons)}` : ''}`,
   ];
+  if (r.goal) lines.push(`Goal #552: wake → first audio p95 ${r.goal.p95} ms, goal ${WAKE_GOAL_P95} ms (n=${r.goal.n})`);
   if (r.silence) lines.push(`Esc to silence (n=${r.silence.n}): p50 ${r.silence.p50} ms, p95 ${r.silence.p95} ms`);
   for (const g of r.groups) {
     const other = Object.entries(g.outcomes).filter(([k]) => k !== 'ok');
