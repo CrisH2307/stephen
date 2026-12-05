@@ -1,5 +1,6 @@
 /** `stephen setup`: step order, stop at the first red line, skip done steps, never start a real process. */
 import { describe, expect, it } from 'vitest';
+import { ACCESSIBILITY_CHECK } from '../../src/helper/doctor.js';
 import { CLT_SDKS_DIR, CODESIGN_FAILED, HOME_TOO_LONG, NOT_MACOS, NOT_OURS, SDK_FIX, SOURCES_MISSING, XCODE_TOOLS_FIX } from '../../src/helper/install.js';
 import { FIRST_COMMAND, runSetup, setupStatus, type RunResult, type SetupDeps } from '../../src/setup.js';
 
@@ -146,6 +147,19 @@ describe('stephen setup', () => {
     const s = harness({ results: { 'stephen doctor --json': { code: 0, stdout: soft, stderr: '' } } });
     expect(await runSetup(s.deps)).toBe(0);
     expect(s.text()).toContain('note: Zen installed. Install Zen.');
+  });
+
+  it('#577: Accessibility off is only a note, so setup still ends with the permission steps; another blocking line still stops', async () => {
+    const acc = { ok: false, blocking: true, label: ACCESSIBILITY_CHECK, fix: 'Turn on Accessibility.' };
+    const h = harness({ results: { 'stephen doctor --json': { code: 1, stdout: JSON.stringify({ checks: [acc], problems: 1, blocking: 1 }), stderr: '' } } });
+    expect(await runSetup(h.deps)).toBe(0);
+    expect(h.text()).toContain(`note: ${ACCESSIBILITY_CHECK}. Turn on Accessibility.`);
+    expect(h.text()).toContain('3. Accessibility: System Settings > Privacy & Security > Accessibility');
+
+    const both = JSON.stringify({ checks: [acc, { ok: false, blocking: true, label: 'Home dir writable', fix: 'Make it writable.' }], problems: 2, blocking: 2 });
+    const s = harness({ results: { 'stephen doctor --json': { code: 1, stdout: both, stderr: '' } } });
+    expect(await runSetup(s.deps)).toBe(1);
+    expect(s.text()).toContain('Stopped. Make it writable.');
   });
 
   it('unreadable doctor output counts as a red line', async () => {

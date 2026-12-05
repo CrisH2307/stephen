@@ -24,7 +24,7 @@ For a before picture, run it in a second worktree at `origin/qa`.
 ## What it draws
 
 Per theme (default `paper` and `navy`): Home (empty, thread, question banner, offline), Conversations (list, one open,
-empty), Activity, Jobs, Memory (each also empty), the collapsed sidebar, every Settings pane, the Doctor result, the
+empty), Activity, Jobs (also with Earlier open), Memory (each also empty), the collapsed sidebar, every Settings pane, the Doctor result, the
 setup sheet, and the Ask box (thread, Allow and Deny card, Listening).
 
 ## Known limits

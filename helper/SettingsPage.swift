@@ -413,6 +413,7 @@ private struct ConnectedSettingsPane: View {
           }
         }
       }
+      Section { BrowserPicker(model: model) }
       if let z = zen, !z.isEmpty { Section { Text(verbatim: z).font(TypeScale.secondary).foregroundColor(t.ink2).textSelection(.enabled) } }
       if !phoneResult.isEmpty { Section { Text(verbatim: phoneResult).font(TypeScale.mono).textSelection(.enabled) } }
       Section {
@@ -423,6 +424,41 @@ private struct ConnectedSettingsPane: View {
     }
     .settingsForm()
     .onAppear { phoneOn = control.phoneLinkOn() }
+  }
+}
+
+/// "Browser Stephen uses" (#576), in Connected and the setup sheet. Saves on the click (browser.set). The picker shows
+/// the saved value, so a failed save springs back and says one sentence.
+struct BrowserPicker: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  @State private var pending: String? = nil
+  @State private var problem: String? = nil
+
+  var body: some View {
+    let saved = savedBrowser(model.configJSON)
+    // Without the listener's settings the saved value is unknown, so nothing is selected.
+    let offline = model.connection != .online || model.configJSON == nil
+    VStack(alignment: .leading, spacing: Space.xs) {
+      Picker("Browser Stephen uses", selection: Binding(get: { pending ?? (offline ? "" : saved) }, set: { pick($0) })) {
+        Text("Zen").tag("zen")
+        Text("Chrome").tag("chrome")
+      }
+      .pickerStyle(.segmented).disabled(pending != nil || offline)
+      Text(verbatim: problem ?? (offline ? "Start Stephen to change this." : "Stephen opens pages in \(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."))
+        .font(TypeScale.secondary).foregroundColor(problem == nil ? t.ink2 : t.bad).fixedSize(horizontal: false, vertical: true)
+    }
+    .onChange(of: model.connection) { if $0 == .online { model.refreshSettings() } }
+    .onChange(of: model.configJSON) { _ in problem = nil }
+  }
+
+  private func pick(_ browser: String) {
+    problem = nil
+    pending = browser
+    model.saveBrowser(browser) { err in
+      pending = nil
+      problem = err
+    }
   }
 }
 

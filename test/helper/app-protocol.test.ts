@@ -60,13 +60,17 @@ const RESPONSES: Record<string, string[]> = {
   // Settings > Privacy and permissions (issue #48 PR 2): the replay recorder switch and its Delete; only the owner's click.
   'replay.set': ['settings', 'error'],
   'replay.delete': ['ok', 'error'],
-  // ADR-007 v2 resume: Open in chat on a Conversations row arms; Cancel on Home and New chat drop it. Window only.
+  // ADR-007 rule 1 (#548): the first Send after opening an earlier chat arms; New chat drops it. Window only.
   'chat.resume': ['ok', 'error'],
   'chat.resume.cancel': ['ok', 'error'],
   // ADR-010 edit and resend: Send in a row's inline editor; the versions switch (read only); Delete this version. Window only.
   'chat.edit': ['chat.accepted', 'error'],
   'history.versions': ['versions', 'error'],
+  // #548: opening an earlier chat on Home reads its branch view. Read only.
+  'history.conversation': ['history', 'error'],
   'history.deleteVersion': ['ok', 'error'],
+  // Issue #575: the default browser. Window only; sent by the "Browser Stephen uses" picker (#576).
+  'browser.set': ['settings', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
@@ -75,7 +79,7 @@ const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
 // replay (#208): the "Recording on" sign follows the listener's push, not a cached settings answer.
-// resume (ADR-007 v2): the "Continuing an earlier chat" line follows the listener's arm.
+// resume (ADR-007 v2): New chat drops a stale arm.
 const PUSH_TYPES = ['state', 'heard', 'chat.done', 'confirm', 'confirm.end', 'replay', 'resume'];
 const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
@@ -335,6 +339,25 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
   });
 
+  it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
+    const settings = read('SettingsPage.swift');
+    const sheet = read('OnboardingSheet.swift');
+    expect(client).toContain('return AppRequest(id: id, type: "browser.set", browser: browser)');
+    expect(settings).toContain('Picker("Browser Stephen uses", selection: Binding(get: { pending ?? (offline ? "" : saved) }, set: { pick($0) }))');
+    // Offline or not loaded: nothing selected, no click, and the replay switch's sentence.
+    expect(settings).toContain('let offline = model.connection != .online || model.configJSON == nil');
+    expect(settings).toContain('.pickerStyle(.segmented).disabled(pending != nil || offline)');
+    expect(settings).toContain('Text("Zen").tag("zen")');
+    expect(settings).toContain('Text("Chrome").tag("chrome")');
+    // The saved value in plain words; a failure replaces it with one sentence.
+    expect(settings).toContain('problem ?? (offline ? "Start Stephen to change this." : "Stephen opens pages in \\(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."))');
+    expect(settings.match(/BrowserPicker\(model: model\)/g)).toHaveLength(1);
+    expect(sheet).toContain('BrowserSetupStep(model: model)');
+    expect(sheet).toContain('BrowserPicker(model: model)');
+    // Only the picker sends it.
+    expect([window, sheet].join('\n').match(/saveBrowser\(/g)).toHaveLength(1);
+  });
+
   it('Settings > About > Speed (UI v4 step c: an accordion): sends latency.get and shows the report text verbatim', () => {
     expect(client).toContain('type: "latency.get"');
     expect(client).toContain('msg.type == "latency"');
@@ -369,27 +392,58 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(refresh).not.toContain('msg.message');
     // memory.list failing is not a raw notice either; a failed change still says why.
     expect(client).toContain('self.assign(\\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)');
-    expect(mem).toContain('if model.graphNodes.isEmpty && model.graphListOk == nil {');
+    expect(mem).toContain('if nodes.isEmpty && model.graphListOk == nil {');
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
     // Both empty lines (graph and list) go through memoryEmptyLine; no other "Nothing saved yet".
-    expect(mem.match(/memoryEmptyLine\(total: model\.graphNodes\.count, listOk: model\.graphListOk/g)).toHaveLength(2);
+    // The graph's local `nodes` is the filtered list, so its total must be the page's (#148).
+    expect(mem).toContain('memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true)');
+    expect(mem).toContain('memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: false)');
     expect(mem.match(/"Nothing saved yet/g)).toHaveLength(2);
     const fn = mem.match(/func memoryEmptyLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(fn).toContain('if total > 0 { return "Nothing matches." }');
     expect(fn).toContain('guard listOk == true else { return nil }');
   });
 
+  // #148: Undo after Forget delays the send; it never re-adds (that would be a memory write that skips Keep).
+  it('Forget is held for the Undo window, sent once after it, dropped on Undo', () => {
+    const mem = read('MemoryPage.swift');
+    expect(mem).toContain('let FORGET_UNDO_SECONDS = 5.0');
+    // The page's only forget is the owner's Forget click, and it only holds the item.
+    expect(mem.match(/model\.forgetMemory\(/g)).toHaveLength(1);
+    expect(mem).toMatch(/QuietButton\("Forget", destructive: true\) \{\s*model\.forgetMemory\(n\)\s*selected = nil\s*\}/);
+    expect(mem).toMatch(/Text\(verbatim: "Forgot \\\(h\.text\)"\)[\s\S]*QuietButton\("Undo"[^\n]*\{ model\.undoForget\(\) \}/);
+    expect(mem).toContain('model.graphNodes.filter { $0.id != model.heldForget?.id }');
+    expect(mem).toMatch(/\.id\(h\.id\)\s*\.onAppear \{ AccessibilityNotification\.Announcement\("Forgot \\\(h\.text\)\. Undo/);
+    expect(mem.match(/model\.graphNodes/g)).toHaveLength(1);
+    const body = (name: string) => client.slice(client.indexOf(`func ${name}(`), client.indexOf('\n  }\n', client.indexOf(`func ${name}(`)));
+    const forget = body('forgetMemory');
+    expect(forget).not.toContain('memoryForget');
+    expect(forget).toMatch(/sendHeldForget\(\)[\s\S]*asyncAfter\(deadline: \.now\(\) \+ FORGET_UNDO_SECONDS/);
+    const undo = body('undoForget');
+    expect(undo).toContain('forgetTimer?.cancel()');
+    expect(undo).not.toContain('memoryForget');
+    expect(undo).not.toContain('memoryRequest');
+    // Sent once: the timer and the slot are cleared before the request goes out.
+    const send = body('sendHeldForget');
+    expect(send).toMatch(/forgetTimer\?\.cancel\(\)\s*forgetTimer = nil\s*guard let n = heldForget else \{ return \}\s*assign\(\\\.heldForget, nil\)/);
+    expect(send.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    expect(send).toContain('!self.graphNodes.contains(where: { $0.id == n.id })');
+    expect(client.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    // Closing the window doesn't drop a held forget; the link closes once it is answered.
+    expect(client).toContain('if users.isEmpty && heldForget == nil { link.close() }');
+  });
+
   // R7: loading, error and empty in words. A failed list never reads as "Nothing yet", and never shows raw "error".
   it('Conversations shows loading, error with Refresh, and empty only after a good list', () => {
     const conv = read('ConversationsPage.swift');
     expect(client).toContain('@Published private(set) var historyListOk: Bool? = nil');
-    const refresh = client.slice(client.indexOf('func refreshHistory()'), client.indexOf('func loadOlderHistory('));
+    const refresh = client.slice(client.indexOf('func refreshHistory('), client.indexOf('func loadOlderHistory('));
     expect(refresh).toContain('self.assign(\\.historyListOk, true)');
     expect(refresh).toContain('self.assign(\\.historyListOk, false)');
     expect(refresh).not.toContain('msg.message ?? "error"');
     // Clearing the history is a good empty list, not a failed one.
-    const clear = client.slice(client.indexOf('func clearHistory()'), client.indexOf('var historyDays'));
+    const clear = client.slice(client.indexOf('func clearHistory()'), client.indexOf('var conversations: [Conversation]'));
     expect(clear).toContain('self.historyListOk = true');
     // Loading only before the first answer with no rows; error with Refresh (ADR-007: no "Try again" on this page, it
     // could read as re-running a command); empty only after a good list.
@@ -450,6 +504,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       ['saveTalk', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveModel', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveReplay', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
+      ['saveBrowser', 'BROWSER_SAVE_FAILED', "Couldn't save your browser choice right now."],
       ['deleteRecordings', 'RECORDINGS_DELETE_FAILED', "Couldn't delete your recordings right now."],
       ['refreshAccounts', 'ACCOUNTS_FAILED', "Couldn't check your accounts right now."],
       ['stopJob', 'JOBS_STOP_FAILED', "Couldn't stop that job right now."],
@@ -483,12 +538,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat).toContain('if isLast, let retry = retry { QuietButton("Try again", action: retry) }');
   });
 
-  it('R10a-2 siblings: spoken, wake word, phone, cli and unknown bubbles are never typed; typed and edited ones are', () => {
+  it('R10a-2 siblings: spoken, wake word, phone, cli, unknown and stored bubbles are never typed; typed and edited ones are', () => {
     // Every .said bubble names its source. Typed paths (sendChat, editMessage) are .typed; nothing else is.
     const said = [...client.matchAll(/addBubble\(\.said, [^\n]*/g)].map((m) => m[0]);
-    expect(said).toHaveLength(3);
+    expect(said).toHaveLength(4);
     expect(said.filter((l) => l.endsWith('source: .typed)'))).toHaveLength(2);
     expect(said).toContain('addBubble(.said, text, detail: "", source: heardSource(msg.source))');
+    // #548: an opened earlier chat's turns.
+    expect(said).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
     // Heard sources map to their own case; unknown or missing maps to .other. No path returns .typed.
     const map = client.match(/func heardSource\(_ source: String\?\) -> ChatBubble\.Source \{([\s\S]*?)\n\}/)?.[1] ?? '';
     for (const [s, c] of [['voice-ptt', 'spoken'], ['voice-wake', 'wakeWord'], ['phone', 'phone'], ['cli', 'cli']]) {
@@ -499,6 +556,44 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The source is optional: Stephen's bubbles (reply, problem, info) are nil, which is never .typed.
     expect(client).toContain('var source: Source? = nil');
     expect(client).toContain('case typed, spoken, wakeWord, phone, cli');
+  });
+
+  describe('#548 rename: the name stays in the helper', () => {
+    const fn = (src: string, name: string) => src.match(new RegExp(`func ${name}\\([\\s\\S]*?\\n  \\}`))?.[0] ?? '';
+
+    it('no app.sock request carries a conversation name', () => {
+      const proto = read('AppProtocol.swift');
+      const request = proto.match(/struct AppRequest[\s\S]*?\n\}/)?.[0] ?? '';
+      const fields = request.split('\n').filter((l) => /^\s*(var|let) /.test(l));
+      expect(fields.length).toBeGreaterThan(3);
+      for (const f of fields) expect(f).not.toMatch(/name/i);
+      expect(proto).not.toMatch(/conversationNames|ConversationNames|namedConv/);
+      // Every place the model touches names: none builds a request.
+      for (const f of ['renameThread', 'clean', 'rename', 'copy']) expect(fn(client, f), f).not.toContain('AppRequest');
+      expect(client).toMatch(/self\.names\.copy\(from: c\.from, to: new\)/);
+    });
+
+    it('Clear history clears the names, only after the listener said ok', () => {
+      const ok = fn(client, 'clearHistory').split('} else {')[0];
+      expect(ok).toContain('if msg.type == "ok"');
+      expect(ok).toContain('self.names.clear()');
+    });
+
+    it('Esc puts the old name back; Return and a click elsewhere save; the title stays verbatim', () => {
+      const main = read('MainWindow.swift');
+      expect(main).toContain('.onExitCommand { nav.nameDraft = nil }');
+      expect(main).toContain('.onSubmit { saveName() }');
+      expect(main).toContain('if nav.nameDraft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }');
+      expect(main).toContain('nameBefore = model.nameForEditing');
+      expect(main).toContain('.onChange(of: nameFocused) { focused in if !focused { saveName() } }');
+      const save = fn(main, 'saveName');
+      expect(save).toContain('guard let draft = nav.nameDraft else { return }');
+      expect(save.indexOf('nav.nameDraft = nil')).toBeLessThan(save.indexOf('model.renameThread'));
+      expect(main).toContain('Text(verbatim: title(online: online))');
+      // Only an opened conversation (it has a conv) can be renamed.
+      expect(fn(main, 'canRename')).toContain('model.namedConv != nil');
+      expect(fn(client, 'openConversation')).toContain('namedConv = conv.isEmpty ? nil : conv');
+    });
   });
 
   it('owner 2026-11-26: no source label under a said bubble ("From: F5" is gone), typed or spoken', () => {
@@ -663,6 +758,23 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
   });
 
+  it('#587: the Memory list uses the shared plain row, laid out like a Conversations row', () => {
+    const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
+    const conv = read('ConversationsPage.swift').match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // The same row padding as a Conversations row. Only the memory row is top aligned: its title can wrap to two lines.
+    for (const src of [row, conv]) expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
+    expect(row).toContain('HStack(alignment: .top, spacing: Space.m)');
+    expect(row).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(2\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
+    expect(row).toContain('Text(verbatim: d)');
+    // The list draws memory text only through that row; no row of its own.
+    const list = memory.match(/private var list: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
+    expect(list).toContain('GroupedRow(n.text, detail:');
+    expect(list).toMatch(/\.buttonStyle\(\.plain\)\s*\.help\(n\.text\)/);
+    expect(list).not.toMatch(/Text\((?!verbatim:)/);
+    expect(list).not.toMatch(/RoundedRectangle|\.padding\(/);
+  });
+
   // Any write to the questions list: =, +=, subscript, or a mutating method. Any confirm.answer request, with or
   // without the AppRequest. prefix.
   const CONFIRMS_WRITE = /\bconfirms\s*(=[^=]|\+=|\[|\.(append|insert|remove\w*|popLast|swapAt|sort|reverse|shuffle)\b)/;
@@ -768,6 +880,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const block = page.slice(page.indexOf('  private var proposals: some View {'), page.indexOf('  // MARK: about'));
     expect(block).toContain('Text(verbatim: p.text)');
     expect(block).toContain('" · third-party text, check it"');
+    // #551 item 3: "From your chats" repeats the heading; any other origin and third-party text are still named.
+    expect(block).toContain('if p.origin != "chat" || p.untrusted {');
     expect(block).toMatch(/PrimaryButton\("Keep"\) \{ model\.keepProposal\(p\.id\) \}/);
     expect(block).toContain('QuietButton("Edit")');
     expect(block).toContain('QuietButton("Skip") { model.skipProposal(p.id) }');
@@ -910,10 +1024,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('Text(verbatim: "Summary, written by the job")');
     expect(jobs).toContain('Text(verbatim: job.task)');
     const body = jobs.match(/struct JobsView: View \{[\s\S]*?\n  var body: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
-    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running) } }');
+    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }');
     // A failed job is never hidden: its group is open, and not inside any Accordion.
     const failedLine = body.split('\n').find((l) => l.includes('GroupedList("Failed")')) ?? '';
-    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }');
+    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }');
+    // #551 item 3: no status word under a heading that already names it; Earlier keeps it (mixed statuses).
+    expect(body).toContain('GroupedList { rows(earlier) }');
+    expect(jobs).toContain('if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
@@ -941,7 +1058,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(conv).toContain('model.refreshHistory(); model.refreshAudit()');
     expect(conv).toContain('Refused: ');
     expect(conv).toContain('Clear all conversations?');
-    expect(conv).toContain('Text(verbatim: entry.said)');
+    expect(conv).toContain('Text(verbatim: name)');
   });
 
   it('T6 step 4: Activity reads only, shows every string verbatim, and never uses args, intent or error text', () => {
@@ -949,9 +1066,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('MainWindow.swift')).toContain('case .activity: ActivityPage(model: model, nav: nav)');
     expect(act.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
     expect(act).toContain('Text(verbatim: row.text)');
-    // Only reads and refreshes, plus the versions read a Conversations row makes when it opens.
+    // Only reads and refreshes.
     const calls = [...new Set(act.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    expect(calls).toEqual(['model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
+    expect(calls).toEqual(['model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
     expect(act).not.toMatch(/AppRequest|\.send\(|chatSend|stopJob/);
     // Never shown: args (not decoded at all), the model's intent, error text. URLs only through activityHost.
     expect(read('AppProtocol.swift')).not.toMatch(/struct AuditEntry[\s\S]*?\bargs\b[\s\S]*?\n\}/);
@@ -961,105 +1078,95 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('AppClient.swift')).toContain('static let auditLimit = 200');
   });
 
-  it('ADR-007 recents: history strings in Conversations are Text(verbatim:); no send or retry; v2 adds only Open in chat', () => {
+  it('ADR-007 recents: history strings in Conversations are Text(verbatim:); no send or retry; #548 adds only opening on Home', () => {
     const conv = read('ConversationsPage.swift');
-    // Every Text in the view is verbatim (said, reply, facts and step lines are third-party-shaped text).
+    // Every Text in the view is verbatim (the name is the owner's or the first message, third-party-shaped text).
     expect(conv.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
-    for (const s of ['entry.said', 'shown.said', 'shown.reply', 'facts', 'l.text']) expect(conv).toContain(`Text(verbatim: ${s})`);
+    for (const s of ['name', 'time']) expect(conv).toContain(`Text(verbatim: ${s})`);
     // Stored steps become the same step lines (shown by the verbatim ForEach above).
     expect(conv).toContain('if !entry.steps.isEmpty { return entry.steps.map { DoneLine(text: $0.text, status: StepStatus($0.status)) } }');
-    // Only reads, Load older, Clear all and (ADR-007 v2) the resume arm: nothing sends stored text anywhere.
+    // Only reads, Load older, Clear all and (#548) opening a chat on Home: nothing sends stored text anywhere. Edit and
+    // the versions moved into the opened chat (#548 PR 3), so the page has no editMessage, loadVersions or deleteVersion.
     const calls = [...new Set(conv.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    // ADR-010 adds the edit (editMessage, behind the editor's Send), the versions read and Delete this version.
-    expect(calls).toEqual(['model.clearHistory', 'model.deleteVersion', 'model.editMessage', 'model.loadOlderHistory', 'model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.resumeConversation', 'model.sourceLabel', 'model.timeText']);
+    expect(calls).toEqual(['model.clearHistory', 'model.conversationName', 'model.conversationTime', 'model.loadOlderHistory', 'model.openRow', 'model.refreshAudit', 'model.refreshHistory']);
     expect(conv).not.toMatch(/AppRequest|\.send\(|chatSend/);
     expect(conv).not.toMatch(/(Button|QuietButton)\("(Retry|Try again|Continue|Resume|Resend|Ask again)/i);
-    // The one Send is the inline editor's (ADR-010, checked below).
-    expect(conv.match(/(Button|QuietButton)\("Send"/g)).toHaveLength(1);
+    expect(conv).not.toMatch(/(Button|QuietButton)\("Send"/);
     // The protocol decodes conv, steps and (ADR-010) editOf.
     expect(read('AppProtocol.swift')).toContain('case id, ts, source, said, reply, outcome, tools, followUp, ms, conv, steps, editOf }');
   });
 
-  // ADR-007 v2 ([DEV REVIEW]): resume has one entry point, the Open in chat button on an open Conversations row.
-  it('ADR-007 v2: the helper sends chat.resume only from the Conversations row button; the palette cannot', () => {
+  // ADR-007 rule 1, #548 ([DEV REVIEW]): opening an earlier chat only reads; the owner's first Send there arms the resume.
+  it('#548: opening sends no chat.send and no chat.resume; only the first Send after it sends chat.resume, then chat.send', () => {
     const all = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
     const uses = (re: RegExp) => all.flatMap((f) => (read(f).match(re) ?? []).map(() => f));
-    // The wire type is built in one place, and that builder is called in one place: resumeConversation.
+    // The wire types are built in one place, and each builder is called in one place.
     expect(uses(/"chat\.resume"/g)).toEqual(['AppProtocol.swift']);
+    expect(uses(/"history\.conversation"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatResume\(/g)).toEqual(['AppClient.swift']);
+    expect(uses(/AppRequest\.historyConversation\(/g)).toEqual(['AppClient.swift']);
     const app = read('AppClient.swift');
-    const fn = app.match(/func resumeConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(fn).toContain('request(AppRequest.chatResume(newId(), conv: conv))');
-    // It only arms: no chat.send in it, and sendChat never sends chat.resume.
-    expect(fn).not.toMatch(/chatSend|sendChat/);
-    expect(app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '').not.toMatch(/chatResume|resume/i);
-    // resumeConversation is called once in the whole helper: the page's openInChat, which the row button runs.
-    expect(uses(/\bresumeConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
+    expect(app.match(/AppRequest\.chatResume\(/g)).toHaveLength(1);
+    // Opening: newChat first (it hides everything before it), then the read. No send, no resume, nothing armed.
+    const open = app.match(/func openConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*let id = newId\(\)\s*openRequest = id\s*\/\/[^\n]*\n\s*request\(AppRequest\.historyConversation\(id, conv: conv\)\)/);
+    // Only the latest open shows: a double click or New chat during the read drops the older answer.
+    expect(open).toContain('guard let self = self, self.openRequest == id, self.openedConv == conv else { return }');
+    expect(app.match(/func newChat\(\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('openRequest = nil');
+    // A palette or Activity jump on a cold open scrolls once history loads, then lets go.
+    const page = read('ConversationsPage.swift');
+    expect(page).toContain('.onChange(of: model.history.count) { _ in jump(proxy) }');
+    expect(page.match(/private func jump\(_ proxy: ScrollViewProxy\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('nav.conversationOpen = nil');
+    expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
+    // Its turns are .stored, never .typed: Try again never re-sends them.
+    expect(open).toContain('self.showStored(msg.historyEntries ?? [])');
+    const stored = app.match(/private func showStored\(_ entries: \[HistoryEntry\]\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(stored).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
+    expect(stored).not.toMatch(/\.typed|request\(/);
+    // A late answer after New chat, a heard command or the first Send adds nothing.
+    expect(open).toContain('self.openedConv == conv else { return }');
+    // The first Send: chatResume, then chatSend, in that order, and openedConv cleared so later Sends send no resume.
+    const send = app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
+    expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
+    // A refused first Send drops the arm and keeps the chat open, unless New chat or a heard command came first.
+    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if self\.chatSince == since \{\s*if msg\.message == "busy" \{ self\.openedConv = conv \} else if self\.namedConv == conv \{ self\.namedConv = nil \}\s*\}\s*\}/);
+    // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
+    expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
+    // New chat before the first reply does not drop the name copy to the continued conv.
+    expect(app.match(/continuing = nil/g)).toHaveLength(1);
+    // The title moves to the continued conv, unless the old chat was opened again meanwhile.
+    expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // #548 PR 4: the one caller is openRow, which a Conversations or Home Recent row click runs. A line with no conv
+    // opens read only: no request, no openedConv, no name.
+    expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
+    expect(app).toMatch(/func openRow\(_ c: Conversation\) \{\s*if !c\.conv\.isEmpty \{ return openConversation\(c\.conv\) \}\s*newChat\(\)\s*showStored\(c\.entries\)\s*\}/);
+    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift', 'HomeView.swift']);
     const conv = read('ConversationsPage.swift');
-    expect(conv.match(/\bresumeConversation\(/g)).toHaveLength(1);
-    expect(conv).toMatch(/private func openInChat\(_ conv: String\) \{\s*model\.resumeConversation\(conv\)\s*nav\.page = \.home\s*\}/);
-    expect(conv).toContain('openInChat: row.entry.conv.isEmpty ? nil : { openInChat(row.entry.conv) },');
-    // ADR-010: the shown version's own conversation is the only other thing Open in chat continues.
-    expect(conv).toContain('continueVersion: { openInChat($0) },');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // ADR-010: the row's own entry continues its conversation; another shown version continues its own branch.
-    expect(item).toMatch(/if let open = openInChat, expanded \{\s*HStack\(spacing: Space\.s\) \{\s*(\/\/[^\n]*\n\s*)*QuietButton\("Open in chat", symbol: "bubble\.left", action: shown\.id == entry\.id \? open : \{ continueVersion\(shown\.conv\) \}\)/);
-    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bopen\b(?!InChat)/g)).toHaveLength(2); // bound once, used once: only the button runs it
-    // Cancel: Home's line and New chat send chat.resume.cancel; the line is verbatim.
+    expect(conv).toMatch(/private func open\(_ c: Conversation\) \{\s*model\.openRow\(c\)\s*nav\.page = \.home\s*\}/);
+    expect(conv).toContain('first: i == 0) { open(c) }');
+    expect(read('HomeView.swift')).toMatch(/first: i == 0\) \{\s*model\.openRow\(c\)\s*\}/);
+    // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
-    const home = read('HomeView.swift');
-    expect(home).toContain('if model.resumeArmed { resumeLine }');
-    expect(home).toContain('Text(verbatim: "Continuing an earlier chat. Your next message goes with it.")');
-    expect(home).toContain('QuietButton("Cancel") { model.cancelResume() }');
-    expect(read('AskBox.swift')).toContain('if model.resumeArmed { Text(verbatim: "Continuing an earlier chat")');
-    // The arm follows the listener's push only.
+    expect(uses(/Continuing an earlier chat/g)).toEqual([]);
+    expect(uses(/cancelResume\(/g)).toEqual(['AppClient.swift', 'AppClient.swift', 'AppClient.swift']);
     expect(app).toContain('case "resume":\n      resumeArmed = msg.armed ?? false');
     // The palette never reaches it: not in its source, and its allow list stays as it is (checked by the tests below).
     const pal = read('Palette.swift');
     expect(pal).not.toMatch(/resume|chatResume/i);
-    expect(PALETTE_MEMBERS).not.toContain('resumeConversation');
+    expect(PALETTE_MEMBERS).not.toContain('openConversation');
+    expect(PALETTE_MEMBERS).not.toContain('openRow');
     expect(PALETTE_MEMBERS).not.toContain('cancelResume');
   });
 
   // ADR-010 ([DEV REVIEW]): edit and resend has one entry point, Send (or Return) in an open Conversations row's editor.
-  it('ADR-010 page: Edit only on the owner\'s messages; the voice-source lines; the plain line; the version switch; Text(verbatim:)', () => {
+  it('ADR-010: the voice-source lines stay word for word (the opened chat\'s editor shows them)', () => {
     const conv = read('ConversationsPage.swift');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}\n?$/)?.[1] ?? '';
-    expect(item.length).toBeGreaterThan(1000);
-    // Edit: one button, next to what the owner said (shown.said), in the open row, with the accessibility label.
-    expect(item.match(/QuietButton\("Edit"/g)).toHaveLength(1);
-    expect(item).toMatch(/Text\(verbatim: shown\.said\)[\s\S]{0,400}QuietButton\("Edit", symbol: "pencil"\) \{ draft = shown\.said; editing = true \}\s*\.accessibilityLabel\("Edit this message"\)/);
-    // Stephen's reply has none: nothing follows the reply's Text but the steps and the row's buttons.
-    const afterReply = item.slice(item.indexOf('Text(verbatim: shown.reply)'));
-    expect(afterReply).not.toContain('QuietButton("Edit"');
-    // The voice-source line, word for word (ADR-010, "When the edited message was spoken by voice").
     expect(conv).toContain('case "voice-ptt": return "You said this with F5. Check the words before you send."');
     expect(conv).toContain('case "voice-wake": return "Heard by the wake word. It may not have been you. Check the words before you send."');
     expect(conv).toContain('case "phone": return "Sent from your phone. Check the words before you send."');
-    expect(item).toMatch(/if let line = editSourceLine\(shown\.source\) \{\s*Text\(verbatim: line\)/);
-    // The editor: prefilled, Send and Cancel, Send off while a command runs; Return in the field sends.
-    expect(item).toMatch(/TextField\("Edit this message", text: \$draft\)[\s\S]*?\.onSubmit \{ sendDraft\(\) \}/);
-    expect(item).toMatch(/QuietButton\("Send", symbol: "paperplane"\) \{ sendDraft\(\) \}\s*\.disabled\(busy \|\|/);
-    expect(item).toContain('QuietButton("Cancel") { editing = false }');
-    expect(item).toMatch(/private func sendDraft\(\) \{\s*guard !busy, [^\n]*\n\s*send\(shown, shown\.conv, draft\)/);
-    expect(conv).toContain('versions: model.versions[row.entry.id], busy: model.isWorking,');
-    // After Send: the Edited tag, the plain line once above the new reply, Version N of M with arrows.
-    expect(item).toContain('if shown.editOf != nil { Text(verbatim: "Edited")');
-    expect(item.match(/Actions from the old reply already happened\./g)).toHaveLength(1);
-    expect(item.indexOf('Actions from the old reply already happened.')).toBeLessThan(item.indexOf('Text(verbatim: shown.reply)'));
-    expect(item).toContain('Text(verbatim: "Version \\(i + 1) of \\(all.count)")');
-    expect(item).toContain('.accessibilityLabel("Previous version")');
-    expect(item).toContain('.accessibilityLabel("Next version")');
-    expect(item).toContain('Text(verbatim: "The earlier part of this conversation has expired.")');
-    // Only the shown version can be continued.
-    expect(item).toContain('QuietButton("Open in chat", symbol: "bubble.left", action: shown.id == entry.id ? open : { continueVersion(shown.conv) })');
-    // Delete this version: behind a confirm alert, and only that alert's button deletes.
-    expect(item).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
-    expect(item).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*Button\("Delete", role: \.destructive\) \{ deleteVersion\(shown\.id\)/);
-    expect(item.match(/deleteVersion\(/g)).toHaveLength(1);
-    // All stored text stays verbatim.
-    expect(conv.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
   });
 
   it('ADR-010: the helper sends chat.edit only from the editor\'s Send; opening, searching or switching never sends; the palette cannot', () => {
@@ -1068,19 +1175,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(uses(/"chat\.edit"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatEdit\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/AppRequest\.historyDeleteVersion\(/g)).toEqual(['AppClient.swift']);
-    // editMessage is called once, by the page's sendEdit, which only the editor's sendDraft reaches (through `send`).
-    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
-    const conv = read('ConversationsPage.swift');
-    expect(conv).toMatch(/private func sendEdit\(_ old: HistoryEntry, _ conv: String, _ text: String\) \{\s*model\.editMessage\(old, viewing: conv, text: text\)\s*\}/);
-    expect(conv.match(/\bsendEdit\(/g)).toHaveLength(2); // defined once, passed once as the row's `send`
-    expect(conv).toContain('send: { old, conv, text in sendEdit(old, conv, text) },');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}\n?$/)?.[1] ?? '';
-    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bsend\(/g)).toHaveLength(1); // only in sendDraft
-    expect(item.match(/\bsendDraft\(\)/g)).toHaveLength(3); // the field's Return, the Send button, its definition
-    // Toggle, search and the version switch read only.
-    expect(conv).toMatch(/private func toggle\(_ id: String\) \{[^}]*model\.loadVersions\(id\)\s*\}/);
-    expect(item).toMatch(/private var versionSwitch: some View \{[\s\S]*?\n  \}/);
-    expect(item.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
+    // editMessage is called only by the opened chat's editor (#548 PR 3, checked below); the Conversations row lost Edit.
+    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'Components/ChatThread.swift']);
+    expect(read('ConversationsPage.swift')).not.toMatch(/editMessage|sendEdit|loadVersions|deleteVersion|versions/);
     // The app model: the text, the old id and the hash of the stored text, nothing else; refused while working.
     const app = read('AppClient.swift');
     const fn = app.match(/func editMessage\(_ old: HistoryEntry, viewing conv: String, text raw: String\) -> Bool \{([\s\S]*?)\n  \}/)?.[1] ?? '';
@@ -1096,6 +1193,53 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const m of ['editMessage', 'deleteVersion', 'loadVersions', 'versions']) expect(PALETTE_READS).not.toContain(m);
   });
 
+  it('#548: the thread pencil is reachable by Tab and Space, shown on hover or keyboard focus', () => {
+    const said = read('Components/ChatThread.swift').match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said).toMatch(/\.focusable\(interactions: \.activate\)\.focused\(\$pencilFocused\)\s*\.onKeyPress\(\.space\) \{ editing = true; return \.handled \}\s*\.opacity\(hovering \|\| pencilFocused \? 1 : 0\)/);
+    // VoiceOver keeps its one Edit action; the editor takes focus so the keyboard user can type at once.
+    expect(said).toContain('.help("Edit this message").accessibilityHidden(true)');
+    expect(read('Components/ChatThread.swift')).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
+    // Hover alone no longer adds the pencil, or Tab could never reach it.
+    expect(said).not.toMatch(/if [^{]*hovering[^{]*\{/);
+  });
+
+  it('#548 PR 3: Edit in an opened chat only on a saved message, the source line first, sends only through chat.edit', () => {
+    const chat = read('Components/ChatThread.swift');
+    // The pencil and the VoiceOver action exist only for editableEntry (a stored .said bubble with a conv).
+    expect(chat).toContain('let editable = model == nil ? nil : editableEntry(bubble)');
+    expect(chat).toContain('if editable != nil && !editing {');
+    expect(chat).toContain('.modifier(EditAction(on: editable != nil && !editing) { editing = true })');
+    expect(chat).toContain('if editing, let e = editable, let model = model {');
+    const said = chat.match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said.match(/editing = true/g)).toHaveLength(3);
+    expect(chat.match(/StoredMessageEdit\(model:/g)).toHaveLength(1);
+    const edit = chat.match(/struct StoredMessageEdit: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const body = edit.match(/var body: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    // A heard message says where it came from before anything else in the editor.
+    expect(body).toMatch(/^\s*VStack\(alignment: \.leading, spacing: Space\.s\) \{\s*if let line = editSourceLine\(shown\.source\) \{\s*Text\(verbatim: line\)/);
+    // The one send: the owner's draft, for the shown version and its conv. Return and the Send button reach it.
+    expect(edit.replace(/\/\/[^\n]*/g, '').match(/model\.\w+\(/g)?.sort()).toEqual(['model.deleteVersion(', 'model.editMessage(', 'model.loadVersions(']);
+    expect(edit).toContain('if model.editMessage(shown, viewing: shown.conv, text: draft) { close() }');
+    expect(edit.match(/\bsendDraft\(\)/g)).toHaveLength(3);
+    // Delete only from its confirm alert; the version switch and opening only read.
+    expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
+    expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
+    expect(edit).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
+    // A version with no conv can't be edited, so Send is off rather than silent.
+    expect(edit).toContain('.disabled(model.isWorking || shown.conv.isEmpty || ');
+    expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
+    expect(chat.match(/sendChat\(/g)).toHaveLength(1);
+    expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
+    // The model: only a stored .said bubble with a conv is editable, and an edit leaves the opened state.
+    const app = read('AppClient.swift');
+    expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
+    const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == "timed out" \|\| msg\.message == "not connected"\s*if self\.chatSince == since && self\.openedConv == nil \{\s*if !lost \{ self\.openedConv = opened \} else if let o = opened, self\.namedConv == o \{ self\.namedConv = nil \}\s*\}\s*if msg\.message == "busy" \{/);
+    // An edit in a named opened chat carries the name to the new conversation, like the first Send.
+    expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
+  });
+
   it('main window (UI v4 shell): two sidebar groups, shortcuts, remembered collapse, Start/Stop at the bottom left, Home', () => {
     const main = read('MainWindow.swift');
     expect(main).toContain('static let talk: [Page] = [.home, .conversations, .activity, .jobs]');
@@ -1103,6 +1247,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('SidebarSection("Talk", collapsed: collapsed) { rows(Page.talk) }');
     expect(main).toContain('SidebarSection("Control", collapsed: collapsed) { rows(Page.control) }');
     expect(main).toContain('.keyboardShortcut(p.key!, modifiers: .command)');
+    // #549: no shortcut label on the row; the shortcut lives in the tooltip.
+    const row = read('Components/Sidebar.swift');
+    expect(row).not.toContain('Text(verbatim: shortcut)');
+    expect(row).toContain('.help(shortcut.map { "\\(title) (\\($0))" } ?? title)');
     expect(main).toContain('.keyboardShortcut("\\\\", modifiers: .command)');
     // The state row sits at the bottom left (owner, 2026-11-21): after both groups and the spacer, the last view in the
     // sidebar's column.
@@ -1259,22 +1407,16 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const f of ['MainWindow.swift', 'Components/Sidebar.swift']) expect(read(f)).not.toMatch(/SidebarMetrics\.content\(collapsed\)/);
   });
 
-  it('Home Recent (plan 6.1): an accordion of 3, status words, refusals named and counted, verbatim, only View all acts', () => {
+  it('Home Recent (#548 PR 4): an accordion of the 3 newest conversations in the Conversations row; a row opens it', () => {
     const home = read('HomeView.swift');
-    expect(home).toContain('model.history.prefix(3)');
-    expect(home).toContain('Accordion(recentChatsTitle(rows.map { $0.word.word }), key: "acc.home.recent")');
-    expect(home).toContain('Text(verbatim: r.entry.said)');
-    // A refusal is the first word checked, so a refused chat is never "Done" or "Failed"; the title counts problems.
-    const word = home.match(/func recentChatWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    const order = ['"Refused"', '"Failed"', '"Stopped"', '"Done"'].map((w) => word.indexOf(w));
-    expect(order.every((i) => i >= 0), word).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(home).toMatch(/func recentChatsTitle[\s\S]*?"\\\(refused\) refused"[\s\S]*?"\\\(failed\) failed"/);
-    // Refusals come from the same audit join as Conversations.
-    expect(home).toContain('conversationLines(entry: e, audit: model.audit, parse: model.parseDate)');
+    expect(home).toContain('let rows = Array(model.conversations.prefix(3))');
+    expect(home).toContain('Accordion("Recent", key: "acc.home.recent")');
     const recent = home.match(/private var recentChats: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(recent).toMatch(/ConversationRow\(name: model\.conversationName\(c\), time: model\.conversationTime\(c, now: now\), first: i == 0\) \{\s*model\.openRow\(c\)\s*\}/);
+    // Only the row (open, read only) and View all act; nothing sends.
     expect(recent.match(/Button \{[^}]*\}/g)).toEqual(['Button { nav.page = .conversations }']);
-    expect(recent).not.toMatch(/sendChat|model\.\w+\(/);
+    expect([...new Set(recent.match(/model\.\w+(?=\()/g) ?? [])].sort()).toEqual(['model.conversationName', 'model.conversationTime', 'model.openRow']);
+    expect(home).not.toMatch(/recentChatWord|recentChatsTitle|StatusPill/);
   });
 
   it('T6 step 1: Stop next to Working, a Stop menu item while working, and an honest stopped line', () => {
@@ -1342,15 +1484,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   // exception text) and any home path go to helper.log only. Settings > Privacy shows the plain sentence once.
   it('R7: Start, Report and the helper start failure never show raw errors or paths', () => {
     const control = read('StephenControl.swift');
-    // What `done` shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
-    expect(control).not.toMatch(/done\("[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
+    // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
+    expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
       ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
       expect(control).toContain(`let ${name} = "${text}"`);
-      expect(control).toContain(`done(${name})`);
+      expect(control).toMatch(new RegExp(`(done\\(|return )${name}\\b`));
     }
     const main = read('main.swift');
     expect(main).not.toContain('setProblem("error:');
@@ -1397,9 +1539,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(control).toContain('let MODEL_EVENTS: Set<String> = ["downloading", "extracting", "installed", "done", "failed"]');
     expect(control.match(/p\.standardError = FileHandle\.nullDevice/g)?.length).toBeGreaterThanOrEqual(2);
     for (const e of ['downloading', 'extracting', 'installed']) expect(sheet).toContain(`case "${e}": return "`);
-    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Retry.');
+    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Try again.');
     expect(sheet).toContain('Text(verbatim: modelSetupLine(models, progress))');
-    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Retry" : "Download")');
+    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Try again" : "Download")');
     expect(sheet).toContain('.frame(width: 560, height: 560'); // fits the 860 x 640 minimum window (scrolls inside)
   });
 
@@ -1466,7 +1608,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const sig of ['func opened(_ who: String) {', 'func retry() {', 'func resetRetry() {']) {
       expect(body(appClient, sig), sig).toContain('retryDelay = APP_RETRY_SECONDS');
     }
-    expect(body(read('StephenControl.swift'), 'func start(_ done: (String?) -> Void) {')).toContain('onStart?()');
+    expect(body(read('StephenControl.swift'), 'private func launch() -> String? {')).toContain('onStart?()');
     expect(read('main.swift')).toMatch(/stephenControl\.onStart = \{[^}\n]*resetRetry\(\)[^}\n]*\}/);
     // While offline: a file check every 3 s at most; app.sock newly there means connect now.
     const retry = body(appClient, 'private func scheduleRetry() {');
@@ -1543,7 +1685,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('⌘K palette allow-list test catches planted calls', () => {
     for (const planted of [
       'control.start { _ in }', 'control.phoneOn { _ in }', 'appRequestOnce(appSocketPath, .phoneOn("p")) { _ in }',
-      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.resumeConversation(r.entry.id)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
+      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.openConversation(r.entry.conv)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
     ]) expect(paletteCallProblems(`struct P { func go() { ${planted} } }`), planted).not.toEqual([]);
     expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.newChat() } }')).toEqual([]);
   });
@@ -1600,19 +1742,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   // UI v4 step e, plan 6.2.
   it('Conversations (step e): intro, chips on top of conversationMatches, S5 rows, verbatim, Load older', () => {
-    // The row's VoiceOver label is a String variable, never a literal with third-party text (LocalizedStringKey).
+    // The row's VoiceOver label is verbatim, never a literal with third-party text (LocalizedStringKey).
     const convPage = read('ConversationsPage.swift');
-    expect(convPage).toContain('let spoken: String = "You said: \\(entry.said). \\(word.word). \\(facts)"');
-    expect(convPage).toContain('.accessibilityLabel(spoken)');
+    expect(convPage).toContain('.accessibilityLabel(Text(verbatim: "\\(name), \\(time)"))');
     // Sidebar and ⌘2 clear the palette's query and open row; the palette jump sets them (#255 review).
     expect(read('MainWindow.swift')).toContain('if p == .conversations { nav.conversationQuery = ""; nav.conversationOpen = nil }');
-    // What you said stays copyable: in full, selectable, in the open row.
-    expect(convPage).toMatch(/if expanded \{\n\s*HStack\([^\n]*\n\s*Text\(verbatim: shown\.said\)[^\n]*\.textSelection\(\.enabled\)/);
-    expect(convPage).not.toMatch(/accessibilityLabel\("[^"]*\\\(entry\./);
-    // A memory command keeps its own word (it was "Memory" before step e), not "Done".
-    expect(read('HomeView.swift')).toContain('if entry.outcome == "memory" { return ("Memory", .idle) }');
+    expect(convPage).not.toMatch(/accessibilityLabel\("[^"]*\\\(/);
     const conv = read('ConversationsPage.swift');
-    expect(conv).toContain('Text(verbatim: "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.")');
+    expect(conv).toContain('Text(verbatim: "The list is saved on this Mac.")');
     expect(conv).toContain('let CONVERSATIONS_EMPTY = "Nothing yet. Ask Stephen something and it shows here."');
     // Chips: All, Refused, Failed, drawn with Memory's Tag.
     expect(conv).toMatch(/let CONVERSATION_FILTERS = \[\s*MemoryFilter\(id: "all", title: "All"\), MemoryFilter\(id: "refused", title: "Refused"\), MemoryFilter\(id: "failed", title: "Failed"\),\s*\]/);
@@ -1623,38 +1760,36 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(rows).toContain('case "refused": return r.lines.contains { $0.status == .refused }');
     expect(rows).toContain('case "failed": return r.entry.outcome == "error" || r.lines.contains { $0.status == .failed }');
     const page = conv.match(/struct ConversationsPage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(page).toContain('conversationRows(day.entries, audit: model.audit, parse: model.parseDate, query: nav.conversationQuery,');
+    expect(page).toContain('conversationsShown(model.conversations, audit: model.audit, parse: model.parseDate, query: nav.conversationQuery,');
+    // #548: a conversation is shown when any of its turns passes the same search and chip.
+    const shown = conv.match(/func conversationsShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('conversationRows(all.flatMap { $0.entries }, audit: audit, parse: parse, query: query, filter: filter)');
+    expect(shown).toContain('return all.filter { c in c.entries.contains { hits.contains($0.id) } }');
     expect(page).not.toMatch(/\.filter \{/);
     expect(page).toContain('TextField("Search conversations", text: $nav.conversationQuery)');
     expect(page).toContain('QuietButton("Load older") { model.loadOlderHistory() }');
-    // S5 row: title verbatim, facts line in the chat's format, the status word with Home's words.
-    expect(conv).toContain('Text(verbatim: entry.said)');
-    expect(conv).toContain('Text(verbatim: shown.reply)');
-    expect(conv).toContain('Text(verbatim: l.text)');
-    expect(conv).toContain('let word = recentChatWord(entry, lines: lines)');
-    expect(conv).toContain('StatusPill(word.word, kind: word.kind)');
-    expect(conv).toContain('return parts.joined(separator: " · ")');
+    // #548 row: the name and the time, verbatim.
+    expect(conv).toContain('Text(verbatim: name)');
+    expect(conv).toContain('Text(verbatim: time)');
     // All conversation text is data: no Markdown, no links.
     expect(conv.match(/\bText\((?!verbatim:)/g)).toBeNull();
     expect(conv).not.toMatch(/AttributedString|LocalizedStringKey|Link\(/);
   });
 
-  it('Conversations (step e, [DEV REVIEW]): refused and failed lines sit outside the open or closed condition', () => {
+  it('#548 PR 4: the row holds only the name and the time; no day headings; refusals show in the opened chat', () => {
     const conv = read('ConversationsPage.swift');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // Conditions on the open state in the row (ADR-010 adds the expired line, the version switch and the plain line):
-    // none of them holds a step line.
-    expect(item.match(/if !?expanded/g)).toEqual(['if expanded', 'if expanded', 'if expanded', 'if expanded', 'if expanded']);
-    const said = item.match(/\n        if expanded \{\n([\s\S]*?)\n        \}\n/)?.[1] ?? '';
-    expect(said).toContain('Text(verbatim: shown.said)');
-    expect(said).not.toContain('ForEach');
-    expect(item).toMatch(/if expanded && !shown\.reply\.isEmpty \{\s*Text\(verbatim: shown\.reply\)[^\n]*\n[^\n]*\n\s*\}\n/);
-    // The step lines follow that block, not inside it. Only ok lines wait for the open row.
-    expect(item).toMatch(/\.fixedSize\(horizontal: false, vertical: true\)\n        \}\n(\s*\/\/[^\n]*\n)*\s*ForEach\(Array\(\(expanded \? shownLines : lines\)\.filter \{ expanded \|\| \$0\.status != \.ok \}\.enumerated\(\)\)/);
-    expect(item.match(/ForEach\(/g)).toHaveLength(1);
-    // The closed row's facts count the problems too, so a closed row never reads as fine.
-    expect(conv).toContain('if refused > 0 { parts.append("\\(refused) refused") }');
-    expect(conv).toContain('if failed > 0 { parts.append("\\(failed) failed") }');
+    const row = conv.match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // Two Texts, both verbatim; the whole row is one Button. No pill, no chevron, no step line, no other button.
+    expect(row.match(/Text\(verbatim: \w+\)/g)).toEqual(['Text(verbatim: name)', 'Text(verbatim: time)']);
+    expect(row.match(/Button\(/g)).toHaveLength(1);
+    expect(row).not.toMatch(/StatusPill|chevron|StepMark|QuietButton|Image\(/);
+    const page = conv.match(/struct ConversationsPage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(page).not.toMatch(/historyDays|GroupedList\(group|day\.title/);
+    expect(read('AppClient.swift')).not.toMatch(/historyDays|HistoryDay\b/);
+    // The opened chat shows each turn's steps, refusals included, where they happened.
+    const stored = read('AppClient.swift').match(/private func showStored[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(stored).toContain('conversationLines(entry: e, audit: audit, parse: parseDate)');
+    expect(stored).toContain('if !e.reply.isEmpty || !steps.isEmpty {');
   });
 
   it('⌘K palette: while open, the question card buttons and its Esc are off; the banner stays above it', () => {

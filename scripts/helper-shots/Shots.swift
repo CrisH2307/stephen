@@ -2,6 +2,8 @@
 import AppKit
 import SwiftUI
 
+var SHOTS_HOVERING = false, SHOTS_EDITING = false
+
 func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T.self, from: Data(json.utf8)) }
 
 @main struct Main {
@@ -25,7 +27,8 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     func ago(_ min: Double) -> String { return iso.string(from: Date().addingTimeInterval(-min * 60)) }
     func fill() {
       model.history = dec("""
-      [{"id":"h1","ts":"\(ago(12))","source":"app","said":"What is due this week?","reply":"Two things: the Lab 4 report on Thursday and a quiz on Friday.","outcome":"ok","ms":4200,"conv":"c1","steps":[{"text":"Read your course list","status":"ok"}]},
+      [{"id":"h0","ts":"\(ago(5))","source":"app","said":"And what does the quiz cover?","reply":"Chapters 6 and 7.","outcome":"ok","ms":2100,"conv":"c1"},
+       {"id":"h1","ts":"\(ago(12))","source":"app","said":"What is due this week?","reply":"Two things: the Lab 4 report on Thursday and a quiz on Friday.","outcome":"ok","ms":4200,"conv":"c1","steps":[{"text":"Read your course list","status":"ok"}]},
        {"id":"h2","ts":"\(ago(50))","source":"voice-ptt","said":"Play some lofi","reply":"Playing lofi beats.","outcome":"ok","ms":6100,"conv":"c2","steps":[{"text":"Opened a tab on music.example.com","status":"ok"},{"text":"Clicked button \\"Play\\"","status":"ok"}]},
        {"id":"h3","ts":"\(ago(60*26))","source":"app","said":"Send the form on example.com","reply":"","outcome":"refused","ms":900,"conv":"c3","steps":[{"text":"Submit a form on example.com","status":"refused"}]},
        {"id":"h4","ts":"\(ago(60*27))","source":"voice-wake","said":"What's the weather?","reply":"12 degrees and cloudy.","outcome":"ok","ms":3000,"conv":"c4"}]
@@ -38,6 +41,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
        {"ts":"\(ago(120))","tool":"click","kind":"click","element":"button \\"Send\\"","urlBefore":"https://mail.example.com/","outcome":"ok","confirmation":"approved"},
        {"ts":"\(ago(180))","tool":"fill_form","kind":"submit","urlBefore":"https://example.com/form","outcome":"denied","verdict":"deny"}]
       """)
+      model.auditListOk = true
       let nowMs = Date().timeIntervalSince1970 * 1000
       model.jobs = dec("""
       [{"id":"2026-11-29-sort","task":"Sort the files in my Downloads folder","status":"running","createdAt":\(nowMs - 600000),"startedAt":\(nowMs - 590000),"turns":4,"folder":"Downloads","request":"Sort the files in my Downloads folder"},
@@ -53,6 +57,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.graphNodes = dec("""
       [{"id":"m1","text":"My gym is Example Fitness","kind":"places","new":false},{"id":"m2","text":"Lab 4 is due on Thursdays","kind":"school","new":false},
        {"id":"m3","text":"My roommate is Alex","kind":"people","new":false},{"id":"m4","text":"I study at night","kind":"habits","new":false},
+       {"id":"m5","text":"My Tuesday and Thursday classes are in the engineering building, room 2040, and the Thursday lab often runs late, so plan dinner after eight","kind":"school","new":false},
        {"id":"p1","text":"Working on a robotics project","kind":"projects","new":true}]
       """)
       model.graphLinks = dec(#"[{"a":"m2","b":"m4"}]"#)
@@ -111,16 +116,44 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.chat = []; model.confirms = []; fill()
       nav.page = .home; shot("home-empty-\(theme)", win, root())
       thread(); shot("home-thread-\(theme)", win, root())
+      model.chat = [
+        ChatBubble(id: 1, kind: .said, text: "What's due this week?", detail: "", source: .stored),
+        ChatBubble(id: 2, kind: .reply, text: "Lab 4 is due Friday and the reading quiz is Wednesday.", detail: "", steps: [dec(#"{"text":"Read Canvas","status":"ok"}"#)]),
+        ChatBubble(id: 3, kind: .said, text: "Send the form on example.com", detail: "", source: .stored),
+        ChatBubble(id: 4, kind: .problem, text: "Stephen didn't do that. Sending a form needs your click.", detail: ""),
+      ]
+      model.openedConv = "c_0123456789abcdef"; shot("home-opened-\(theme)", win, root()); model.openedConv = nil
+      model.namedConv = "c_0123456789abcdef"; model.names.rename("c_0123456789abcdef", to: "Week plan")
+      shot("home-named-\(theme)", win, root())
+      nav.nameDraft = "Week plan"; shot("home-rename-\(theme)", win, root()); nav.nameDraft = nil
+      model.names.clear(); model.namedConv = nil
+      let due: HistoryEntry = dec(#"{"id":"h1","source":"app","said":"What's due this week?","conv":"c1"}"#)
+      let form: HistoryEntry = dec(#"{"id":"h3","source":"voice-wake","said":"Send the form on example.com","conv":"c3"}"#)
+      let formOld: HistoryEntry = dec(#"{"id":"h0","source":"voice-wake","said":"Open the form on example.com","conv":"c2"}"#)
+      model.chat[0].entry = due; model.chat[2].entry = form
+      shot("home-edit-rest-\(theme)", win, root())
+      SHOTS_HOVERING = true; shot("home-edit-pencil-\(theme)", win, root()); SHOTS_HOVERING = false
+      model.chat[0].entry = nil; model.versions = ["h3": HistoryVersions(entries: [formOld, form], expired: false)]
+      SHOTS_EDITING = true; shot("home-edit-open-\(theme)", win, root()); SHOTS_EDITING = false
+      model.versions = [:]
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
-      nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
+      model.heldForget = model.graphNodes.first; nav.page = .memory; shot("memory-forget-undo-\(theme)", win, root()); model.heldForget = nil
+      d.set(true, forKey: "memory.asList"); nav.page = .memory; shot("memory-list-\(theme)", win, root())
+      shot("memory-list-smallest-\(theme)", NSSize(width: WindowMetrics.minContent.width, height: 1100), root()); d.set(false, forKey: "memory.asList")
+      d.set(true, forKey: "acc.jobs.earlier"); nav.page = .jobs; shot("jobs-earlier-\(theme)", win, root()); d.set(false, forKey: "acc.jobs.earlier")
+      model.names.rename("c2", to: "Focus music"); nav.page = .conversations; shot("conversations-named-\(theme)", win, root())
+      let kept = model.chat; model.chat = []
+      nav.page = .home; d.set(true, forKey: "acc.home.recent"); shot("home-recent-\(theme)", win, root())
+      d.set(false, forKey: "acc.home.recent"); model.names.clear(); model.chat = kept; nav.page = .conversations
       d.set(true, forKey: "sidebarCollapsed"); shot("sidebar-collapsed-\(theme)", win, root()); d.set(false, forKey: "sidebarCollapsed")
       nav.page = .settings
       for pane in SettingsItem.allCases { selectSettingsPane(pane); shot("settings-\(pane.rawValue)-\(theme)", win, root()) }
       selectSettingsPane(.about); d.set(true, forKey: "acc.settings.about.doctor"); nav.doctor = doctorText(doctor)
       shot("settings-doctor-\(theme)", win, root())
       d.set(false, forKey: "acc.settings.about.doctor"); nav.doctor = ""
-      shot("onboarding-\(theme)", NSSize(width: 560, height: 640), OnboardingSheet(control: control, finish: {}, later: {}).stephenThemedBySettings())
+      shot("onboarding-\(theme)", NSSize(width: 560, height: 640), OnboardingSheet(control: control, model: model, finish: {}, later: {}).stephenThemedBySettings())
+      shot("onboarding-browser-\(theme)", NSSize(width: 560, height: 200), OnGround(BrowserSetupStep(model: model).padding(Space.xl).frame(width: 560, height: 200)).stephenThemedBySettings())
       model.confirms = [confirm]
       shot("askbox-confirm-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
       nav.page = .home; shot("home-question-banner-\(theme)", win, root())
@@ -138,4 +171,12 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     }
     d.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "shots")
   }
+}
+
+/** A lone card on the theme's ground, as it sits in the setup sheet. */
+private struct OnGround<C: View>: View {
+  @Environment(\.stephenTheme) var t
+  let content: C
+  init(_ content: C) { self.content = content }
+  var body: some View { content.background(t.ground) }
 }

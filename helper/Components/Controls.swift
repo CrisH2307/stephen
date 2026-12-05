@@ -155,6 +155,7 @@ struct AskField: View {
     HStack(alignment: .bottom, spacing: Space.s) {
       TextField(placeholder, text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain)
         .font(large ? Font.system(size: 17) : TypeScale.body).foregroundColor(t.ink)
+        .frame(minHeight: onMic == nil ? nil : 24)  // one line centres with the 24 pt mic; the row aligns to .bottom for longer text
         .onSubmit(onSubmit)
         .onKeyPress(keys: [.return], phases: .down) { press in
           guard press.modifiers.contains(.shift) else { return .ignored }  // plain Return: onSubmit
@@ -179,7 +180,7 @@ struct AskField: View {
           .accessibilityLabel(listening ? "Stop listening" : "Start listening")
       }
     }
-    .padding(.horizontal, large ? Space.l : Space.m).padding(.vertical, large ? Space.l : 10)
+    .padding(.horizontal, large ? Space.l : Space.m).padding(.vertical, 10)
     .modifier(FieldFace(radius: large ? Corner.askBox : Corner.list))
   }
 }

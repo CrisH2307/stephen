@@ -49,7 +49,18 @@ struct ChatBubble: Identifiable, Equatable {
     case typed, spoken, wakeWord, phone, cli
     /** A heard command with an unknown or missing source: never treated as typed. */
     case other
+    /** A turn of an opened earlier chat, from the store. Never re-sent: Try again reads only .typed. */
+    case stored
   }
+  /** The saved line of a .stored bubble (#548), for Edit. nil on every other bubble. */
+  var entry: HistoryEntry? = nil
+}
+
+/// #548: the saved line Edit may change. Only your own stored message with a conversation id; never a reply, a bubble
+/// from this session or an older line without a conv.
+func editableEntry(_ b: ChatBubble) -> HistoryEntry? {
+  guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }
+  return e
 }
 
 /// Where a heard (not typed) command came from. Never .typed, even for an unknown or missing source: Try again
@@ -89,12 +100,14 @@ let MEMORY_KEEP_FAILED = "Couldn't keep that memory right now."
 let MEMORY_SUGGESTIONS_FAILED = "Couldn't update your memory suggestions right now."
 let SETTINGS_LOAD_FAILED = "Couldn't load your settings right now."
 let SETTINGS_SAVE_FAILED = "Couldn't save your settings right now."
+let BROWSER_SAVE_FAILED = "Couldn't save your browser choice right now."
 let RECORDINGS_DELETE_FAILED = "Couldn't delete your recordings right now."
 let ACCOUNTS_FAILED = "Couldn't check your accounts right now."
 let JOBS_STOP_FAILED = "Couldn't stop that job right now."
 let JOBS_EDIT_FAILED = "Couldn't start the edited job right now."
 /** U16: the chat's own failure lines, used when the listener sends no plain sentence. */
-let CHAT_RESUME_FAILED = "Couldn't open that chat again. Try Open in chat once more."
+let CHAT_RESUME_FAILED = "Couldn't continue that chat."
+let CHAT_OPEN_FAILED = "Couldn't open that chat. Try again from Conversations."
 let CHAT_STOP_FAILED = "Couldn't stop it. Try Stop again."
 let PERSONAL_FAILED = "Couldn't read the Personal summary."
 
@@ -113,11 +126,71 @@ func plainFailure(_ message: String?, _ fallback: String) -> String {
   return m
 }
 
-struct HistoryDay: Identifiable {
-  /** Day key, e.g. "2026-11-01" (local time). */
-  let id: String
-  let title: String
+/** #548: one Conversations row: the turns of one conv in the loaded pages, newest first. A line with no conv is its own. */
+struct Conversation: Identifiable, Equatable {
+  let conv: String
   let entries: [HistoryEntry]
+  var id: String { return conv.isEmpty ? "line." + (entries.first?.id ?? "") : conv }
+  var newest: HistoryEntry { return entries[0] }
+}
+
+/**
+ * #548: group history (newest first) by conv, keeping that order, so the newest conversation comes first.
+ * ponytail: only the loaded pages; a long chat whose first turn is on an older page is named by its oldest loaded turn.
+ */
+func groupConversations(_ history: [HistoryEntry]) -> [Conversation] {
+  var order: [String] = []
+  var byKey: [String: [HistoryEntry]] = [:]
+  for e in history {
+    let key = e.conv.isEmpty ? "line." + e.id : e.conv
+    if byKey[key] == nil { order.append(key) }
+    byKey[key, default: []].append(e)
+  }
+  return order.map { k in Conversation(conv: byKey[k]![0].conv, entries: byKey[k]!) }
+}
+
+/**
+ * The owner's names for conversations, by conv id. Kept only in the helper's UserDefaults: no app.sock request
+ * and no prompt carries them. ponytail: names of expired conversations stay until Clear history; move them to the
+ * history store if the export or the phone needs them.
+ */
+struct ConversationNames {
+  static let key = "conversationNames"
+  static let maxChars = 60
+  private(set) var byConv: [String: String]
+  private let defaults: UserDefaults
+
+  init(_ defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    byConv = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
+  }
+
+  /** One line, at most 60 characters. nil when empty, so the title goes back to the first message. */
+  static func clean(_ raw: String) -> String? {
+    let line = raw.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? ""
+    let name = String(line.trimmingCharacters(in: .whitespaces).prefix(maxChars)).trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
+  }
+
+  mutating func rename(_ conv: String, to raw: String) {
+    guard !conv.isEmpty else { return }
+    byConv[conv] = Self.clean(raw)
+    save()
+  }
+
+  /** A continued chat has a new conv (ADR-007 rule 5). It takes the old name; the old conversation keeps it too. */
+  mutating func copy(from old: String, to new: String) {
+    guard let name = byConv[old], !new.isEmpty, new != old, byConv[new] == nil else { return }
+    byConv[new] = name
+    save()
+  }
+
+  mutating func clear() {
+    byConv = [:]
+    defaults.removeObject(forKey: Self.key)
+  }
+
+  private func save() { defaults.set(byConv, forKey: Self.key) }
 }
 
 /**
@@ -168,11 +241,19 @@ final class AppModel: ObservableObject {
    * Drives the "Recording on" sign in the sidebar and the menu bar menu.
    */
   var recordingOn: Bool { connection == .online && replayOn }
+  /** ADR-007 v2: the listener's `resume` push. New chat drops an arm left by a refused first Send. */
+  private(set) var resumeArmed = false
   /**
-   * ADR-007 v2: the listener's `resume` push. True while an "Open in chat" click is armed: the next message sent from
-   * Home or the Ask box continues that earlier chat. Home shows it with Cancel.
+   * The earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
+   * only that first Send sends chat.resume.
    */
-  @Published private(set) var resumeArmed = false
+  @Published private(set) var openedConv: String? = nil
+  private var openRequest: String?
+  @Published private(set) var names = ConversationNames()
+  /** The conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
+  @Published private(set) var namedConv: String? = nil
+  /** The resumed command's entry id and the conv it continued, until its chat.done copies the name. */
+  private var continuing: (entryId: String, from: String)? = nil
 
   @Published private(set) var audit: [AuditEntry] = []
   @Published private(set) var auditNotice: String? = nil
@@ -205,6 +286,8 @@ final class AppModel: ObservableObject {
   @Published private(set) var suggestions: [MemoryProposal] = []
   @Published private(set) var memoryUsage: UsageBar? = nil
   @Published private(set) var memoryPageNotice: String? = nil
+  /** #148: the item the owner just forgot, not sent yet so Undo can drop it. A quit inside the window keeps the item. */
+  @Published private(set) var heldForget: GraphNode? = nil
 
   /** The gate's questions waiting for a click, oldest first. Cleared when the connection drops (the gate falls back). */
   /// Set only here and in AppConfirm.swift (the Allow / Deny code); a test checks no other file changes it. Not
@@ -220,6 +303,7 @@ final class AppModel: ObservableObject {
   /** Who wants the connection ("window", "askbox"); it closes when nobody does. */
   private var users: Set<String> = []
   private var retryItem: DispatchWorkItem? = nil
+  private var forgetTimer: DispatchWorkItem? = nil
   /** Wait before the next connect: 3 s, then 6 s, then 10 s while Stephen stays unreachable (#202 C1). */
   private var retryDelay = APP_RETRY_SECONDS
   /** The current wait: how long it is, and how much of it has passed (checked in steps of at most 3 s). */
@@ -231,7 +315,6 @@ final class AppModel: ObservableObject {
   private let isoFractional = ISO8601DateFormatter()
   private let isoPlain = ISO8601DateFormatter()
   private let dayKeyFormatter = DateFormatter()
-  private let dayTitleFormatter = DateFormatter()
   private let timeFormatter = DateFormatter()
 
   static let historyPageSize = 50
@@ -246,8 +329,6 @@ final class AppModel: ObservableObject {
     isoPlain.formatOptions = [.withInternetDateTime]
     dayKeyFormatter.locale = Locale(identifier: "en_US_POSIX")
     dayKeyFormatter.dateFormat = "yyyy-MM-dd"
-    dayTitleFormatter.dateStyle = .full
-    dayTitleFormatter.timeStyle = .none
     timeFormatter.dateStyle = .none
     timeFormatter.timeStyle = .short
     link.onLine = { [weak self] line in self?.receive(line) }
@@ -264,7 +345,8 @@ final class AppModel: ObservableObject {
 
   func closed(_ who: String) {
     users.remove(who)
-    if users.isEmpty { link.close() }
+    // A held forget still goes out after its window; sendHeldForget closes the link once it is answered.
+    if users.isEmpty && heldForget == nil { link.close() }
   }
 
   func retry() {
@@ -410,6 +492,8 @@ final class AppModel: ObservableObject {
       // Typed commands are already in the chat; only voice commands are added here, never as .typed: Try again
       // re-sends only typed bubbles (R10a-2).
       if let text = msg.text, msg.source != "app" {
+        // The listener never continues an earlier chat from a heard command, so it must not land in one.
+        if openedConv != nil || namedConv != nil { newChat() }
         addBubble(.said, text, detail: "", source: heardSource(msg.source))
       }
     case "chat.done":
@@ -434,11 +518,30 @@ final class AppModel: ObservableObject {
     guard !trimmed.isEmpty, connection == .online else { return false }
     let text = trimmed.count > APP_CHAT_MAX_CHARS ? String(trimmed.prefix(APP_CHAT_MAX_CHARS)) : trimmed
     addBubble(.said, text, detail: "", source: .typed)
+    // ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
+    // chat.send on the same socket. Later Sends are ordinary follow-ups.
+    let resumed = openedConv
+    let since = chatSince
+    if let conv = resumed {
+      openedConv = nil
+      request(AppRequest.chatResume(newId(), conv: conv)) { [weak self] msg in
+        if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_RESUME_FAILED), detail: "") }
+      }
+    }
     request(AppRequest.chatSend(newId(), text: text)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
+        if let conv = resumed, self.namedConv == conv { self.continuing = (entryId, conv) }
       } else if msg.type == "error" {
+        // A refused first Send must not leave the arm for a later, unrelated Send. Only "busy" surely ran nothing, so
+        // only then does the chat stay open to retry; otherwise the next Send starts a new chat, so the name goes too.
+        if let conv = resumed {
+          self.cancelResume()
+          if self.chatSince == since {
+            if msg.message == "busy" { self.openedConv = conv } else if self.namedConv == conv { self.namedConv = nil }
+          }
+        }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
@@ -454,6 +557,7 @@ final class AppModel: ObservableObject {
 
   /** What the chat is called, from your first message (one line, 40 characters), like other chat apps; "New chat" when empty. */
   var threadTitle: String {
+    if let conv = namedConv, let name = names.byConv[conv] { return name }
     guard let first = thread.first(where: { $0.kind == .said })?.text else { return "New chat" }
     let line = first.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? first
     return line.count > 40 ? String(line.prefix(40)).trimmingCharacters(in: .whitespaces) + "…" : line
@@ -462,26 +566,76 @@ final class AppModel: ObservableObject {
   /** ⌘N: start a new chat. Nothing is deleted; the old messages stay in Conversations. An armed resume is dropped. */
   func newChat() {
     chatSince = chat.last?.id ?? 0
+    openedConv = nil
+    namedConv = nil
+    openRequest = nil
     if resumeArmed { cancelResume() }
   }
 
+  /** The rename field's start: the saved name, else the whole first line (the title cuts it at 40 with "…"). */
+  var nameForEditing: String {
+    if let conv = namedConv, let name = names.byConv[conv] { return name }
+    return ConversationNames.clean(thread.first(where: { $0.kind == .said })?.text ?? "") ?? ""
+  }
+
   /**
-   * ADR-007 v2, [DEV REVIEW]: the Open in chat button on a Conversations row, and nothing else, calls this. It only
-   * arms the resume in the listener: nothing goes to the model until the owner sends the next message from the window.
+   * The owner renamed the chat in Home's title. An empty name goes back to the first message. ponytail: a rename
+   * while the first reply runs names the old conv (the new one is not known yet); the copy then carries it over.
    */
-  func resumeConversation(_ conv: String) {
+  func renameThread(_ raw: String) {
+    if let conv = namedConv { names.rename(conv, to: raw) }
+  }
+
+  /**
+   * [DEV REVIEW]: show an earlier chat on Home. It only reads (history.conversation): no chat.send, no
+   * chat.resume. newChat first, because it hides every bubble before it.
+   */
+  func openConversation(_ conv: String) {
     newChat()
-    request(AppRequest.chatResume(newId(), conv: conv)) { [weak self] msg in
-      if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_RESUME_FAILED), detail: "") }
+    openedConv = conv
+    namedConv = conv.isEmpty ? nil : conv
+    let id = newId()
+    openRequest = id
+    // Only the latest open shows: a second click on the same row would otherwise show every turn twice.
+    request(AppRequest.historyConversation(id, conv: conv)) { [weak self] msg in
+      guard let self = self, self.openRequest == id, self.openedConv == conv else { return }
+      guard msg.type == "history" else {
+        self.openedConv = nil
+        self.namedConv = nil
+        self.addBubble(.problem, plainFailure(msg.message, CHAT_OPEN_FAILED), detail: "")
+        return
+      }
+      self.showStored(msg.historyEntries ?? [])
     }
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in a Conversations row's inline editor, and nothing else, calls this. It
-   * sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version
-   * on screen; the listener builds the earlier
-   * turns from its own store and runs it through the normal send path (every Allow asked again). false (nothing sent)
-   * when the text is empty, the listener is offline or a command runs.
+   * #548: a row click. A line saved before conv ids opens read only from the loaded line: no request, no openedConv
+   * (the next message starts a new chat), no name (no rename) and no Edit (editableEntry needs a conv).
+   */
+  func openRow(_ c: Conversation) {
+    if !c.conv.isEmpty { return openConversation(c.conv) }
+    newChat()
+    showStored(c.entries)
+  }
+
+  /// [DEV REVIEW] Safety: the row no longer shows refusals, so every stored step shows here, a refusal with no reply
+  /// too. An older line without stored steps gets them from the audit join, as Conversations did.
+  private func showStored(_ entries: [HistoryEntry]) {
+    for e in entries {
+      addBubble(.said, e.said, detail: "", source: .stored, entry: e)
+      let steps = conversationLines(entry: e, audit: audit, parse: parseDate).map { l in
+        ChatStep(text: l.text, status: l.status == .ok ? "ok" : l.status == .refused ? "refused" : "failed")
+      }
+      if !e.reply.isEmpty || !steps.isEmpty { addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: steps) }
+    }
+  }
+
+  /**
+   * ADR-010, [DEV REVIEW]: Send (or Return) in the inline editor under your message in an opened chat, and nothing
+   * else, calls this. It sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
+   * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
+   * listener is offline or a command runs.
    */
   @discardableResult
   func editMessage(_ old: HistoryEntry, viewing conv: String, text raw: String) -> Bool {
@@ -489,12 +643,23 @@ final class AppModel: ObservableObject {
     guard !trimmed.isEmpty, connection == .online, !isWorking, !conv.isEmpty else { return false }
     let text = trimmed.count > APP_CHAT_MAX_CHARS ? String(trimmed.prefix(APP_CHAT_MAX_CHARS)) : trimmed
     addBubble(.said, text, detail: "", source: .typed)
+    // #548: an edit runs a command in this chat, so a later Send follows it up and must not resume the opened chat.
+    let opened = openedConv
+    let since = chatSince
+    openedConv = nil
     request(AppRequest.chatEdit(newId(), oldId: old.id, oldHash: textHash(old.said), conv: conv, text: text)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
         self.editsInFlight.insert(entryId)
+        if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }
       } else if msg.type == "error" {
+        // The listener's own refusals ran nothing, so the chat is still the one just opened. A lost answer may have run
+        // the edit, so then the next Send starts fresh rather than resume the old chat.
+        let lost = msg.message == "timed out" || msg.message == "not connected"
+        if self.chatSince == since && self.openedConv == nil {
+          if !lost { self.openedConv = opened } else if let o = opened, self.namedConv == o { self.namedConv = nil }
+        }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
@@ -507,7 +672,7 @@ final class AppModel: ObservableObject {
     return true
   }
 
-  /** ADR-010: the versions of one message (read only), for the row's "Version N of M" switch. */
+  /** ADR-010: the versions of one message (read only), for the thread's "Version N of M" switch. */
   func loadVersions(_ entryId: String) {
     request(AppRequest.historyVersions(newId(), entryId: entryId)) { [weak self] msg in
       guard let self = self, msg.type == "versions" else { return }
@@ -528,8 +693,8 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /** Cancel on Home (and New chat): the next message starts an ordinary chat. */
-  func cancelResume() {
+  /** New chat: the next message starts an ordinary chat. */
+  private func cancelResume() {
     resumeArmed = false
     request(AppRequest.chatResumeCancel(newId())) { _ in }
   }
@@ -545,6 +710,14 @@ final class AppModel: ObservableObject {
     if let entryId = msg.entryId, editsInFlight.remove(entryId) != nil {
       versions = [:]
       refreshHistory()
+    }
+    if let c = continuing, msg.entryId == c.entryId {
+      continuing = nil
+      refreshHistory { [weak self] entries in
+        guard let self = self, let new = entries.first(where: { $0.id == c.entryId })?.conv, !new.isEmpty else { return }
+        self.names.copy(from: c.from, to: new)
+        if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }
+      }
     }
     let outcome = msg.outcome ?? "ok"
     var reply = msg.reply ?? ""
@@ -565,8 +738,8 @@ final class AppModel: ObservableObject {
     addBubble(outcome == "error" ? .problem : .reply, reply, detail: detailParts.joined(separator: " · "), steps: steps)
   }
 
-  private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil) {
-    chat.append(ChatBubble(id: nextBubble, kind: kind, text: text, detail: detail, steps: steps, source: source))
+  private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil, entry: HistoryEntry? = nil) {
+    chat.append(ChatBubble(id: nextBubble, kind: kind, text: text, detail: detail, steps: steps, source: source, entry: entry))
     nextBubble += 1
     if chat.count > APP_MAX_BUBBLES { chat.removeFirst(chat.count - APP_MAX_BUBBLES) }
   }
@@ -577,13 +750,45 @@ final class AppModel: ObservableObject {
   func updateMemory(_ memId: String, text: String) {
     memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text))
   }
-  func forgetMemory(_ memId: String) { memoryRequest(AppRequest.memoryForget(newId(), memId: memId)) }
-  func clearMemory() { memoryRequest(AppRequest.memoryClear(newId())) }
+  /** #148: Undo by delaying the send, never by a re-add (that would be a memory write that skips Keep). */
+  func forgetMemory(_ n: GraphNode) {
+    sendHeldForget()
+    let item = DispatchWorkItem { [weak self] in self?.sendHeldForget() }
+    forgetTimer = item
+    assign(\.heldForget, n)
+    DispatchQueue.main.asyncAfter(deadline: .now() + FORGET_UNDO_SECONDS, execute: item)
+  }
 
-  private func memoryRequest(_ req: AppRequest) {
+  func undoForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    assign(\.heldForget, nil)
+  }
+
+  private func sendHeldForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    guard let n = heldForget else { return }
+    assign(\.heldForget, nil)
+    // Off the graph now, so it doesn't show again until the refresh answers.
+    assign(\.graphNodes, graphNodes.filter { $0.id != n.id })
+    memoryRequest(AppRequest.memoryForget(newId(), memId: n.id)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type != "memory" && !self.graphNodes.contains(where: { $0.id == n.id }) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
+      if self.users.isEmpty { self.link.close() } else { self.refreshMemoryPage() }
+    }
+  }
+
+  func clearMemory() {
+    undoForget()  // the clear removes it too
+    memoryRequest(AppRequest.memoryClear(newId()))
+  }
+
+  private func memoryRequest(_ req: AppRequest, then done: ((AppMessage) -> Void)? = nil) {
     let isChange = req.type != "memory.list"
     request(req) { [weak self] msg in
       guard let self = self else { return }
+      defer { done?(msg) }
       if msg.type == "memory" {
         self.assign(\.memory, msg.items ?? [])
         self.assign(\.memoryNotice, isChange ? "Saved. Stephen starts a fresh conversation with the next command." : nil)
@@ -679,7 +884,7 @@ final class AppModel: ObservableObject {
 
   // MARK: history
 
-  func refreshHistory() {
+  func refreshHistory(then done: (([HistoryEntry]) -> Void)? = nil) {
     request(AppRequest.historyList(newId(), before: nil, limit: AppModel.historyPageSize)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "history" {
@@ -688,6 +893,7 @@ final class AppModel: ObservableObject {
         self.assign(\.historyMayHaveMore, entries.count >= AppModel.historyPageSize)
         self.assign(\.historyNotice, nil)
         self.assign(\.historyListOk, true)
+        done?(entries)
       } else {
         self.assign(\.historyListOk, false)
       }
@@ -715,6 +921,7 @@ final class AppModel: ObservableObject {
       guard let self = self else { return }
       if msg.type == "ok" {
         self.history = []
+        self.names.clear()
         self.historyMayHaveMore = false
         self.historyListOk = true
         self.historyNotice = "History cleared."
@@ -725,25 +932,16 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /** History grouped by local day, newest day first (entries arrive newest first). */
-  var historyDays: [HistoryDay] {
-    var days: [HistoryDay] = []
-    var key = ""
-    var title = ""
-    var bucket: [HistoryEntry] = []
-    for e in history {
-      let date = parseDate(e.ts)
-      let k = date.map { dayKeyFormatter.string(from: $0) } ?? "unknown"
-      if k != key {
-        if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-        key = k
-        title = date.map { dayTitleFormatter.string(from: $0) } ?? "Unknown date"
-        bucket = []
-      }
-      bucket.append(e)
-    }
-    if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-    return days
+  var conversations: [Conversation] { return groupConversations(history) }
+
+  /** The row's name: the stored name, else the first line of the oldest loaded turn. */
+  func conversationName(_ c: Conversation) -> String {
+    if let name = names.byConv[c.conv] { return name }
+    return ConversationNames.clean(c.entries.last?.said ?? "") ?? "New chat"
+  }
+
+  func conversationTime(_ c: Conversation, now: Date = Date()) -> String {
+    return parseDate(c.newest.ts).map { relativeTimeText($0, now: now) } ?? ""
   }
 
   // MARK: settings, audit
@@ -802,6 +1000,19 @@ final class AppModel: ObservableObject {
         done(nil)
       } else {
         done(plainFailure(msg.message, SETTINGS_SAVE_FAILED))
+      }
+    }
+  }
+
+  /** Settings > Connected and setup: the browser Stephen uses; `done(nil)` on success, else one plain sentence. */
+  func saveBrowser(_ browser: String, done: @escaping (String?) -> Void) {
+    request(AppRequest.browserSet(newId(), browser: browser)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type == "settings" {
+        self.configJSON = msg.config
+        done(nil)
+      } else {
+        done(plainFailure(msg.message, BROWSER_SAVE_FAILED))
       }
     }
   }

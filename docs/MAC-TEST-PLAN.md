@@ -380,7 +380,7 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
 - [ ] `[hands]` **11.6.7** Do: open Conversations (⌘2), search, and read a chat. Open Jobs (⌘4), start a job, press Stop, press Open output folder.
   See: Conversations is one list by day. A click on a row shows the reply and its actions; "Refused: …" lines show even on a closed row. In Jobs, Stop moves the job to Earlier as Stopped. Open output folder opens it.
 - [ ] `[hands]` **11.6.8** Do: open a site with Stephen, then open Activity (⌘3). Click a line.
-  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "stopped by you". The click opens that chat in Conversations. On a mail site, no button labels show.
+  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "Stopped by you". A finished one says "Done", the same word as Jobs and Conversations. The click opens that chat in Conversations. On a mail site, no button labels show.
 
 ## 12. UI v3.2 (chat thread, Home chat, sidebar motion, spacing)
 Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
@@ -712,11 +712,11 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. As
 a gated action you Deny (for example a click on a sign-in page), and one that fails (for example "open the page
 http://localhost:1").
 - [ ] `[hands]` **19.1** Do: open Conversations (⌘2). Read the page from the top.
-  See: the line "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. Day groups of rows: what you said as the title, a line like "Stephen app · 2:10 PM · 3 steps · 1 refused", and a status word (Done, Refused, Failed or Stopped).
-- [ ] `[hands]` **19.2** Do: look at the denied command's row and the failed command's row without clicking them.
-  See: `[DEV REVIEW]` closed, each still shows its "Refused: …" or "Tried …, it failed" lines, in the same words as before. The plain "what time is it" row shows no step lines while closed.
-- [ ] `[hands]` **19.3** Do: click a row. Click it again. Then press Tab until a row is focused and press Space.
-  See: the row opens and shows the reply and every step, in order; the chevron turns. The second click closes it. Space opens the focused row.
+  See: the line "The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. One row per chat: its name on the left and when it last changed on the right ("5 minutes ago", "Yesterday"), newest first. No day headings, status words or step lines.
+- [ ] `[hands]` **19.2** Do: click the denied command's row.
+  See: `[DEV REVIEW]` Home opens that chat. Every message shows, with its "Refused: …" line in the same words as before.
+- [ ] `[hands]` **19.3** Do: go back to Conversations. Press Tab until a row is focused and press Space.
+  See: Space opens the focused row on Home, like a click.
 - [ ] `[hands]` **19.4** Do: click Refused, then Failed, then All. Then type a word from one reply in the search field.
   See: Refused shows only rows with a refused step; Failed only rows that failed or have a failed step; All shows every row. The search keeps only matching rows, with any chip.
 - [ ] `[hands]` **19.5** Do: scroll to the bottom (with more than one page of history). Click Load older. Open the toolbar ⋯ menu.
@@ -732,26 +732,26 @@ http://localhost:1").
 
 Send back: any box you could not tick, with its id.
 
-## 20. ADR-007 v2: resume, "Open in chat" (branch `feat/conv-resume-v2`)
+## 20. ADR-007 v2: resume, "Open in chat" (amended by #548: opening shows the chat, your first Send continues it)
 Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen with the window open and history on
 (`history.retentionDays` 1 or more). From the window, ask "read my latest email" (allow what it asks), then a
 follow-up like "who sent it?". Then say one wake-word command, for example "Hey Stephen, what time is it".
 - [ ] `[hands]` **20.1** Do: open Conversations (⌘2) and click the email row to open it. Then open a row of an old command from before this build (no conversation id), if you have one.
   See: the open email row has an "Open in chat" button under its steps. A closed row has none. An old row without a conversation id has none.
 - [ ] `[hands]` **20.2** Do: click "Open in chat". Wait 30 seconds without typing.
-  See: `[DEV REVIEW]` Home opens with an empty chat and the line "Continuing an earlier chat. Your next message goes with it." with Cancel above the composer. The Ask box shows "Continuing an earlier chat". Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
+  See: `[DEV REVIEW]` Home opens with the whole earlier chat: your messages, Stephen's replies and their steps. No Try again on any of it. The Ask box shows the same chat. Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
 - [ ] `[hands]` **20.3** Do: type "what did that email say about the deadline?" on Home and send it.
-  See: `[DEV REVIEW]` the line goes away. Stephen answers using the earlier chat (it knows which email you mean). In Conversations the new row says only what you typed, not the earlier turns.
+  See: `[DEV REVIEW]` Stephen answers using the earlier chat (it knows which email you mean). Send one more message: it is an ordinary follow-up. In Conversations the new row says only what you typed, not the earlier turns.
 - [ ] `[hands]` **20.4** Do: right after 20.3, ask Stephen in the same chat to open a new site with something in the address, for example "search the web for that deadline".
   See: `[DEV REVIEW]` it asks before it sends anything to another site ("Needs your OK"), even though this new chat read nothing yet. Press Deny. The step line says Refused.
 - [ ] `[hands]` **20.5** Do: in the old chat (before resuming), allow Stephen to visit a site when asked (for example "open example.com/news" and Allow). Then open that row in Conversations, click "Open in chat", and ask to open the same page again.
   See: `[DEV REVIEW]` it asks again. An Allow from the old chat does not carry over.
 - [ ] `[hands]` **20.6** Do: click "Open in chat" on a row, then say "Hey Stephen, what time is it" (or press F5 and ask). Then type a message on Home.
-  See: the voice command is answered as a normal command. The "Continuing an earlier chat" line goes away when it starts. The typed message after it is an ordinary new chat (Stephen does not know the earlier chat).
-- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then click Cancel on Home and type a message. Do it again but press New chat (⌘N) instead of Cancel.
-  See: the line goes away each time and the message is an ordinary chat.
-- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row and wait 10 minutes without sending anything.
-  See: the line goes away by itself. A message after that is an ordinary chat.
+  See: the voice command starts a new chat on Home and is answered as a normal command. The typed message after it is an ordinary chat (Stephen does not know the earlier chat).
+- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then press New chat (⌘N) and type a message.
+  See: the earlier chat leaves Home and the message is an ordinary chat.
+- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row, wait 11 minutes without sending anything, then send a message from the Ask box.
+  See: it still continues the earlier chat: only your Send arms it, so there is no timer to run out.
 - [ ] `[hands]` **20.9** Do: open the row of the wake-word command from the setup, click "Open in chat", and type "what did I ask?".
   See: Stephen knows that turn and answers it as something said by the wake word earlier, without acting on it again.
 - [ ] `[hands]` **20.10** Do: press ⌘K and look through the actions and conversation rows.

@@ -211,7 +211,7 @@ async function realServer(h: ReturnType<typeof home>, opts: { commandFile?: bool
     cfg,
     manager,
     engine: makeEngine(),
-    // Like `stephen serve` (src/cli.ts), rebuilt by hand: the command id goes to the audit log, not to the gate.
+    // Like `stephen serve` (src/cli-main.ts), rebuilt by hand: the command id goes to the audit log, not to the gate.
     // The real chain is run in the dist/cli.js test at the end of this file.
     safetyFactory: (c, d) => createSafety(c, { ...d, confirmer, ...(cmd ? { commandId: () => readCommandId(cmd) } : {}) }),
     confirmerFactory: () => confirmer,
