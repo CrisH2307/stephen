@@ -16,6 +16,7 @@ import { HubError, errorMessage } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { isNeverReadFile, isOwnerOnlyFile, isUploadAllowedFile } from '../lib/owner-only.js';
 import { REPO_ROOT } from '../lib/repo.js';
+import { STOPPED_EARLY } from '../page/format.js';
 import { assertRefInTab, parseRef } from '../refs.js';
 import { redactValue, wrapUntrusted } from '../safety/index.js';
 import { EVALUATE_MAX_CHARS } from '../safety/policy.js';
@@ -568,6 +569,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const url = ticket.url;
         const matches = await hub.guarded(tab, () => engine.find(page, tab, query, max_results ?? 15), 'find');
         await hub.noteReads(tab, page, ticket);
+        if (!matches.length && matches.stoppedEarly) return okResult(`Find ${quote(query)} in ${tab}: ${STOPPED_EARLY}.${hub.alertNotes(tab)}`);
         if (!matches.length) {
           return okResult(`No elements match ${quote(query)} in ${tab}. Try another word, or take a snapshot.${hub.alertNotes(tab)}`);
         }

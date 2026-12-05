@@ -197,6 +197,9 @@ export interface FindMatch {
   context: string;
 }
 
+/** find's matches. stoppedEarly: the walk was cut or the page judged hidden, so an empty list is not "no match" (R53b). */
+export type FindResult = FindMatch[] & { stoppedEarly?: true };
+
 export interface ReadTextResult {
   text: string;
   url: string;
@@ -209,7 +212,7 @@ export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
 /** Implementation: src/page/index.ts exports `pageEngine: PageEngine`. All refs must belong to `page`'s tab. */
 export interface PageEngine {
   snapshot(page: Page, tab: TabId, opts: SnapshotOptions): Promise<SnapshotResult>;
-  find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindMatch[]>;
+  find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindResult>;
   readText(page: Page, opts: { scope?: Ref; maxChars: number }): Promise<ReadTextResult>;
   /** Re-resolve a ref against the live DOM. Throws HubError('STALE_REF') if gone. */
   describe(page: Page, ref: Ref): Promise<ElementInfo>;

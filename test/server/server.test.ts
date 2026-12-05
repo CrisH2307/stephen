@@ -152,6 +152,15 @@ describe('reads', () => {
     expect(h.gate.reads).toHaveLength(1);
   });
 
+  it('#613: find with no match says so, unless the page read stopped early', async () => {
+    const h = await setup();
+    h.engine.find.mockResolvedValueOnce([]);
+    expect(textOf(await h.call('find', { tab: 'z1', query: 'send' }))).toBe('No elements match "send" in z1. Try another word, or take a snapshot.');
+    h.engine.find.mockResolvedValueOnce(Object.assign([], { stoppedEarly: true as const }));
+    const stopped = textOf(await h.call('find', { tab: 'z1', query: 'send' }));
+    expect(stopped).toBe('Find "send" in z1: page read stopped early: nothing on this page could be read, try a screenshot.');
+  });
+
   it('read_text wraps title, url and text', async () => {
     const h = await setup();
     const res = await h.call('read_text', { tab: 'z1', max_chars: 5000 });
