@@ -130,7 +130,8 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       selectSettingsPane(.about); d.set(true, forKey: "acc.settings.about.doctor"); nav.doctor = doctorText(doctor)
       shot("settings-doctor-\(theme)", win, root())
       d.set(false, forKey: "acc.settings.about.doctor"); nav.doctor = ""
-      shot("onboarding-\(theme)", NSSize(width: 560, height: 640), OnboardingSheet(control: control, finish: {}, later: {}).stephenThemedBySettings())
+      shot("onboarding-\(theme)", NSSize(width: 560, height: 640), OnboardingSheet(control: control, model: model, finish: {}, later: {}).stephenThemedBySettings())
+      shot("onboarding-browser-\(theme)", NSSize(width: 560, height: 200), OnGround(BrowserSetupStep(model: model).padding(Space.xl).frame(width: 560, height: 200)).stephenThemedBySettings())
       model.confirms = [confirm]
       shot("askbox-confirm-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
       nav.page = .home; shot("home-question-banner-\(theme)", win, root())
@@ -147,4 +148,12 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     }
     d.removePersistentDomain(forName: Bundle.main.bundleIdentifier ?? "shots")
   }
+}
+
+/** A lone card on the theme's ground, as it sits in the setup sheet. */
+private struct OnGround<C: View>: View {
+  @Environment(\.stephenTheme) var t
+  let content: C
+  init(_ content: C) { self.content = content }
+  var body: some View { content.background(t.ground) }
 }
