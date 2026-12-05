@@ -20,13 +20,13 @@ So the first spoken word waits for two things that could overlap with something 
 
 ## What the numbers say
 
-Source: the latency files on Cris's Mac (`~/.browser-hub/telemetry/latency-*.jsonl`), 78 records from 7 days between
-2026-11-11 and 2026-12-01, 46 of them model runs that ended ok. This is an early sample on older code, not the #610
+Source: the latency files on the owner's Mac (`~/.browser-hub/telemetry/latency-*.jsonl`), 78 records in 7 day files
+dated 2026-11-11 to 2026-12-01 (local time), 46 of them model runs that ended ok. This is an early sample on older code, not the #610
 baseline. Every number below must be computed again from #610.
 
 | What | n | p50 | p95 |
 |---|---|---|---|
-| Reply text ready to first audio (`replyReady` to `firstAudio`): making the audio | 24 | 740 ms | 1254 ms |
+| Reply text ready to first audio (`replyReady` to `firstAudio`): the sound check plus making the audio | 24 | 740 ms | 1254 ms |
 | First token to the end of the model, runs with no tool (`modelMs` minus `firstTokenMs`): the text streaming in | 24 | 242 ms | 601 ms |
 | Model wait in total (`modelMs`) | 46 | 1680 ms | 11798 ms |
 | Tools in total (`toolMs`) | 46 | 0 ms | 7372 ms |
@@ -34,8 +34,9 @@ baseline. Every number below must be computed again from #610.
 
 What this means:
 
-- Making the audio costs more than waiting for the text: 740 ms against 242 ms at p50.
-- Speaking early can save at most about 1.9 s at p95 (1254 + 601). The goal is 8 s and the sample is at 25 s.
+- Making the audio costs more than waiting for the text: 740 ms against 242 ms at p50. The 740 ms also holds the
+  `soundPlaying()` question to the helper, which no option here can cut.
+- A rough upper bound for speaking early is about 1.9 s at p95 (1254 + 601). The goal is 8 s and the sample is at 25 s.
   Speaking early helps, but #552 is mostly won in the model and tool time and in the steps before the command.
 - The stream tail after tools is not measured today. `firstTokenMs` is the first token of the turn, not of the final
   reply. Follow-up 2 adds that number.
@@ -49,10 +50,12 @@ What this means:
 The reply is complete, as today. The speaker splits it into sentences, makes the audio for sentence 1, starts it,
 and makes sentence 2 while sentence 1 plays.
 
-- Gain: part of the 740 ms (p50). Works for every runner, warm or one-shot, and for every voice.
+- Gain: part of the 740 ms (p50), on ElevenLabs and Kokoro only. `say` marks `firstAudio` when its process starts,
+  so its number cannot get smaller. Works for every runner, warm or one-shot.
 - Safety: none changes. The whole text is known before anything is spoken, and the speak or show decision is the
   same call as today.
 - Cost: small, inside `src/voice/tts/index.ts`. One cancel must stop the player and drop the sentences still to come.
+  The split must not break at "Dr." or "3.5". `done` resolves after the last sentence, so `announce` still waits.
 - Trade-off: a provider that fails on sentence 2 falls back to the next voice, so one reply could change voice
   halfway. Rule: once a fallback happens, the rest of the reply uses the fallback voice.
 
@@ -70,11 +73,7 @@ The listener reads the text of the stream and speaks each finished sentence befo
 
 When the model calls its first tool, the listener says a fixed line in Stephen's own words.
 
-- Gain on the number: large, because `firstAudio` would come during the tool time. Gain for a person: small, and
-  it is noise.
-- Safety: no model text is spoken. But it talks over `announce` ("Playing ..."), and it moves the #552 number without
-  making the answer come sooner.
-- Not recommended. If Cris wants it, the latency row must not count it as the first spoken word.
+Not recommended: it moves the #552 number without making the answer come sooner, and it talks over `announce`.
 
 ## Recommendation
 
@@ -105,6 +104,9 @@ the turn, run at that moment, would also speak it.**
   (`src/safety/session-state.ts`), so a sentence that arrived before the flag cannot hold the private text. Unreadable
   state (`null`) means stop, as today. In a follow-up the flag carries over from the earlier commands, so a
   conversation that read mail never speaks early.
+- Every early sentence must pass `announcementRefusal` (`src/voice/announce.ts`, reused, not edited). A finished
+  sentence like "press Allow when asked" is spoken before the tool call that opens the dialog, so the cut alone does
+  not stop it. A sentence with a steering word stops early speech for the turn.
 - Not while sound is playing: `soundPlaying()` is asked once, before the first early sentence.
 - If the private flag turns on later in the turn, the end of the turn shows the reply and says `ON_SCREEN_MESSAGE`,
   as today. The sentences already spoken were made before the private read.
@@ -114,6 +116,10 @@ the turn, run at that moment, would also speak it.**
 - `Assistant.cancel()` while running kills the run (as today) and also cuts the early speech. Today it only cuts
   speech in the `speaking` phase. `silenceMs` is measured from the cancel, as today.
 - No sentence starts after a cancel. The history line keeps the sentences already said aloud.
+- Wake word barge-in: today the wake word cancels a running turn and is ignored while speaking, because then it is
+  most likely Stephen's own voice (`src/voice/listener.ts`, the `busy` case). While early speech plays, the listener
+  treats the turn as speaking: the wake word is ignored, Esc and "Stephen stop" still cancel. A real barge-in by wake
+  word during early speech is ignored, as during any spoken reply today.
 
 **A one-shot run (not warm), or Claude Code without partial messages**
 
@@ -121,11 +127,14 @@ the turn, run at that moment, would also speak it.**
 
 **The end of the turn**
 
-- `deliver()` runs as today and speaks only what was not spoken yet. If the final text does not start with what was
+- `deliver()` waits for the early speech to finish before it speaks, so two players never overlap. Then it runs as
+  today and speaks only what was not spoken yet. If the final text does not start with what was
   spoken (for example, early speech was cut at a tool call), it speaks the whole final reply. Saying a sentence twice
   is better than losing one.
 - A router prefix ("Saved. " in "remember X and play Y") is spoken before the first early sentence.
-- An error after early sentences: the failure line is spoken after them, as today.
+- An error after early sentences: the failure line is spoken after them. This is a change: today a failed run's
+  model text is never spoken (`src/voice/claude.ts`, the fixed error lines), and with B the sentences that streamed
+  before the error already were. The owner decides if that is acceptable (see the end).
 
 **Short replies**
 
@@ -146,30 +155,38 @@ the turn, run at that moment, would also speak it.**
 ## Safety
 
 - Allow and Deny stay clicks only. A and C speak no model text during a turn. B stops speaking model text the moment
-  a tool call starts, so no early sentence plays while a confirmation could be open.
-- Third-party text stays data. Early speech only says text out loud, the same text the end of the turn says today.
+  a tool call starts, so no early sentence plays while a confirmation could be open, and an early sentence with a
+  steering word ("allow", "press", "password" and the rest of `ANNOUNCE_FORBIDDEN_RE`) is never spoken.
+- Third-party text stays data. Early speech only says text out loud, the same text the end of the turn says today,
+  except for the failed run case above.
   Nothing in it is acted on.
 - The model gets no new tool and no new power. `announce` and `src/voice/announce.ts` do not change.
 - No follow-up touches a path in `scripts/safety-paths.mjs`. A changes the speaker that `announce` also uses
   (`createTts`), so its review checks that `announce` lines still wait until spoken. B is a privacy decision outside
   the listed paths, so it still gets `[DEV REVIEW]` and an independent Opus review.
 
-## Follow-up issues (for Cris to approve; not filed yet)
+## Follow-up issues (for the owner to approve; not filed yet)
 
 Each one says "Part of #552" and is under 200 lines with tests.
 
 1. **Speak a reply sentence by sentence.** Option A in `src/voice/tts/index.ts`: split, make sentence n+1 while
    sentence n plays, one cancel stops all, the rest of a reply keeps a fallback voice. Tests in `test/voice/`. Done
    when the tests pass and a real Mac run shows a smaller `replyReady` to `firstAudio` time in `stephen latency`.
-   No safety path.
+   No safety path file is edited, but `announce` (`src/voice/announce.ts`) speaks through `createTts`, so the
+   review checks that `announce` still returns only after its line was spoken.
 2. **Measure the final reply's stream tail.** The warm runner times the first `text_delta` after the last tool result
    (a number, never the text), and `stephen latency` shows it as a model row. Files: `src/voice/warm-claude.ts`,
    `src/voice/claude.ts` (`ModelTimes`), `src/telemetry/latency.ts`, `src/telemetry/cli.ts`. No safety path.
-3. **Speak the final reply while it streams.** Option B with the rules above. File it only if #610 and issue 2 show
-   it is worth it. Files: `src/voice/warm-claude.ts`, `src/voice/assistant.ts`. Title with `[DEV REVIEW]`.
+3. **Speak the final reply while it streams.** Option B with the rules above, in two issues so each stays under 200
+   lines. File them only if #610 and issue 2 show it is worth it.
+   - 3a: the warm runner hands finished sentences of the final text to a hook, and cuts at a `tool_use` start. File:
+     `src/voice/warm-claude.ts`.
+   - 3b: the assistant speaks them under the rules above (private flag, steering words, barge-in, cancel, dedupe).
+     Files: `src/voice/assistant.ts`, `src/voice/listener.ts`. Title with `[DEV REVIEW]`.
 
-## What Cris decides
+## What the owner decides
 
 - Approve follow-ups 1 and 2.
-- Whether B (follow-up 3) is wanted once the numbers are in.
+- Whether B (follow-up 3) is wanted once the numbers are in, including that a failed run may already have spoken a
+  sentence.
 - Whether C is wanted at all. The recommendation is no.
