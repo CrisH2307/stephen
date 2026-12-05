@@ -343,11 +343,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const settings = read('SettingsPage.swift');
     const sheet = read('OnboardingSheet.swift');
     expect(client).toContain('return AppRequest(id: id, type: "browser.set", browser: browser)');
-    expect(settings).toContain('Picker("Browser Stephen uses", selection: Binding(get: { pending ?? saved }, set: { pick($0) }))');
+    expect(settings).toContain('Picker("Browser Stephen uses", selection: Binding(get: { pending ?? (offline ? "" : saved) }, set: { pick($0) }))');
+    // Offline or not loaded: nothing selected, no click, and the replay switch's sentence.
+    expect(settings).toContain('let offline = model.connection != .online || model.configJSON == nil');
+    expect(settings).toContain('.pickerStyle(.segmented).disabled(pending != nil || offline)');
     expect(settings).toContain('Text("Zen").tag("zen")');
     expect(settings).toContain('Text("Chrome").tag("chrome")');
     // The saved value in plain words; a failure replaces it with one sentence.
-    expect(settings).toContain('problem ?? "Stephen opens pages in \\(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."');
+    expect(settings).toContain('problem ?? (offline ? "Start Stephen to change this." : "Stephen opens pages in \\(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."))');
     expect(settings.match(/BrowserPicker\(model: model\)/g)).toHaveLength(1);
     expect(sheet).toContain('BrowserSetupStep(model: model)');
     expect(sheet).toContain('BrowserPicker(model: model)');
