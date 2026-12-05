@@ -5,11 +5,12 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../../src/config.js';
-import { Desktop, registerDesktopTools } from '../../src/desktop/index.js';
+import { appPrompt, Desktop, registerDesktopTools } from '../../src/desktop/index.js';
 import { parseDesktopConfig } from '../../src/desktop/config.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { Hub } from '../../src/server/hub.js';
 import { buildServer, type ServerDeps } from '../../src/server/index.js';
+import { LOCK_UNKNOWN_LINE } from '../../src/desktop/system.js';
 import { FakeAudit, FakeConfirmer, FakeManager, makeEngine } from '../server/fakes.js';
 import { FakeMac, HOME, setupDesktop, standardMac, textOf } from './fakes.js';
 
@@ -152,7 +153,7 @@ describe('open_app', () => {
     expect(r.isError).toBeFalsy();
     expect(textOf(r)).toBe(`Opened com.valvesoftware.steam (the user approved it).${nameBlock('Steam')}`);
     expect(h.confirmer.prompts).toHaveLength(1);
-    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open «Steam» (bundle id com.valvesoftware.steam)');
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open the app «Steam» (com.valvesoftware.steam)');
     expect(h.confirmer.prompts[0]!.body).toContain('Claude says (unverified): «play a game»');
     expect(h.confirmer.prompts[0]!.body).toContain('desktop.allowedApps');
     expect(h.mac.opens()).toEqual([['-a', '/Applications/Steam.app']]);
@@ -170,6 +171,16 @@ describe('open_app', () => {
     expect(textOf(r)).toMatch(msg);
     expect(h.mac.opens()).toEqual([]);
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_app', outcome: 'denied', confirmation: answer });
+  });
+
+  it('the open app card has no long dashes in its title or body, for every rule', () => {
+    const app = { name: 'Steam', path: '/Applications/Steam.app', realPath: '/Applications/Steam.app', bundleId: 'com.valvesoftware.steam' };
+    const cards = [
+      appPrompt(app, intent, 'unlisted'),
+      appPrompt(app, intent, 'non-standard-location'),
+      appPrompt(app, intent, 'bad-signature', { ok: false, detail: 'x' }),
+    ];
+    for (const card of cards) expect(card.title + card.body).not.toMatch(/[\u2014\u2013]/);
   });
 
   it('desktop.allowedApps skips the question; desktop.blockedApps refuses', async () => {
@@ -193,7 +204,7 @@ describe('open_app', () => {
     h.mac.osascriptFails = true;
     h.mac.ioreg = null;
     r = await h.call('open_app', { app: 'Spotify', intent });
-    expect(textOf(r)).toMatch(/could not tell whether your Mac's screen is locked/);
+    expect(textOf(r)).toBe(LOCK_UNKNOWN_LINE);
     expect(h.mac.opens()).toEqual([]);
   });
 
@@ -288,7 +299,7 @@ describe('open_url', () => {
     const h = await setupDesktop();
     let r = await h.call('open_url', { url: 'http://neverssl.com', intent });
     expect(r.isError).toBeFalsy();
-    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open an insecure (http://) page on neverssl.com');
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to open a page on neverssl.com that is not secure (http)');
     expect(h.mac.opens()).toEqual([['-a', '/Applications/Zen Browser.app', 'http://neverssl.com/']]);
 
     h.confirmer.answer = 'declined';

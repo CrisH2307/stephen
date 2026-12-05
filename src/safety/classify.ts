@@ -300,9 +300,9 @@ export function keyRisk(combo: string): Risk {
 
 // ───────────────────────────── Action risk ─────────────────────────────
 
-const NON_MUTATING: ReadonlySet<ActionKind> = new Set<ActionKind>(['read', 'scroll', 'hover']);
+const NON_MUTATING: ReadonlySet<ActionKind> = new Set<ActionKind>(['read', 'scroll', 'hover', 'tab_focus', 'connect']);
 
-/** Everything except read/scroll/hover: the sensitive-page rule asks before these. */
+/** Everything except read/scroll/hover/tab_focus/connect: the sensitive-page rule asks before these. */
 export function isMutating(kind: ActionKind): boolean {
   return !NON_MUTATING.has(kind);
 }
@@ -333,6 +333,8 @@ const BASE_RISK: Record<ActionKind, Risk> = {
   hover: 'low',
   tab_close: 'low',
   tab_open: 'low',
+  tab_focus: 'low',
+  connect: 'low',
   navigate: 'medium',
   click: 'medium',
   type: 'medium',

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { errorMessage } from '../errors.js';
@@ -9,12 +8,14 @@ import { Hub } from './hub.js';
 import { SERVER_INSTRUCTIONS } from './instructions.js';
 import { withRestartRefusal } from './instance.js';
 import { readCommandId } from '../lib/command-id.js';
+import { packageVersion } from '../lib/version.js';
 import { fileToolLogger, withToolLog } from './tool-log.js';
 import { registerTools } from './tools.js';
 import { log, withTimeout } from './util.js';
 
 export { SERVER_INSTRUCTIONS } from './instructions.js';
 export { normalizeUrl } from './util.js';
+export { packageVersion } from '../lib/version.js';
 
 export interface ServerDeps {
   cfg: ResolvedConfig;
@@ -45,6 +46,8 @@ export interface ServerDeps {
    * and when only, and refuse to read a message (src/accounts/index.ts). Absent: trusted.
    */
   trust?: 'wake';
+  /** Tests: an action or private-read tool that returns without a gate decision throws instead of only auditing. */
+  strictGateDecisions?: boolean;
 }
 
 /**
@@ -52,16 +55,6 @@ export interface ServerDeps {
  * prefix), and `stephen install` registers the server under this name.
  */
 export const SERVER_NAME = 'stephen';
-
-/** package.json version (works from src/ and dist/, both two levels below the root). */
-export function packageVersion(): string {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: string };
-    return pkg.version ?? '0.0.0';
-  } catch {
-    return '0.0.0';
-  }
-}
 
 /** Build the MCP server with every tool registered. Not yet connected to a transport. */
 export function buildServer(deps: ServerDeps): McpServer {

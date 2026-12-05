@@ -31,6 +31,7 @@ import type { LatencyOutcome, LatencyTrace } from '../telemetry/latency.js';
 import type { AuditEntry, IAuditLog } from '../types.js';
 import type { Assistant, CommandReport, CommandResult } from './assistant.js';
 import type { AudioSource } from './audio.js';
+import { LockedError } from '../desktop/system.js';
 import { DEFAULT_DUCK_VOLUME, HOLD_F5, mediaCommand, type SoundControl } from './media-command.js';
 import { correctNames } from './names.js';
 import type { KeywordHit, Spotter, Transcriber, Vad } from './engine.js';
@@ -486,8 +487,9 @@ export class Listener {
         void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, 'ok');
       },
       (e: unknown) => {
-        this.d.status(`Couldn't pause (${(e as Error).message}).`);
-        void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, 'error', (e as Error).message);
+        const locked = e instanceof LockedError;
+        this.d.status(locked ? e.message : `Couldn't pause (${(e as Error).message}).`);
+        void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, locked ? 'denied' : 'error', (e as Error).message);
       },
     );
   }
@@ -902,14 +904,16 @@ export class Listener {
     if (cmd.verb === 'volume' || cmd.verb === 'mute' || cmd.verb === 'unmute') await this.unduck();
     let result: CommandResult = 'ok';
     let error: string | undefined;
+    let denied = false;
     try {
       this.d.status(await this.d.sound!.media(cmd));
     } catch (e) {
       result = 'error';
       error = (e as Error).message;
-      this.d.status(`Couldn't do that (${error}).`);
+      denied = e instanceof LockedError;
+      this.d.status(denied ? error : `Couldn't do that (${error}).`);
     }
-    await this.auditMedia({ ...cmd }, result === 'ok' ? 'ok' : 'error', error, id);
+    await this.auditMedia({ ...cmd }, denied ? 'denied' : result === 'ok' ? 'ok' : 'error', error, id);
     await this.unduck();
     this.d.chimes.play('done');
     lat?.end(id, result);

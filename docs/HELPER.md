@@ -1,4 +1,4 @@
-# Stephen Helper — push-to-talk, Esc and "is the Mac playing sound?"
+# Stephen Helper: push-to-talk, Esc and "is the Mac playing sound?"
 
 **Stephen Helper.app** is a tiny menu-bar app (no Dock icon) that `stephen listen` uses for three things:
 
@@ -45,11 +45,11 @@ Then:
 1. **Grant Input Monitoring.** macOS shows *"Stephen Helper" would like to receive keystrokes from any
    application* → **Open System Settings** → turn **Stephen Helper** on under **Privacy & Security › Input
    Monitoring**. (No prompt? Go there yourself; if it isn't listed click **+** and pick
-   `~/Applications/Stephen Helper.app`.) The menu then says *Input Monitoring: granted* — the helper notices within
+   `~/Applications/Stephen Helper.app`.) The menu then says *Input Monitoring: granted*. The helper notices within
    2 s, no restart needed.
 2. **System Settings › Keyboard › "Press 🌐 key to" → "Do Nothing".** Otherwise holding Fn opens the emoji picker,
    switches input source or starts dictation.
-3. `stephen listen` — it starts the helper when needed (`open -a … --args --home <stephen home>`).
+3. `stephen listen`: it starts the helper when needed (`open -a … --args --home <stephen home>`).
 
 `stephen doctor` shows: helper installed, Xcode tools, helper running, Input Monitoring granted (read from the
 helper's `hello`). Note: the helper serves one client at a time, so `stephen doctor` briefly takes the connection
@@ -154,7 +154,7 @@ it too; the helper keeps running in the menu bar. All text is shown as plain tex
 - The event tap is **listen-only** and subscribes to modifier-key changes and key-downs. From key-downs the helper
   reads only the key code, and only to recognise Esc (53). It never reads characters, never stores or logs keys, and
   sends Node nothing but `ptt_down`/`ptt_up`/`esc` with timestamps.
-- From CoreAudio it reads only whether the output device is running — no audio data.
+- From CoreAudio it reads only whether the output device is running: no audio data.
 - It does not record from the microphone and makes no network connections. Its socket is reachable only by your user.
 
 ## Testing

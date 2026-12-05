@@ -72,7 +72,7 @@ describe('SafetyGate.check', () => {
     const { gate, audit, confirmer } = setup('approved');
     const r = await gate.check(req({ element: button('Send'), intent: 'send it' }));
     expect(r).toMatchObject({ allowed: true, confirmation: 'approved', message: '' });
-    expect(confirmer.prompts[0]!.title).toBe('example.com — Stephen wants to click a button');
+    expect(confirmer.prompts[0]!.title).toBe('example.com: Stephen wants to click a button');
     expect(confirmer.prompts[0]!.body).toContain('Element label: «Send»');
     expect(audit.entries[0]).toMatchObject({ verdict: 'confirm', confirmation: 'approved', outcome: 'ok', risk: 'high' });
   });
@@ -312,7 +312,7 @@ describe('createSafety', () => {
       },
     });
     expect((await gate.check(req({ element: button('Send') }))).allowed).toBe(true);
-    expect(asked).toEqual(['example.com — Stephen wants to click a button']);
+    expect(asked).toEqual(['example.com: Stephen wants to click a button']);
   });
 
   it('injected clock drives the rate limit', async () => {

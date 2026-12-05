@@ -23,21 +23,29 @@ export type Player = (typeof PLAYERS)[number];
 export const VOLUME_STEP = 10;
 const TIMEOUT_MS = 8000;
 
-/** argv[0] = action, argv[1] = number (0–100). Prints {"volume": n, "muted": b}. */
+/**
+ * The loudest a spoken or model request may set (issue #555). A misheard number or a video saying "volume 100"
+ * should not blast headphones; 80 is loud on speakers and still leaves room. The volume keys go above it.
+ */
+export const MAX_VOLUME = 80;
+export const CAPPED_NOTE = `Stephen goes up to ${MAX_VOLUME}% only; use the volume keys for more.`;
+
+/** argv[0] = action, argv[1] = number (0 to 100), argv[2] = the cap. Prints {"volume": n, "muted": b, "capped": b}. */
 export const VOLUME_JXA = `function run(argv) {
   var app = Application.currentApplication();
   app.includeStandardAdditions = true;
-  var a = argv[0], n = Number(argv[1]);
-  if (!(n >= 0 && n <= 100)) throw new Error('bad level');
+  var a = argv[0], n = Number(argv[1]), max = Number(argv[2]);
+  if (!(n >= 0 && n <= 100) || !(max >= 0 && max <= 100)) throw new Error('bad level');
   var cur = app.getVolumeSettings().outputVolume;
-  if (a === 'set') app.setVolume(null, { outputVolume: n, outputMuted: false });
-  else if (a === 'up') app.setVolume(null, { outputVolume: Math.min(100, cur + n), outputMuted: false });
+  var want = a === 'set' ? n : a === 'up' ? cur + n : 0;
+  if (a === 'set') app.setVolume(null, { outputVolume: Math.min(n, max), outputMuted: false });
+  else if (a === 'up') app.setVolume(null, { outputVolume: Math.max(cur, Math.min(max, cur + n)), outputMuted: false });
   else if (a === 'down') app.setVolume(null, { outputVolume: Math.max(0, cur - n) });
   else if (a === 'mute') app.setVolume(null, { outputMuted: true });
   else if (a === 'unmute') app.setVolume(null, { outputMuted: false });
   else throw new Error('bad action');
   var s = app.getVolumeSettings();
-  return JSON.stringify({ volume: s.outputVolume, muted: s.outputMuted });
+  return JSON.stringify({ volume: s.outputVolume, muted: s.outputMuted, capped: want > max });
 }`;
 
 /**
@@ -74,6 +82,8 @@ export const PLAYERS_JXA = `function run(argv) {
 export interface VolumeState {
   volume: number | null;
   muted: boolean | null;
+  /** True when the request went above MAX_VOLUME and was held there. */
+  capped: boolean;
 }
 
 export function parseVolume(stdout: string): VolumeState {
@@ -83,9 +93,10 @@ export function parseVolume(stdout: string): VolumeState {
     return {
       volume: typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100 ? Math.round(v) : null,
       muted: typeof o.muted === 'boolean' ? o.muted : null,
+      capped: o.capped === true,
     };
   } catch {
-    return { volume: null, muted: null };
+    return { volume: null, muted: null, capped: false };
   }
 }
 
@@ -103,7 +114,7 @@ export async function setVolume(deps: DesktopDeps, action: VolumeAction, level: 
   if (!VOLUME_ACTIONS.includes(action)) throw new Error('bad volume action');
   const n = volumeArg(action, level);
   if (!Number.isInteger(n) || n < 0 || n > 100) throw new Error('the volume level must be a whole number from 0 to 100');
-  const r = await deps.execFile(BIN.osascript, ['-l', 'JavaScript', '-e', VOLUME_JXA, action, String(n)], { timeoutMs: TIMEOUT_MS });
+  const r = await deps.execFile(BIN.osascript, ['-l', 'JavaScript', '-e', VOLUME_JXA, action, String(n), String(MAX_VOLUME)], { timeoutMs: TIMEOUT_MS });
   return parseVolume(r.stdout);
 }
 

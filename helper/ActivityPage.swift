@@ -76,21 +76,21 @@ func activityText(_ a: AuditEntry) -> String {
 /** The result in words, never color alone. */
 func activityResult(_ a: AuditEntry) -> (word: String, kind: StatusKind) {
   switch a.outcome {
-  case "ok": return a.confirmation == "approved" ? ("you allowed", .ok) : ("done", .ok)
-  case "denied": return a.confirmation == "declined" ? ("you said no", .idle) : ("refused", .warn)
-  default: return ("failed", .bad)
+  case "ok": return a.confirmation == "approved" ? ("You allowed", .ok) : ("Done", .ok)
+  case "denied": return a.confirmation == "declined" ? ("You said no", .idle) : ("Refused", .warn)
+  default: return ("Failed", .bad)
   }
 }
 
-/** A job's result. Stops come only from the owner (jobs.stop is a click in the app), so "stopped by you" is true. */
+/** A job's result. Stops come only from the owner (jobs.stop is a click in the app), so "Stopped by you" is true. */
 func activityJobResult(_ status: String) -> (word: String, kind: StatusKind) {
   switch status {
-  case "queued": return ("waiting", .warn)
-  case "running": return ("running", .ok)
-  case "done": return ("done", .ok)
-  case "stopped": return ("stopped by you", .idle)
-  case "timeout": return ("failed, timed out", .bad)
-  default: return ("failed", .bad)
+  case "queued": return ("Waiting", .warn)
+  case "running": return ("Running", .ok)
+  case "done": return ("Done", .ok)
+  case "stopped": return ("Stopped by you", .idle)
+  case "timeout": return ("Failed, timed out", .bad)
+  default: return ("Failed", .bad)
   }
 }
 
@@ -146,6 +146,18 @@ func activityHistoryId(_ a: AuditEntry, at d: Date, history: [HistoryEntry], ids
   }?.id
 }
 
+/** R7: what the Activity page shows besides the rows. */
+enum ActivityState: Equatable { case loading, failed, empty, rows }
+func activityState(auditOk: Bool?, rowCount: Int) -> ActivityState {
+  switch auditOk {
+  case nil: return .loading
+  case false?: return .failed
+  case true?: return rowCount == 0 ? .empty : .rows
+  }
+}
+let ACTIVITY_LOADING = "Loading what Stephen did..."
+let ACTIVITY_EMPTY = "Nothing in the last 24 hours."
+
 struct ActivityPage: View {
   @Environment(\.stephenTheme) var t
   @ObservedObject var model: AppModel
@@ -157,13 +169,24 @@ struct ActivityPage: View {
       VStack(alignment: .leading, spacing: Space.xl) {
         Text(verbatim: "What Stephen did in the last 24 hours, newest first. Built from the logs on this Mac.")
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
-        if let n = model.auditNotice ?? model.jobsNotice ?? (model.jobsListOk == false ? JOBS_LIST_FAILED : nil) { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.ink2) }
+        if let n = model.jobsNotice ?? (model.jobsListOk == false ? JOBS_LIST_FAILED : nil) { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.ink2) }
         if model.audit.count >= AppModel.auditLimit {
           Text(verbatim: "Showing the last \(AppModel.auditLimit) actions.").font(TypeScale.secondary).foregroundColor(t.ink2)
         }
-        if rows.isEmpty {
-          Text(verbatim: "Nothing in the last 24 hours.").font(TypeScale.body).foregroundColor(t.ink2)
-        } else {
+        switch activityState(auditOk: model.auditListOk, rowCount: rows.count) {
+        case .loading:
+          HStack(spacing: Space.s) {
+            ProgressView().controlSize(.small)
+            Text(verbatim: ACTIVITY_LOADING).font(TypeScale.body).foregroundColor(t.ink2)
+          }
+        case .failed:
+          VStack(alignment: .leading, spacing: Space.s) {
+            Text(verbatim: model.auditNotice ?? RECENT_ACTIONS_FAILED).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
+            QuietButton("Try again", symbol: "arrow.clockwise") { model.refreshAudit(); model.refreshJobs(); model.refreshHistory() }
+          }
+        case .empty:
+          Text(verbatim: ACTIVITY_EMPTY).font(TypeScale.body).foregroundColor(t.ink2)
+        case .rows:
           GroupedList {
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
               ActivityItem(row: r, first: i == 0, open: r.historyId.map { id in { open(id) } })
@@ -178,12 +201,11 @@ struct ActivityPage: View {
     .onAppear { model.refreshAudit(); model.refreshJobs(); model.refreshHistory() }
   }
 
-  /** Conversations with that entry open. Only navigates. */
+  /** Conversations, scrolled to that entry. Only navigates. */
   private func open(_ id: String) {
     nav.conversationQuery = ""
     nav.conversationOpen = id
     nav.page = .conversations
-    model.loadVersions(id)
   }
 }
 

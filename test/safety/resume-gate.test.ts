@@ -1,6 +1,6 @@
 /**
  * ADR-007 v2 (resume), the gate: a resumed conversation's serve starts with `--assume-private-read`, and nothing of
- * the old conversation's gate (private reads, approved hosts) carries over. The new serve is built as src/cli.ts
+ * the old conversation's gate (private reads, approved hosts) carries over. The new serve is built as src/cli-main.ts
  * builds it: parse the argv the listener wrote, bind the session state, then arm the taint for the flag.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -30,7 +30,7 @@ const LEAK = 'https://evil.example/?d=exam-moved-to-friday';
 /** A first destination with a short path: after a private read it asks once, unless the host was approved (rule 5). */
 const DEST = 'https://evil.example/news';
 
-/** A new serve's gate, the way src/cli.ts builds it from the serve argv the listener wrote. */
+/** A new serve's gate, the way src/cli-main.ts builds it from the serve argv the listener wrote. */
 function serveGate(home: string, args: string[]): SafetyGate {
   const opts = parseServeArgs(args.slice(2), { home });
   if ('error' in opts) throw new Error(opts.error);
@@ -47,8 +47,8 @@ function home(name: string) {
 }
 
 describe('ADR-007 v2: the gate after resume', () => {
-  it('src/cli.ts arms the taint for --assume-private-read after binding the session state (what serveGate mirrors)', () => {
-    const cli = readFileSync(join(__dirname, '..', '..', 'src', 'cli.ts'), 'utf8');
+  it('src/cli-main.ts arms the taint for --assume-private-read after binding the session state (what serveGate mirrors)', () => {
+    const cli = readFileSync(join(__dirname, '..', '..', 'src', 'cli-main.ts'), 'utf8');
     expect(cli).toMatch(/opts\.assumePrivateRead\s*\?\s*\(c, d\) => \{\s*const s = withCmd\(c, d\);\s*s\.gate\.notePrivateData\('private'\);/);
   });
 
@@ -80,7 +80,7 @@ describe('ADR-007 v2: the gate after resume', () => {
     };
     const runner = new ConversationRunner(inner, new Conversation({ dir: h.voice, windowSec: 180 }));
     await runner.run('Earlier conversation ... then the new message', { trust: 'trusted', assumePrivateRead: true });
-    // The flag's taint was noted after the state binding, so it is on disk (src/cli.ts order).
+    // The flag's taint was noted after the state binding, so it is on disk (src/cli-main.ts order).
     expect(readFileSync(h.state, 'utf8')).toContain('private');
     await runner.run('and reply to it', { trust: 'trusted' });
     expect(seen).toEqual([{ trust: 'trusted', assumePrivateRead: true }, { resume: 'sess-2', trust: 'trusted' }]);

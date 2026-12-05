@@ -106,13 +106,13 @@ money or reputation. Speed comes after reliability (fast and wrong is worse than
 5. Phone → Stephen: prefer existing Claude mobile/remote features; otherwise an authenticated, private, low-trust
    channel with a threat model and an independent review first.
 6. Every phase ends with a Stephen app UI pass (frontend-design skill; small, self-contained SwiftUI changes).
-Reviews #7 after 1–3 and #8 after 4–5. Keep code simple; reuse modules; keep SYSTEM-DESIGN-STEPHEN.md current.
+Reviews #7 after 1 to 3 and #8 after 4 to 5. Keep code simple; reuse modules; keep SYSTEM-DESIGN-STEPHEN.md current.
 Done since 10-31: phase 1.9, review 5, F5 push-to-talk, Canvas + Google Calendar (2a part 1), timers/reminders, review 6.
 
 Owner: Cris (cris.huynh@ontariotechu.net). Product: Stephen, a voice assistant for the owner's Mac ("Hey Stephen…",
 or hold Fn+Option). Repo: `~/Documents/SoftwareProject/brower-hub/browser-hub` → github.com/CrisH2307/browser_hub.
 
-## Done (phases 0–1.7)
+## Done (phases 0 to 1.7)
 - Browser control of Zen (attach-only via "Zen for Stephen") and Chrome, behind a safety gate (4 independent reviews).
 - Safe desktop actions: `open_app`, `open_url`, `desktop_status`, `play_media` (YouTube, resolves the video
   server-side, attaches on demand, reuses the open YouTube tab, presses play).
@@ -120,7 +120,7 @@ or hold Fn+Option). Repo: `~/Documents/SoftwareProject/brower-hub/browser-hub` �
   in the Dock), Esc cancel, whisper-small.en ASR, `claude -p` (sonnet) locked to Stephen's tools, ElevenLabs voice
   (Keychain key) → Kokoro → `say` fallback, speak-first `announce`, quiet while sound plays, casual Gen-Z tone.
 
-## Next: phase 2a — "read my stuff" (read-only) ← recommended next
+## Next: phase 2a, "read my stuff" (read-only) ← recommended next
 Goal: by voice, get answers from the owner's own data quickly and safely.
 
 | Ask | Source | How (preferred → fallback) |
@@ -151,19 +151,19 @@ First tasks for the new chat:
 - [ ] Persona: how to summarize email/to-dos by voice; privacy rules above.
 - [ ] Independent security review (prompt injection via email content is the main new risk).
 
-## Phase 1.9 — memory + Stephen app (built 2026-11-01; review #5 pending)
+## Phase 1.9: memory + Stephen app (built 2026-11-01; review #5 pending)
 See docs/PLAN-1.9-MEMORY-DASHBOARD.md. Memory only from the owner's own "remember …"; local history; `stephen dashboard` on 127.0.0.1.
 
-## Phase 3 — follow-ups and speed
+## Phase 3: follow-ups and speed
 Agent SDK + Console API key (Anthropic requires API-key auth for SDK products), one long-lived session and one
 long-lived Stephen server (so the gate's memory and Claude's memory last together) → "read me the second one",
 "reply to that later". Start Claude while the user is still speaking (biggest latency win).
 
-## Phase 2b — careful actions
-Reply/draft email, tick off a Notion to-do, add a calendar event — each confirmed in a macOS dialog showing exactly
+## Phase 2b: careful actions
+Reply/draft email, tick off a Notion to-do, add a calendar event. Each confirmed in a macOS dialog showing exactly
 what will be sent/changed.
 
-## Phase 4 — cursor control (approved apps)
+## Phase 4: cursor control (approved apps)
 AX-first clicking in approved apps, swallowed Esc stop key, secure-input/frontmost checks, "Stephen is controlling"
 indicator, helper socket authentication (review #4 #6). Then the logo.
 

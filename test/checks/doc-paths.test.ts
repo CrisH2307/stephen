@@ -16,7 +16,6 @@ export const KNOWN_MISSING: Record<string, string> = {
   'docs/ARCHITECTURE-PLAN.md -> scripts/build-app.mjs': 'planned file',
   'docs/ARCHITECTURE-PLAN.md -> scripts/sign-app.sh': 'planned file',
   'docs/ARCHITECTURE-PLAN.md -> test/platform-calls.test.ts': 'planned file',
-  'docs/INCIDENT-LADDER.md -> scripts/incident-bot.mjs': 'stale: fix the doc',
   'docs/design/tools-split.md -> src/server/tools/shared.ts': 'planned file',
   'docs/design/tools-split.md -> src/server/tools/session.ts': 'planned file',
   'docs/design/tools-split.md -> src/server/tools/tabs.ts': 'planned file',

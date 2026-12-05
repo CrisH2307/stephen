@@ -94,7 +94,7 @@ describe('stephen latency', () => {
 
   it('no records, a bad option, help', async () => {
     expect(await run(['--days', '1'], monitor(false))).toMatchObject({ code: 0, out: 'No latency records in the last day.' });
-    expect(JSON.parse((await run(['--json'], monitor(false))).out)).toEqual({ days: 7, triggers: 0, outcomes: {}, ignored: {}, noWake: {}, tiers: {}, reasons: {}, silence: null, groups: [], slowest: [], cost: [], costTotal: 0, limit: { enabled: true, usd: 1 } });
+    expect(JSON.parse((await run(['--json'], monitor(false))).out)).toEqual({ days: 7, triggers: 0, outcomes: {}, ignored: {}, noWake: {}, tiers: {}, reasons: {}, silence: null, goal: null, groups: [], slowest: [], cost: [], costTotal: 0, limit: { enabled: true, usd: 1 } });
     const bad = await run(['--days', '3']);
     expect(bad).toMatchObject({ code: 2, out: '' });
     expect(bad.err).toContain('--days must be 1, 7 or 30');
@@ -178,6 +178,23 @@ describe('report: the new fields', () => {
     expect(g.over).toEqual([]); // the 90 s cancelled row does not trip the check
     expect(buildReport(rows, 7).slowest.map((s) => s.ms)).toEqual([3000, 1000]);
     expect(formatReport(buildReport(rows, 7))).toContain('(n=4, ok 2; not timed: cancelled 1, error 1)');
+  });
+
+  it('goal #552: wake → first audio p95 of the ok wake rows; no first audio, other outcomes and other triggers are out', () => {
+    const wake = Array.from({ length: 20 }, (_, i) => rec(i + 1, { trigger: 'wake', route: i % 2 ? 'model' : 'memory', stages: { speechEnd: 50, replyReady: 60, firstAudio: (i + 1) * 100 } }));
+    const rows = [
+      ...wake,
+      rec(30, { trigger: 'wake', route: 'memory' }),
+      rec(31, { trigger: 'wake', route: 'model', outcome: 'error', stages: { speechEnd: 0, replyReady: 10, firstAudio: 99_999 } }),
+      rec(32, { stages: { speechEnd: 0, replyReady: 10, firstAudio: 99_999 } }),
+    ];
+    const rep = buildReport(rows, 7);
+    expect(rep.goal).toEqual({ n: 20, p50: 1000, p95: 1900 });
+    expect(formatReport(rep)).toContain('Goal #552: wake → first audio p95 1900 ms, goal 8000 ms (n=20)');
+    expect(rep.groups.find((g) => g.trigger === 'wake' && g.route === 'memory')!.spans['wake → audio']).toEqual({ n: 10, p50: 900, p95: 1900 });
+    expect(rep.groups.find((g) => g.trigger === 'ptt')!.spans).not.toHaveProperty('wake → audio');
+    expect(buildReport([rec(30, { trigger: 'wake', route: 'memory' })], 7).goal).toBeNull();
+    expect(formatReport(buildReport([rec(30, { trigger: 'wake', route: 'memory' })], 7))).not.toContain('Goal #552');
   });
 
   it('wake gets +0.8 s over the base target, other triggers none', () => {

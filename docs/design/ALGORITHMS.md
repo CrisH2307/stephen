@@ -82,7 +82,7 @@ RESOLVE(text, names):                              # src/voice/grammar/classify.
 This classifier only labels. In shadow mode, its tier and reason go to the latency record (`src/voice/index.ts:507-515`).
 It also decides which media commands may run while sound plays (`src/voice/media-command.ts:24-37`, called from
 `src/voice/listener.ts:878`). It does not pick between the routers and the model (routing is 6.1).
-[ADR-008](../ADR-008-tier1-fast-path.md) is the proposed fast path.
+[ADR-008](../ADR-008-tier1-fast-path.md) is the accepted fast path (step 1: open an app, volume).
 
 ### Name correction after speech to text
 

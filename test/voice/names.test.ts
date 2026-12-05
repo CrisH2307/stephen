@@ -1,5 +1,27 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { EVAL_CASES, EVAL_MEMORY } from '../../src/eval/cases.js';
 import { buildNameList, correctNames } from '../../src/voice/names.js';
+
+// A tiny word list file, so CI (no /usr/share/dict/words) and the Mac load the same way.
+const dict = join(mkdtempSync(join(tmpdir(), 'stephen-names-')), 'words');
+writeFileSync(dict, ['garden', 'harbor', 'page', 'Okafer', 'canvas', 'weekend', 'station', 'school'].join('\n'));
+
+/** 2,000 made-up names of 5 to 8 letters, the same every run. */
+function fakeNames(n: number): string[] {
+  const parts = ['ba', 'ko', 'ri', 'ten', 'mu', 'sha', 'lo', 'vin', 'de', 'zar', 'pe', 'qui', 'nor', 'ya', 'fe', 'gu'];
+  let seed = 7;
+  const next = () => (seed = (seed * 1103515245 + 12345) % 2 ** 31) % parts.length;
+  const out: string[] = [];
+  while (out.length < n) {
+    let w = '';
+    while (w.length < 5) w += parts[next()];
+    out.push(w[0]!.toUpperCase() + w.slice(1, 8));
+  }
+  return out;
+}
 
 describe('buildNameList', () => {
   it('takes capitalised words from memory items, skips common words and wake words, dedupes', () => {
@@ -52,5 +74,45 @@ describe('correctNames', () => {
   });
   it('still fixes a real name next to ordinary words', () => {
     expect(correctNames('email okafer about the page', [...memory, 'Okafor'])).toBe('email Okafor about the page');
+  });
+
+  it('joins 2 or 3 words into a name only when they spell it exactly (R49)', () => {
+    expect(correctNames('open the page is it', ['Pages'], dict)).toBe('open the page is it');
+    expect(correctNames('gym is fit 4 less', ['Fit4less'], dict)).toBe('gym is Fit4less');
+  });
+  it('never rewrites a dictionary word or its stem near a name', () => {
+    expect(correctNames('water the garden', ['Gardin'], dict)).toBe('water the garden');
+    expect(correctNames('boats in harbors', ['Harbore'], dict)).toBe('boats in harbors');
+  });
+  it("guards a possessive, a hyphenated word and the wake word", () => {
+    expect(correctNames("what's due at bank-help, stephen", ['Whats', 'Bank-helz', 'Stephan'], dict)).toBe("what's due at bank-help, stephen");
+  });
+  it('a capitalised dictionary entry is a name, not a guard', () => {
+    expect(correctNames('email okafer', ['Okafor'], dict)).toBe('email Okafor');
+  });
+  it('without a word list, the short list still guards', () => {
+    const none = join(tmpdir(), 'stephen-no-such-word-list');
+    expect(correctNames('email okafer about the page is', ['Okafor', 'Pages'], none)).toBe('email Okafor about the page is');
+  });
+
+  const fake = [...fakeNames(2000), ...memory, ...buildNameList([...EVAL_MEMORY])];
+  // One edit from eval words that only the fixture list or the short list guards, so the guard is what is tested.
+  const near = ['Canvaz', 'Weekenz', 'Stationz', 'Schooz', 'Spotifu', 'Musick'];
+  // The default list is the real one on the Mac and none on Linux CI, so only the fixture run gets the near names.
+  it.each([
+    ['fixture', dict, [...fake, ...near]],
+    ['default', undefined, fake],
+  ] as const)('changes no eval command with 2,000 names (%s word list)', (_, words, list) => {
+    const changed = EVAL_CASES.map((c) => c.say).filter((say) => correctNames(say, list, words) !== say);
+    expect(changed).toEqual([]);
+  });
+  it('takes under 5 ms per command with 2,000 names', () => {
+    const says = EVAL_CASES.map((c) => c.say);
+    for (const say of says) correctNames(say, fake, dict);
+    const t0 = performance.now();
+    for (const say of says) correctNames(say, fake, dict);
+    const perCommand = (performance.now() - t0) / says.length;
+    console.log(`correctNames: ${perCommand.toFixed(2)} ms per command, 2,000 names`);
+    expect(perCommand).toBeLessThan(5);
   });
 });

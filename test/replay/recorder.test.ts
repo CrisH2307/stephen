@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, closeSync, ftruncateSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { writePrivateJsonFileSync } from '../../src/lib/fs.js';
 import {
   REPLAY_MAX_AGE_MS,
@@ -233,6 +233,33 @@ describe('synced folders', () => {
     expect(syncedFolder(join(user, '.stephen', 'replay'), user)).toBeNull();
   });
 
+  it('Desktop and Documents count as synced only while iCloud lists them (#278)', async () => {
+    const home = join(tmp, 'icloud-user');
+    const cloudDocs = join(home, 'Library', 'Mobile Documents', 'com~apple~CloudDocs');
+    const under = (name: string) => syncedFolder(join(home, name, 'stephen', 'replay'), home);
+    mkdirSync(join(home, 'Desktop'), { recursive: true });
+    mkdirSync(join(home, 'Documents'), { recursive: true });
+    mkdirSync(cloudDocs, { recursive: true });
+    expect(under('Desktop')).toBeNull();
+    expect(under('Documents')).toBeNull();
+
+    mkdirSync(join(cloudDocs, 'Desktop'));
+    symlinkSync(join(home, 'Documents'), join(cloudDocs, 'Documents'));
+    expect(under('Desktop')).toBe('iCloud (Desktop and Documents)');
+    expect(under('Documents')).toBe('iCloud (Desktop and Documents)');
+    expect(syncedFolder(join(home, '.stephen', 'replay'), home)).toBeNull();
+    expect(syncedFolder(join(home, 'DesktopX', 'replay'), home)).toBeNull();
+    expect(syncedFolder(join(home, 'Dropbox', 'replay'), home)).toBe('Dropbox');
+
+    const logs: string[] = [];
+    const desk = join(home, 'Desktop', 'stephen');
+    const r = new ReplayRecorder({ home: desk, enabled: () => true, log: (c) => logs.push(c), userHome: home, excludeFromBackups: async () => {} });
+    expect(r.capture(clip(1))).toBe(true);
+    await r.idle();
+    expect(existsSync(join(desk, 'replay'))).toBe(false);
+    expect(logs).toEqual(['replay_write_failed']);
+  });
+
   it('in any letter case: ~/dropbox is ~/Dropbox on APFS (#169)', () => {
     mkdirSync(join(user, 'Dropbox'), { recursive: true });
     if (!existsSync(join(user, 'dropbox'))) return; // a case-sensitive disk
@@ -337,18 +364,32 @@ describe('a failing writer never fails or delays a command', () => {
   });
 
   it(`a stuck disk: at most ${REPLAY_MAX_WAITING} clips wait in memory, more are dropped; a stuck write times out and the queue moves on (#169)`, async () => {
-    let calls = 0;
-    // The first write hangs for good (a stuck disk); later ones work.
-    const t = rec({ jobTimeoutMs: 50, excludeFromBackups: () => (calls++ === 0 ? new Promise<void>(() => {}) : Promise.resolve()) });
-    for (let i = 1; i <= REPLAY_MAX_WAITING; i++) expect(t.r.capture(clip(i))).toBe(true);
-    expect(t.r.capture(clip(99))).toBe(false); // dropped, never held
-    await t.r.idle();
-    expect(t.r.failures).toBe(1); // the first write timed out; it never finishes, so the folder stays "not excluded"…
-    expect(t.logs).toEqual(['replay_write_failed']);
-    // …and the next write excludes it itself, then saves: 4 clips, the stuck one and the dropped one are not there.
-    expect(clipsIn(t.dir).filter((f) => f.endsWith('.wav'))).toEqual([2, 3, 4, 5].map((i) => `${id(i)}.wav`));
-    expect(t.r.capture(clip(6))).toBe(true); // room again
-    await t.r.idle();
+    // Only the job limit runs on a fake clock: under load a healthy real write took over 50 ms and timed out too.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let calls = 0;
+      // The first write hangs for good (a stuck disk); the next one is slow (busy Mac) but healthy; later ones work.
+      const excludeFromBackups = (): Promise<void> => {
+        const c = calls++;
+        if (c === 0) return new Promise<void>(() => {});
+        if (c === 1) for (const end = Date.now() + 60; Date.now() < end; );
+        return Promise.resolve();
+      };
+      const t = rec({ jobTimeoutMs: 50, excludeFromBackups });
+      for (let i = 1; i <= REPLAY_MAX_WAITING; i++) expect(t.r.capture(clip(i))).toBe(true);
+      expect(t.r.capture(clip(99))).toBe(false); // dropped, never held
+      while (calls === 0) await new Promise((r) => setImmediate(r));
+      vi.advanceTimersByTime(50);
+      await t.r.idle();
+      expect(t.r.failures).toBe(1); // the first write timed out; it never finishes, so the folder stays "not excluded"…
+      expect(t.logs).toEqual(['replay_write_failed']);
+      // …and the next write excludes it itself, then saves: 4 clips, the stuck one and the dropped one are not there.
+      expect(clipsIn(t.dir).filter((f) => f.endsWith('.wav'))).toEqual([2, 3, 4, 5].map((i) => `${id(i)}.wav`));
+      expect(t.r.capture(clip(6))).toBe(true); // room again
+      await t.r.idle();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

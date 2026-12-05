@@ -1,6 +1,6 @@
 /** R5: one listener per home (docs/NFR-STEPHEN.md section 4: no command runs twice). */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -69,6 +69,23 @@ describe('listen lock', () => {
     expect(existsSync(listenLockPath(home))).toBe(true);
     releaseListenLock(home);
     expect(existsSync(listenLockPath(home))).toBe(false);
+  });
+
+  it('two starters over a stale lock: only the first wins, and the run folder holds only the lock (R5b)', async () => {
+    const home = newHome();
+    const stale = await deadPid();
+    writeLock(home, stale);
+    const first = stale + 1;
+    let firstWon: boolean | undefined;
+    // The second starter judges the lock stale, then the first one takes it before the second removes it.
+    const alive = (p: number): boolean => {
+      if (p === stale && firstWon === undefined) firstWon = claimListenLock(home, first, () => false);
+      return p === first;
+    };
+    expect(claimListenLock(home, process.pid, alive)).toBe(false);
+    expect(firstWon).toBe(true);
+    expect(readFileSync(listenLockPath(home), 'utf8')).toBe(`${first}\n`);
+    expect(readdirSync(join(home, 'run'))).toEqual(['listen.lock']);
   });
 });
 

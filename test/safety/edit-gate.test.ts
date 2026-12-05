@@ -1,7 +1,7 @@
 /**
  * ADR-010 (edit and resend), the gate: a resend goes the resume path, so its serve starts with
  * `--assume-private-read` and nothing of the old branch's gate (private reads, approved hosts) carries over. Driven
- * end to end from the Assistant with an edit request, the new serve built as src/cli.ts builds it (as in
+ * end to end from the Assistant with an edit request, the new serve built as src/cli-main.ts builds it (as in
  * resume-gate.test.ts).
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';

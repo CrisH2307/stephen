@@ -6,10 +6,10 @@
  * previous, volume and mute run, here, without Claude. Anything else is not run ("Hold F5 for that."). The worst a
  * video can do is pause the music or change the volume. F5 keeps full commands. Nothing spoken is a confirmation.
  */
-import { controlPlayer, duckVolume, pickPlayer, playersStatus, restoreVolume, setVolume, type MediaAction } from '../desktop/sound.js';
-import type { DesktopDeps } from '../desktop/system.js';
+import { CAPPED_NOTE, controlPlayer, duckVolume, pickPlayer, playersStatus, restoreVolume, setVolume, type MediaAction } from '../desktop/sound.js';
+import { LockedError, lockRefusal, type DesktopDeps } from '../desktop/system.js';
 import { classify } from './grammar/classify.js';
-import type { HelperBridge, MediaKeyAction } from './helper-link.js';
+import { CANNOT_TELL, MAKING_SOUND, type HelperBridge, type MediaKeyAction } from './helper-link.js';
 
 export type MediaCommand =
   | { verb: 'pause' | 'stop' | 'play' | 'resume' | 'next' | 'previous' | 'mute' | 'unmute' }
@@ -64,9 +64,11 @@ export function soundControl(deps: DesktopDeps, bridge: () => HelperBridge | nul
     duck: (level) => duckVolume(deps, level),
     restore: (v) => restoreVolume(deps, v),
     async media(c) {
+      const locked = await lockRefusal(deps);
+      if (locked) throw new LockedError(locked.line);
       if (c.verb === 'volume') {
         const st = typeof c.arg === 'number' ? await setVolume(deps, 'set', c.arg) : await setVolume(deps, c.arg, undefined);
-        return st.volume !== null ? `Volume ${st.volume}%.` : LABEL.volume;
+        return (st.volume !== null ? `Volume ${st.volume}%.` : LABEL.volume) + (st.capped ? ` ${CAPPED_NOTE}` : '');
       }
       if (c.verb === 'mute' || c.verb === 'unmute') {
         await setVolume(deps, c.verb, undefined);
@@ -76,7 +78,10 @@ export function soundControl(deps: DesktopDeps, bridge: () => HelperBridge | nul
       const r = (await bridge()?.media(action)) ?? { ok: false, reason: "Stephen Helper isn't connected" };
       if (r.ok) return LABEL[c.verb];
       const p = pickPlayer(await playersStatus(deps), action);
-      if (!p) throw new Error(r.reason);
+      if (!p) {
+        if (r.reason === MAKING_SOUND || r.reason === CANNOT_TELL) return r.reason;
+        throw new Error(r.reason);
+      }
       await controlPlayer(deps, action, p);
       return LABEL[c.verb];
     },

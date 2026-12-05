@@ -32,7 +32,7 @@ describe('code map', () => {
     expect(describeFile(g, 'src/nope.ts')).toContain('Not a file');
   });
 
-  it('counts an export as used when another src file imports it, and as test-only when only tests do', () => {
+  it('does not list an export as dead when another src file imports it', () => {
     const errors = g.files.find((f: { file: string }) => f.file === 'src/errors.ts');
     expect(errors.dead.map((d: { name: string }) => d.name)).not.toContain('HubError');
     const install = g.files.find((f: { file: string }) => f.file === 'src/helper/install.ts');

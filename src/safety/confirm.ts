@@ -30,7 +30,7 @@ export function redactValue(value: string, secret: boolean): string {
 //
 // A human must be able to decide from the dialog alone, and the page must not be able to dress itself up as
 // Stephen (review #2 finding 7). Layout:
-//   title:  evil.com — Stephen wants to click a button                    ← computed only, no page text
+//   title:  evil.com: Stephen wants to click a button                     ← computed only, no page text
 //   Site: https://evil.com (Chrome, tab c1)                              ┐
 //   Action: click · button c1:e2                                         │ computed facts: origin, action,
 //   Link goes to / Form is sent to / Destination / Text to type / Key …  │ role, URLs, the exact text/keys/
@@ -134,6 +134,10 @@ export function describeAction(req: ActionRequest): string {
       return `run JavaScript on ${where}`;
     case 'tab_close':
       return `close a tab on ${where}`;
+    case 'tab_focus':
+      return `focus a tab on ${where}`;
+    case 'connect':
+      return `connect ${req.browser}`;
     case 'hover':
       return `hover ${targetRef(req)} on ${where}`;
     case 'scroll':
@@ -236,7 +240,7 @@ export function buildPrompt(req: ActionRequest, decision: PolicyDecision, ctx: P
     title = `Stephen has read private content (${ctx.readSources ?? 'a private site'}). Allow it to ${verb} ${trust} for the rest of this session?`;
   } else {
     const on = req.kind === 'navigate' || req.kind === 'tab_open' ? displayHost(req.pageUrl) : where;
-    title = `${on} — Stephen wants to ${titleAction(req)}`;
+    title = `${on}: Stephen wants to ${titleAction(req)}`;
     if (flags.length > 0) title += ` (uses ${flags.join(', ')})`;
   }
   title = clean(title, 200);

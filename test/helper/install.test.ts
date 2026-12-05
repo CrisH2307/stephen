@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { helperDoctorChecks, type HelperDoctorDeps } from '../../src/helper/doctor.js';
 import {
   HELPER_FRAMEWORKS,
+  HELPER_QUIT_WAIT_MS,
   HELPER_SOURCES,
   type HelperInstallPlan,
   type InstallHelperDeps,
@@ -245,6 +246,12 @@ describe('install-helper SDK fallback (#248)', () => {
   });
 });
 
+describe('install-helper waits for the old app to quit (#607)', () => {
+  it('waits longer than Quit, which may give its listener 3 s to stop (#592)', () => {
+    expect(HELPER_QUIT_WAIT_MS).toBeGreaterThanOrEqual(3_000 + 1_000);
+  });
+});
+
 describe('helper/VERSION', () => {
   it('the helper version is one semver line', () => {
     expect(readHelperVersion(helperSourceDir())).toMatch(/^\d+\.\d+\.\d+$/);
@@ -424,7 +431,12 @@ describe('doctor: helper lines', () => {
   it('issue #205: Accessibility (media keys) from hello.postEvents: ✓, ✗ with the Settings path', async () => {
     const hello = (postEvents: boolean) => doctorDeps({ files: [exe, sock], probe: async () => ({ running: true, hello: { type: 'hello', version: '1', inputMonitoring: true, postEvents } }) });
     expect((await helperDoctorChecks('/h', hello(true))).at(-1)).toMatchObject({ ok: true, label: 'Accessibility granted to Stephen Helper (media keys)', detail: 'yes' });
-    expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Accessibility') });
+    expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({
+      ok: false,
+      blocking: true, // #577
+      detail: 'no, so voice pause and stop do not work',
+      fix: expect.stringContaining('Privacy & Security › Accessibility'),
+    });
   });
 
   it('running without Input Monitoring → ✗ with the Settings path; not running → info line', async () => {
@@ -432,6 +444,7 @@ describe('doctor: helper lines', () => {
     expect(denied.at(-2)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Input Monitoring') });
     const stopped = await helperDoctorChecks('/h', doctorDeps({ files: [exe] }));
     expect(stopped.at(-1)).toMatchObject({ ok: true, info: true, label: 'Stephen Helper running' });
+    expect(stopped.at(-1)!.detail).toContain('Input Monitoring and Accessibility can only be checked while it runs'); // #577: never claims it is off
   });
 
   it('#248: the default SDK lacks SwiftUIMacros → names the SDK used instead, or what to install', async () => {

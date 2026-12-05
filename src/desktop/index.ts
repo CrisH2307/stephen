@@ -22,7 +22,6 @@ import { wrapUntrusted } from '../safety/index.js';
 import { clean, redactUrl } from '../safety/text.js';
 import type { Hub } from '../server/hub.js';
 import { openPage, TabOpenFailed, type OpenedPage } from '../server/tab-reuse.js';
-import type { ServerDeps } from '../server/index.js';
 import { NoticeError, okResult, safeUrl, toErrorResult } from '../server/util.js';
 import type { Page } from 'puppeteer-core';
 import type { ActionRequest, AuditEntry, BrowserName, ConfirmOutcome, ConfirmPrompt } from '../types.js';
@@ -30,13 +29,13 @@ import { appVerdict, hardBlockCategory, type AppVerdict, type ResolvedApp } from
 import { BROWSER_LABEL, browserAppCandidates, findBrowserApp } from './browsers.js';
 import { parseDesktopConfig, type DesktopConfig } from './config.js';
 import { readBundleId, resolveApp } from './resolve.js';
-import { BIN, defaultDesktopDeps, execErrorText, queryStatus, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
+import { BIN, defaultDesktopDeps, execErrorText, hubDesktopDeps, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
 import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type RedirectSignal } from './url.js';
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
 import { appSocketFor } from '../safety/app-confirm.js';
 import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
-import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
+import { CAPPED_NOTE, controlPlayer, MAX_VOLUME, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
 export { parseDesktopConfig, type DesktopConfig } from './config.js';
 export type { DesktopDeps } from './system.js';
@@ -68,14 +67,10 @@ const intentArg = z
 
 const ASK_USER = 'Do not try to reach it another way (another app, a URL scheme or a browser tool); ask the user to do it themselves.';
 
-/** Server deps may carry desktop fakes (tests). */
-type ServerDepsWithDesktop = ServerDeps & { desktop?: Partial<DesktopDeps> };
-
 export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], deps?: Partial<DesktopDeps>): void {
   const dcfg = parseDesktopConfig((hub.cfg as Partial<HubConfig>).desktop ?? {});
   if (!dcfg.enabled) return;
-  const injected = deps ?? (hub.deps as ServerDepsWithDesktop).desktop ?? {};
-  const desktop = new Desktop(hub, { ...defaultDesktopDeps(), ...injected }, dcfg);
+  const desktop = new Desktop(hub, deps ? { ...defaultDesktopDeps(), ...deps } : hubDesktopDeps(hub), dcfg);
 
   function tool<S extends ZodRawShapeCompat>(
     name: string,
@@ -157,7 +152,8 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     'Play / pause / toggle / next / previous for the music that is on, in ONE call. Without `player` it controls, in this order: ' +
       'the YouTube Music tab in Zen or Chrome, else a YouTube video tab (through the browser safety checks, like play_media), ' +
       'else Spotify or Apple Music if that app is already running (it never opens one; for "pause", only a playing one). ' +
-      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked.',
+      'Use this instead of pressing keys in the tab yourself. It says honestly when there is nothing to control. Refused while the Mac is locked. ' +
+      'Use toggle only when the user asks to toggle. Never call toggle to retry a play or pause.',
     {
       action: z.enum(MEDIA_ACTIONS).describe('play, pause, toggle (play/pause), next or previous.'),
       player: z.enum(PLAYERS).optional().describe('Only when the user names the app: "Spotify" or "Music" (Apple Music). Leave out for YouTube Music / YouTube / whatever is playing.'),
@@ -170,10 +166,10 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
   tool(
     'volume',
     'Change the volume',
-    "Changes the Mac's output volume: set to a level (0–100), up or down by a step (default 10), mute or unmute. Refused while the Mac is locked.",
+    `Changes the Mac's output volume: set to a level (0 to 100), up or down by a step (default 10), mute or unmute. Stephen goes up to ${MAX_VOLUME}% only. Refused while the Mac is locked.`,
     {
       action: z.enum(VOLUME_ACTIONS).describe('set, up, down, mute or unmute.'),
-      level: z.number().int().min(0).max(100).optional().describe('For set: the level 0–100 (required). For up/down: the step (default 10).'),
+      level: z.number().int().min(0).max(100).optional().describe(`For set: the level 0 to 100 (required; at most ${MAX_VOLUME} is applied). For up/down: the step (default 10).`),
       intent: intentArg,
     },
     ACT,
@@ -215,20 +211,10 @@ export class Desktop {
   /** Refuses (and audits) when the screen is locked or its state is unknown. Returns the status it read. */
   async assertUnlocked(tool: string, intent: string, args: Record<string, unknown>): Promise<DesktopStatus> {
     const s = await queryStatus(this.deps);
-    if (s.locked === false) return s;
-    const locked = s.locked === true;
-    await this.audit({
-      tool,
-      args,
-      outcome: 'denied',
-      error: locked ? 'screen locked' : 'screen lock state unknown',
-      intent: clean(intent, 200),
-    });
-    throw new NoticeError(
-      locked
-        ? 'Your Mac is locked — Stephen does not open apps or pages while the screen is locked. Nothing was done; ask the user to unlock it first.'
-        : 'Stephen could not tell whether your Mac\'s screen is locked, and it never acts on a locked Mac, so nothing was done. Ask the user to check (desktop_status shows what Stephen sees).',
-    );
+    const no = refusalFor(s.locked);
+    if (!no) return s;
+    await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
+    throw new NoticeError(no.line);
   }
 
   /** The gate request used for rate limiting and the decision audit of open_app (no URL, so only the rate limit applies). */
@@ -358,7 +344,7 @@ export class Desktop {
       const st = await setVolume(this.deps, action, level);
       await this.audit({ tool, args: { ...args, result: st }, outcome: 'ok', intent: clean(intent, 200) });
       const now = st.muted ? 'muted' : st.volume !== null ? `at ${st.volume}%` : 'changed';
-      return okResult(`Volume is now ${now}.`);
+      return okResult(`Volume is now ${now}.${st.capped ? ` ${CAPPED_NOTE}` : ''}`);
     } catch (e) {
       const msg = execErrorText(e) || errorMessage(e);
       await this.audit({ tool, args, outcome: 'error', error: msg, intent: clean(intent, 200) });
@@ -413,6 +399,11 @@ export class Desktop {
         await this.audit({ tool, args: { ...args, via: 'media_key' }, outcome: 'ok', intent: clean(intent, 200) });
         const key = action === 'next' || action === 'previous' ? action : 'play/pause';
         return okResult(`Pressed the Mac's ${key} media key (the app playing sound reacts: Zen, YouTube, Spotify or Music).`);
+      }
+      // The helper's fixed "play" refusals (src/voice/helper-link.ts MAKING_SOUND, CANNOT_TELL): a plain answer.
+      if (k.reason.endsWith('so nothing was pressed.')) {
+        await this.audit({ tool, args: { ...args, via: 'media_key', pressed: false }, outcome: 'ok', intent: clean(intent, 200) });
+        return okResult(k.reason);
       }
       tabNote += `; the media key didn't work either (${k.reason})`;
     }
@@ -677,16 +668,16 @@ export function appPrompt(
   const why: Record<keyof typeof CONFIRM_WHY, string> = {
     unlisted: "This app is not on Stephen's allow-list.",
     'non-standard-location':
-      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications — check that it is the app you expect.',
-    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned — check that it is the app you expect.',
+      'This app claims the bundle id of an app Stephen normally opens without asking, but it is not in /Applications or /System/Applications. Check that it is the app you expect.',
+    'bad-signature': 'Its code signature did not verify, so the app may have been modified or is unsigned. Check that it is the app you expect.',
   };
   return {
-    title: `Stephen wants to open «${name}» (bundle id ${app.bundleId})`,
+    title: `Stephen wants to open the app «${name}» (${app.bundleId})`,
     body: [
       `App: ${clean(app.realPath, 300)}`,
       `Bundle id: ${app.bundleId}`,
       `Code signature: ${sig.ok ? 'valid' : `NOT verified (${clean(sig.detail, 200)})`}`,
-      `${why[rule]} Opening it only launches it or brings it to the front — Stephen cannot click or type in it.`,
+      `${why[rule]} Opening it only launches it or brings it to the front. Stephen cannot click or type in it.`,
       `Claude says (unverified): «${clean(intent, 300)}»`,
       `To allow it without asking next time, add "${app.bundleId}" to desktop.allowedApps in Stephen's config.json.`,
     ].join('\n'),
@@ -725,7 +716,7 @@ export function everydayPrompt(browser: BrowserName, href: string, agent: boolea
 
 export function httpPrompt(href: string, host: string, intent: string): ConfirmPrompt {
   return {
-    title: `Stephen wants to open an insecure (http://) page on ${clean(host, 120)}`,
+    title: `Stephen wants to open a page on ${clean(host, 120)} that is not secure (http)`,
     body: [
       `Address: ${clean(href, 500)}`,
       'http:// pages are not encrypted: anyone on the network can read or change them. Prefer the https:// address when the site has one.',

@@ -16,6 +16,7 @@ import { isPaymentFrame } from '../safety/classify.js';
 import type {
   ElementInfo,
   FindMatch,
+  FindResult,
   PageEngine,
   ReadTextResult,
   Ref,
@@ -35,6 +36,7 @@ import {
   renderContext,
   renderNode,
   safeRole,
+  STOPPED_EARLY,
   truncateText,
   type FindCandidate,
   type OutLine,
@@ -88,7 +90,8 @@ interface ReadBudget {
   chars: number;
   /** Epoch ms after which no more frames are walked. */
   until: number;
-  cut: WalkCut;
+  /** 'root': the page itself was judged hidden, so nothing was read (shown as STOPPED_EARLY). */
+  cut: WalkCut | 'root';
 }
 
 function readBudget(maxChars: number): ReadBudget {
@@ -105,8 +108,10 @@ function sliceMs(b: ReadBudget): number {
   return Math.max(50, Math.min(WALK_SLICE_MS, left));
 }
 
-function noteCut(b: ReadBudget, c: unknown): void {
-  if (!b.cut && (c === 'chars' || c === 'time' || c === 'nodes')) b.cut = c;
+/** A child frame with a hidden root is just a hidden subtree of the page, so only the top frame's 'root' counts. */
+function noteCut(b: ReadBudget, c: unknown, depth: number): void {
+  if (c === 'root' && depth > 0) return;
+  if (!b.cut && (c === 'chars' || c === 'time' || c === 'nodes' || c === 'root')) b.cut = c;
 }
 
 function isBlank(url: string): boolean {
@@ -179,7 +184,7 @@ async function walkFrame(
     timeMs: timeMs || 50,
   });
   const res = r.value;
-  noteCut(b, res.cut);
+  noteCut(b, res.cut, depth);
   const lines: OutLine[] = [];
   let hidden = Number.isSafeInteger(res.hidden) && res.hidden > 0 ? res.hidden : 0;
   const push = (l: OutLine): void => {
@@ -188,7 +193,7 @@ async function walkFrame(
   };
   for (const nd of Array.isArray(res.nodes) ? res.nodes : []) {
     if (b.chars <= 0) {
-      noteCut(b, 'chars');
+      noteCut(b, 'chars', depth);
       break;
     }
     if (!nd || typeof nd !== 'object') continue;
@@ -257,8 +262,8 @@ async function snapshot(page: Page, tab: TabId, opts: SnapshotOptions): Promise<
         lines: walk.lines,
         hidden: walk.hidden,
         maxChars: opts.maxChars,
-        cut: budget.cut,
-        emptyHint:
+        cut: budget.cut === 'root' ? '' : budget.cut,
+        emptyHint: budget.cut === 'root' ? `(${STOPPED_EARLY})` :
           opts.filter === 'interactive'
             ? '(no interactive elements visible — try filter "all", scroll, or read_text)'
             : '(nothing visible)',
@@ -301,7 +306,7 @@ async function collectFind(
   if (!timeMs && depth > 0) return;
   const r = await rtx(frame, 'find', { query, limit, timeMs: timeMs || 50 });
   const res = r.value;
-  noteCut(b, res.cut);
+  noteCut(b, res.cut, depth);
   const k = frameIndex(page, frame);
   const base = order.n;
   const cands = (Array.isArray(res.cands) ? res.cands : []) as RtFindCand[];
@@ -341,13 +346,14 @@ async function collectFind(
   }
 }
 
-async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindMatch[]> {
+async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindResult> {
   if (!query.trim()) throw new HubError('INVALID_ARG', 'find needs a non-empty query.');
   const max = Math.max(1, Math.min(200, Math.floor(maxResults) || 15));
   return withTimeout(
     retryNav(async () => {
       const cands: FCand[] = [];
-      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, readBudget(Infinity));
+      const budget = readBudget(Infinity);
+      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, budget);
       const ranked = rankCandidates(query, cands, max);
       // Assign refs per frame for the chosen candidates.
       const byFrame = new Map<Frame, FCand[]>();
@@ -370,7 +376,7 @@ async function find(page: Page, tab: TabId, query: string, maxResults: number): 
         if (!n) continue;
         out.push({ ref: makeRef(tab, r.cand.k, n), role: r.cand.role, name: cleanText(r.cand.name, 200), context: r.cand.context });
       }
-      return out;
+      return budget.cut ? Object.assign(out, { stoppedEarly: true as const }) : out;
     }),
     DEFAULT_TIMEOUT_MS,
     'find',
@@ -383,7 +389,7 @@ async function frameText(page: Page, frame: Frame, rootN: number, depth: number,
   const timeMs = sliceMs(b);
   if (depth > 0 && (!timeMs || b.chars <= 0)) return [];
   const r = await rtx(frame, 'readText', { rootN, maxChars: Math.max(1, b.chars), timeMs: timeMs || 50 });
-  noteCut(b, r.value.cut);
+  noteCut(b, r.value.cut, depth);
   const lines: string[] = [];
   const push = (t: string): void => {
     lines.push(t);
@@ -391,7 +397,7 @@ async function frameText(page: Page, frame: Frame, rootN: number, depth: number,
   };
   for (const it of Array.isArray(r.value.items) ? r.value.items : []) {
     if (b.chars <= 0) {
-      noteCut(b, 'chars');
+      noteCut(b, 'chars', depth);
       break;
     }
     if (typeof it === 'string') {
@@ -431,12 +437,14 @@ async function readText(page: Page, opts: { scope?: Ref; maxChars: number }): Pr
         throw opts.scope ? remapStale(e, opts.scope) : e;
       }
       const full = lines.join('\n');
-      const tooBig = budget.cut === 'time' || budget.cut === 'nodes';
-      const note = tooBig
+      const early = budget.cut === 'time' || budget.cut === 'nodes' || budget.cut === 'root';
+      const note = budget.cut === 'root'
+        ? `\n[${STOPPED_EARLY}]`
+        : early
         ? '\n[page too large: stopped reading part-way — use read_text with a scope ref, or find]'
         : `\n[truncated at ${opts.maxChars} chars — use read_text with a scope ref, or find]`;
       const t = truncateText(full, Math.max(0, opts.maxChars - note.length));
-      const truncated = t.truncated || tooBig;
+      const truncated = t.truncated || early;
       return {
         text: truncated ? t.text + note : t.text,
         url: page.url(),

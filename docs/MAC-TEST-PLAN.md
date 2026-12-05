@@ -380,7 +380,7 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
 - [ ] `[hands]` **11.6.7** Do: open Conversations (⌘2), search, and read a chat. Open Jobs (⌘4), start a job, press Stop, press Open output folder.
   See: Conversations is one list by day. A click on a row shows the reply and its actions; "Refused: …" lines show even on a closed row. In Jobs, Stop moves the job to Earlier as Stopped. Open output folder opens it.
 - [ ] `[hands]` **11.6.8** Do: open a site with Stephen, then open Activity (⌘3). Click a line.
-  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "stopped by you". The click opens that chat in Conversations. On a mail site, no button labels show.
+  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "Stopped by you". A finished one says "Done", the same word as Jobs and Conversations. The click opens that chat in Conversations. On a mail site, no button labels show.
 
 ## 12. UI v3.2 (chat thread, Home chat, sidebar motion, spacing)
 Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
@@ -558,7 +558,7 @@ Give a few real commands first (see the start of section 13).
 
 ### 14.8 Last: the key listener off (do this at the end)
 - [ ] `[hands]` **14.38** Do: in System Settings, Privacy & Security, Input Monitoring, turn off Stephen Helper. Quit and reopen Stephen Helper when macOS asks. In the Stephen window click the mic button on Home, say "what time is it", press Esc in the Ask box.
-  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: click to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
+  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
 
 Send back: the output of `node dist/cli.js doctor` (the Claude Code line), `node dist/cli.js latency --days 1`, and any box you could not tick.
 
@@ -701,7 +701,7 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. Ha
 - [ ] `[hands]` **18.7** Do: say "start a job to find 5 internships". Open Jobs (⌘4) while it runs.
   See: the intro "Long tasks Stephen runs in the background. Each summary is written by the job: check it before you rely on it." The job is under Running (open), with a line like "Started 2:10 PM · 3 min · $0.12 spent", the word Running and a Stop button.
 - [ ] `[hands]` **18.8** Do: press Stop. Then open the row.
-  See: the job moves into the closed "Earlier (N)" accordion; open it and the row says Stopped with no Stop button. The open row shows "Summary, written by the job" (when there is one), the turns and "Open output folder". There is no separate footer line.
+  See: the job moves into the closed "Earlier (N)" accordion; open it and the row says Stopped with no Stop button. The open row shows "Summary, written by the job" (when there is one), "Name: <the job id>" and "Open output folder". No turn count. There is no separate footer line.
 - [ ] `[hands]` **18.9** Do: start a job that fails (for example stop the network, or wait for a timeout). Open Jobs.
   See: a "Failed" group, open, above Earlier, with the word Failed (or "Failed, timed out"). It is never inside the accordion. No Stop button on it.
 
@@ -712,11 +712,11 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. As
 a gated action you Deny (for example a click on a sign-in page), and one that fails (for example "open the page
 http://localhost:1").
 - [ ] `[hands]` **19.1** Do: open Conversations (⌘2). Read the page from the top.
-  See: the line "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. Day groups of rows: what you said as the title, a line like "Stephen app · 2:10 PM · 3 steps · 1 refused", and a status word (Done, Refused, Failed or Stopped).
-- [ ] `[hands]` **19.2** Do: look at the denied command's row and the failed command's row without clicking them.
-  See: `[DEV REVIEW]` closed, each still shows its "Refused: …" or "Tried …, it failed" lines, in the same words as before. The plain "what time is it" row shows no step lines while closed.
-- [ ] `[hands]` **19.3** Do: click a row. Click it again. Then press Tab until a row is focused and press Space.
-  See: the row opens and shows the reply and every step, in order; the chevron turns. The second click closes it. Space opens the focused row.
+  See: the line "The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. One row per chat: its name on the left and when it last changed on the right ("5 minutes ago", "Yesterday"), newest first. No day headings, status words or step lines.
+- [ ] `[hands]` **19.2** Do: click the denied command's row.
+  See: `[DEV REVIEW]` Home opens that chat. Every message shows, with its "Refused: …" line in the same words as before.
+- [ ] `[hands]` **19.3** Do: go back to Conversations. Press Tab until a row is focused and press Space.
+  See: Space opens the focused row on Home, like a click.
 - [ ] `[hands]` **19.4** Do: click Refused, then Failed, then All. Then type a word from one reply in the search field.
   See: Refused shows only rows with a refused step; Failed only rows that failed or have a failed step; All shows every row. The search keeps only matching rows, with any chip.
 - [ ] `[hands]` **19.5** Do: scroll to the bottom (with more than one page of history). Click Load older. Open the toolbar ⋯ menu.
@@ -732,26 +732,26 @@ http://localhost:1").
 
 Send back: any box you could not tick, with its id.
 
-## 20. ADR-007 v2: resume, "Open in chat" (branch `feat/conv-resume-v2`)
+## 20. ADR-007 v2: resume, "Open in chat" (amended by #548: opening shows the chat, your first Send continues it)
 Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen with the window open and history on
 (`history.retentionDays` 1 or more). From the window, ask "read my latest email" (allow what it asks), then a
 follow-up like "who sent it?". Then say one wake-word command, for example "Hey Stephen, what time is it".
 - [ ] `[hands]` **20.1** Do: open Conversations (⌘2) and click the email row to open it. Then open a row of an old command from before this build (no conversation id), if you have one.
   See: the open email row has an "Open in chat" button under its steps. A closed row has none. An old row without a conversation id has none.
 - [ ] `[hands]` **20.2** Do: click "Open in chat". Wait 30 seconds without typing.
-  See: `[DEV REVIEW]` Home opens with an empty chat and the line "Continuing an earlier chat. Your next message goes with it." with Cancel above the composer. The Ask box shows "Continuing an earlier chat". Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
+  See: `[DEV REVIEW]` Home opens with the whole earlier chat: your messages, Stephen's replies and their steps. No Try again on any of it. The Ask box shows the same chat. Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
 - [ ] `[hands]` **20.3** Do: type "what did that email say about the deadline?" on Home and send it.
-  See: `[DEV REVIEW]` the line goes away. Stephen answers using the earlier chat (it knows which email you mean). In Conversations the new row says only what you typed, not the earlier turns.
+  See: `[DEV REVIEW]` Stephen answers using the earlier chat (it knows which email you mean). Send one more message: it is an ordinary follow-up. In Conversations the new row says only what you typed, not the earlier turns.
 - [ ] `[hands]` **20.4** Do: right after 20.3, ask Stephen in the same chat to open a new site with something in the address, for example "search the web for that deadline".
   See: `[DEV REVIEW]` it asks before it sends anything to another site ("Needs your OK"), even though this new chat read nothing yet. Press Deny. The step line says Refused.
 - [ ] `[hands]` **20.5** Do: in the old chat (before resuming), allow Stephen to visit a site when asked (for example "open example.com/news" and Allow). Then open that row in Conversations, click "Open in chat", and ask to open the same page again.
   See: `[DEV REVIEW]` it asks again. An Allow from the old chat does not carry over.
 - [ ] `[hands]` **20.6** Do: click "Open in chat" on a row, then say "Hey Stephen, what time is it" (or press F5 and ask). Then type a message on Home.
-  See: the voice command is answered as a normal command. The "Continuing an earlier chat" line goes away when it starts. The typed message after it is an ordinary new chat (Stephen does not know the earlier chat).
-- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then click Cancel on Home and type a message. Do it again but press New chat (⌘N) instead of Cancel.
-  See: the line goes away each time and the message is an ordinary chat.
-- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row and wait 10 minutes without sending anything.
-  See: the line goes away by itself. A message after that is an ordinary chat.
+  See: the voice command starts a new chat on Home and is answered as a normal command. The typed message after it is an ordinary chat (Stephen does not know the earlier chat).
+- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then press New chat (⌘N) and type a message.
+  See: the earlier chat leaves Home and the message is an ordinary chat.
+- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row, wait 11 minutes without sending anything, then send a message from the Ask box.
+  See: it still continues the earlier chat: only your Send arms it, so there is no timer to run out.
 - [ ] `[hands]` **20.9** Do: open the row of the wake-word command from the setup, click "Open in chat", and type "what did I ask?".
   See: Stephen knows that turn and answers it as something said by the wake word earlier, without acting on it again.
 - [ ] `[hands]` **20.10** Do: press ⌘K and look through the actions and conversation rows.
@@ -802,16 +802,16 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen wit
 small file in the jobs inbox, then ask "start a job to write a short poem about rain" and allow the dialog. Let it
 finish. Start a second job, "start a job to write a long story about snow", and leave it running.
 - [ ] `[hands]` **22.1** Do: open Jobs (⌘4) and look at the running job's row.
-  See: `[DEV REVIEW]` "Edit request" is there but off (greyed, clicking does nothing), with the line "Stop the job first to change its request." under the row. Stop is next to it.
+  See: `[DEV REVIEW]` the running row has Stop and no "Edit request" button.
 - [ ] `[hands]` **22.2** Do: click Stop on the running job. When it says Stopped, look at its row again.
-  See: "Edit request" is on now, and the "Stop the job first" line is gone.
+  See: "Edit request" is there now, and Stop is gone.
 - [ ] `[hands]` **22.3** Do: on the finished poem job, click "Edit request".
   See: an editor opens with the old request prefilled ("write a short poem about rain"), a line that this starts a new job and that nothing starts until you allow it, and Continue and Cancel. Under the field, a counter "N of 440 characters". Cancel closes it. Nothing is sent.
   Then paste a long text (more than 440 characters) into the field. See: the counter turns red and Continue is off. Delete text until the counter is 440 or less: Continue is on again. (#269)
 - [ ] `[hands]` **22.4** Do: click "Edit request" again, change it to "write a short poem about rain in French" and click Continue. Read the dialog, then click Deny.
   See: `[DEV REVIEW]` the same "Stephen: start a background job?" dialog as a new job, with every field: "Edited job, from <old job id>.", the Task (it quotes "Earlier request (a record)" and then your edit), "Folder: a new folder in <your jobs folder>, next to the old one. Its name is shown when the job starts.", "Input files: a copy of the old job folder ... symlinks are skipped", Budgets, Web: off, Model. After Deny: a note "Okay, I didn't start it." No new row, no new folder in Stephen Jobs. The dialog names no version and nothing ending in `-v2`.
 - [ ] `[hands]` **22.5** Do: do 22.4 again and click Allow this time.
-  See: `[DEV REVIEW]` a new row appears (Waiting, then Running) with "Version 2 of 2", and the line "Job started: <id ending in -v2>" at the top. Opening the row shows "Job <id>". The old poem row shows "Version 1 of 2" and its summary is unchanged. In Finder, the new folder `...-v2` has a copy of the old folder's files; the old folder's files are unchanged (same dates).
+  See: `[DEV REVIEW]` a new row appears (Waiting, then Running) with "Version 2 of 2", and the line "Started the edited job. Its name is <id ending in -v2>." at the top. Opening the row shows "Name: <id>". While it runs, the row has Stop and no Edit request. The old poem row shows "Version 1 of 2" and its summary is unchanged. In Finder, the new folder `...-v2` has a copy of the old folder's files; the old folder's files are unchanged (same dates).
 - [ ] `[hands]` **22.6** Do: before 22.5, in Terminal make a symlink in the old poem folder: `ln -s ~/Documents "<old job folder>/docs-link"`. Then do 22.5.
   See: `[DEV REVIEW]` the new `-v2` folder has no `docs-link` and none of your Documents. The old folder still has the link.
 - [ ] `[hands]` **22.7** Do: edit a job whose request did not say "with web" while the old job had web on (or just check the dialog of 22.4).

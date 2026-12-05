@@ -1,4 +1,4 @@
-# "Hey Stephen" — the voice listener
+# "Hey Stephen": the voice listener
 
 `stephen listen` lets you say **"Hey Stephen, open YouTube"** (or "Yo Stephen…", "OK Stephen…", or just
 "Stephen, …"), or **hold Fn+Option** while you say "open YouTube"
@@ -74,18 +74,18 @@ Listening for "hey stephen"…
   within `voice.followUpWindowSec` (default **180 s**, max 1800) of the previous command's END (reply spoken or
   shown) resumes the previous Claude session (`claude -p --resume <session_id>`, the id from the previous run's JSON
   result), and the status line says `Working… (follow-up)`. Nothing extra is spoken.
-  The conversation ends — and the next command starts fresh — when the window expired, the previous run errored or
+  The conversation ends (and the next command starts fresh) when the window expired, the previous run errored or
   was cancelled, or you pressed **Esc** or said **"Stephen stop"** (even while Stephen is idle). `0` turns
   follow-ups off: every command is a fresh session, exactly as in phase 1.
 
   **The invariant: Claude's memory and the safety gate's memory live and die together.** Each command is a new
-  `claude -p`, and each one starts a new Stephen server. The gate's memory — which private pages were read (that
-  taints later sends to other sites) and which destinations you approved after that — used to live only in that
+  `claude -p`, and each one starts a new Stephen server. The gate's memory (which private pages were read, since reading one
+  taints later sends to other sites, and which destinations you approved after that) used to live only in that
   server. Resuming Claude while the new server started from nothing let data read in command 1 leave in command 2
   without a prompt (review #3 finding 1). Now every server of a conversation is started with
   `serve --session-state <home>/voice/conversation-state.json`: it loads what the earlier servers saw, and writes
   every new private read or approval to that file (atomically, 0600) **before** the page text or the approved
-  action goes back to Claude — if it can't, the server stops instead. When a conversation ends, the listener
+  action goes back to Claude. If it can't, the server stops instead. When a conversation ends, the listener
   deletes that file and forgets the session id before the next `claude` starts. The session id and end time are
   kept in `<home>/voice/conversation.json` (0600), so `stephen listen --text` follow-ups work across runs too.
 - **Warm Claude (phase 3, `voice.warm`, on by default).** The live listener keeps ONE long-lived
@@ -255,7 +255,7 @@ node dist/cli.js eval --only routes   # just one category or case id
 Runs each request in `src/eval/cases.ts` through the real `claude -p` with Stephen's exact voice lock-down and
 persona (with a made-up "about me": 100 Simcoe St N, Oshawa), but Stephen's tools are served by
 `serve --dry-run --record` (`src/eval/dry-server.ts`): same tool names and schemas, every call recorded, a neutral
-fake result back — **nothing opens, plays or changes on the Mac**. Each case is scored (`src/eval/score.ts`: the
+fake result back. **Nothing opens, plays or changes on the Mac**. Each case is scored (`src/eval/score.ts`: the
 right tool calls in order, no asking back when a guess is fine, no typing into pages for things Stephen can't do
 yet), a ✓/✗ line is printed per case (failures show what it did and said), and the report is saved to
 `<home>/eval/<time>/report.json`. Each case is one Claude run on your plan. Add your own real requests to
@@ -355,11 +355,11 @@ turns all of this off: "remember …" then goes to Claude like any other command
   away from charlie pool"). Claude works out what was meant (One Call Away by Charlie Puth) and uses the corrected
   names in tool calls; if it really can't tell, it goes with its best guess and says so (1.8).
 - **Playing music or a video** = `announce` ("Bet, playing One Call Away by Charlie Puth"), then **one**
-  `play_media` call (docs/DESKTOP.md) — never a hand-made search-and-click.
+  `play_media` call (docs/DESKTOP.md), never a hand-made search-and-click.
 - **Don't give up early.** If an approach fails (not a safety refusal), try the next fitting tool once (find or
-  snapshot, then click, in a tab Stephen opened). Never say "I can't click" — the browser tools can. If it still
+  snapshot, then click, in a tab Stephen opened). Never say "I can't click". The browser tools can. If it still
   fails, say briefly what happened and what the user can do.
-- **Tone:** a chill Gen-Z friend — casual, warm, quick ("bet", "got you", "say less", "on it"); never "certainly"
+- **Tone:** a chill Gen-Z friend: casual, warm, quick ("bet", "got you", "say less", "on it"); never "certainly"
   or "I'd be happy to"; never mocks the user. Anything about safety (a refusal, a blocked site, a confirmation the
   user declined or still has to answer) is said plainly and seriously, without slang. The macOS confirmation
   dialogs keep their plain wording.
@@ -374,12 +374,12 @@ turns all of this off: "remember …" then goes to Claude like any other command
 ## Model
 
 `voice.claudeModel` defaults to **`"sonnet"`** (the owner's choice after testing, 2026-10-31; `"haiku"` is faster but less smart) (`claude --model haiku`; Claude Code 2.1.316 lists `sonnet`, `opus`,
-`haiku`, `fable` as aliases for the latest model of each family — haiku resolved to `claude-haiku-5-5` here).
+`haiku`, `fable` as aliases for the latest model of each family; haiku resolved to `claude-haiku-5-5` here).
 `"sonnet"`, `"opus"` or a full model name work too, and `"default"` drops `--model` (Claude Code's own default).
 
 | | haiku | sonnet (default) |
 |---|---|---|
-| Speed | fastest per turn — a voice command is 2–3 short turns, so this is most of the win | slower per turn (time to first token and output speed) |
+| Speed | fastest per turn: a voice command is 2 to 3 short turns, so this is most of the win | slower per turn (time to first token and output speed) |
 | Quality | fine for one-shot commands with good tool descriptions: "play X", "open Y", "what's on my screen" | better judgement on long or ambiguous requests, multi-step browser work, and guessing badly misheard names |
 | Cost | lowest | higher |
 
@@ -389,7 +389,7 @@ If Stephen picks the wrong song for a badly misheard request, or gives up on mul
 ## Where the time goes
 
 Every finished command prints one line, e.g.
-`claude: 4.3 s (start-up + MCP 1.1 s, model 2.6 s in 3 turns, tools + overhead 0.6 s)` — wall time of `claude -p`,
+`claude: 4.3 s (start-up + MCP 1.1 s, model 2.6 s in 3 turns, tools + overhead 0.6 s)`: wall time of `claude -p`,
 split with Claude Code's own `duration_ms` / `duration_api_ms`. Run a few commands on the Mac to see the real split.
 
 With the warm runner (phase 3) the line says how the process was used, and keeps the same split so the two can be
@@ -406,23 +406,23 @@ API, so no model quota and no model latency; `dist/cli.js serve --confirm dialog
 | Step | Here | Notes |
 |---|---|---|
 | `claude --version` (process start) | 11 ms | the binary itself starts fast |
-| `stephen serve` start → MCP `initialize` answered | 420–500 ms | almost all module loading (`stephen --help` takes the same); `tools/list` +10 ms |
-| spawn → first model request | 3.1–3.4 s | ~2.8 s of it is this sandbox's proxy CA download/retries and an account check (`/v1/me`) — not present on a Mac; the rest is Claude Code start-up + MCP connect (the first request already lists Stephen's tools, so the server start is on the critical path) |
+| `stephen serve` start → MCP `initialize` answered | 420 to 500 ms | almost all module loading (`stephen --help` takes the same); `tools/list` +10 ms |
+| spawn → first model request | 3.1 to 3.4 s | ~2.8 s of it is this sandbox's proxy CA download/retries and an account check (`/v1/me`), not present on a Mac; the rest is Claude Code start-up + MCP connect (the first request already lists Stephen's tools, so the server start is on the critical path) |
 | browser attach | 0 | play_media never attaches: unattached it uses `open -a`; attached it reuses the connection |
-| each tool call (MCP round trip, cheap tool) | 30–100 ms | |
+| each tool call (MCP round trip, cheap tool) | 30 to 100 ms | |
 | model turns | 3 for "play X" (announce → play_media → final reply) | each re-sends ~42 KB (system prompt 7.7 KB + 29 tool schemas 27 KB) with `--no-chrome`; 75 KB without it |
-| final reply → process exit | 300–600 ms | |
+| final reply → process exit | 300 to 600 ms | |
 | play_media's YouTube search | not measurable here (YouTube blocked) | capped at 4 s; typically a few hundred ms on home broadband |
 
-**Before (owner's 10–20 s):** default model (sonnet-class), and the model searched and clicked by hand: open the
-search page → snapshot (a large result back into context) → click → check, i.e. 5–6 turns, ~2–3 s each, plus
-start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4–6 s on the Mac.
+**Before (owner's 10 to 20 s):** default model (sonnet-class), and the model searched and clicked by hand: open the
+search page → snapshot (a large result back into context) → click → check, i.e. 5 to 6 turns, ~2 to 3 s each, plus
+start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4 to 6 s on the Mac.
 
 **Further big wins (proposed, not built):**
 1. **Pre-warm on wake.** Built in phase 3 (`voice.warm`, above): measured on Linux, it saves about 1.5 s per
    command (2 s with the exit wait) and most of the p90 of follow-ups (docs/ADR-003-long-lived-claude.md).
 2. **Fold the announce into play_media** (or let the model call announce and play_media in one response): one
-   model turn less (~0.7–1.5 s).
+   model turn less (~0.7 to 1.5 s).
 3. **A voice tool profile.** `serve --voice` could register only the tools voice needs (open_app, open_url,
    play_media, desktop_status, announce, tab/find/click basics): ~27 KB of schemas → ~8 KB per turn, faster
    time to first token on every turn.
@@ -431,7 +431,7 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4�
    `claude -p --input-format stream-json`, not the Agent SDK: no API key): no per-command start-up, the browser stays
    attached, and the prompt cache stays warm.
 6. **A local fast path for "play …"** that calls play_media without the model when the transcript is clearly a play
-   request — fastest (~1 s), but loses the model's correction of misheard names; maybe only above an ASR
+   request (fastest, ~1 s), but loses the model's correction of misheard names; maybe only above an ASR
    confidence threshold.
 
 ## Privacy
@@ -478,8 +478,8 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4�
 
 | Key | Default | |
 |---|---|---|
-| `wakePhrases` | `["hey stephen", "yo stephen", "ok stephen", "stephen"]` | 1–4 plain English words each (up to 8 phrases). Tokenized at start-up from the model's own `bpe.model`; "Stephen"/"Steven" and "ok"/"okay" spellings are added because they sound the same. The first one is shown in status lines |
-| `wakePhrase` | — | The old single-phrase form, still accepted: `"wakePhrase": "hey stephen"` = `"wakePhrases": ["hey stephen"]`. Set one or the other, not both |
+| `wakePhrases` | `["hey stephen", "yo stephen", "ok stephen", "stephen"]` | 1 to 4 plain English words each (up to 8 phrases). Tokenized at start-up from the model's own `bpe.model`; "Stephen"/"Steven" and "ok"/"okay" spellings are added because they sound the same. The first one is shown in status lines |
+| `wakePhrase` | - | The old single-phrase form, still accepted: `"wakePhrase": "hey stephen"` = `"wakePhrases": ["hey stephen"]`. Set one or the other, not both |
 | `bareWakeThreshold` | `0.35` | Keyword-spotter threshold for one-word wake phrases (bare "Stephen"); see [Wake phrases](#wake-phrases-phase-16) |
 | `stopPhrase` | `"stephen stop"` | Cancels the running command or the reply |
 | `device` | system input | Index or part of the name (`--list-devices`) |
@@ -516,7 +516,7 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4�
    YouTube". Whisper heard "Hey Stepping…", so nothing was sent to Claude.
 3. **Busy rules.** While Claude is working, "Hey Stephen" cancels the command (it never starts a new one). While
    Stephen is speaking its reply, the wake word is ignored, so Stephen's own voice can't trigger it.
-4. **The cooldown** (`cooldownSec`, default 20 s; only without Stephen Helper — with it, the wake word is ignored
+4. **The cooldown** (`cooldownSec`, default 20 s; only without Stephen Helper; with it, the wake word is ignored
    whenever the Mac is playing sound instead, and push-to-talk needs no wake word at all). The busy rules end when the reply ends, but a video or page
    Stephen just opened keeps talking. If it says "Hey Stephen, open …", nothing in the audio tells it apart from
    you. So after every command that reached Claude, the wake word is ignored for 20 s. Press **Enter** in the
@@ -553,16 +553,16 @@ in…", unrelated speech), 2 lone "Stephen, stop" and 2 push-to-talk "Open YouTu
 | False wakes (14 non-wake clips) | 0 | 1 (rejected by `verifyWake`) |
 | Commands sent to Claude correctly | 6/6 | 6/6 |
 | False commands | 0 | 0 |
-| "Stephen stop" detected | 2/2 | — |
+| "Stephen stop" detected | 2/2 | - |
 
 Speech-to-text on the audio after the wake word (6 commands, 16 words):
 
 | Model | Download | Word accuracy | ASR time per command |
 |---|---|---|---|
-| **whisper-tiny.en** (phase-1 default) | 118 MB | 16/16 | 0.3–0.7 s |
-| whisper-base.en | 209 MB | 16/16 | 0.5–0.8 s |
-| moonshine-base | 251 MB | 15/16 ("you tube") | 0.2–0.3 s |
-| moonshine-tiny | 108 MB | 14/16 ("you tube", "you jube") | 0.1–0.2 s |
+| **whisper-tiny.en** (phase-1 default) | 118 MB | 16/16 | 0.3 to 0.7 s |
+| whisper-base.en | 209 MB | 16/16 | 0.5 to 0.8 s |
+| moonshine-base | 251 MB | 15/16 ("you tube") | 0.2 to 0.3 s |
+| moonshine-tiny | 108 MB | 14/16 ("you tube", "you jube") | 0.1 to 0.2 s |
 
 At SNR 5 dB, every model got only about half the commands right. Use a closer or better microphone rather than
 a bigger model. After you stop talking, Stephen waits 0.8 s of silence plus about 0.4 s of ASR before Claude
@@ -580,7 +580,7 @@ Stephen, open Spotify", "OK Stephen, search YouTube for lo-fi beats", "Stephen, 
 Weeknd", "…Shape of You by Ed Sheeran", "…what's on my screen?", "…Levitating by Dua Lipa".
 Voices: *native* = Piper amy (US), alan (UK, slowed), ryan (US, 1.2× fast), Kokoro am_adam (fast) and
 bf_isabella (slow); *accented* = six VCTK speakers with Indian, Scottish, Irish and South-African accents at
-0.85–1.15× speed; *foreign* = the Vietnamese, Spanish, Hindi and German Piper voices reading the English text (an
+0.85 to 1.15× speed; *foreign* = the Vietnamese, Spanish, Hindi and German Piper voices reading the English text (an
 extreme accent: often hard to understand for a person too, reported separately). Noisy = white noise, café babble
 or synthetic music at 10 dB SNR (one of the three per clip). Scoring: word accuracy after lower-casing and
 punctuation removal; "Steven" = "Stephen", "Weekend" = "Weeknd", "lo-fi"/"lofi" and "Pooth" = "Puth" (how it is
@@ -588,23 +588,23 @@ said) count as right. "Cmds" = clips where every word after the wake word is rig
 
 | Model | Download | Native clean | Accented clean | Noisy | All but foreign (cmds) | Foreign | s per 4 s here | est. Mac |
 |---|---|---|---|---|---|---|---|---|
-| **whisper-small.en** (default) | 636 MB | 97.3 % | **77.4 %** | **82.9 %** | **84.7 %** (106/176) | 31 % | 1.50 | 0.3–0.5 s |
-| parakeet-tdt-0.6b-v3 (not added: multilingual) | 487 MB | 96.3 % | 75.4 % | 77.7 % | 81.3 % (92/176) | 31 % | 0.51 | 0.1–0.2 s |
-| parakeet-tdt-0.6b-v2 | 482 MB | 97.3 % | 73.2 % | 77.5 % | 80.8 % (81/176) | 21 % | 0.48 | 0.1–0.2 s |
+| **whisper-small.en** (default) | 636 MB | 97.3 % | **77.4 %** | **82.9 %** | **84.7 %** (106/176) | 31 % | 1.50 | 0.3 to 0.5 s |
+| parakeet-tdt-0.6b-v3 (not added: multilingual) | 487 MB | 96.3 % | 75.4 % | 77.7 % | 81.3 % (92/176) | 31 % | 0.51 | 0.1 to 0.2 s |
+| parakeet-tdt-0.6b-v2 | 482 MB | 97.3 % | 73.2 % | 77.5 % | 80.8 % (81/176) | 21 % | 0.48 | 0.1 to 0.2 s |
 | zipformer-gigaspeech (not added) | 311 MB | 91.5 % | 69.2 % | 76.7 % | 78.0 % (67/176) | 27 % | 0.14 | < 0.1 s |
-| whisper-base.en | 209 MB | 94.9 % | 70.3 % | 72.7 % | 77.1 % (79/176) | 24 % | 0.53 | 0.1–0.2 s |
+| whisper-base.en | 209 MB | 94.9 % | 70.3 % | 72.7 % | 77.1 % (79/176) | 24 % | 0.53 | 0.1 to 0.2 s |
 | moonshine-base | 251 MB | 98.0 % | 65.5 % | 72.0 % | 76.1 % (90/176) | 17 % | 0.28 | < 0.1 s |
 | moonshine-base-v2 | 111 MB | **98.3 %** | 63.8 % | 71.3 % | 75.4 % (87/176) | 13 % | 0.42 | 0.1 s |
-| whisper-distil-small.en (not added) | 454 MB | 91.5 % | 69.2 % | 70.9 % | 75.1 % (55/176) | 25 % | 0.84 | 0.2–0.3 s |
-| canary-180m-flash (not added) | 154 MB | 85.1 % | 70.1 % | 71.8 % | 74.3 % (59/176) | 25 % | 0.63 | 0.1–0.2 s |
+| whisper-distil-small.en (not added) | 454 MB | 91.5 % | 69.2 % | 70.9 % | 75.1 % (55/176) | 25 % | 0.84 | 0.2 to 0.3 s |
+| canary-180m-flash (not added) | 154 MB | 85.1 % | 70.1 % | 71.8 % | 74.3 % (59/176) | 25 % | 0.63 | 0.1 to 0.2 s |
 | whisper-tiny.en (old default) | 118 MB | 91.2 % | 67.2 % | 63.8 % | 71.0 % (73/176) | 14 % | 0.32 | < 0.1 s |
 | moonshine-tiny | 108 MB | 91.9 % | 60.2 % | 59.5 % | 67.0 % (57/176) | 20 % | 0.15 | < 0.1 s |
 | parakeet-tdt_ctc-110m (not added) | 104 MB | 77.6 % | 55.9 % | 58.6 % | 62.2 % (48/176) | 20 % | 0.13 | < 0.1 s |
 | sense-voice int8 (not added) | 166 MB | 70.5 % | 46.6 % | 54.5 % | 56.0 % (27/176) | 17 % | 0.24 | < 0.1 s |
 
 "s per 4 s here" is the median time to transcribe a 4 s command on this 2-vCPU Linux box (p90 is about 25 %
-higher). **Assumption:** an Apple Silicon Mac runs these 3–5× faster (and Stephen gives the recognizer half the
-cores, 2–4 threads, there), so whisper-small.en's 1.5 s here is about 0.3–0.5 s on the Mac — inside the 1.5 s
+higher). **Assumption:** an Apple Silicon Mac runs these 3 to 5× faster (and Stephen gives the recognizer half the
+cores, 2 to 4 threads, there), so whisper-small.en's 1.5 s here is about 0.3 to 0.5 s on the Mac, inside the 1.5 s
 budget for a 4 s command. Whisper decodes word by word, so a long command takes longer than a short one.
 
 **Why whisper-small.en.** It is the most accurate on accented and noisy speech, which is the owner's problem, and
@@ -669,7 +669,7 @@ fired a wake on the clip):
 | "Stephen, …" (45 / 45) | 0 / 0 | **39 / 36** | 42 / 38 | 38 / 32 | 29 / 24 |
 | "Stephen, stop" → stop (15 / 15) | 11 / 9 | **11 / 9** | 11 / 10 | 11 / 9 | 11 / 9 |
 | Negatives that woke the spotter (180 / 180) | 2 / 6 | 33 / 33 | 37 / 36 | 29 / 33 | 22 / 20 |
-| Wakes in 180 s of music + babble (no wake word) | — | 0 | 0 | 0 | 0 |
+| Wakes in 180 s of music + babble (no wake word) | - | 0 | 0 | 0 | 0 |
 
 The negatives are 12 sentences per voice: "Stephanie said…", "Hey Steve, open YouTube", "Tell Steve the meeting
 moved to Monday", "Even so…", "Seven eleven…", "Hey, step in…", "It felt like heaven…", "Stefan and Stella…",
@@ -757,11 +757,11 @@ tool.
 |---|---|---|
 | `tts` | `"auto"` | `auto`, `elevenlabs`, `kokoro` or `say` |
 | `elevenlabs.voiceId` | `"YEBbZ0itqHW31uoXSBns"` | any voice in your ElevenLabs "My Voices" |
-| `elevenlabs.modelId` | `"eleven_flash_v2_5"` | Flash v2.5 has the lowest latency (~75–100 ms) and costs half as much per character as `eleven_multilingual_v2`. `eleven_turbo_v2_5` is deprecated |
+| `elevenlabs.modelId` | `"eleven_flash_v2_5"` | Flash v2.5 has the lowest latency (~75 to 100 ms) and costs half as much per character as `eleven_multilingual_v2`. `eleven_turbo_v2_5` is deprecated |
 | `elevenlabs.timeoutSec` | `8` | then the next voice is used |
-| `elevenlabs.apiKeyFile` | — | see above |
-| `kokoro.speaker` | `"am_michael"` | `af`, `af_bella`, `af_nicole`, `af_sarah`, `af_sky`, `am_adam`, `am_michael` (US), `bf_emma`, `bf_isabella`, `bm_george`, `bm_lewis` (UK), or 0–10 |
-| `kokoro.speed` | `1.0` | 0.5–2 |
+| `elevenlabs.apiKeyFile` | - | see above |
+| `kokoro.speaker` | `"am_michael"` | `af`, `af_bella`, `af_nicole`, `af_sarah`, `af_sky`, `am_adam`, `am_michael` (US), `bf_emma`, `bf_isabella`, `bm_george`, `bm_lewis` (UK), or 0 to 10 |
+| `kokoro.speed` | `1.0` | 0.5 to 2 |
 | `voice` / `rate` | system | `say` voice and words per minute |
 
 ### Privacy
@@ -793,8 +793,8 @@ log (`tool: "announce"`, the text, the voice used). A normal Claude Code session
 
 ### Measured here (Linux, 2 shared vCPU)
 
-Kokoro int8: about 1.7 s to load the model, then 6–11 s to synthesize a 10-word sentence (3.2–3.6 s of audio,
-real-time factor 1.7–3.5 depending on load). That is too slow for this box. Apple Silicon should be several
+Kokoro int8: about 1.7 s to load the model, then 6 to 11 s to synthesize a 10-word sentence (3.2 to 3.6 s of audio,
+real-time factor 1.7 to 3.5 depending on load). That is too slow for this box. Apple Silicon should be several
 times faster; check on the Mac before relying on it. ElevenLabs, `afplay`, `say` and the Keychain can't be tested
 here; they are covered by fakes.
 

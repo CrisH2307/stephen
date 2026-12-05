@@ -64,7 +64,7 @@ func appRequestOnce(
   DispatchQueue.global(qos: .userInitiated).async {
     let answer = { (m: AppMessage) in DispatchQueue.main.async { done(m) } }
     guard let data = try? JSONEncoder().encode(req) else {
-      return answer(AppMessage(localError: "could not encode the request", id: req.id))
+      return answer(AppMessage(localError: REQUEST_ENCODE_FAILED, id: req.id))
     }
     let r = connectAppSocket(path)
     guard r.fd >= 0 else { return answer(AppMessage(localError: STEPHEN_NOT_RUNNING, id: req.id)) }
@@ -75,7 +75,8 @@ func appRequestOnce(
     var off = 0
     while off < out.count {
       let n = out.withUnsafeBytes { Darwin.write(r.fd, $0.baseAddress! + off, out.count - off) }
-      if n <= 0 { return answer(AppMessage(localError: "could not send the request", id: req.id)) }
+      if n < 0 && errno == EINTR { continue }
+      if n <= 0 { return answer(AppMessage(localError: REQUEST_SEND_FAILED, id: req.id)) }
       off += n
     }
     var framer = LineFramer(maxBytes: APP_MAX_LINE_BYTES)
@@ -83,7 +84,7 @@ func appRequestOnce(
     while true {
       let n = buf.withUnsafeMutableBytes { Darwin.read(r.fd, $0.baseAddress!, $0.count) }
       if n < 0 && errno == EINTR { continue }
-      if n <= 0 { return answer(AppMessage(localError: n < 0 ? "timed out" : "Stephen closed the connection", id: req.id)) }
+      if n <= 0 { return answer(AppMessage(localError: n < 0 ? REQUEST_TIMED_OUT : REQUEST_CONNECTION_CLOSED, id: req.id)) }
       for line in framer.push(buf[0..<n]) {
         if let m = try? JSONDecoder().decode(AppMessage.self, from: Data(line.utf8)), m.id == req.id { return answer(m) }
       }
@@ -98,6 +99,10 @@ let SPEED_FAILED = "Couldn't load the speed report right now."
 /// A full sentence, so `plainFailure` shows it as is on every menu and doctor request.
 let STEPHEN_NOT_RUNNING = "Stephen isn't running. Press Start."
 let DOCTOR_FAILED = "Couldn't run the doctor checks right now."
+let REQUEST_ENCODE_FAILED = "Stephen Helper couldn't build the request. Try again."
+let REQUEST_SEND_FAILED = "Couldn't reach Stephen. Try again."
+let REQUEST_TIMED_OUT = "Stephen didn't answer in time. Try again."
+let REQUEST_CONNECTION_CLOSED = "Stephen ended the request before it answered. Try again."
 let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."
 let LISTEN_START_FAILED = "Couldn't start Stephen right now. Try again in a moment."
 let REPORT_RUN_FAILED = "Couldn't make the problem report right now."
@@ -142,9 +147,43 @@ func doctorText(_ msg: AppMessage) -> String {
   return out.joined(separator: "\n")
 }
 
+/** #591: shown in the menu and the window after the restarts gave up. Exit codes go to helper.log only. */
+let LISTEN_GAVE_UP = "Stephen stopped several times in a row, so it's off for now. Press Start to try again. If it stops again, use Report a problem."
+/** A run this long was healthy, so its exit starts the quick-exit count again. */
+let LISTEN_HEALTHY_SECONDS = 60.0
+
+/**
+ * #592: SIGTERM, then SIGKILL if `pid` is still `stephen listen` after `grace` s. Blocks: Quit exits right after, and
+ * delayed timers don't fire after exit. SIGTERM, not SIGINT: that path stops Claude's group and removes the lock.
+ */
+func terminateListener(_ pid: pid_t, grace: Double = 3) {
+  kill(pid, SIGTERM)
+  let end = Date().addingTimeInterval(grace)
+  while isStephenListen(pid) && Date() < end { usleep(50_000) }
+  if isStephenListen(pid) { kill(pid, SIGKILL) }
+}
+
+enum AfterExit: Equatable {
+  case stay
+  case restart(after: Double)
+  case giveUp
+}
+
+/**
+ * #591, the restart rule (docs/design/LISTENER-RESTART.md). `asked`: Stop or Quit ended it. `otherAnswers`: app.sock
+ * answers someone else (a Terminal listener). `quickExits`: quick exits in a row before this one. The exit code is not
+ * an input: a drained event loop exits 0 too. Pure.
+ */
+func afterListenerExit(asked: Bool, otherAnswers: Bool, ranSeconds: Double, quickExits: Int) -> (AfterExit, quickExits: Int) {
+  if asked || otherAnswers { return (.stay, 0) }
+  let q = ranSeconds < LISTEN_HEALTHY_SECONDS ? quickExits + 1 : 0
+  if q >= 4 { return (.giveUp, q) }
+  return (.restart(after: q <= 1 ? 1 : q == 2 ? 2 : 4), q)
+}
+
 enum ListenerStatus: Equatable {
   case stopped
-  /** Started by this helper; app.sock isn't up yet. */
+  /** Started by this helper and app.sock isn't up yet, or a restart is waiting. */
   case starting
   /** app.sock answers. `fromApp`: the listener this helper started (only that one can be stopped from the app). */
   case running(fromApp: Bool)
@@ -152,7 +191,7 @@ enum ListenerStatus: Equatable {
 
 /**
  * Starts and stops `stephen listen` (ROADMAP P2) and sends the control requests. Main thread only; owned by main.swift,
- * not by the window, so a listener started here keeps running when the window closes (and even when the helper quits).
+ * not by the window, so a listener started here keeps running when the window closes. Quit stops it (stopForQuit).
  *
  *  - One owner: start does nothing while app.sock answers (a listener runs, from here or from Terminal) or while our
  *    child is still starting. The child's pid goes to <home>/run/listen.pid; app.sock's peer pid (LOCAL_PEERPID) equal
@@ -165,15 +204,22 @@ enum ListenerStatus: Equatable {
  *  - Stop: SIGINT (idle: "Bye."; busy: cancels the command), SIGINT again after 3 s, SIGKILL after 10 s. The delayed
  *    signals go only if that pid's command line is still `<node> <…/dist/cli.js> listen` (REVIEW-9 R9-8: a pid
  *    reused in between is left alone).
+ *  - Restart (#591): any exit of our child that Stop or Quit did not ask for restarts it, by afterListenerExit.
  */
 final class StephenControl: ObservableObject {
   @Published private(set) var listener: ListenerStatus = .stopped
+  /** The restarts gave up (#591): the menu and window show LISTEN_GAVE_UP until Start. */
+  @Published private(set) var gaveUp = false
   /** Last lines of listen.log while watchLog(true). */
   @Published private(set) var logLines: [String] = []
 
   let home: String
   private let log: (String) -> Void
   private var child: Process? = nil
+  private var childStarted = Date()
+  private var stopAsked = false
+  private var quickExits = 0
+  private var pendingRestart: DispatchWorkItem? = nil
   private var logTimer: DispatchSourceTimer? = nil
   private var logOffset: UInt64 = 0
   private var logPartial = ""
@@ -202,7 +248,8 @@ final class StephenControl: ObservableObject {
   func refresh() {
     if let peer = appSocketPeerPid(appSocketPath) {
       listener = .running(fromApp: peer == recordedPid() || peer == child?.processIdentifier)
-    } else if child?.isRunning == true {
+      if gaveUp { gaveUp = false }
+    } else if child?.isRunning == true || pendingRestart != nil {
       listener = .starting
     } else {
       listener = .stopped
@@ -243,9 +290,16 @@ final class StephenControl: ObservableObject {
     refresh()
     if case .running = listener { return done("Stephen is already running.") }
     if listener == .starting { return done(nil) }
+    quickExits = 0
+    gaveUp = false
+    done(launch())
+  }
+
+  /** Run `stephen listen` as our child. nil when started, else why not. */
+  private func launch() -> String? {
     guard let info = readLaunchInfo() else {
       log("start: \(launchInfoPath) is missing or unsafe")
-      return done(LAUNCH_INFO_MISSING)
+      return LAUNCH_INFO_MISSING
     }
     try? makePrivateDir(home + "/logs")
     let fm = FileManager.default
@@ -256,7 +310,7 @@ final class StephenControl: ObservableObject {
     let fd = Darwin.open(logPath, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0o600)
     guard fd >= 0 else {
       log("start: couldn't open \(logPath): \(String(cString: strerror(errno)))")
-      return done(LISTEN_START_FAILED)
+      return LISTEN_START_FAILED
     }
     let out = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     let p = Process()
@@ -273,43 +327,81 @@ final class StephenControl: ObservableObject {
     p.terminationHandler = { [weak self] proc in
       let code = proc.terminationStatus
       DispatchQueue.main.async {
-        if let path = self?.pidPath { try? FileManager.default.removeItem(atPath: path) }
-        self?.log("stephen listen exited (\(code))")
-        self?.refresh()
+        guard let self = self else { return }
+        try? FileManager.default.removeItem(atPath: self.pidPath)
+        self.log("stephen listen exited (\(code))")
+        if proc === self.child { self.childExited() } else { self.refresh() }
       }
     }
     do {
       try p.run()
     } catch {
       log("start: couldn't run stephen listen: \(error.localizedDescription)")
-      return done(LISTEN_START_FAILED)
+      return LISTEN_START_FAILED
     }
     try? out.close()  // the child has its own copy
     child = p
+    childStarted = Date()
+    stopAsked = false
     _ = fm.createFile(atPath: pidPath, contents: Data("\(p.processIdentifier)\n".utf8), attributes: [.posixPermissions: 0o600])
     log("started stephen listen, pid \(p.processIdentifier)")
     listener = .starting
     poll(seconds: 60) { $0 != .starting }
     onStart?()
-    done(nil)
+    return nil
+  }
+
+  private func childExited() {
+    let ran = Date().timeIntervalSince(childStarted)
+    let (next, q) = afterListenerExit(
+      asked: stopAsked, otherAnswers: appSocketPeerPid(appSocketPath) != nil, ranSeconds: ran, quickExits: quickExits)
+    quickExits = q
+    switch next {
+    case .stay: break
+    case .giveUp:
+      log("stephen listen exited \(q) times in a row within \(Int(LISTEN_HEALTHY_SECONDS)) s; not restarting")
+      gaveUp = true
+    case .restart(let wait):
+      log("restarting stephen listen in \(Int(wait)) s (quick exits: \(q))")
+      let work = DispatchWorkItem { [weak self] in self?.restartNow() }
+      pendingRestart = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
+    }
+    refresh()
+  }
+
+  private func restartNow() {
+    pendingRestart = nil
+    // A Terminal listener started during the wait: ours would only exit with ALREADY_LISTENING and look like a crash.
+    if appSocketPeerPid(appSocketPath) != nil {
+      log("not restarting: another stephen listen answers")
+      quickExits = 0
+      return refresh()
+    }
+    if let why = launch() {
+      log("restart failed: \(why)")
+      gaveUp = true
+      refresh()
+    }
   }
 
   /** Stop the listener this helper started. `done(nil)` when asked to stop, else why not. */
   func stop(_ done: (String?) -> Void) {
-    var target: pid_t? = nil
-    if let peer = appSocketPeerPid(appSocketPath) {
-      guard peer == recordedPid() || peer == child?.processIdentifier else {
-        return done("This Stephen was started in Terminal. Stop it there with Ctrl-C.")
-      }
-      target = peer
-    } else if let c = child, c.isRunning {
-      target = c.processIdentifier
+    if let work = pendingRestart {
+      work.cancel()
+      pendingRestart = nil
+      log("restart cancelled by Stop")
+      refresh()
+      return done(nil)
     }
-    guard let pid = target else {
+    let own = ownListener()
+    if own.terminal { return done("This Stephen was started in Terminal. Stop it there with Ctrl-C.") }
+    guard let pid = own.pid else {
       refresh()
       return done("Stephen isn't running.")
     }
     log("stopping stephen listen, pid \(pid)")
+    if pid == child?.processIdentifier { stopAsked = true }
     kill(pid, SIGINT)
     let alive = { isStephenListen(pid) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if alive() { kill(pid, SIGINT) } }
@@ -321,6 +413,26 @@ final class StephenControl: ObservableObject {
     }
     poll(seconds: 12) { $0 == .stopped }
     done(nil)
+  }
+
+  /** #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. */
+  func stopForQuit() {
+    pendingRestart?.cancel()
+    pendingRestart = nil
+    guard let pid = ownListener().pid else { return }
+    stopAsked = true
+    log("quit: stopping stephen listen, pid \(pid)")
+    terminateListener(pid)
+  }
+
+  /** The listener this helper started, if one runs. `terminal`: app.sock answers a listener started elsewhere. */
+  private func ownListener() -> (pid: pid_t?, terminal: Bool) {
+    if let peer = appSocketPeerPid(appSocketPath) {
+      let ours = peer == recordedPid() || peer == child?.processIdentifier
+      return (ours ? peer : nil, !ours)
+    }
+    if let c = child, c.isRunning { return (c.processIdentifier, false) }
+    return (nil, false)
   }
 
   // MARK: control requests (need a running listener)

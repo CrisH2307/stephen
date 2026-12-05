@@ -9,6 +9,8 @@ import { HubError } from '../../src/errors.js';
 import { decideConnect } from '../../src/server/connect.js';
 import { identityDiff } from '../../src/server/hub.js';
 import type { ElementInfo } from '../../src/types.js';
+import { LOCKED_LINE } from '../../src/desktop/system.js';
+import { standardMac } from '../desktop/fakes.js';
 import { FakePage, allow, deferred, deny, element, setup, textOf, tick } from './fakes.js';
 
 vi.mock('../../src/safety/index.js', () => import('./safety-mock.js'));
@@ -75,7 +77,7 @@ describe('#5 browser_connect cannot escalate to the real profile', () => {
     expect(textOf(res)).toMatch(/declined/);
     expect(h.manager.connectCalls).toEqual([]);
     expect(h.confirmer.prompts).toHaveLength(1);
-    expect(h.confirmer.prompts[0]!.title).toMatch(/REAL profile/);
+    expect(h.confirmer.prompts[0]!.title).toMatch(/your everyday (Chrome|Zen) profile, where you are signed in/);
     expect(h.confirmer.prompts[0]!.body).toContain('Claude says (unverified): use my logins');
 
     h.confirmer.answer = 'approved';
@@ -559,5 +561,23 @@ describe('dialogs that open while an approval is pending', () => {
     expect(textOf(res)).toContain('A confirm dialog is open on z1');
     expect(h.engine.click).not.toHaveBeenCalled();
     expect(h.engine.describe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('tab_focus on a locked Mac (issue #555)', () => {
+  it('is refused with the plain line, audited, and the tab is not focused; unlocked it works', async () => {
+    const mac = standardMac();
+    mac.status.locked = true;
+    const h = await setup({ extraDeps: { desktop: mac.deps() } });
+    const focus = vi.spyOn(h.manager, 'focusTab');
+    const r = await h.call('tab_focus', { tab: 'z1' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(focus).not.toHaveBeenCalled();
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_focus', tab: 'z1', outcome: 'denied', error: 'screen locked' });
+
+    mac.status.locked = false;
+    expect((await h.call('tab_focus', { tab: 'z1' })).isError).toBeFalsy();
+    expect(focus).toHaveBeenCalledWith('z1');
   });
 });

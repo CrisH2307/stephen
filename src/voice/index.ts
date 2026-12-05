@@ -20,6 +20,7 @@ import { appControl } from '../app/control.js';
 import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
+import { writeDefaultBrowser } from '../app/browser.js';
 import { configFilePath, loadConfig } from '../config.js';
 import { HistoryConfigError, parseHistoryConfig, type HistoryConfig } from '../history/config.js';
 import { HistoryStore, localDate } from '../history/store.js';
@@ -33,6 +34,7 @@ import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
 import { DialogConfirmer } from '../safety/confirm.js';
 import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
+import { endLeftoverServes } from './leftover-serves.js';
 import { newServeInstance, serveLockPath, sweepServeLocks } from '../server/instance.js';
 import { commandFilePath, toolLogPath } from '../server/tool-log.js';
 import { buildReport, formatReport } from '../telemetry/cli.js';
@@ -43,7 +45,7 @@ import { defaultDesktopDeps } from '../desktop/system.js';
 import { listApps } from '../desktop/resolve.js';
 import { classify } from './grammar/classify.js';
 import { builtinLists } from './grammar/sites.js';
-import type { Confirmer } from '../types.js';
+import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
@@ -122,6 +124,7 @@ export interface ListenEnv {
     accounts?: Record<string, unknown>;
     jobs?: Record<string, unknown>;
     auditLogPath?: string;
+    defaultBrowser?: BrowserName;
     /** The owner's safety lists (T6: private fields hidden in audit.recent). Absent = the built-in lists only. */
     safety?: { blockedDomains: string[]; sensitiveDomains: string[] };
   };
@@ -193,6 +196,18 @@ async function connectHelper(env: ListenEnv, home: string): Promise<{ bridge: He
   return HelperBridge.connect(link);
 }
 
+/** 128 + the signal number, the exit code a shell reports for a process a signal ended. */
+export const TERMINATE_EXIT_CODE = { SIGTERM: 143, SIGHUP: 129 } as const;
+
+/**
+ * SIGTERM or SIGHUP: no second chance like Ctrl-C. Kill Claude first, because `exit` handlers cannot wait for it,
+ * then exit so the `exit` handler closes the sockets and removes the lock.
+ */
+export function terminateNow(signal: keyof typeof TERMINATE_EXIT_CODE, killClaude: () => void, exit: (code: number) => void): void {
+  killClaude();
+  exit(TERMINATE_EXIT_CODE[signal]);
+}
+
 /** Enter on a terminal stdin (line mode, so Ctrl-C still raises SIGINT). No-op when stdin isn't a terminal. */
 export function watchEnterKey(onEnter: () => void): () => void {
   const stdin = process.stdin;
@@ -251,6 +266,7 @@ interface LoadedVoice {
   jobs: JobsConfig;
   /** Raw "accounts" section (accounts.status). */
   accounts: unknown;
+  defaultBrowser: BrowserName;
   auditLogPath: string | null;
   /** The safety lists (built-in plus the owner's), for hiding private fields in audit.recent (T6). */
   lists: PolicyLists;
@@ -268,6 +284,7 @@ function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null
       app: parseAppConfig(c.app),
       jobs: parseJobsConfig(c.jobs),
       accounts: c.accounts ?? {},
+      defaultBrowser: c.defaultBrowser ?? 'zen',
       auditLogPath: c.auditLogPath ?? null,
       lists: compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] }),
     };
@@ -511,11 +528,16 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     const id = newServeInstance();
     return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead) };
   };
+  if (args.text === null && !args.dryRun) {
+    const ended = await endLeftoverServes(home);
+    if (ended) console.error(`[stephen] ended ${ended} command(s) a crashed listener left running`);
+  }
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
   // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
   const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
   const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
+  let defaultBrowser = loaded.defaultBrowser;
   const settings: ClaudeSettings = {
     claudePath: cfg.claudePath,
     maxTurns: cfg.maxTurns,
@@ -834,13 +856,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       history,
       audit,
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
-      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on() }),
+      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
       ...(jobManager && jobRouter ? { jobs: appJobs(jobManager, jobRouter) } : {}),
       speakReplies: loaded.app.speakReplies,
       setTalk: (c) => void talk.set(c),
       setModel: (c) => void modelStore.set(c),
+      setBrowser: (b) => {
+        writeDefaultBrowser(configPath, b);
+        defaultBrowser = b;
+      },
       // The owner's Settings switch (app.sock replay.set / replay.delete, issue #48 PR 2).
       ...(rec.recorder ? { replay: { set: (on: boolean) => writeReplaySwitch(configPath, on), deleteAll: () => rec.recorder!.deleteAll(), on: rec.on } } : {}),
       openWindow: () => (b?.openWindow() ? null : "Stephen Helper isn't connected to stephen listen"),
@@ -928,9 +954,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     phone?.closeSync();
     if (settings.personaFile) removePersonaFile(settings.personaFile);
   };
+  const killClaudeNow = () => {
+    claude?.killNow();
+    warm?.killNow();
+  };
+  const onSigterm = () => terminateNow('SIGTERM', killClaudeNow, (code) => process.exit(code));
+  const onSighup = () => terminateNow('SIGHUP', killClaudeNow, (code) => process.exit(code));
   const signals = env.signals ?? true;
   if (signals) {
     process.on('SIGINT', onSigint);
+    process.on('SIGTERM', onSigterm);
+    process.on('SIGHUP', onSighup);
     process.on('exit', onExit);
   }
   try {
@@ -1113,6 +1147,8 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     bridge?.close();
     if (signals) {
       process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+      process.off('SIGHUP', onSighup);
       process.off('exit', onExit);
     }
   }

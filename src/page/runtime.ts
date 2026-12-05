@@ -62,8 +62,11 @@ export interface RtSnapshotArgs {
   timeMs: number;
 }
 
-/** Why a walk stopped early: '' = it did not · 'chars' = output budget · 'time' = deadline · 'nodes' = node budget. */
-export type RtCut = '' | 'chars' | 'time' | 'nodes';
+/**
+ * Why a walk stopped early: '' = it did not · 'chars' = output budget · 'time' = deadline · 'nodes' = node budget ·
+ * 'root' = the whole page (body or html) was judged hidden, so nothing was read.
+ */
+export type RtCut = '' | 'chars' | 'time' | 'nodes' | 'root';
 
 export interface RtSnapshotResult {
   title: string;
@@ -397,9 +400,19 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     const sx = window.scrollX;
     const sy = window.scrollY;
     if (r.right + sx < 0 || r.bottom + sy < 0 || r.left + sx >= docW || r.top + sy >= docH) return 'subtree';
-    if (r.width === 0 || r.height === 0) return overflowClips(cs) ? 'subtree' : 'zero';
+    // ponytail: a zero-size clipping box other than body or html still hides positioned children whose containing
+    // block is outside it (here and in quickHidden); not seen on real pages yet.
+    if (r.width === 0 || r.height === 0) return overflowClips(cs) && !viewportOverflow(el) ? 'subtree' : 'zero';
     if (cs.visibility === 'hidden' || cs.visibility === 'collapse') return 'self';
     return '';
+  }
+  /** html's overflow, and body's while html's is visible, apply to the viewport, not their own box (R53: YouTube). */
+  function viewportOverflow(el: Element): boolean {
+    const de = document.documentElement;
+    if (el === de) return true;
+    if (el !== document.body || !de) return false;
+    const hs = css(de);
+    return hs.overflowX === 'visible' && hs.overflowY === 'visible';
   }
   /** Cheaper check used inside name computation. */
   function quickHidden(el: Element): boolean {
@@ -1058,6 +1071,12 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     else if ((b.nodes & 127) === 0 && Date.now() > b.until) b.cut = 'time';
     return b.cut !== '';
   }
+  /** A whole-page walk whose root is hidden would pass for an empty page: say so instead (R53). */
+  function hiddenRoot(root: Element | null, b: Budget): Element | null {
+    if (!root || hiddenState(root, 1) !== 'subtree') return root;
+    if (!b.cut) b.cut = 'root';
+    return null;
+  }
   /** Charge estimated output characters (a rendered line ≈ indent + role + name + ref + states). */
   function charge(b: Budget, n: number): void {
     b.chars += n;
@@ -1246,12 +1265,14 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       prune();
       root = document.body || document.documentElement;
     }
+    const b = budgetOf(a.maxChars, a.timeMs);
+    if (!a.rootN) root = hiddenRoot(root, b);
     const c: SnapCtx = {
       all: a.filter === 'all',
       redact: !!a.redactAll || PAYMENT_HERE,
       hidden: 0,
       root: root as Element,
-      b: budgetOf(a.maxChars, a.timeMs),
+      b,
     };
     snapBudget = c.b;
     const items: Item[] = [];
@@ -1346,7 +1367,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       for (const k of kids(el)) rec(k, nop, me);
       if (pushCtx) stack.pop();
     };
-    const root = document.body || document.documentElement;
+    const root = hiddenRoot(document.body || document.documentElement, b);
     if (root) rec(root, 1, -1);
     return { cands, iframes, cut: b.cut };
   }
@@ -1382,7 +1403,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     if (a.rootN) {
       root = lookup(a.rootN);
       if (!root) return { __err: ['STALE_REF', 'scope'] };
-    } else root = pickRoot();
+    } else root = hiddenRoot(document.body || document.documentElement, b) && pickRoot();
     const items: Array<string | number> = [];
     let line = '';
     const nl = (): void => {
