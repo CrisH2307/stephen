@@ -100,6 +100,7 @@ let MEMORY_KEEP_FAILED = "Couldn't keep that memory right now."
 let MEMORY_SUGGESTIONS_FAILED = "Couldn't update your memory suggestions right now."
 let SETTINGS_LOAD_FAILED = "Couldn't load your settings right now."
 let SETTINGS_SAVE_FAILED = "Couldn't save your settings right now."
+let BROWSER_SAVE_FAILED = "Couldn't save your browser choice right now."
 let RECORDINGS_DELETE_FAILED = "Couldn't delete your recordings right now."
 let ACCOUNTS_FAILED = "Couldn't check your accounts right now."
 let JOBS_STOP_FAILED = "Couldn't stop that job right now."
@@ -999,6 +1000,19 @@ final class AppModel: ObservableObject {
         done(nil)
       } else {
         done(plainFailure(msg.message, SETTINGS_SAVE_FAILED))
+      }
+    }
+  }
+
+  /** Settings > Connected and setup: the browser Stephen uses; `done(nil)` on success, else one plain sentence. */
+  func saveBrowser(_ browser: String, done: @escaping (String?) -> Void) {
+    request(AppRequest.browserSet(newId(), browser: browser)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type == "settings" {
+        self.configJSON = msg.config
+        done(nil)
+      } else {
+        done(plainFailure(msg.message, BROWSER_SAVE_FAILED))
       }
     }
   }

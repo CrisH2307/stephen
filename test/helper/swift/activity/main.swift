@@ -152,6 +152,15 @@ let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't fini
 check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
 check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
 
+// #576: the saved browser, the one request the picker sends, and its failure sentence.
+func cfg(_ json: String) -> AppJSON { return try! JSONDecoder().decode(AppJSON.self, from: Data(json.utf8)) }
+check(savedBrowser(cfg(#"{"defaultBrowser":"chrome"}"#)) == "chrome", "chrome saved")
+check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
+check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
+let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
+check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
+
 // #548 PR 3: Edit only on your saved message with a conv. Never a reply, a bubble typed now or a line with no conv.
 func line(_ json: String) -> HistoryEntry { return try! JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8)) }
 let saved = line(#"{"id":"h1","source":"voice-wake","said":"read my email","conv":"c1"}"#)

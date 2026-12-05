@@ -69,14 +69,12 @@ const RESPONSES: Record<string, string[]> = {
   // #548: opening an earlier chat on Home reads its branch view. Read only.
   'history.conversation': ['history', 'error'],
   'history.deleteVersion': ['ok', 'error'],
-  // Issue #575: the default browser. Window only; the Settings picker that sends it is #576.
+  // Issue #575: the default browser. Window only; sent by the "Browser Stephen uses" picker (#576).
   'browser.set': ['settings', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
 const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
-/** Request types the window does not send yet (the Settings browser picker is #576). */
-const NOT_IN_WINDOW_YET = ['browser.set'];
 /** Responses only the gate reads. */
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
@@ -333,12 +331,31 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   const window = ['AppWindow.swift', 'MainWindow.swift', 'HomeView.swift', 'Palette.swift', 'SettingsPage.swift', 'MemoryPage.swift'].map(read).join('\n');
 
   it('AppClient sends every request type and handles every response and push type', () => {
-    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t) && !NOT_IN_WINDOW_YET.includes(t));
+    const windowRequests = REQUEST_TYPES.filter((t) => !CLI_ONLY_REQUESTS.includes(t));
     const windowResponses = RESPONSE_TYPES.filter((t) => !GATE_ONLY_RESPONSES.includes(t));
     for (const t of [...windowRequests, ...windowResponses, ...PUSH_TYPES]) expect(client, t).toContain(`"${t}"`);
     expect(client).toContain('APP_MAX_LINE_BYTES = 256 * 1024');
     expect(client).toContain('APP_CHAT_MAX_CHARS = 2000');
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
+  });
+
+  it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
+    const settings = read('SettingsPage.swift');
+    const sheet = read('OnboardingSheet.swift');
+    expect(client).toContain('return AppRequest(id: id, type: "browser.set", browser: browser)');
+    expect(settings).toContain('Picker("Browser Stephen uses", selection: Binding(get: { pending ?? (offline ? "" : saved) }, set: { pick($0) }))');
+    // Offline or not loaded: nothing selected, no click, and the replay switch's sentence.
+    expect(settings).toContain('let offline = model.connection != .online || model.configJSON == nil');
+    expect(settings).toContain('.pickerStyle(.segmented).disabled(pending != nil || offline)');
+    expect(settings).toContain('Text("Zen").tag("zen")');
+    expect(settings).toContain('Text("Chrome").tag("chrome")');
+    // The saved value in plain words; a failure replaces it with one sentence.
+    expect(settings).toContain('problem ?? (offline ? "Start Stephen to change this." : "Stephen opens pages in \\(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."))');
+    expect(settings.match(/BrowserPicker\(model: model\)/g)).toHaveLength(1);
+    expect(sheet).toContain('BrowserSetupStep(model: model)');
+    expect(sheet).toContain('BrowserPicker(model: model)');
+    // Only the picker sends it.
+    expect([window, sheet].join('\n').match(/saveBrowser\(/g)).toHaveLength(1);
   });
 
   it('Settings > About > Speed (UI v4 step c: an accordion): sends latency.get and shows the report text verbatim', () => {
@@ -487,6 +504,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       ['saveTalk', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveModel', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveReplay', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
+      ['saveBrowser', 'BROWSER_SAVE_FAILED', "Couldn't save your browser choice right now."],
       ['deleteRecordings', 'RECORDINGS_DELETE_FAILED', "Couldn't delete your recordings right now."],
       ['refreshAccounts', 'ACCOUNTS_FAILED', "Couldn't check your accounts right now."],
       ['stopJob', 'JOBS_STOP_FAILED', "Couldn't stop that job right now."],

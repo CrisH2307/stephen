@@ -148,7 +148,7 @@ private struct MainWindowView: View {
     .onAppear { if !onboarded { showSetup = true } }
     .onChange(of: onboarded) { if !$0 { showSetup = true } }  // Settings, About: Run setup again
     .sheet(isPresented: $showSetup) {
-      OnboardingSheet(control: control, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
+      OnboardingSheet(control: control, model: model, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
         .stephenThemedBySettings()
     }
   }
