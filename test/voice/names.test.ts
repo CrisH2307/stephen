@@ -95,10 +95,15 @@ describe('correctNames', () => {
     expect(correctNames('email okafer about the page is', ['Okafor', 'Pages'], none)).toBe('email Okafor about the page is');
   });
 
-  // The last names sit one edit from words in the eval texts, so the guard is what keeps those texts unchanged.
-  const fake = [...fakeNames(2000), ...memory, ...buildNameList([...EVAL_MEMORY]), 'Canvaz', 'Weekenz', 'Stationz', 'Schooz', 'Spotifu', 'Musick'];
-  it.each([dict, undefined])('changes no eval command with 2,000 names (word list %s)', (words) => {
-    const changed = EVAL_CASES.map((c) => c.say).filter((say) => correctNames(say, fake, words) !== say);
+  const fake = [...fakeNames(2000), ...memory, ...buildNameList([...EVAL_MEMORY])];
+  // One edit from eval words that only the fixture list or the short list guards, so the guard is what is tested.
+  const near = ['Canvaz', 'Weekenz', 'Stationz', 'Schooz', 'Spotifu', 'Musick'];
+  // The default list is the real one on the Mac and none on Linux CI, so only the fixture run gets the near names.
+  it.each([
+    ['fixture', dict, [...fake, ...near]],
+    ['default', undefined, fake],
+  ] as const)('changes no eval command with 2,000 names (%s word list)', (_, words, list) => {
+    const changed = EVAL_CASES.map((c) => c.say).filter((say) => correctNames(say, list, words) !== say);
     expect(changed).toEqual([]);
   });
   it('takes under 5 ms per command with 2,000 names', () => {
