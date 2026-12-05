@@ -748,7 +748,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The icon changes in place, animated only without Reduce Motion, and VoiceOver names what a click does.
     expect(controls).toMatch(/\.contentTransition\(\.symbolEffect\(\.replace\)\)\s*\.stephenAnimation\(value: listening\)/);
     expect(controls).toContain('.accessibilityLabel(listening ? "Stop listening" : "Start listening")');
-    // The box keeps one field in both modes; Stop and Return end listening (stop() itself runs in activity/main.swift).
+    // The box keeps one field in both modes. Stop ends listening; Return ends only the box's own press (stop() runs in activity/main.swift).
     expect(box).toContain('case .chat, .listening:');
     expect(box).toContain('onMic: listening ? actions.stop : actions.micDown, listening: listening,');
     expect(box).toContain('onSubmit: listening ? { if box.micHeld { actions.stop() } } : send)');
