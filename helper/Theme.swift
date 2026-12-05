@@ -152,13 +152,15 @@ enum WindowMetrics {
 
 /// SF Pro only, SF Mono for numbers and ids. v4 roles: calmer titles, sentence-case section labels.
 enum TypeScale {
-  static let homeTitle = Font.system(size: 26, weight: .semibold, design: .default)
-  static let section = Font.system(size: 15, weight: .semibold)
-  static let body = Font.system(size: 15)
-  static let secondary = Font.system(size: 13)
-  static let sectionLabel = Font.system(size: 12, weight: .semibold)
-  static let eyebrow = Font.system(size: 12)
-  static let mono = Font.system(size: 13, design: .monospaced)
+  /// Points added to every size: 0 for Standard, 2 for Large (Settings > Appearance > Text size, set by ThemeStore).
+  static var bump: CGFloat = 0
+  static var homeTitle: Font { return Font.system(size: 26 + bump, weight: .semibold, design: .default) }
+  static var section: Font { return Font.system(size: 15 + bump, weight: .semibold) }
+  static var body: Font { return Font.system(size: 15 + bump) }
+  static var secondary: Font { return Font.system(size: 13 + bump) }
+  static var sectionLabel: Font { return Font.system(size: 12 + bump, weight: .semibold) }
+  static var eyebrow: Font { return Font.system(size: 12 + bump) }
+  static var mono: Font { return Font.system(size: 13 + bump, design: .monospaced) }
 }
 
 extension View {
