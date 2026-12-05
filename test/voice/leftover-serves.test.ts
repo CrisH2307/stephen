@@ -48,7 +48,7 @@ function sleeper(...argv: string[]): Promise<number> {
  * A Claude in its own group (detached, ignores SIGTERM so only SIGKILL ends it) whose child runs
  * `serve --instance <id>`. `launcherArgv`: run it under a parent with these args (a live `listen --text`).
  */
-async function leftoverGroup(id: string, launcherArgv: string[] | null = null): Promise<{ leader: number; serve: number }> {
+async function leftoverGroup(id: string, launcherArgv: string[] | null = null): Promise<{ leader: number; serve: number; exit: Promise<NodeJS.Signals | null> }> {
   const claude = `const c = require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(SLEEP)}, "serve", "--confirm", "app", "--instance", "${id}"], { stdio: "ignore" });
     process.on("SIGTERM", () => {}); console.log(process.pid + " " + c.pid); ${SLEEP}`;
   const script = launcherArgv
@@ -56,10 +56,11 @@ async function leftoverGroup(id: string, launcherArgv: string[] | null = null): 
     : claude;
   const c = spawn(process.execPath, ['-e', script, ...(launcherArgv ?? [])], { detached: launcherArgv === null, stdio: ['ignore', 'pipe', 'ignore'] });
   children.push(c);
+  const exit = new Promise<NodeJS.Signals | null>((r) => c.once('exit', (_code, signal) => r(signal)));
   const line = await new Promise<string>((r) => c.stdout!.once('data', (d) => r(String(d))));
   const [leader, serve] = line.trim().split(' ').map(Number) as [number, number];
   groups.push(leader);
-  return { leader, serve };
+  return { leader, serve, exit };
 }
 
 async function deadPid(): Promise<number> {
@@ -72,9 +73,11 @@ describe('endLeftoverServes', () => {
   it('a live leftover group is ended (SIGKILL after the grace) and its lock deleted', async () => {
     const home = newHome();
     const id = newServeInstance();
-    const { leader, serve } = await leftoverGroup(id);
+    const { leader, serve, exit } = await leftoverGroup(id);
     writeLock(home, id, serve);
     expect(await endLeftoverServes(home, 300)).toBe(1);
+    // We are the leader's parent: it stays a zombie (still in the group) until reaped. In real use init reaps it.
+    expect(await exit).toBe('SIGKILL');
     expect(groupAlive(leader)).toBe(false);
     expect(existsSync(serveLockPath(home, id))).toBe(false);
   });
