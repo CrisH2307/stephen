@@ -421,7 +421,7 @@ export async function setup(opts: SetupOptions = {}) {
   });
 
   const confirmer = new FakeConfirmer();
-  const deps: ServerDeps = {
+  const deps = {
     cfg,
     manager,
     engine,
@@ -429,8 +429,10 @@ export async function setup(opts: SetupOptions = {}) {
     confirmerFactory: () => confirmer,
     ...(opts.actionTimeoutMs !== undefined ? { actionTimeoutMs: opts.actionTimeoutMs } : {}),
     orphanWaitMs: opts.orphanWaitMs ?? 500, // fakes that hang forever must not stall the suite
+    // tab_focus reads the lock state through the desktop deps: never the real Mac's in a test.
+    desktop: { platform: 'linux' },
     ...(opts.extraDeps ?? {}),
-  };
+  } as ServerDeps;
   const server = buildServer(deps);
   const client = new Client(
     { name: 'test-client', version: '1.0.0' },

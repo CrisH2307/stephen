@@ -92,6 +92,9 @@ func jobsStillRunning(_ n: Int) -> String {
   return n == 1 ? "1 job is still running." : "\(n) jobs are still running."
 }
 
+/// #584: the window's own connection failures. The other REQUEST_* sentences are in StephenControl.swift.
+let REQUEST_TOO_LARGE = "That request is too big to send. Try a shorter one."
+
 /// R7: what the Home chat says when a send fails and the listener gave no plain sentence.
 let CHAT_SEND_FAILED = "Couldn't send that right now."
 /// R7: the same for the Memory, Settings, Accounts and Jobs pages.
@@ -419,7 +422,7 @@ final class AppModel: ObservableObject {
     pending = [:]
     awaitingReplies = []
     confirms = []
-    for (id, handler) in waiting { handler(AppMessage(localError: "not connected", id: id)) }
+    for (id, handler) in waiting { handler(AppMessage(localError: REQUEST_SEND_FAILED, id: id)) }
     if connection == .online { log("app.sock: disconnected") }
     goOffline(users.isEmpty ? "window closed" : "the connection to stephen listen closed")
   }
@@ -451,23 +454,23 @@ final class AppModel: ObservableObject {
     return id
   }
 
-  /** Send a request; `handler` gets the response, or a local error ("not connected", "timed out"). */
+  /** Send a request; `handler` gets the response, or a local error (a REQUEST_* sentence). */
   func request(_ req: AppRequest, timeout: Double = APP_REQUEST_TIMEOUT_SECONDS, then handler: @escaping (AppMessage) -> Void) {  // internal for AppConfirm.swift
     guard let data = try? encoder.encode(req) else {
-      handler(AppMessage(localError: "could not encode the request", id: req.id))
+      handler(AppMessage(localError: REQUEST_ENCODE_FAILED, id: req.id))
       return
     }
     let line = String(decoding: data, as: UTF8.self)
     pending[req.id] = handler
     if !link.send(line) {
       pending[req.id] = nil
-      handler(AppMessage(localError: link.isOpen ? "request too large" : "not connected", id: req.id))
+      handler(AppMessage(localError: link.isOpen ? REQUEST_TOO_LARGE : REQUEST_SEND_FAILED, id: req.id))
       return
     }
     let id = req.id
     DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
       guard let self = self, let h = self.pending.removeValue(forKey: id) else { return }
-      h(AppMessage(localError: "timed out", id: id))
+      h(AppMessage(localError: REQUEST_TIMED_OUT, id: id))
     }
   }
 
@@ -656,7 +659,7 @@ final class AppModel: ObservableObject {
       } else if msg.type == "error" {
         // The listener's own refusals ran nothing, so the chat is still the one just opened. A lost answer may have run
         // the edit, so then the next Send starts fresh rather than resume the old chat.
-        let lost = msg.message == "timed out" || msg.message == "not connected"
+        let lost = msg.message == REQUEST_TIMED_OUT || msg.message == REQUEST_SEND_FAILED
         if self.chatSince == since && self.openedConv == nil {
           if !lost { self.openedConv = opened } else if let o = opened, self.namedConv == o { self.namedConv = nil }
         }

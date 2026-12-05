@@ -10,6 +10,7 @@ import { parseDesktopConfig } from '../../src/desktop/config.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { Hub } from '../../src/server/hub.js';
 import { buildServer, type ServerDeps } from '../../src/server/index.js';
+import { LOCK_UNKNOWN_LINE } from '../../src/desktop/system.js';
 import { FakeAudit, FakeConfirmer, FakeManager, makeEngine } from '../server/fakes.js';
 import { FakeMac, HOME, setupDesktop, standardMac, textOf } from './fakes.js';
 
@@ -203,7 +204,7 @@ describe('open_app', () => {
     h.mac.osascriptFails = true;
     h.mac.ioreg = null;
     r = await h.call('open_app', { app: 'Spotify', intent });
-    expect(textOf(r)).toMatch(/could not tell whether your Mac's screen is locked/);
+    expect(textOf(r)).toBe(LOCK_UNKNOWN_LINE);
     expect(h.mac.opens()).toEqual([]);
   });
 

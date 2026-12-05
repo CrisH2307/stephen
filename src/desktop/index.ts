@@ -22,7 +22,6 @@ import { wrapUntrusted } from '../safety/index.js';
 import { clean, redactUrl } from '../safety/text.js';
 import type { Hub } from '../server/hub.js';
 import { openPage, TabOpenFailed, type OpenedPage } from '../server/tab-reuse.js';
-import type { ServerDeps } from '../server/index.js';
 import { NoticeError, okResult, safeUrl, toErrorResult } from '../server/util.js';
 import type { Page } from 'puppeteer-core';
 import type { ActionRequest, AuditEntry, BrowserName, ConfirmOutcome, ConfirmPrompt } from '../types.js';
@@ -30,13 +29,13 @@ import { appVerdict, hardBlockCategory, type AppVerdict, type ResolvedApp } from
 import { BROWSER_LABEL, browserAppCandidates, findBrowserApp } from './browsers.js';
 import { parseDesktopConfig, type DesktopConfig } from './config.js';
 import { readBundleId, resolveApp } from './resolve.js';
-import { BIN, defaultDesktopDeps, execErrorText, queryStatus, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
+import { BIN, defaultDesktopDeps, execErrorText, hubDesktopDeps, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
 import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type RedirectSignal } from './url.js';
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
 import { appSocketFor } from '../safety/app-confirm.js';
 import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
-import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
+import { CAPPED_NOTE, controlPlayer, MAX_VOLUME, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
 export { parseDesktopConfig, type DesktopConfig } from './config.js';
 export type { DesktopDeps } from './system.js';
@@ -68,14 +67,10 @@ const intentArg = z
 
 const ASK_USER = 'Do not try to reach it another way (another app, a URL scheme or a browser tool); ask the user to do it themselves.';
 
-/** Server deps may carry desktop fakes (tests). */
-type ServerDepsWithDesktop = ServerDeps & { desktop?: Partial<DesktopDeps> };
-
 export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], deps?: Partial<DesktopDeps>): void {
   const dcfg = parseDesktopConfig((hub.cfg as Partial<HubConfig>).desktop ?? {});
   if (!dcfg.enabled) return;
-  const injected = deps ?? (hub.deps as ServerDepsWithDesktop).desktop ?? {};
-  const desktop = new Desktop(hub, { ...defaultDesktopDeps(), ...injected }, dcfg);
+  const desktop = new Desktop(hub, deps ? { ...defaultDesktopDeps(), ...deps } : hubDesktopDeps(hub), dcfg);
 
   function tool<S extends ZodRawShapeCompat>(
     name: string,
@@ -171,10 +166,10 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
   tool(
     'volume',
     'Change the volume',
-    "Changes the Mac's output volume: set to a level (0–100), up or down by a step (default 10), mute or unmute. Refused while the Mac is locked.",
+    `Changes the Mac's output volume: set to a level (0 to 100), up or down by a step (default 10), mute or unmute. Stephen goes up to ${MAX_VOLUME}% only. Refused while the Mac is locked.`,
     {
       action: z.enum(VOLUME_ACTIONS).describe('set, up, down, mute or unmute.'),
-      level: z.number().int().min(0).max(100).optional().describe('For set: the level 0–100 (required). For up/down: the step (default 10).'),
+      level: z.number().int().min(0).max(100).optional().describe(`For set: the level 0 to 100 (required; at most ${MAX_VOLUME} is applied). For up/down: the step (default 10).`),
       intent: intentArg,
     },
     ACT,
@@ -216,20 +211,10 @@ export class Desktop {
   /** Refuses (and audits) when the screen is locked or its state is unknown. Returns the status it read. */
   async assertUnlocked(tool: string, intent: string, args: Record<string, unknown>): Promise<DesktopStatus> {
     const s = await queryStatus(this.deps);
-    if (s.locked === false) return s;
-    const locked = s.locked === true;
-    await this.audit({
-      tool,
-      args,
-      outcome: 'denied',
-      error: locked ? 'screen locked' : 'screen lock state unknown',
-      intent: clean(intent, 200),
-    });
-    throw new NoticeError(
-      locked
-        ? 'Your Mac is locked — Stephen does not open apps or pages while the screen is locked. Nothing was done; ask the user to unlock it first.'
-        : 'Stephen could not tell whether your Mac\'s screen is locked, and it never acts on a locked Mac, so nothing was done. Ask the user to check (desktop_status shows what Stephen sees).',
-    );
+    const no = refusalFor(s.locked);
+    if (!no) return s;
+    await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
+    throw new NoticeError(no.line);
   }
 
   /** The gate request used for rate limiting and the decision audit of open_app (no URL, so only the rate limit applies). */
@@ -359,7 +344,7 @@ export class Desktop {
       const st = await setVolume(this.deps, action, level);
       await this.audit({ tool, args: { ...args, result: st }, outcome: 'ok', intent: clean(intent, 200) });
       const now = st.muted ? 'muted' : st.volume !== null ? `at ${st.volume}%` : 'changed';
-      return okResult(`Volume is now ${now}.`);
+      return okResult(`Volume is now ${now}.${st.capped ? ` ${CAPPED_NOTE}` : ''}`);
     } catch (e) {
       const msg = execErrorText(e) || errorMessage(e);
       await this.audit({ tool, args, outcome: 'error', error: msg, intent: clean(intent, 200) });

@@ -2,8 +2,10 @@
  * Tab reuse (src/server/tab-reuse.ts): siteKey, findReusableTab, and tab_open through MCP.
  * open_url / play_media go through the same openPage — see test/desktop/reuse.test.ts.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UserConfig } from '../../src/config.js';
+import { LOCKED_LINE } from '../../src/desktop/system.js';
+import { standardMac } from '../desktop/fakes.js';
 import { findReusableTab, siteKey, siteLabel } from '../../src/server/tab-reuse.js';
 import type { BrowserName, TabInfo } from '../../src/types.js';
 import { FakePage, setup, textOf } from './fakes.js';
@@ -165,6 +167,22 @@ describe('tab_open reuses tabs (MCP)', () => {
     expect(gm.gotoCalls).toEqual([]);
     expect(h.manager.current.get('zen')).toBe('z2');
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', tab: 'z2', kind: 'tab_open', outcome: 'ok', args: { reused: 'focus' } });
+  });
+
+  it('a locked Mac: reusing a tab (a tab switch) is refused, nothing focused or loaded (issue #555)', async () => {
+    const mac = standardMac();
+    mac.status.locked = true;
+    const h = await setup({ extraDeps: { desktop: mac.deps() } });
+    const gm = h.manager.addPage('z2', new FakePage(GMAIL_TAB, 'Inbox'));
+    const focus = vi.spyOn(h.manager, 'focusTab');
+    for (const url of ['https://mail.google.com/mail/u/0/', 'https://mail.google.com/']) {
+      const r = await h.call('tab_open', { url, intent });
+      expect(r.isError).toBe(true);
+      expect(textOf(r)).toBe(LOCKED_LINE);
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', tab: 'z2', outcome: 'denied', error: 'screen locked' });
+    }
+    expect(gm.gotoCalls).toEqual([]);
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('new_tab: true forces a new tab', async () => {
