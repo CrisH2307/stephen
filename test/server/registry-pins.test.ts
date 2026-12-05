@@ -65,7 +65,7 @@ const SCHEMA_SHA256: Record<string, string> = {
   browser_connect: 'c48974dd0b5be50eda9a487cb7d3e7403cc90287b1a7c9a5ee2024a274b182eb',
   tabs_list: '27ffc064d45d48cd90679dbdf19534f8b0b22d520d6d418fc6e3c764221ecd90',
   tab_open: 'fe2baded523aca27258a79770a95406a94dea0a7cab4640e0e06489d73345249',
-  tab_focus: '96720f74fb36df4c4e27f048bf1dca761cc3183562c69d3cedcfc648d8781c4f',
+  tab_focus: 'bd949e9e7f6dc09243ff3dcb95c8ad28b42d09e761d70ec44b55c87d42e4ba0b',
   tab_close: 'fc33304ab28b21c2db96e6e3a097550e844f3d57ff1d0eaf78300dd8325a3f1f',
   navigate: '5e292e38e9cde1ff3ea0c9dc4559142d1c51338f9a9eb5c0fb93fd222663e535',
   history: '975e993b110a9b914b43bded84618bde053887e9fcacae38459cc2c01c92734b',

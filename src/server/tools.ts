@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises';
-import { registerDesktopTools } from '../desktop/index.js';
+import { hubDesktopDeps, registerDesktopTools } from '../desktop/index.js';
+import { lockRefusal } from '../desktop/system.js';
 import { registerAccountTools } from '../accounts/index.js';
 import { registerAnnounceTool } from '../voice/announce.js';
 import { homedir } from 'node:os';
@@ -352,11 +353,16 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'tab_focus',
     'action',
     'Focus a tab',
-    'Brings a tab to the front in its browser window and makes it the current tab. Returns its title and URL.',
+    'Brings a tab to the front in its browser window and makes it the current tab. Returns its title and URL. Refused while the Mac is locked.',
     { tab: tabArg },
     ACT,
     async ({ tab }) =>
       hub.withTab(tab, 'write', async () => {
+        const locked = await lockRefusal(hubDesktopDeps(hub));
+        if (locked) {
+          await hub.audit({ tool: 'tab_focus', tab, outcome: 'denied', error: locked.error });
+          throw new NoticeError(locked.line);
+        }
         const urlBefore = safeUrl(await hub.page(tab));
         const g = await gate().check(hub.baseRequest('tab_focus', 'tab_focus', tab, urlBefore, ''));
         if (!g.allowed) throw hub.denied(g, urlBefore);

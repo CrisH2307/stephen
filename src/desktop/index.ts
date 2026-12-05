@@ -71,11 +71,15 @@ const ASK_USER = 'Do not try to reach it another way (another app, a URL scheme 
 /** Server deps may carry desktop fakes (tests). */
 type ServerDepsWithDesktop = ServerDeps & { desktop?: Partial<DesktopDeps> };
 
+/** The desktop deps the server uses: the real ones, or the fakes a test put on the server deps. */
+export function hubDesktopDeps(hub: Hub): DesktopDeps {
+  return { ...defaultDesktopDeps(), ...((hub.deps as ServerDepsWithDesktop).desktop ?? {}) };
+}
+
 export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], deps?: Partial<DesktopDeps>): void {
   const dcfg = parseDesktopConfig((hub.cfg as Partial<HubConfig>).desktop ?? {});
   if (!dcfg.enabled) return;
-  const injected = deps ?? (hub.deps as ServerDepsWithDesktop).desktop ?? {};
-  const desktop = new Desktop(hub, { ...defaultDesktopDeps(), ...injected }, dcfg);
+  const desktop = new Desktop(hub, deps ? { ...defaultDesktopDeps(), ...deps } : hubDesktopDeps(hub), dcfg);
 
   function tool<S extends ZodRawShapeCompat>(
     name: string,
