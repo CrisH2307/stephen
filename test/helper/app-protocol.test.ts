@@ -1032,6 +1032,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Only the latest open shows: a double click or New chat during the read drops the older answer.
     expect(open).toContain('guard let self = self, self.openRequest == id, self.openedConv == conv else { return }');
     expect(app.match(/func newChat\(\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('openRequest = nil');
+    // A palette or Activity jump on a cold open scrolls once history loads, then lets go.
+    const page = read('ConversationsPage.swift');
+    expect(page).toContain('.onChange(of: model.history.count) { _ in jump(proxy) }');
+    expect(page.match(/private func jump\(_ proxy: ScrollViewProxy\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('nav.conversationOpen = nil');
     expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
     // Its turns are .stored, never .typed: Try again never re-sends them.
     expect(open).toContain('self.showStored(msg.historyEntries ?? [])');
