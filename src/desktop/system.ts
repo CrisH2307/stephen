@@ -293,3 +293,25 @@ export async function queryStatus(deps: DesktopDeps): Promise<DesktopStatus> {
   }
   return { ...base, lockSource };
 }
+
+export const LOCKED_LINE = 'Your Mac is locked, so Stephen did nothing. Unlock it first.';
+export const LOCK_UNKNOWN_LINE = 'Stephen could not tell whether your Mac is locked, so it did nothing.';
+
+/**
+ * The one lock check for actions (issue #555): null when Stephen may act, else the plain line to show or say.
+ * Fails closed on a Mac (an unknown state refuses). Off macOS there is no lock to read, so it never refuses.
+ */
+export async function lockRefusal(deps: DesktopDeps): Promise<LockRefusal | null> {
+  return deps.platform === 'darwin' ? refusalFor((await queryStatus(deps)).locked) : null;
+}
+
+export interface LockRefusal {
+  line: string;
+  /** For the audit log. */
+  error: string;
+}
+
+export function refusalFor(locked: boolean | null): LockRefusal | null {
+  if (locked === false) return null;
+  return locked ? { line: LOCKED_LINE, error: 'screen locked' } : { line: LOCK_UNKNOWN_LINE, error: 'screen lock state unknown' };
+}

@@ -30,7 +30,7 @@ import { appVerdict, hardBlockCategory, type AppVerdict, type ResolvedApp } from
 import { BROWSER_LABEL, browserAppCandidates, findBrowserApp } from './browsers.js';
 import { parseDesktopConfig, type DesktopConfig } from './config.js';
 import { readBundleId, resolveApp } from './resolve.js';
-import { BIN, defaultDesktopDeps, execErrorText, queryStatus, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
+import { BIN, defaultDesktopDeps, execErrorText, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
 import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type RedirectSignal } from './url.js';
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
@@ -216,20 +216,10 @@ export class Desktop {
   /** Refuses (and audits) when the screen is locked or its state is unknown. Returns the status it read. */
   async assertUnlocked(tool: string, intent: string, args: Record<string, unknown>): Promise<DesktopStatus> {
     const s = await queryStatus(this.deps);
-    if (s.locked === false) return s;
-    const locked = s.locked === true;
-    await this.audit({
-      tool,
-      args,
-      outcome: 'denied',
-      error: locked ? 'screen locked' : 'screen lock state unknown',
-      intent: clean(intent, 200),
-    });
-    throw new NoticeError(
-      locked
-        ? 'Your Mac is locked — Stephen does not open apps or pages while the screen is locked. Nothing was done; ask the user to unlock it first.'
-        : 'Stephen could not tell whether your Mac\'s screen is locked, and it never acts on a locked Mac, so nothing was done. Ask the user to check (desktop_status shows what Stephen sees).',
-    );
+    const no = refusalFor(s.locked);
+    if (!no) return s;
+    await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
+    throw new NoticeError(no.line);
   }
 
   /** The gate request used for rate limiting and the decision audit of open_app (no URL, so only the rate limit applies). */
