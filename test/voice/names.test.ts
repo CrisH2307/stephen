@@ -7,7 +7,7 @@ import { buildNameList, correctNames } from '../../src/voice/names.js';
 
 // A tiny word list file, so CI (no /usr/share/dict/words) and the Mac load the same way.
 const dict = join(mkdtempSync(join(tmpdir(), 'stephen-names-')), 'words');
-writeFileSync(dict, ['garden', 'harbor', 'page', 'Okafer'].join('\n'));
+writeFileSync(dict, ['garden', 'harbor', 'page', 'Okafer', 'canvas', 'weekend', 'station', 'school'].join('\n'));
 
 /** 2,000 made-up names of 5 to 8 letters, the same every run. */
 function fakeNames(n: number): string[] {
@@ -95,7 +95,8 @@ describe('correctNames', () => {
     expect(correctNames('email okafer about the page is', ['Okafor', 'Pages'], none)).toBe('email Okafor about the page is');
   });
 
-  const fake = [...fakeNames(2000), ...memory, ...buildNameList([...EVAL_MEMORY])];
+  // The last names sit one edit from words in the eval texts, so the guard is what keeps those texts unchanged.
+  const fake = [...fakeNames(2000), ...memory, ...buildNameList([...EVAL_MEMORY]), 'Canvaz', 'Weekenz', 'Stationz', 'Schooz', 'Spotifu', 'Musick'];
   it.each([dict, undefined])('changes no eval command with 2,000 names (word list %s)', (words) => {
     const changed = EVAL_CASES.map((c) => c.say).filter((say) => correctNames(say, fake, words) !== say);
     expect(changed).toEqual([]);
