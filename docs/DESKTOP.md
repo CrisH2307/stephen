@@ -182,7 +182,10 @@ synthetic fixtures built from it), the consent redirect in the EU, and YouTube's
 For one-shot requests like "turn it down and play the next song" (`src/desktop/sound.ts`).
 
 - `volume`: `set` (level 0 to 100, required), `up` / `down` (step, default 10), `mute`, `unmute`. Standard Additions
-  `setVolume`; no app is touched.
+  `setVolume`; no app is touched. `set` and `up` stop at 80% (`MAX_VOLUME`, issue #555) and say so; a misheard number
+  or a video saying "volume 100" can't blast headphones. The volume keys still go higher.
+- Every one of these, the wake word media commands (`src/voice/media-command.ts`) and `tab_focus` is refused while
+  the Mac is locked or its lock state is unknown (`lockRefusal` in `src/desktop/system.ts`), with a plain line.
 - `media_control`: `play`, `pause`, `toggle`, `next`, `previous`. Without `player` it picks, in order
   (`src/desktop/media-tab.ts`, PLAN-1.9 12.5 "YouTube Music first"):
   1. a **YouTube Music** tab (any `music.youtube.com` page), 2. a **YouTube** watch tab, in the browsers Stephen is
