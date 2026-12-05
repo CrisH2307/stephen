@@ -258,5 +258,17 @@ model.openRow(groupConversations([line(#"{"id":"h9","said":"send the form","outc
 check(model.thread.count == 2 && model.thread[1].steps.map { $0.status } == ["refused"], "a refused turn shows its step")
 check(model.conversationName(groupConversations([line(#"{"id":"h8","said":"  "}"#)])[0]) == "New chat", "an empty message is named New chat")
 
+// #545: Stop ends the box's own press the F5 key-up way (sends) and cancels listening started elsewhere like Esc.
+MainActor.assumeIsolated {
+  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }))
+  var calls: [String] = []
+  ask.ptt = { calls.append("ptt \($0)") }
+  ask.cancelTalk = { calls.append("esc") }
+  ask.box.micHeld = true; ask.stop()
+  check(calls == ["ptt false"] && !ask.box.micHeld, "stop ends the box's press: \(calls)")
+  calls = []; ask.stop()
+  check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
+}
+
 if failed > 0 { exit(1) }
 print("ok")
