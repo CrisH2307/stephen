@@ -2,9 +2,9 @@
  * Names in transcription (P7). The speech models Stephen uses (whisper, moonshine, parakeet through sherpa-onnx)
  * take no hotwords or prompt (docs/VOICE.md), so we correct after the fact: a word that is not an ordinary English
  * word (the short list or the Mac's word list) and is one edit away from exactly one name in the owner's own memory is
- * fixed. Anything unsure is left as heard: a command is never blocked or questioned over a name. Names only bias spelling here; they never become
- * instructions. Contacts: Stephen has no contacts access, none is added. Canvas course names: not cached anywhere
- * today (buildNameList takes them if a cache is added later).
+ * fixed. Anything unsure is left as heard: a command is never blocked or questioned over a name. Names only bias
+ * spelling here; they never become instructions. Contacts: Stephen has no contacts access, none is added. Canvas course
+ * names: not cached anywhere today (buildNameList takes them if a cache is added later).
  */
 
 import { readFileSync } from 'node:fs';
