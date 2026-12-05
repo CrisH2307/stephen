@@ -105,6 +105,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
     let env = ProcessInfo.processInfo.environment
     ThemeStore.shared.setLargeText(env["STEPHEN_SHOTS_LARGE"] == "1")
     let dims = (env["STEPHEN_SHOTS_SIZE"] ?? "1080x720").split(separator: "x").compactMap { Double($0) }
+    if dims.count != 2 { print("STEPHEN_SHOTS_SIZE must look like 860x640"); exit(2) }
     let win = NSSize(width: dims[0], height: dims[1])
     let boxActions = AskBoxActions(close: {}, micDown: {}, micUp: {}, micCancel: {}, openApp: {}, reviewMemory: {}, openPermissions: {}, quit: {}, dragEnded: {}, resetPosition: {}, start: { _ in })
 
