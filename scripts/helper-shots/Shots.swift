@@ -57,6 +57,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.graphNodes = dec("""
       [{"id":"m1","text":"My gym is Example Fitness","kind":"places","new":false},{"id":"m2","text":"Lab 4 is due on Thursdays","kind":"school","new":false},
        {"id":"m3","text":"My roommate is Alex","kind":"people","new":false},{"id":"m4","text":"I study at night","kind":"habits","new":false},
+       {"id":"m5","text":"My Tuesday and Thursday classes are in the engineering building, room 2040, and the Thursday lab often runs late, so plan dinner after eight","kind":"school","new":false},
        {"id":"p1","text":"Working on a robotics project","kind":"projects","new":true}]
       """)
       model.graphLinks = dec(#"[{"a":"m2","b":"m4"}]"#)
@@ -137,6 +138,8 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
       model.heldForget = model.graphNodes.first; nav.page = .memory; shot("memory-forget-undo-\(theme)", win, root()); model.heldForget = nil
+      d.set(true, forKey: "memory.asList"); nav.page = .memory; shot("memory-list-\(theme)", win, root())
+      shot("memory-list-smallest-\(theme)", NSSize(width: WindowMetrics.minContent.width, height: 1100), root()); d.set(false, forKey: "memory.asList")
       d.set(true, forKey: "acc.jobs.earlier"); nav.page = .jobs; shot("jobs-earlier-\(theme)", win, root()); d.set(false, forKey: "acc.jobs.earlier")
       model.names.rename("c2", to: "Focus music"); nav.page = .conversations; shot("conversations-named-\(theme)", win, root())
       let kept = model.chat; model.chat = []
