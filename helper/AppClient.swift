@@ -247,6 +247,7 @@ final class AppModel: ObservableObject {
    * only that first Send sends chat.resume.
    */
   @Published private(set) var openedConv: String? = nil
+  private var openRequest: String?
   @Published private(set) var names = ConversationNames()
   /** #548: the conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
   @Published private(set) var namedConv: String? = nil
@@ -607,8 +608,6 @@ final class AppModel: ObservableObject {
    * #548: a row click. A line saved before conv ids opens read only from the loaded line: no request, no openedConv
    * (the next message starts a new chat), no name (no rename) and no Edit (editableEntry needs a conv).
    */
-  private var openRequest: String?
-
   func openRow(_ c: Conversation) {
     if !c.conv.isEmpty { return openConversation(c.conv) }
     newChat()
@@ -628,8 +627,8 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in the inline editor under your message in an opened chat, and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
-   * stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
+   * ADR-010, [DEV REVIEW]: Send (or Return) in the inline editor under your message in an opened chat, and nothing
+   * else, calls this. It sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
    * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
    * listener is offline or a command runs.
    */
