@@ -124,6 +124,50 @@ struct HistoryDay: Identifiable {
 }
 
 /**
+ * The owner's names for conversations, by conv id. Kept only in the helper's UserDefaults: no app.sock request
+ * and no prompt carries them. ponytail: names of expired conversations stay until Clear history; move them to the
+ * history store if the export or the phone needs them.
+ */
+struct ConversationNames {
+  static let key = "conversationNames"
+  static let maxChars = 60
+  private(set) var byConv: [String: String]
+  private let defaults: UserDefaults
+
+  init(_ defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    byConv = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
+  }
+
+  /** One line, at most 60 characters. nil when empty, so the title goes back to the first message. */
+  static func clean(_ raw: String) -> String? {
+    let line = raw.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? ""
+    let name = String(line.trimmingCharacters(in: .whitespaces).prefix(maxChars)).trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
+  }
+
+  mutating func rename(_ conv: String, to raw: String) {
+    guard !conv.isEmpty else { return }
+    byConv[conv] = Self.clean(raw)
+    save()
+  }
+
+  /** A continued chat has a new conv (ADR-007 rule 5). It takes the old name; the old conversation keeps it too. */
+  mutating func copy(from old: String, to new: String) {
+    guard let name = byConv[old], !new.isEmpty, new != old, byConv[new] == nil else { return }
+    byConv[new] = name
+    save()
+  }
+
+  mutating func clear() {
+    byConv = [:]
+    defaults.removeObject(forKey: Self.key)
+  }
+
+  private func save() { defaults.set(byConv, forKey: Self.key) }
+}
+
+/**
  * Everything the Stephen window shows. Main thread only. Talks to `stephen listen` through one AppConnection while
  * the window is open; retries every few seconds while it can't reach it.
  */
@@ -178,6 +222,11 @@ final class AppModel: ObservableObject {
    * only that first Send sends chat.resume.
    */
   @Published private(set) var openedConv: String? = nil
+  @Published private(set) var names = ConversationNames()
+  /** The conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
+  @Published private(set) var namedConv: String? = nil
+  /** The resumed command's entry id and the conv it continued, until its chat.done copies the name. */
+  private var continuing: (entryId: String, from: String)? = nil
 
   @Published private(set) var audit: [AuditEntry] = []
   @Published private(set) var auditNotice: String? = nil
@@ -420,7 +469,7 @@ final class AppModel: ObservableObject {
       // re-sends only typed bubbles (R10a-2).
       if let text = msg.text, msg.source != "app" {
         // The listener never continues an earlier chat from a heard command, so it must not land in one.
-        if openedConv != nil { newChat() }
+        if openedConv != nil || namedConv != nil { newChat() }
         addBubble(.said, text, detail: "", source: heardSource(msg.source))
       }
     case "chat.done":
@@ -459,12 +508,15 @@ final class AppModel: ObservableObject {
       guard let self = self else { return }
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
+        if let conv = resumed, self.namedConv == conv { self.continuing = (entryId, conv) }
       } else if msg.type == "error" {
         // A refused first Send must not leave the arm for a later, unrelated Send. Only "busy" surely ran nothing, so
-        // only then does the chat stay open to retry.
+        // only then does the chat stay open to retry; otherwise the next Send starts a new chat, so the name goes too.
         if let conv = resumed {
           self.cancelResume()
-          if msg.message == "busy" && self.chatSince == since { self.openedConv = conv }
+          if self.chatSince == since {
+            if msg.message == "busy" { self.openedConv = conv } else if self.namedConv == conv { self.namedConv = nil }
+          }
         }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
@@ -481,6 +533,7 @@ final class AppModel: ObservableObject {
 
   /** What the chat is called, from your first message (one line, 40 characters), like other chat apps; "New chat" when empty. */
   var threadTitle: String {
+    if let conv = namedConv, let name = names.byConv[conv] { return name }
     guard let first = thread.first(where: { $0.kind == .said })?.text else { return "New chat" }
     let line = first.split(whereSeparator: { $0.isNewline }).first.map(String.init) ?? first
     return line.count > 40 ? String(line.prefix(40)).trimmingCharacters(in: .whitespaces) + "…" : line
@@ -490,7 +543,22 @@ final class AppModel: ObservableObject {
   func newChat() {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
+    namedConv = nil
     if resumeArmed { cancelResume() }
+  }
+
+  /** The rename field's start: the saved name, else the whole first line (the title cuts it at 40 with "…"). */
+  var nameForEditing: String {
+    if let conv = namedConv, let name = names.byConv[conv] { return name }
+    return ConversationNames.clean(thread.first(where: { $0.kind == .said })?.text ?? "") ?? ""
+  }
+
+  /**
+   * The owner renamed the chat in Home's title. An empty name goes back to the first message. ponytail: a rename
+   * while the first reply runs names the old conv (the new one is not known yet); the copy then carries it over.
+   */
+  func renameThread(_ raw: String) {
+    if let conv = namedConv { names.rename(conv, to: raw) }
   }
 
   /**
@@ -500,10 +568,12 @@ final class AppModel: ObservableObject {
   func openConversation(_ conv: String) {
     newChat()
     openedConv = conv
+    namedConv = conv.isEmpty ? nil : conv
     request(AppRequest.historyConversation(newId(), conv: conv)) { [weak self] msg in
       guard let self = self, self.openedConv == conv else { return }
       guard msg.type == "history" else {
         self.openedConv = nil
+        self.namedConv = nil
         self.addBubble(.problem, plainFailure(msg.message, CHAT_OPEN_FAILED), detail: "")
         return
       }
@@ -583,6 +653,14 @@ final class AppModel: ObservableObject {
     if let entryId = msg.entryId, editsInFlight.remove(entryId) != nil {
       versions = [:]
       refreshHistory()
+    }
+    if let c = continuing, msg.entryId == c.entryId {
+      continuing = nil
+      refreshHistory { [weak self] entries in
+        guard let self = self, let new = entries.first(where: { $0.id == c.entryId })?.conv, !new.isEmpty else { return }
+        self.names.copy(from: c.from, to: new)
+        if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }
+      }
     }
     let outcome = msg.outcome ?? "ok"
     var reply = msg.reply ?? ""
@@ -749,7 +827,7 @@ final class AppModel: ObservableObject {
 
   // MARK: history
 
-  func refreshHistory() {
+  func refreshHistory(then done: (([HistoryEntry]) -> Void)? = nil) {
     request(AppRequest.historyList(newId(), before: nil, limit: AppModel.historyPageSize)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "history" {
@@ -758,6 +836,7 @@ final class AppModel: ObservableObject {
         self.assign(\.historyMayHaveMore, entries.count >= AppModel.historyPageSize)
         self.assign(\.historyNotice, nil)
         self.assign(\.historyListOk, true)
+        done?(entries)
       } else {
         self.assign(\.historyListOk, false)
       }
@@ -785,6 +864,7 @@ final class AppModel: ObservableObject {
       guard let self = self else { return }
       if msg.type == "ok" {
         self.history = []
+        self.names.clear()
         self.historyMayHaveMore = false
         self.historyListOk = true
         self.historyNotice = "History cleared."
