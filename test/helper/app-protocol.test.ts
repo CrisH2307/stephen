@@ -814,7 +814,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     }
   });
 
-  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home\'s Next up line', () => {
+  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home sends only from Send', () => {
     expect(window).not.toContain('PersonalView');
     const settings = read('SettingsPage.swift');
     expect(settings).toContain('model.refreshPersonal()');
@@ -830,14 +830,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(moved).not.toMatch(/model\.(add|update|clear|forget|stop|send|save|delete)\w*\(/);
     expect(moved).toContain('PermissionTable(');
     expect(window).toContain('model.refreshAccounts()');
-    // Home's Next up line (plan 6.1, R8) has no "What's my day?" link: Home sends only from its composer's Send.
+    // Home sends only from its composer's Send.
     const home = read('HomeView.swift');
     expect(home).not.toContain('APP_TODAY_PROMPT');
     expect(home.match(/sendChat\(/g)).toHaveLength(1);
     expect(home).toContain('if model.sendChat(draft) { draft = "" }');
-    // "Next up:" only before a running job; with nothing running Home just says "Nothing waiting".
-    expect(home).toMatch(/if running > 0 \{\s*Text\(verbatim: "Next up:"\)/);
-    expect(home).toContain('Button { nav.page = .jobs }');
     expect(client).toContain('AppRequest.accountsStatus(newId())');
     // Only system colours.
     expect(window).not.toMatch(/Color\((red|green|blue|white|black):/);
@@ -1139,15 +1136,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
-    // #548 PR 4: the one caller is openRow, which a Conversations or Home Recent row click runs. A line with no conv
+    // #548 PR 4: the one caller is openRow, which a Conversations row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
     expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
     expect(app).toMatch(/func openRow\(_ c: Conversation\) \{\s*if !c\.conv\.isEmpty \{ return openConversation\(c\.conv\) \}\s*newChat\(\)\s*showStored\(c\.entries\)\s*\}/);
-    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift', 'HomeView.swift']);
+    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
     expect(conv).toMatch(/private func open\(_ c: Conversation\) \{\s*model\.openRow\(c\)\s*nav\.page = \.home\s*\}/);
     expect(conv).toContain('first: i == 0) { open(c) }');
-    expect(read('HomeView.swift')).toMatch(/first: i == 0\) \{\s*model\.openRow\(c\)\s*\}/);
     // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/Continuing an earlier chat/g)).toEqual([]);
@@ -1407,16 +1403,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const f of ['MainWindow.swift', 'Components/Sidebar.swift']) expect(read(f)).not.toMatch(/SidebarMetrics\.content\(collapsed\)/);
   });
 
-  it('Home Recent (#548 PR 4): an accordion of the 3 newest conversations in the Conversations row; a row opens it', () => {
+  it('Home (#567): no Next up line and no Recent list', () => {
     const home = read('HomeView.swift');
-    expect(home).toContain('let rows = Array(model.conversations.prefix(3))');
-    expect(home).toContain('Accordion("Recent", key: "acc.home.recent")');
-    const recent = home.match(/private var recentChats: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(recent).toMatch(/ConversationRow\(name: model\.conversationName\(c\), time: model\.conversationTime\(c, now: now\), first: i == 0\) \{\s*model\.openRow\(c\)\s*\}/);
-    // Only the row (open, read only) and View all act; nothing sends.
-    expect(recent.match(/Button \{[^}]*\}/g)).toEqual(['Button { nav.page = .conversations }']);
-    expect([...new Set(recent.match(/model\.\w+(?=\()/g) ?? [])].sort()).toEqual(['model.conversationName', 'model.conversationTime', 'model.openRow']);
-    expect(home).not.toMatch(/recentChatWord|recentChatsTitle|StatusPill/);
+    for (const gone of ['Next up', 'Nothing waiting', 'See jobs', 'recentChats', 'acc.home.recent', 'View all', 'model.jobs', 'StatusPill']) {
+      expect(home, gone).not.toContain(gone);
+    }
   });
 
   it('T6 step 1: Stop next to Working, a Stop menu item while working, and an honest stopped line', () => {
