@@ -135,7 +135,7 @@ struct MemoryPage: View {
   @ObservedObject var model: AppModel
   @State private var filter = "all"
   @State private var search = ""
-  @State private var asList = false
+  @AppStorage("memory.asList") private var asList = false
   @State private var selected: String? = nil
   @State private var tell = ""
   @State private var editing = false
