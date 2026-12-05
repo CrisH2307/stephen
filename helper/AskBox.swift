@@ -368,7 +368,7 @@ final class AskBoxController: NSObject {
     panel?.orderOut(nil)
   }
 
-  /** Home's mic: open the box and start listening; its Stop (or the box's Stop) ends listening and sends. */
+  /** Home's mic: open the box and start listening. Its Stop ends listening the same way as the box's Stop. */
   func talk() {
     if box.micHeld || model.state == "recording" { return stop() }
     show(focus: true, selectField: false)
@@ -388,6 +388,8 @@ final class AskBoxController: NSObject {
   /// Stop ends the box's own press the F5 key-up way, which sends what was heard. Listening started elsewhere (a
   /// held F5, the wake word) is cancelled like Esc: a key-up only ends a press the helper saw start.
   func stop() {
+    // ponytail: model.state can lag the listener by a push, so an Esc sent just as a capture ends can cancel the
+    // command it became. A listener-side "cancel the capture only" request would close that gap.
     if box.micHeld { micUp() } else { cancelTalk() }
   }
 
