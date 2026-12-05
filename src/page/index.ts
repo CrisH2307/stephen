@@ -16,6 +16,7 @@ import { isPaymentFrame } from '../safety/classify.js';
 import type {
   ElementInfo,
   FindMatch,
+  FindResult,
   PageEngine,
   ReadTextResult,
   Ref,
@@ -35,6 +36,7 @@ import {
   renderContext,
   renderNode,
   safeRole,
+  STOPPED_EARLY,
   truncateText,
   type FindCandidate,
   type OutLine,
@@ -91,9 +93,6 @@ interface ReadBudget {
   /** 'root': the page itself was judged hidden, so nothing was read (shown as STOPPED_EARLY). */
   cut: WalkCut | 'root';
 }
-
-/** Stephen's own words, never page text: an empty read must not pass for an empty page (R53). */
-const STOPPED_EARLY = 'page read stopped early: nothing on this page could be read, try a screenshot';
 
 function readBudget(maxChars: number): ReadBudget {
   return { chars: Math.max(0, maxChars), until: Date.now() + WALK_BUDGET_MS, cut: '' };
@@ -347,13 +346,14 @@ async function collectFind(
   }
 }
 
-async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindMatch[]> {
+async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindResult> {
   if (!query.trim()) throw new HubError('INVALID_ARG', 'find needs a non-empty query.');
   const max = Math.max(1, Math.min(200, Math.floor(maxResults) || 15));
   return withTimeout(
     retryNav(async () => {
       const cands: FCand[] = [];
-      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, readBudget(Infinity));
+      const budget = readBudget(Infinity);
+      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, budget);
       const ranked = rankCandidates(query, cands, max);
       // Assign refs per frame for the chosen candidates.
       const byFrame = new Map<Frame, FCand[]>();
@@ -376,7 +376,7 @@ async function find(page: Page, tab: TabId, query: string, maxResults: number): 
         if (!n) continue;
         out.push({ ref: makeRef(tab, r.cand.k, n), role: r.cand.role, name: cleanText(r.cand.name, 200), context: r.cand.context });
       }
-      return out;
+      return budget.cut ? Object.assign(out, { stoppedEarly: true as const }) : out;
     }),
     DEFAULT_TIMEOUT_MS,
     'find',
