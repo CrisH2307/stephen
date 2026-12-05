@@ -380,7 +380,7 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
 - [ ] `[hands]` **11.6.7** Do: open Conversations (⌘2), search, and read a chat. Open Jobs (⌘4), start a job, press Stop, press Open output folder.
   See: Conversations is one list by day. A click on a row shows the reply and its actions; "Refused: …" lines show even on a closed row. In Jobs, Stop moves the job to Earlier as Stopped. Open output folder opens it.
 - [ ] `[hands]` **11.6.8** Do: open a site with Stephen, then open Activity (⌘3). Click a line.
-  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "stopped by you". The click opens that chat in Conversations. On a mail site, no button labels show.
+  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "Stopped by you". A finished one says "Done", the same word as Jobs and Conversations. The click opens that chat in Conversations. On a mail site, no button labels show.
 
 ## 12. UI v3.2 (chat thread, Home chat, sidebar motion, spacing)
 Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
@@ -712,11 +712,11 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. As
 a gated action you Deny (for example a click on a sign-in page), and one that fails (for example "open the page
 http://localhost:1").
 - [ ] `[hands]` **19.1** Do: open Conversations (⌘2). Read the page from the top.
-  See: the line "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. Day groups of rows: what you said as the title, a line like "Stephen app · 2:10 PM · 3 steps · 1 refused", and a status word (Done, Refused, Failed or Stopped).
-- [ ] `[hands]` **19.2** Do: look at the denied command's row and the failed command's row without clicking them.
-  See: `[DEV REVIEW]` closed, each still shows its "Refused: …" or "Tried …, it failed" lines, in the same words as before. The plain "what time is it" row shows no step lines while closed.
-- [ ] `[hands]` **19.3** Do: click a row. Click it again. Then press Tab until a row is focused and press Space.
-  See: the row opens and shows the reply and every step, in order; the chevron turns. The second click closes it. Space opens the focused row.
+  See: the line "The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. One row per chat: its name on the left and when it last changed on the right ("5 minutes ago", "Yesterday"), newest first. No day headings, status words or step lines.
+- [ ] `[hands]` **19.2** Do: click the denied command's row.
+  See: `[DEV REVIEW]` Home opens that chat. Every message shows, with its "Refused: …" line in the same words as before.
+- [ ] `[hands]` **19.3** Do: go back to Conversations. Press Tab until a row is focused and press Space.
+  See: Space opens the focused row on Home, like a click.
 - [ ] `[hands]` **19.4** Do: click Refused, then Failed, then All. Then type a word from one reply in the search field.
   See: Refused shows only rows with a refused step; Failed only rows that failed or have a failed step; All shows every row. The search keeps only matching rows, with any chip.
 - [ ] `[hands]` **19.5** Do: scroll to the bottom (with more than one page of history). Click Load older. Open the toolbar ⋯ menu.

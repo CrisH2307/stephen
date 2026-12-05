@@ -141,7 +141,7 @@ struct AppRequest: Encodable {
   /** replay.set: the replay recorder switch (Settings > Privacy and permissions, the owner's click only). */
   var enabled: Bool? = nil
   /**
-   * chat.resume and history.conversation (#548): the conversation id ("c_" + 16 hex) of the opened earlier chat.
+   * chat.resume and history.conversation: the conversation id ("c_" + 16 hex) of the opened earlier chat.
    * chat.edit (ADR-010): the conversation of the version on screen; the listener refuses a line outside that branch.
    */
   var conv: String? = nil
@@ -150,6 +150,8 @@ struct AppRequest: Encodable {
   var oldHash: String? = nil
   /** history.versions / history.deleteVersion (ADR-010): a history entry id. */
   var entryId: String? = nil
+  /** browser.set (#576): "zen" or "chrome", the owner's pick in Settings or setup. */
+  var browser: String? = nil
 
   static func hello(_ id: String) -> AppRequest {
     return AppRequest(id: id, type: "hello", version: APP_PROTOCOL_VERSION, confirms: true)
@@ -164,12 +166,12 @@ struct AppRequest: Encodable {
   static func chatStop(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.stop") }
   /** ADR-007 rule 1: only the owner's first Send after opening an earlier chat sends this (AppModel.sendChat). It arms; it sends nothing to the model. */
   static func chatResume(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume", conv: conv) }
-  /** #548: read one conversation's branch view (AppModel.openConversation). Read only. */
+  /** Read one conversation's branch view (AppModel.openConversation). Read only. */
   static func historyConversation(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "history.conversation", conv: conv) }
   /** New chat: drop the armed resume. */
   static func chatResumeCancel(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume.cancel") }
   /**
-   * ADR-010, [DEV REVIEW]: only Send (or Return) in a Conversations row's inline editor sends this
+   * ADR-010, [DEV REVIEW]: only Send (or Return) in the editor under your message in an opened chat sends this
    * (AppModel.editMessage). The text is what the owner typed or checked; the listener builds the rest from the store.
    */
   static func chatEdit(_ id: String, oldId: String, oldHash: String, conv: String, text: String) -> AppRequest {
@@ -202,6 +204,9 @@ struct AppRequest: Encodable {
   /** Settings > Privacy and permissions (issue #48): the owner's switch and its Delete. Nothing else sends these. */
   static func replaySet(_ id: String, enabled: Bool) -> AppRequest {
     return AppRequest(id: id, type: "replay.set", enabled: enabled)
+  }
+  static func browserSet(_ id: String, browser: String) -> AppRequest {
+    return AppRequest(id: id, type: "browser.set", browser: browser)
   }
   static func replayDelete(_ id: String) -> AppRequest { return AppRequest(id: id, type: "replay.delete") }
   static func auditRecent(_ id: String, limit: Int) -> AppRequest {
@@ -707,4 +712,10 @@ func aboutMeName(_ config: AppJSON?) -> String {
     case .string(let n)? = a["name"]
   else { return "" }
   return n
+}
+
+/** settings.get config.defaultBrowser: "chrome" or "zen". The listener's own default is Zen, so anything else is Zen. */
+func savedBrowser(_ config: AppJSON?) -> String {
+  guard case .object(let c)? = config, case .string("chrome")? = c["defaultBrowser"] else { return "zen" }
+  return "chrome"
 }

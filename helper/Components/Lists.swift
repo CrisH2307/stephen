@@ -19,7 +19,8 @@ struct GroupedList<Content: View>: View {
   }
 }
 
-/// One row: title, optional detail line, optional trailing view (button, pill, toggle). Draws a divider above unless first.
+/// One plain list row, laid out like a Conversations row: title, optional detail line, optional trailing view.
+/// Draws a divider above unless first.
 struct GroupedRow<Trailing: View>: View {
   @Environment(\.stephenTheme) var t
   let title: String
@@ -32,9 +33,10 @@ struct GroupedRow<Trailing: View>: View {
   var body: some View {
     VStack(spacing: 0) {
       if !first { Rectangle().fill(t.line).frame(height: 1) }
-      HStack(spacing: Space.m) {
+      HStack(alignment: .top, spacing: Space.m) {
         VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: title).font(TypeScale.body).foregroundColor(t.ink)
+          Text(verbatim: title).font(TypeScale.body).foregroundColor(t.ink).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
           if let d = detail { Text(verbatim: d).font(TypeScale.secondary).foregroundColor(t.ink2) }
         }
         Spacer(minLength: Space.m)

@@ -70,12 +70,12 @@
  *    the arm.
  *  - `{id, type:"chat.resume.cancel"}` (New chat, or a refused first Send) → `{id, type:"ok"}`.
  *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, so New chat can drop a stale arm.
- *  - `{id, type:"history.conversation", conv}` (#548, opening an earlier chat on Home) → `{id, type:"history",
- *    entries}`: that conversation's branch view, oldest first, the same lines a resume quotes. The oldest are dropped
- *    to fit one line. Read only.
+ * Additive, read only, from any connection like history.list (opening an earlier chat on Home):
+ *  - `{id, type:"history.conversation", conv}` → `{id, type:"history", entries}`: that conversation's branch view,
+ *    oldest first, the same lines a resume quotes. The oldest are dropped to fit one line.
  * Additive (ADR-010, edit and resend), sent only by the window, the owner's own clicks; refused from any other connection:
- *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in a Conversations row's inline editor, or Return in
- *    its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation
+ *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in the editor under your message in an opened chat, or
+ *    Return in its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation
  *    changed. Open it again." (the old line is gone or `oldHash`, SHA-256 hex of its stored text, does not match),
  *    "Too many versions of this message. Start a new conversation instead.". Nothing else is taken from the app: the
  *    listener builds the earlier turns from the store and sends them through the resume path (src/history/branch.ts).
@@ -83,6 +83,9 @@
  *    of that message, oldest first, and whether the earlier part of its branch has expired. Read only.
  *  - `{id, type:"history.deleteVersion", entryId}` ("Delete this version", behind a confirm in the helper) →
  *    `{id, type:"ok"}`: deletes that version's own lines (that message and what followed it in its conversation).
+ * Additive (issue #575, choose browser part 1), sent only by the window, the owner's own click; refused from any other connection:
+ *  - `{id, type:"browser.set", browser}` (zen or chrome) → `settings` (config.defaultBrowser is the saved value). Saved to
+ *    config.json's defaultBrowser and used from the next command; a browser named in the command still wins.
  */
 import type { ChatStep } from './steps.js';
 import { MEDIA_KEY_ACTIONS, type MediaKeyAction } from '../helper/protocol.js';
@@ -90,13 +93,14 @@ import type { HistoryEntry } from '../history/store.js';
 import type { MemoryItem } from '../memory/store.js';
 import { isProposalId, type MemoryProposal } from '../memory/proposals.js';
 import type { MemoryGraph } from './memory-graph.js';
-import type { AuditEntry } from '../types.js';
+import type { AuditEntry, BrowserName } from '../types.js';
 import type { AccountRow } from './accounts-status.js';
 import type { DoctorCheck } from './control.js';
 import type { PersonalSummary } from './personal.js';
 import type { UsageReport } from './usage.js';
 import { checkTalkChanges, type TalkState } from '../voice/talk.js';
 import { checkModelChange, type ModelChanges } from './model.js';
+import { isBrowser } from './browser.js';
 import { APP_JOB_ID_RE, APP_JOB_REQUEST_MAX, type JobRow } from './jobs-status.js';
 
 export const APP_PROTOCOL_VERSION = '1';
@@ -167,7 +171,8 @@ export type AppRequest =
   | { id: string; type: 'chat.edit'; oldId: string; oldHash: string; conv: string; text: string }
   | { id: string; type: 'history.versions'; entryId: string }
   | { id: string; type: 'history.conversation'; conv: string }
-  | { id: string; type: 'history.deleteVersion'; entryId: string };
+  | { id: string; type: 'history.deleteVersion'; entryId: string }
+  | { id: string; type: 'browser.set'; browser: BrowserName };
 
 export type AppRequestType = AppRequest['type'];
 
@@ -214,6 +219,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'history.versions',
   'history.conversation',
   'history.deleteVersion',
+  'browser.set',
 ];
 
 export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking';
@@ -390,6 +396,7 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
   'history.versions': entryId,
   'history.conversation': conv,
   'history.deleteVersion': entryId,
+  'browser.set': (o) => (isBrowser(o.browser) ? ok : bad('browser must be zen or chrome')),
 };
 
 /** The request with only the fields its type uses (nulls dropped). */
@@ -439,6 +446,8 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
     case 'history.versions':
     case 'history.deleteVersion':
       return { id, type, entryId: o.entryId as string };
+    case 'browser.set':
+      return { id, type, browser: o.browser as BrowserName };
     default:
       return { id, type } as AppRequest;
   }

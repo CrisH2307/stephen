@@ -148,7 +148,7 @@ private struct MainWindowView: View {
     .onAppear { if !onboarded { showSetup = true } }
     .onChange(of: onboarded) { if !$0 { showSetup = true } }  // Settings, About: Run setup again
     .sheet(isPresented: $showSetup) {
-      OnboardingSheet(control: control, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
+      OnboardingSheet(control: control, model: model, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
         .stephenThemedBySettings()
     }
   }
@@ -245,7 +245,7 @@ private struct WindowToolbar: View {
       .accessibilityHidden(title(online: online).isEmpty)  // empty Home: no empty heading for VoiceOver
   }
 
-  /** #548: only an opened conversation (one with a conv) has a name to change. */
+  /** Only an opened conversation (one with a conv) has a name to change. */
   private func canRename(online: Bool) -> Bool {
     return nav.page == .home && model.namedConv != nil && !title(online: online).isEmpty
   }

@@ -18,13 +18,14 @@ let click = audit(#"{"ts":"2026-11-26T14:14:00Z","tool":"click","kind":"click","
 check(activityText(click) == #"Clicked button "Play" on www.youtube.com"#, "click text: \(activityText(click))")
 let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type","urlBefore":"https://docs.google.com/document/d/1/edit","outcome":"error","error":"Page said: your code is 771204"}"#)
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
-check(activityResult(failedType).word == "failed", "error is just failed")
+check(activityResult(failedType).word == "Failed", "error is just failed")
 
 // Results in words.
-check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "you allowed", "approved")
-check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "you said no", "declined")
-check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "refused", "refused")
-check(activityJobResult("stopped").word == "stopped by you", "job stopped")
+check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "You allowed", "approved")
+check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "You said no", "declined")
+check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "Refused", "refused")
+check(activityJobResult("stopped").word == "Stopped by you", "job stopped")
+check(activityJobResult("done").word == "Done" && jobStatusWord("done").word == "Done", "one word for finished: Done (#551 item 6)")
 
 // Page text is quoted, one line, cut at 60, and can't close the quotes early.
 let long = String(repeating: "x", count: 80)
@@ -150,6 +151,15 @@ let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "
 let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")
 check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
 check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
+
+// #576: the saved browser, the one request the picker sends, and its failure sentence.
+func cfg(_ json: String) -> AppJSON { return try! JSONDecoder().decode(AppJSON.self, from: Data(json.utf8)) }
+check(savedBrowser(cfg(#"{"defaultBrowser":"chrome"}"#)) == "chrome", "chrome saved")
+check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
+check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
+let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
+check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
 
 // #548 PR 3: Edit only on your saved message with a conv. Never a reply, a bubble typed now or a line with no conv.
 func line(_ json: String) -> HistoryEntry { return try! JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8)) }

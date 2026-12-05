@@ -1,7 +1,7 @@
 // Stephen Helper: Conversations (UI-V4-IA-PLAN section 6.2, #548). Intro line, search and the All, Refused, Failed
 // chips, then one row per conversation: its name and when it last changed. A click opens it on Home, where its steps,
-// refusals and failures show where they happened. A line that stored its steps (ADR-007) shows them as chat.done did;
-// an older line joins history.list and audit.recent here by time.
+// refusals and failures show. Search and the chips read a line's steps: stored ones (ADR-007), or for an older line,
+// history.list joined with audit.recent by time.
 
 import SwiftUI
 
@@ -157,7 +157,7 @@ struct ConversationsPage: View {
       ScrollView {
         VStack(alignment: .leading, spacing: Space.xl) {
           // S4: one honest sentence.
-          Text(verbatim: "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.")
+          Text(verbatim: "The list is saved on this Mac.")
             .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
           if let n = model.historyNotice ?? model.auditNotice { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.ink2) }
           // R7: loading, error and empty in words. Empty only after a list that worked. Rows from the last good list
@@ -205,11 +205,9 @@ struct ConversationsPage: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       // A palette or Activity result names a line: bring its conversation into view, even past a chip.
-      .onAppear {
-        guard let id = nav.conversationOpen, let c = model.conversations.first(where: { $0.entries.contains { $0.id == id } }) else { return }
-        filter = "all"
-        DispatchQueue.main.async { proxy.scrollTo(c.id, anchor: .top) }
-      }
+      // On a cold open history arrives after onAppear, so the jump runs again when it loads.
+      .onAppear { jump(proxy) }
+      .onChange(of: model.history.count) { _ in jump(proxy) }
     }
     .onAppear { model.refreshHistory(); model.refreshAudit() }
     .alert("Clear all conversations?", isPresented: $nav.confirmClearAll) {
@@ -218,6 +216,13 @@ struct ConversationsPage: View {
     } message: {
       Text(verbatim: "Every saved command and reply is deleted. Memory is not affected.")
     }
+  }
+
+  private func jump(_ proxy: ScrollViewProxy) {
+    guard let id = nav.conversationOpen, let c = model.conversations.first(where: { $0.entries.contains { $0.id == id } }) else { return }
+    filter = "all"
+    nav.conversationOpen = nil
+    DispatchQueue.main.async { proxy.scrollTo(c.id, anchor: .top) }
   }
 
   /// #548, [DEV REVIEW]: shows the chat on Home. It arms nothing; the owner's first Send there continues it.
