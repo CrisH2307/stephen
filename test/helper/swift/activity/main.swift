@@ -299,6 +299,12 @@ MainActor.assumeIsolated {
   check(calls == ["ptt false"] && !ask.box.micHeld, "stop ends the box's press: \(calls)")
   calls = []; ask.stop()
   check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
+  // #623: the listener ending the box's press (length cap, "stephen stop") clears micHeld, but only after "recording".
+  ask.box.micHeld = true; ask.listenerState("idle")
+  check(ask.box.micHeld, "a press not yet recording is kept")
+  ask.listenerState("recording"); check(ask.box.micHeld, "recording keeps the press")
+  ask.listenerState("listening")
+  check(!ask.box.micHeld, "leaving recording clears the press")
 }
 
 if failed > 0 { exit(1) }
