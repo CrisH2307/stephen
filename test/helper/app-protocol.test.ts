@@ -1668,7 +1668,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(home.match(/private var glide: Bool \{([^\n]*)\}/)?.[1]).not.toContain('confirms');
     expect(home).toContain('.stephenAnimation(Motion.bar, value: glide)');
     expect(home).not.toContain('value: empty)');
-    expect(read('Theme.swift')).toContain('.font(Font.system(size: 11, weight: .medium)).tracking(0.88).textCase(.uppercase)');
+    expect(read('Theme.swift')).toContain('.font(TypeScale.size(11, weight: .medium)).tracking(0.88).textCase(.uppercase)');
     const field = read('Components/Controls.swift').match(/struct AskField: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(field).toMatch(/onKeyPress\(keys: \[\.return\], phases: \.repeat\) \{ press in\s*press\.modifiers\.contains\(\.shift\) \? \.ignored : \.handled/);
   });
