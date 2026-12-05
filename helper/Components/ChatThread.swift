@@ -106,6 +106,7 @@ struct ChatBubbleRow: View {
   var model: AppModel? = nil
   @State private var hovering = false
   @State private var editing = false
+  @FocusState private var pencilFocused: Bool
 
   /// A step was refused: the message says where the rules live (L1). Never hidden in the folded chain.
   private var refused: Bool { return bubble.steps.contains { StepStatus($0.status) == .refused } }
@@ -118,13 +119,18 @@ struct ChatBubbleRow: View {
       VStack(alignment: .trailing, spacing: Space.s) {
         HStack(spacing: Space.s) {
           Spacer(minLength: Space.xxl)
-          // VoiceOver gets the same Edit as an action on the message, so the hover-only pencil is hidden from it.
-          if editable != nil && hovering && !editing {
+          // Kept in the tree while hidden so Tab can reach it (#548); it shows on hover or keyboard focus.
+          // VoiceOver gets the same Edit as an action on the message, so the pencil is hidden from it.
+          if editable != nil && !editing {
             Button { editing = true } label: {
               Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).help("Edit this message").accessibilityHidden(true)
+            // Tab reaches it even with the system's keyboard navigation setting off; onKeyPress keeps Space working if activate does not.
+            .buttonStyle(.plain).focusable(interactions: .activate).focused($pencilFocused)
+            .onKeyPress(.space) { editing = true; return .handled }
+            .opacity(hovering || pencilFocused ? 1 : 0)
+            .help("Edit this message").accessibilityHidden(true)
           }
           Text(verbatim: bubble.text).font(TypeScale.body).foregroundColor(t.ink).textSelection(.enabled)
             .padding(.horizontal, Space.m).padding(.vertical, Space.s)
@@ -205,6 +211,7 @@ struct StoredMessageEdit: View {
   @State private var pick: String? = nil
   @State private var draft: String
   @State private var confirmDelete = false
+  @FocusState private var fieldFocused: Bool
 
   init(model: AppModel, entry: HistoryEntry, close: @escaping () -> Void) {
     self.model = model
@@ -223,7 +230,7 @@ struct StoredMessageEdit: View {
       }
       if all.count > 1 { versionSwitch }
       TextField("Edit this message", text: $draft).textFieldStyle(.roundedBorder).font(TypeScale.body)
-        .accessibilityLabel("Edit this message")
+        .accessibilityLabel("Edit this message").focused($fieldFocused)
         .onSubmit { sendDraft() }
       HStack(spacing: Space.s) {
         QuietButton("Send", symbol: "paperplane") { sendDraft() }
@@ -233,7 +240,8 @@ struct StoredMessageEdit: View {
       }
     }
     .frame(maxWidth: 420, alignment: .leading)
-    .onAppear { model.loadVersions(entry.id) }
+    // Focus set in the same pass can be dropped before the field joins the window's focus chain.
+    .onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }
     .alert("Delete this version?", isPresented: $confirmDelete) {
       // ponytail: the thread keeps the deleted turns until the chat is opened again; an edit on them is refused.
       Button("Delete", role: .destructive) { model.deleteVersion(shown.id); close() }

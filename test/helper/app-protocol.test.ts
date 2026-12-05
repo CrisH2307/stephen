@@ -1051,9 +1051,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('MainWindow.swift')).toContain('case .activity: ActivityPage(model: model, nav: nav)');
     expect(act.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
     expect(act).toContain('Text(verbatim: row.text)');
-    // Only reads and refreshes, plus the versions read a Conversations row makes when it opens.
+    // Only reads and refreshes.
     const calls = [...new Set(act.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    expect(calls).toEqual(['model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
+    expect(calls).toEqual(['model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
     expect(act).not.toMatch(/AppRequest|\.send\(|chatSend|stopJob/);
     // Never shown: args (not decoded at all), the model's intent, error text. URLs only through activityHost.
     expect(read('AppProtocol.swift')).not.toMatch(/struct AuditEntry[\s\S]*?\bargs\b[\s\S]*?\n\}/);
@@ -1178,15 +1178,25 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const m of ['editMessage', 'deleteVersion', 'loadVersions', 'versions']) expect(PALETTE_READS).not.toContain(m);
   });
 
+  it('#548: the thread pencil is reachable by Tab and Space, shown on hover or keyboard focus', () => {
+    const said = read('Components/ChatThread.swift').match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said).toMatch(/\.focusable\(interactions: \.activate\)\.focused\(\$pencilFocused\)\s*\.onKeyPress\(\.space\) \{ editing = true; return \.handled \}\s*\.opacity\(hovering \|\| pencilFocused \? 1 : 0\)/);
+    // VoiceOver keeps its one Edit action; the editor takes focus so the keyboard user can type at once.
+    expect(said).toContain('.help("Edit this message").accessibilityHidden(true)');
+    expect(read('Components/ChatThread.swift')).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
+    // Hover alone no longer adds the pencil, or Tab could never reach it.
+    expect(said).not.toMatch(/if [^{]*hovering[^{]*\{/);
+  });
+
   it('#548 PR 3: Edit in an opened chat only on a saved message, the source line first, sends only through chat.edit', () => {
     const chat = read('Components/ChatThread.swift');
     // The pencil and the VoiceOver action exist only for editableEntry (a stored .said bubble with a conv).
     expect(chat).toContain('let editable = model == nil ? nil : editableEntry(bubble)');
-    expect(chat).toContain('if editable != nil && hovering && !editing {');
+    expect(chat).toContain('if editable != nil && !editing {');
     expect(chat).toContain('.modifier(EditAction(on: editable != nil && !editing) { editing = true })');
     expect(chat).toContain('if editing, let e = editable, let model = model {');
     const said = chat.match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
-    expect(said.match(/editing = true/g)).toHaveLength(2);
+    expect(said.match(/editing = true/g)).toHaveLength(3);
     expect(chat.match(/StoredMessageEdit\(model:/g)).toHaveLength(1);
     const edit = chat.match(/struct StoredMessageEdit: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const body = edit.match(/var body: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
@@ -1199,7 +1209,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Delete only from its confirm alert; the version switch and opening only read.
     expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
     expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
-    expect(edit).toContain('.onAppear { model.loadVersions(entry.id) }');
+    expect(edit).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
     // A version with no conv can't be edited, so Send is off rather than silent.
     expect(edit).toContain('.disabled(model.isWorking || shown.conv.isEmpty || ');
     expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
