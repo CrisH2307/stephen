@@ -2,18 +2,23 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { commandOf, groupAlive, isPidAlive, killGroup, sleep } from '../lib/process.js';
+import { groupAlive, isPidAlive, killGroup, sleep } from '../lib/process.js';
 import { readServeLock, removeServeLock, serveRunDir } from '../server/instance.js';
 
 const LOCK_RE = /^serve-([0-9a-f]{32})\.lock$/;
 
-function psNumber(pid: number, field: 'pgid' | 'ppid'): number | null {
+// -ww: `--instance <id>` sits at the end of a long line, and ps can cut it to COLUMNS. Timeout: start must not hang.
+function ps(pid: number, field: 'pgid' | 'ppid' | 'command'): string {
   try {
-    const n = Number(execFileSync('ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
-    return Number.isInteger(n) && n > 0 ? n : null;
+    return execFileSync('ps', ['-ww', '-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).trim();
   } catch {
-    return null;
+    return '';
   }
+}
+
+function psNumber(pid: number, field: 'pgid' | 'ppid'): number | null {
+  const n = Number(ps(pid, field));
+  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /**
@@ -39,14 +44,14 @@ export async function endLeftoverServes(home: string, graceMs = 2000): Promise<n
     const path = join(dir, name);
     const pid = readServeLock(path);
     if (pid === null) continue;
-    if (!isPidAlive(pid) || !new RegExp(`(^|\\s)serve\\s(.*\\s)?--instance ${id}(\\s|$)`).test(commandOf(pid))) {
+    if (!isPidAlive(pid) || !new RegExp(`(^|\\s)serve\\s(.*\\s)?--instance ${id}(\\s|$)`).test(ps(pid, 'command'))) {
       removeServeLock(path);
       continue;
     }
     const pgid = psNumber(pid, 'pgid');
     if (pgid === null || pgid <= 1 || pgid === own) continue;
     const parent = psNumber(pgid, 'ppid');
-    if (parent !== null && parent !== process.pid && /(^|\s)listen(\s|$)/.test(commandOf(parent))) continue;
+    if (parent !== null && parent !== process.pid && /(^|\s)listen(\s|$)/.test(ps(parent, 'command'))) continue;
     if (killGroup(pgid, 'SIGTERM')) groups.push(pgid);
     locks.push(path);
   }
