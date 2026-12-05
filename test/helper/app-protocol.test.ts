@@ -745,13 +745,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   it('#587: the Memory list uses the shared plain row, laid out like a Conversations row', () => {
     const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
-    const conv = read('ConversationsPage.swift').match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const conv = read('ConversationsPage.swift').match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // Same shape as the Conversations row: top aligned, a two line verbatim title, one secondary line.
-    for (const src of [row, conv]) {
-      expect(src).toContain('HStack(alignment: .top, spacing: Space.m)');
-      expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
-    }
+    // The same row padding as a Conversations row. Only the memory row is top aligned: its title can wrap to two lines.
+    for (const src of [row, conv]) expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
+    expect(row).toContain('HStack(alignment: .top, spacing: Space.m)');
     expect(row).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(2\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
     expect(row).toContain('Text(verbatim: d)');
     // The list draws memory text only through that row; no row of its own.
@@ -1471,15 +1469,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   // exception text) and any home path go to helper.log only. Settings > Privacy shows the plain sentence once.
   it('R7: Start, Report and the helper start failure never show raw errors or paths', () => {
     const control = read('StephenControl.swift');
-    // What `done` shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
-    expect(control).not.toMatch(/done\("[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
+    // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
+    expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
       ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
       expect(control).toContain(`let ${name} = "${text}"`);
-      expect(control).toContain(`done(${name})`);
+      expect(control).toMatch(new RegExp(`(done\\(|return )${name}\\b`));
     }
     const main = read('main.swift');
     expect(main).not.toContain('setProblem("error:');
@@ -1595,7 +1593,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const sig of ['func opened(_ who: String) {', 'func retry() {', 'func resetRetry() {']) {
       expect(body(appClient, sig), sig).toContain('retryDelay = APP_RETRY_SECONDS');
     }
-    expect(body(read('StephenControl.swift'), 'func start(_ done: (String?) -> Void) {')).toContain('onStart?()');
+    expect(body(read('StephenControl.swift'), 'private func launch() -> String? {')).toContain('onStart?()');
     expect(read('main.swift')).toMatch(/stephenControl\.onStart = \{[^}\n]*resetRetry\(\)[^}\n]*\}/);
     // While offline: a file check every 3 s at most; app.sock newly there means connect now.
     const retry = body(appClient, 'private func scheduleRetry() {');
