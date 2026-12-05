@@ -163,7 +163,7 @@ describe('play_media still reuses the YouTube tab and presses play', () => {
     expect(h.manager.opened.size).toBe(0);
     expect(state.s).toBe('playing');
     expect(h.engine.pressKey).not.toHaveBeenCalled();
-    expect(textOf(r)).toMatch(/Playing on YouTube in Zen \(it was paused, so Stephen pressed play\) — tab z4 \(your YouTube tab that was already open, no new tab\)/);
+    expect(textOf(r)).toMatch(/Playing on YouTube in Zen \(it was paused, so Stephen pressed play\), tab z4 \(your YouTube tab that was already open, no new tab\)/);
   });
 
   it('YouTube Music is its own site: a YouTube tab is not reused for it', async () => {
@@ -197,7 +197,7 @@ describe('play_media in a reused YouTube tab never toggles blind (R44)', () => {
     expect(p.state).toBe('playing');
     expect(p.clicks).toBe(0);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
-    expect(text).toMatch(/^Playing on YouTube in Zen — tab z4 \(your YouTube tab that was already open, no new tab\)\./);
+    expect(text).toMatch(/^Playing on YouTube in Zen, tab z4 \(your YouTube tab that was already open, no new tab\)\./);
   });
 
   it('it never starts: exactly 2 clicks and an honest reply', async () => {

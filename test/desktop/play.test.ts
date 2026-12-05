@@ -83,7 +83,7 @@ describe('play_media — resolved server-side', () => {
     player(h, 'playing');
     const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent });
     expect(r.isError).toBeFalsy();
-    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen — tab z1\./);
+    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen, tab z1\./);
     expect(h.manager.pages.get('z1')!.gotoCalls[0]![0]).toBe(WATCH);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
     expect(h.mac.opens()).toEqual([]);
@@ -94,7 +94,7 @@ describe('play_media — resolved server-side', () => {
     h.manager.connected.zen = true;
     const p = player(h, 'paused');
     const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent });
-    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen \(it was paused, so Stephen pressed play\) — tab z1\./);
+    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen \(it was paused, so Stephen pressed play\), tab z1\./);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
     expect(h.engine.click.mock.calls.map((c) => c[1])).toEqual(['z1:e7']);
     expect(p.state).toBe('playing');
@@ -193,7 +193,7 @@ describe('play_media — fallback when the search cannot be resolved', () => {
     expect(h.engine.click.mock.calls.map((c) => c[1])).toEqual(['z1:e5', 'z1:e7']);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
     const text = textOf(r);
-    expect(text).toMatch(/^Playing the first YouTube result in Zen \(it was paused, so Stephen pressed play\) — tab z1\./);
+    expect(text).toMatch(/^Playing the first YouTube result in Zen \(it was paused, so Stephen pressed play\), tab z1\./);
     expect(text).toContain('<untrusted_web_content source="z1" origin="https://www.youtube.com">\n"One Call Away [Official Video]"\n</untrusted_web_content>');
     expect(h.audit.entries.find((e) => e.tool === 'play_media' && e.kind === 'click')).toMatchObject({ outcome: 'ok' });
   });

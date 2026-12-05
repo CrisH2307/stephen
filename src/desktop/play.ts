@@ -304,15 +304,15 @@ const ASK_PERSON = 'Tell the user in one plain line that it may be paused and th
 
 /** Only a confirmed start says "Playing"; every other outcome says Stephen could not confirm it. Fixed words only. */
 function playReply(o: PlayOutcome, playing: string, svc: string, label: string, where: string, block: string): string {
-  if (o === 'playing') return `${playing} — ${where}.\n${block}`;
-  if (o === 'started') return `${playing} (it was paused, so Stephen pressed play) — ${where}.\n${block}`;
+  if (o === 'playing') return `${playing}, ${where}.\n${block}`;
+  if (o === 'started') return `${playing} (it was paused, so Stephen pressed play), ${where}.\n${block}`;
   const why =
     o === 'pressed'
       ? 'Stephen clicked Play, but the player still looked paused'
       : o === 'unknown'
         ? "Stephen could not see the player's play button"
         : `pressing play did not work: ${clean(o.failed, 300)}`;
-  return `Opened the video page on ${svc} in ${label}, but Stephen could not confirm it is playing (${why}) — ${where}.\n${ASK_PERSON}\n${block}`;
+  return `Opened the video page on ${svc} in ${label}, but Stephen could not confirm it is playing (${why}), ${where}.\n${ASK_PERSON}\n${block}`;
 }
 
 /** First line of an error message (gate denials may append page text on later lines; it is not repeated here). */
