@@ -3,8 +3,9 @@
  * take no hotwords or prompt (docs/VOICE.md), so we correct after the fact: a word that is not an ordinary English
  * word (the short list or the Mac's word list) and is one edit away from exactly one name in the owner's own memory is
  * fixed. Anything unsure is left as heard: a command is never blocked or questioned over a name. Names only bias
- * spelling here; they never become instructions. Contacts: Stephen has no contacts access, none is added. Canvas course
- * names: not cached anywhere today (buildNameList takes them if a cache is added later).
+ * spelling here; they never become instructions. Installed app names join the list (plainAppNames). Contacts: Stephen
+ * has no contacts access, none is added. Canvas course names: not cached anywhere today (buildNameList takes them if a
+ * cache is added later).
  */
 
 import { readFileSync } from 'node:fs';
@@ -33,6 +34,15 @@ export function buildNameList(memoryTexts: readonly string[], courseNames: reado
 }
 
 const MAX_WINDOW = 3;
+
+/**
+ * App file names are third-party text (any process can drop a bundle in ~/Applications), so only plain names of at most
+ * MAX_WINDOW words are kept: a rewrite can then only re-space, re-case or fix one letter of words the person said.
+ */
+export function plainAppNames(names: readonly string[]): string[] {
+  return names.filter((n) => /^[A-Za-z0-9][A-Za-z0-9 .'+-]{3,39}$/.test(n) && n.split(' ').length <= MAX_WINDOW);
+}
+
 const MAC_WORDS = '/usr/share/dict/words';
 const loaded = new Map<string, ReadonlySet<string>>();
 
@@ -63,20 +73,27 @@ function isOrdinary(word: string, dict: ReadonlySet<string>): boolean {
  * the short list or the dictionary (or its stem) is never rewritten, and unsure matches stay as heard.
  */
 export function correctNames(text: string, names: readonly string[], dict: ReadonlySet<string> | string = MAC_WORDS): string {
-  const entries = names.map((n) => ({ name: n, key: n.toLowerCase().replace(/\s+/g, '') })).filter((e) => e.key.length >= 5);
+  // One entry per key (the first spelling wins), so a memory name that is also an app is one candidate, not two.
+  const byKey = new Map<string, string>();
+  for (const n of names) {
+    const key = n.toLowerCase().replace(/\s+/g, '');
+    if (!byKey.has(key)) byKey.set(key, n);
+  }
+  const entries = [...byKey].map(([key, name]) => ({ name, key })).filter((e) => e.key.length >= 5);
   const words = [...text.matchAll(/[A-Za-z0-9'-]+/g)].map((m) => ({ s: m[0], at: m.index! }));
   let out = '';
   let pos = 0;
   for (let i = 0; i < words.length; ) {
     let hit: { len: number; name: string } | null = null;
     for (let len = Math.min(MAX_WINDOW, words.length - i); len >= 1 && !hit; len--) {
-      const key = words
-        .slice(i, i + len)
-        .map((w) => w.s)
-        .join('')
-        .toLowerCase();
+      const parts = words.slice(i, i + len).map((w) => w.s.toLowerCase());
+      // A phrase with "my", "the" or "this" in it is grammar, not a name: "find my keys" never becomes the FindMy app.
+      if (len > 1 && parts.some((w) => NOT_NAMES.has(w))) continue;
+      const key = parts.join('');
       if (key.length < 5) continue;
       const close = entries.filter((e) => (len > 1 ? key === e.key : key[0] === e.key[0] && levenshtein(key, e.key, 1) <= 1));
+      // A word that is the name give or take a trailing "s" was heard right ("delete old screenshots", "one message").
+      if (len === 1 && close.some((e) => e.key.replace(/s$/, '') === key.replace(/s$/, ''))) break;
       // Loaded here, on the first candidate, so a command with no near name never reads the word list.
       if (close.length === 1 && (len > 1 || !isOrdinary(key, typeof dict === 'string' ? wordList(dict) : dict))) hit = { len, name: close[0]!.name };
     }
@@ -84,10 +101,14 @@ export function correctNames(text: string, names: readonly string[], dict: Reado
       i++;
       continue;
     }
-    const first = words[i]!;
-    const last = words[i + hit.len - 1]!;
-    out += text.slice(pos, first.at) + hit.name;
-    pos = last.at + last.s.length;
+    const span = words.slice(i, i + hit.len);
+    // Words that already are the name, case aside ("open system settings", "the app store"), stay as heard: re-casing
+    // fixes nothing and nudges the model toward the app.
+    if (span.map((w) => w.s).join(' ').toLowerCase() !== hit.name.toLowerCase().replace(/\s+/g, ' ')) {
+      const last = span[span.length - 1]!;
+      out += text.slice(pos, span[0]!.at) + hit.name;
+      pos = last.at + last.s.length;
+    }
     i += hit.len;
   }
   return out + text.slice(pos);
