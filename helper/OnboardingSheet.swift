@@ -184,6 +184,7 @@ struct OnboardingSheet: View {
     models = "checking"
     progress = nil
     copied = false
+    startProblem = nil
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
   }
