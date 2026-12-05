@@ -18,13 +18,14 @@ let click = audit(#"{"ts":"2026-11-26T14:14:00Z","tool":"click","kind":"click","
 check(activityText(click) == #"Clicked button "Play" on www.youtube.com"#, "click text: \(activityText(click))")
 let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type","urlBefore":"https://docs.google.com/document/d/1/edit","outcome":"error","error":"Page said: your code is 771204"}"#)
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
-check(activityResult(failedType).word == "failed", "error is just failed")
+check(activityResult(failedType).word == "Failed", "error is just failed")
 
 // Results in words.
-check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "you allowed", "approved")
-check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "you said no", "declined")
-check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "refused", "refused")
-check(activityJobResult("stopped").word == "stopped by you", "job stopped")
+check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "You allowed", "approved")
+check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "You said no", "declined")
+check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "Refused", "refused")
+check(activityJobResult("stopped").word == "Stopped by you", "job stopped")
+check(activityJobResult("done").word == "Done" && jobStatusWord("done").word == "Done", "one word for finished: Done (#551 item 6)")
 
 // Page text is quoted, one line, cut at 60, and can't close the quotes early.
 let long = String(repeating: "x", count: 80)

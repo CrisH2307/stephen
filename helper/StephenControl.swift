@@ -64,7 +64,7 @@ func appRequestOnce(
   DispatchQueue.global(qos: .userInitiated).async {
     let answer = { (m: AppMessage) in DispatchQueue.main.async { done(m) } }
     guard let data = try? JSONEncoder().encode(req) else {
-      return answer(AppMessage(localError: "could not encode the request", id: req.id))
+      return answer(AppMessage(localError: REQUEST_ENCODE_FAILED, id: req.id))
     }
     let r = connectAppSocket(path)
     guard r.fd >= 0 else { return answer(AppMessage(localError: STEPHEN_NOT_RUNNING, id: req.id)) }
@@ -75,7 +75,8 @@ func appRequestOnce(
     var off = 0
     while off < out.count {
       let n = out.withUnsafeBytes { Darwin.write(r.fd, $0.baseAddress! + off, out.count - off) }
-      if n <= 0 { return answer(AppMessage(localError: "could not send the request", id: req.id)) }
+      if n < 0 && errno == EINTR { continue }
+      if n <= 0 { return answer(AppMessage(localError: REQUEST_SEND_FAILED, id: req.id)) }
       off += n
     }
     var framer = LineFramer(maxBytes: APP_MAX_LINE_BYTES)
@@ -83,7 +84,7 @@ func appRequestOnce(
     while true {
       let n = buf.withUnsafeMutableBytes { Darwin.read(r.fd, $0.baseAddress!, $0.count) }
       if n < 0 && errno == EINTR { continue }
-      if n <= 0 { return answer(AppMessage(localError: n < 0 ? "timed out" : "Stephen closed the connection", id: req.id)) }
+      if n <= 0 { return answer(AppMessage(localError: n < 0 ? REQUEST_TIMED_OUT : REQUEST_CONNECTION_CLOSED, id: req.id)) }
       for line in framer.push(buf[0..<n]) {
         if let m = try? JSONDecoder().decode(AppMessage.self, from: Data(line.utf8)), m.id == req.id { return answer(m) }
       }
@@ -98,6 +99,10 @@ let SPEED_FAILED = "Couldn't load the speed report right now."
 /// A full sentence, so `plainFailure` shows it as is on every menu and doctor request.
 let STEPHEN_NOT_RUNNING = "Stephen isn't running. Press Start."
 let DOCTOR_FAILED = "Couldn't run the doctor checks right now."
+let REQUEST_ENCODE_FAILED = "Stephen Helper couldn't build the request. Try again."
+let REQUEST_SEND_FAILED = "Couldn't reach Stephen. Try again."
+let REQUEST_TIMED_OUT = "Stephen didn't answer in time. Try again."
+let REQUEST_CONNECTION_CLOSED = "Stephen ended the request before it answered. Try again."
 let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."
 let LISTEN_START_FAILED = "Couldn't start Stephen right now. Try again in a moment."
 let REPORT_RUN_FAILED = "Couldn't make the problem report right now."
