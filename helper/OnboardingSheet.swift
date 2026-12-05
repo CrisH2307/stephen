@@ -51,6 +51,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
 struct OnboardingSheet: View {
   @Environment(\.stephenTheme) var t
   let control: StephenControl
+  @ObservedObject var model: AppModel
   /// Setup is finished: don't show this again.
   let finish: () -> Void
   /// Not now: close for this time only.
@@ -72,6 +73,7 @@ struct OnboardingSheet: View {
           step
           modelsStep
           PermissionsStep(on: $permissions)
+          BrowserSetupStep(model: model)
           if ready { doneStep }
         }
       }
@@ -170,6 +172,27 @@ struct OnboardingSheet: View {
     copied = false
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
+  }
+}
+
+/** Step 4: the same browser choice as Settings > Connected (#576). */
+struct BrowserSetupStep: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        Image(systemName: "4.circle").foregroundColor(t.ink2).accessibilityHidden(true)
+        Text(verbatim: "Browser").font(TypeScale.section).foregroundColor(t.ink)
+      }
+      BrowserPicker(model: model)
+      Text(verbatim: "You can change it later in Settings, Connected.").font(TypeScale.secondary).foregroundColor(t.ink2)
+    }
+    .padding(Space.m)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
+    .onAppear { model.refreshSettings() }
   }
 }
 
