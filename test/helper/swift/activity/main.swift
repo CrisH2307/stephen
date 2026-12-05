@@ -165,6 +165,33 @@ check(after(false, false, 60, 3) == "restart 1 0", "a run of 60 s or more was he
 check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 1 s")
 check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
 
+// #592: Quit's stop. A fake `<sh> <…/dist/cli.js> listen`: one that obeys SIGTERM, one that ignores it and needs SIGKILL.
+let quitTmp = NSTemporaryDirectory() + "stephen-quit-\(UUID().uuidString)"
+func fakeListener(_ body: String) -> Process {
+  let dir = quitTmp + "/\(UUID().uuidString)/dist"
+  try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+  try! "#!/bin/sh\n\(body)\ntouch \"$0.ready\"\nwhile :; do sleep 0.05; done\n".write(toFile: dir + "/cli.js", atomically: true, encoding: .utf8)
+  chmod(dir + "/cli.js", 0o755)
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: dir + "/cli.js")
+  p.arguments = ["listen"]
+  try! p.run()
+  for _ in 0..<250 where !FileManager.default.fileExists(atPath: dir + "/cli.js.ready") { usleep(20_000) }
+  return p
+}
+for (body, what) in [("", "SIGTERM ends it"), ("trap '' TERM", "SIGKILL after the grace")] {
+  let p = fakeListener(body)
+  check(isStephenListen(p.processIdentifier), "fake listener looks like stephen listen (\(what))")
+  let t0 = Date()
+  terminateListener(p.processIdentifier, grace: 0.5)
+  for _ in 0..<150 where p.isRunning { usleep(20_000) }
+  if p.isRunning { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
+  let took = Date().timeIntervalSince(t0)
+  check(!isStephenListen(p.processIdentifier) && took < 2, "\(what): gone in \(took) s")
+  check(p.terminationReason == .uncaughtSignal && p.terminationStatus == (body.isEmpty ? SIGTERM : SIGKILL), "\(what): signal \(p.terminationStatus)")
+}
+try? FileManager.default.removeItem(atPath: quitTmp)
+
 // #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
 let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
 let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")

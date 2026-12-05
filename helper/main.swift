@@ -530,6 +530,7 @@ func showStephenWindow(page: Page? = nil) {
 }
 
 func shutdownAndExit(_ code: Int32) {
+  stephenControl.stopForQuit()
   keyTap.remove()
   core.stop()
   log("exiting (\(code))")
