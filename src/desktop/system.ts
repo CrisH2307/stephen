@@ -307,8 +307,15 @@ export async function lockRefusal(deps: DesktopDeps): Promise<LockRefusal | null
 
 export interface LockRefusal {
   line: string;
-  /** For the audit log. */
   error: string;
+}
+
+/** Thrown by the voice media path so the listener can show the line and audit a denial, not a success. */
+export class LockedError extends Error {}
+
+/** The desktop deps the server uses: the real ones, or the fakes a test put on the server deps. */
+export function hubDesktopDeps(hub: { deps: unknown }): DesktopDeps {
+  return { ...defaultDesktopDeps(), ...((hub.deps as { desktop?: Partial<DesktopDeps> }).desktop ?? {}) };
 }
 
 export function refusalFor(locked: boolean | null): LockRefusal | null {

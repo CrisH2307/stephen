@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
-import { hubDesktopDeps, registerDesktopTools } from '../desktop/index.js';
-import { lockRefusal } from '../desktop/system.js';
+import { registerDesktopTools } from '../desktop/index.js';
+import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
 import { registerAccountTools } from '../accounts/index.js';
 import { registerAnnounceTool } from '../voice/announce.js';
 import { homedir } from 'node:os';
