@@ -40,13 +40,12 @@ import {
 } from './drivers/macos.js';
 import { LEGACY_ZEN_LAUNCHER_APP_NAME, ZEN_ATTACH_ONLY_LABEL, ZEN_LAUNCHER_APP_NAME, ZEN_WHY_LAUNCHER, ZenDriver, isZenAttachOnly } from './drivers/zen.js';
 import { HubError, errorMessage } from './errors.js';
-import { defaultRunClaude, runInstall } from './install.js';
 import { runSetup, setupStatus } from './setup.js';
 import { execNoThrow } from './lib/process.js';
 import { runUpdate } from './update.js';
 import { pageEngine } from './page/index.js';
 import { createSafety } from './safety/index.js';
-import { packageVersion, serveStdio } from './server/index.js';
+import { packageVersion } from './lib/version.js';
 import { recordIncident } from './telemetry/incidents.js';
 import type { ResolvedConfig } from './types.js';
 import {
@@ -225,7 +224,8 @@ async function serve(argv: string[] = []): Promise<void> {
     ...(restarted ? { restarted } : {}),
     ...(opts.trust ? { trust: opts.trust } : {}),
   };
-  await serveStdio(deps);
+  // Loaded here so short commands (--version, help) never load the MCP SDK and zod (#594).
+  await (await import('./server/index.js')).serveStdio(deps);
 }
 
 // ───────────────────────────── doctor ─────────────────────────────
@@ -588,6 +588,7 @@ function distCliPath(): string {
 }
 
 async function install(run: boolean): Promise<number> {
+  const { defaultRunClaude, runInstall } = await import('./install.js');
   return runInstall(
     { run, cliPath: distCliPath() },
     { runClaude: defaultRunClaude, exists: existsSync, log: (l) => console.log(l), error: (l) => console.error(l) },
@@ -596,6 +597,7 @@ async function install(run: boolean): Promise<number> {
 
 async function setup(): Promise<number> {
   const cliPath = distCliPath();
+  const { defaultRunClaude } = await import('./install.js');
   const runStephen = async (args: string[]) => {
     const r = await execNoThrow(process.execPath, [cliPath, ...args], 600_000);
     return { code: r.code, stdout: r.stdout, stderr: r.stderr };
@@ -682,6 +684,7 @@ export async function main(argv: string[]): Promise<number> {
       if (rest.length === 1 && rest[0] === '--status') {
         // F9: one JSON line of code words for the onboarding sheet; nothing else is printed.
         const { voiceModelsReady } = await import('./voice/index.js');
+        const { defaultRunClaude } = await import('./install.js');
         console.log(JSON.stringify(await setupStatus({ runClaude: defaultRunClaude, modelsReady: () => voiceModelsReady() })));
         return 0;
       }
