@@ -84,6 +84,9 @@ describe('correctNames', () => {
     expect(correctNames('water the garden', ['Gardin'], dict)).toBe('water the garden');
     expect(correctNames('boats in harbors', ['Harbore'], dict)).toBe('boats in harbors');
   });
+  it("guards a possessive, a hyphenated word and the wake word", () => {
+    expect(correctNames("what's due at bank-help, stephen", ['Whats', 'Bank-helz', 'Stephan'], dict)).toBe("what's due at bank-help, stephen");
+  });
   it('a capitalised dictionary entry is a name, not a guard', () => {
     expect(correctNames('email okafer', ['Okafor'], dict)).toBe('email Okafor');
   });
