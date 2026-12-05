@@ -726,7 +726,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   });
 
   it('#587: the Memory list uses the shared plain row, laid out like a Conversations row', () => {
-    const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift'), conv = read('ConversationsPage.swift');
+    const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
+    const conv = read('ConversationsPage.swift').match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     // Same shape as the Conversations row: top aligned, a two line verbatim title, one secondary line.
     for (const src of [row, conv]) {
@@ -738,6 +739,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The list draws memory text only through that row; no row of its own.
     const list = memory.match(/private var list: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
     expect(list).toContain('GroupedRow(n.text, detail:');
+    expect(list).toMatch(/\.buttonStyle\(\.plain\)\s*\.help\(n\.text\)/);
     expect(list).not.toMatch(/Text\((?!verbatim:)/);
     expect(list).not.toMatch(/RoundedRectangle|\.padding\(/);
   });
