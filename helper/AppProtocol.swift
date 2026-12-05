@@ -150,6 +150,8 @@ struct AppRequest: Encodable {
   var oldHash: String? = nil
   /** history.versions / history.deleteVersion (ADR-010): a history entry id. */
   var entryId: String? = nil
+  /** browser.set (#576): "zen" or "chrome", the owner's pick in Settings or setup. */
+  var browser: String? = nil
 
   static func hello(_ id: String) -> AppRequest {
     return AppRequest(id: id, type: "hello", version: APP_PROTOCOL_VERSION, confirms: true)
@@ -202,6 +204,9 @@ struct AppRequest: Encodable {
   /** Settings > Privacy and permissions (issue #48): the owner's switch and its Delete. Nothing else sends these. */
   static func replaySet(_ id: String, enabled: Bool) -> AppRequest {
     return AppRequest(id: id, type: "replay.set", enabled: enabled)
+  }
+  static func browserSet(_ id: String, browser: String) -> AppRequest {
+    return AppRequest(id: id, type: "browser.set", browser: browser)
   }
   static func replayDelete(_ id: String) -> AppRequest { return AppRequest(id: id, type: "replay.delete") }
   static func auditRecent(_ id: String, limit: Int) -> AppRequest {
@@ -707,4 +712,10 @@ func aboutMeName(_ config: AppJSON?) -> String {
     case .string(let n)? = a["name"]
   else { return "" }
   return n
+}
+
+/** settings.get config.defaultBrowser: "chrome" or "zen". The listener's own default is Zen, so anything else is Zen. */
+func savedBrowser(_ config: AppJSON?) -> String {
+  guard case .object(let c)? = config, case .string("chrome")? = c["defaultBrowser"] else { return "zen" }
+  return "chrome"
 }
