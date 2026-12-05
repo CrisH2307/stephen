@@ -100,7 +100,7 @@ struct CommandPalette: View {
   private func row(_ item: PaletteItem, selected: Bool, action: @escaping () -> Void) -> some View {
     Button(action: action) {
       HStack(spacing: Space.s) {
-        Image(systemName: item.symbol).font(.system(size: 15)).foregroundColor(selected ? t.accent : t.ink2).frame(width: 20)
+        Image(systemName: item.symbol).font(TypeScale.size(15)).foregroundColor(selected ? t.accent : t.ink2).frame(width: 20)
         // Verbatim: the Ask row repeats what you typed; a conversation row shows what you said, one line.
         VStack(alignment: .leading, spacing: 2) {
           Text(verbatim: item.title).font(TypeScale.body).foregroundColor(t.ink).lineLimit(1).truncationMode(.tail)
