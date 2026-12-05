@@ -152,6 +152,17 @@ let LISTEN_GAVE_UP = "Stephen stopped several times in a row, so it's off for no
 /** A run this long was healthy, so its exit starts the quick-exit count again. */
 let LISTEN_HEALTHY_SECONDS = 60.0
 
+/**
+ * #592: SIGTERM, then SIGKILL if `pid` is still `stephen listen` after `grace` s. Blocks: Quit exits right after, and
+ * delayed timers don't fire after exit. SIGTERM, not SIGINT: that path stops Claude's group and removes the lock.
+ */
+func terminateListener(_ pid: pid_t, grace: Double = 3) {
+  kill(pid, SIGTERM)
+  let end = Date().addingTimeInterval(grace)
+  while isStephenListen(pid) && Date() < end { usleep(50_000) }
+  if isStephenListen(pid) { kill(pid, SIGKILL) }
+}
+
 enum AfterExit: Equatable {
   case stay
   case restart(after: Double)
@@ -180,7 +191,7 @@ enum ListenerStatus: Equatable {
 
 /**
  * Starts and stops `stephen listen` (ROADMAP P2) and sends the control requests. Main thread only; owned by main.swift,
- * not by the window, so a listener started here keeps running when the window closes (and even when the helper quits).
+ * not by the window, so a listener started here keeps running when the window closes. Quit stops it (stopForQuit).
  *
  *  - One owner: start does nothing while app.sock answers (a listener runs, from here or from Terminal) or while our
  *    child is still starting. The child's pid goes to <home>/run/listen.pid; app.sock's peer pid (LOCAL_PEERPID) equal
@@ -193,7 +204,7 @@ enum ListenerStatus: Equatable {
  *  - Stop: SIGINT (idle: "Bye."; busy: cancels the command), SIGINT again after 3 s, SIGKILL after 10 s. The delayed
  *    signals go only if that pid's command line is still `<node> <…/dist/cli.js> listen` (REVIEW-9 R9-8: a pid
  *    reused in between is left alone).
- *  - Restart (#591): any exit of our child that Stop did not ask for restarts it, by afterListenerExit.
+ *  - Restart (#591): any exit of our child that Stop or Quit did not ask for restarts it, by afterListenerExit.
  */
 final class StephenControl: ObservableObject {
   @Published private(set) var listener: ListenerStatus = .stopped
@@ -383,16 +394,9 @@ final class StephenControl: ObservableObject {
       refresh()
       return done(nil)
     }
-    var target: pid_t? = nil
-    if let peer = appSocketPeerPid(appSocketPath) {
-      guard peer == recordedPid() || peer == child?.processIdentifier else {
-        return done("This Stephen was started in Terminal. Stop it there with Ctrl-C.")
-      }
-      target = peer
-    } else if let c = child, c.isRunning {
-      target = c.processIdentifier
-    }
-    guard let pid = target else {
+    let own = ownListener()
+    if own.terminal { return done("This Stephen was started in Terminal. Stop it there with Ctrl-C.") }
+    guard let pid = own.pid else {
       refresh()
       return done("Stephen isn't running.")
     }
@@ -409,6 +413,26 @@ final class StephenControl: ObservableObject {
     }
     poll(seconds: 12) { $0 == .stopped }
     done(nil)
+  }
+
+  /** #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. */
+  func stopForQuit() {
+    pendingRestart?.cancel()
+    pendingRestart = nil
+    guard let pid = ownListener().pid else { return }
+    stopAsked = true
+    log("quit: stopping stephen listen, pid \(pid)")
+    terminateListener(pid)
+  }
+
+  /** The listener this helper started, if one runs. `terminal`: app.sock answers a listener started elsewhere. */
+  private func ownListener() -> (pid: pid_t?, terminal: Bool) {
+    if let peer = appSocketPeerPid(appSocketPath) {
+      let ours = peer == recordedPid() || peer == child?.processIdentifier
+      return (ours ? peer : nil, !ours)
+    }
+    if let c = child, c.isRunning { return (c.processIdentifier, false) }
+    return (nil, false)
   }
 
   // MARK: control requests (need a running listener)
