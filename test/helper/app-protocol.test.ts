@@ -1220,7 +1220,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
     const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
     expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
-    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == "timed out" \|\| msg\.message == "not connected"\s*if self\.chatSince == since && self\.openedConv == nil \{\s*if !lost \{ self\.openedConv = opened \} else if let o = opened, self\.namedConv == o \{ self\.namedConv = nil \}\s*\}\s*if msg\.message == "busy" \{/);
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == REQUEST_TIMED_OUT \|\| msg\.message == REQUEST_SEND_FAILED\s*if self\.chatSince == since && self\.openedConv == nil \{\s*if !lost \{ self\.openedConv = opened \} else if let o = opened, self\.namedConv == o \{ self\.namedConv = nil \}\s*\}\s*if msg\.message == "busy" \{/);
     // An edit in a named opened chat carries the name to the new conversation, like the first Send.
     expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
   });
