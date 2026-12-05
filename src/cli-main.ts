@@ -224,7 +224,7 @@ async function serve(argv: string[] = []): Promise<void> {
     ...(restarted ? { restarted } : {}),
     ...(opts.trust ? { trust: opts.trust } : {}),
   };
-  // Loaded here so short commands (--version, help) never load the MCP SDK and zod (#594).
+  // Loaded here so short commands (--version, help) never load the MCP SDK (#594).
   await (await import('./server/index.js')).serveStdio(deps);
 }
 
