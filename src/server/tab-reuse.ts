@@ -15,10 +15,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
 import { parseDesktopConfig, type ReuseTabs } from '../desktop/config.js';
+import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
 import { timed } from '../lib/step-timer.js';
 import type { BrowserName, GateResult, IBrowserManager, TabId, TabInfo } from '../types.js';
 import { NAV_TIMEOUT_MS, type Hub } from './hub.js';
-import { okResult, safeUrl } from './util.js';
+import { NoticeError, okResult, safeUrl } from './util.js';
 
 export type ReuseMode = ReuseTabs;
 
@@ -203,6 +204,12 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
         // closed meanwhile: a new tab instead
       }
       if (page) {
+        // Reusing a tab brings it to the front: a tab switch, refused on a locked Mac like tab_focus.
+        const locked = await lockRefusal(hubDesktopDeps(hub));
+        if (locked) {
+          await hub.audit({ tool, tab: found.tab.id, args: spec.auditArgs, outcome: 'denied', error: locked.error, intent });
+          throw new NoticeError(locked.line);
+        }
         const res =
           found.mode === 'focus'
             ? await focusExisting(hub, spec, found.tab.id, page)

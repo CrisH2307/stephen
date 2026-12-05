@@ -1,6 +1,6 @@
 /** Phase 1.8 track C: `volume` and `media_control` (fixed JXA scripts, validated args, locked-screen refusal, audit). */
 import { describe, expect, it } from 'vitest';
-import { parsePlayers, parseVolume, pickPlayer, PLAYERS_JXA, volumeArg, VOLUME_JXA, type PlayersStatus } from '../../src/desktop/sound.js';
+import { MAX_VOLUME, parsePlayers, parseVolume, pickPlayer, PLAYERS_JXA, volumeArg, VOLUME_JXA, type PlayersStatus } from '../../src/desktop/sound.js';
 import { ioregXml, setupDesktop, standardMac, textOf } from './fakes.js';
 
 const intent = 'the user asked';
@@ -16,9 +16,9 @@ describe('sound helpers', () => {
   });
 
   it('parseVolume / parsePlayers never throw and drop junk', () => {
-    expect(parseVolume('{"volume": 42.4, "muted": false}')).toEqual({ volume: 42, muted: false });
-    expect(parseVolume('{"volume": 500}')).toEqual({ volume: null, muted: null });
-    expect(parseVolume('nope')).toEqual({ volume: null, muted: null });
+    expect(parseVolume('{"volume": 42.4, "muted": false, "capped": true}')).toEqual({ volume: 42, muted: false, capped: true });
+    expect(parseVolume('{"volume": 500, "capped": "yes"}')).toEqual({ volume: null, muted: null, capped: false });
+    expect(parseVolume('nope')).toEqual({ volume: null, muted: null, capped: false });
     expect(parsePlayers('{"Spotify":{"running":true,"state":"Playing"},"Music":{"running":false}}')).toEqual({ Spotify: { running: true, state: 'playing' }, Music: { running: false } });
     expect(parsePlayers('{"Spotify":{"running":true,"state":"<script>"}}').Spotify).toEqual({ running: true, state: 'unknown' });
     expect(parsePlayers('garbage')).toEqual({ Spotify: { running: false }, Music: { running: false } });
@@ -52,16 +52,29 @@ describe('volume tool', () => {
     expect(textOf(await h.call('volume', { action: 'down', level: 25, intent }))).toBe('Volume is now at 15%.');
     expect(textOf(await h.call('volume', { action: 'mute', intent }))).toBe('Volume is now muted.');
     expect(osa(h, VOLUME_JXA).map((c) => c.args.slice(0, 3).concat(c.args.slice(4)))).toEqual([
-      ['-l', 'JavaScript', '-e', 'set', '30'],
-      ['-l', 'JavaScript', '-e', 'up', '10'],
-      ['-l', 'JavaScript', '-e', 'down', '25'],
-      ['-l', 'JavaScript', '-e', 'mute', '0'],
+      ['-l', 'JavaScript', '-e', 'set', '30', '80'],
+      ['-l', 'JavaScript', '-e', 'up', '10', '80'],
+      ['-l', 'JavaScript', '-e', 'down', '25', '80'],
+      ['-l', 'JavaScript', '-e', 'mute', '0', '80'],
     ]);
     // one gate decision (rate limit) + one result entry per change
     const ok = h.audit.entries.filter((e) => e.tool === 'volume' && e.outcome === 'ok' && (e.args as { result?: unknown } | undefined)?.result);
     expect(ok).toHaveLength(4);
     expect(h.audit.entries.filter((e) => e.tool === 'volume')).toHaveLength(8);
-    expect(ok[0]!.args).toMatchObject({ action: 'set', level: 30, result: { volume: 30, muted: false } });
+    expect(ok[0]!.args).toMatchObject({ action: 'set', level: 30, result: { volume: 30, muted: false, capped: false } });
+  });
+
+  it('holds a request above MAX_VOLUME at the cap and says so (issue #555)', async () => {
+    const h = await setupDesktop();
+    const note = `Stephen goes up to ${MAX_VOLUME}% only; use the volume keys for more.`;
+    expect(textOf(await h.call('volume', { action: 'set', level: 100, intent }))).toBe(`Volume is now at ${MAX_VOLUME}%. ${note}`);
+    h.mac.volumeState.volume = 75;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(`Volume is now at ${MAX_VOLUME}%. ${note}`);
+    // Set louder by hand: "up" never lowers it, and a step down is not capped.
+    h.mac.volumeState.volume = 90;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(`Volume is now at 90%. ${note}`);
+    expect(textOf(await h.call('volume', { action: 'down', intent }))).toBe('Volume is now at 80%.');
+    expect(textOf(await h.call('volume', { action: 'set', level: MAX_VOLUME, intent }))).toBe(`Volume is now at ${MAX_VOLUME}%.`);
   });
 
   it('rejects bad input before touching the Mac', async () => {
