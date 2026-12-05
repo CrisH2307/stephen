@@ -137,7 +137,7 @@ struct VoiceRow: View {
         .accessibilityHint("Use this voice")
         .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
         Button(action: onPlay) {
-          Image(systemName: "play.circle").font(.system(size: 18)).foregroundColor(t.accent)
+          Image(systemName: "play.circle").font(TypeScale.size(18)).foregroundColor(t.accent)
             .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help("Play a sample").accessibilityLabel("Play \(name)")
