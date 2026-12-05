@@ -124,7 +124,7 @@ struct HistoryDay: Identifiable {
 }
 
 /**
- * #548: the owner's names for conversations, by conv id. Kept only in the helper's UserDefaults: no app.sock request
+ * The owner's names for conversations, by conv id. Kept only in the helper's UserDefaults: no app.sock request
  * and no prompt carries them. ponytail: names of expired conversations stay until Clear history; move them to the
  * history store if the export or the phone needs them.
  */
@@ -223,7 +223,7 @@ final class AppModel: ObservableObject {
    */
   @Published private(set) var openedConv: String? = nil
   @Published private(set) var names = ConversationNames()
-  /** #548: the conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
+  /** The conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
   @Published private(set) var namedConv: String? = nil
   /** The resumed command's entry id and the conv it continued, until its chat.done copies the name. */
   private var continuing: (entryId: String, from: String)? = nil
@@ -554,7 +554,7 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * #548: the owner renamed the chat in Home's title. An empty name goes back to the first message. ponytail: a rename
+   * The owner renamed the chat in Home's title. An empty name goes back to the first message. ponytail: a rename
    * while the first reply runs names the old conv (the new one is not known yet); the copy then carries it over.
    */
   func renameThread(_ raw: String) {
