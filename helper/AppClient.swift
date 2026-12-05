@@ -241,7 +241,7 @@ final class AppModel: ObservableObject {
    */
   var recordingOn: Bool { connection == .online && replayOn }
   /** ADR-007 v2: the listener's `resume` push. New chat drops an arm left by a refused first Send. */
-  @Published private(set) var resumeArmed = false
+  private(set) var resumeArmed = false
   /**
    * #548: the earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
    * only that first Send sends chat.resume.
@@ -562,6 +562,7 @@ final class AppModel: ObservableObject {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
     namedConv = nil
+    openRequest = nil
     if resumeArmed { cancelResume() }
   }
 
@@ -587,8 +588,11 @@ final class AppModel: ObservableObject {
     newChat()
     openedConv = conv
     namedConv = conv.isEmpty ? nil : conv
-    request(AppRequest.historyConversation(newId(), conv: conv)) { [weak self] msg in
-      guard let self = self, self.openedConv == conv else { return }
+    let id = newId()
+    openRequest = id
+    // Only the latest open shows: a second click on the same row would otherwise show every turn twice.
+    request(AppRequest.historyConversation(id, conv: conv)) { [weak self] msg in
+      guard let self = self, self.openRequest == id, self.openedConv == conv else { return }
       guard msg.type == "history" else {
         self.openedConv = nil
         self.namedConv = nil
@@ -603,6 +607,8 @@ final class AppModel: ObservableObject {
    * #548: a row click. A line saved before conv ids opens read only from the loaded line: no request, no openedConv
    * (the next message starts a new chat), no name (no rename) and no Edit (editableEntry needs a conv).
    */
+  private var openRequest: String?
+
   func openRow(_ c: Conversation) {
     if !c.conv.isEmpty { return openConversation(c.conv) }
     newChat()
@@ -622,8 +628,7 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in an inline editor (a Conversations row's, or the one under your message in
-   * an opened chat), and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
+   * ADR-010, [DEV REVIEW]: Send (or Return) in the inline editor under your message in an opened chat, and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
    * stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
    * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
    * listener is offline or a command runs.
@@ -663,7 +668,7 @@ final class AppModel: ObservableObject {
     return true
   }
 
-  /** ADR-010: the versions of one message (read only), for the row's "Version N of M" switch. */
+  /** ADR-010: the versions of one message (read only), for the thread's "Version N of M" switch. */
   func loadVersions(_ entryId: String) {
     request(AppRequest.historyVersions(newId(), entryId: entryId)) { [weak self] msg in
       guard let self = self, msg.type == "versions" else { return }

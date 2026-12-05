@@ -1028,7 +1028,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app.match(/AppRequest\.chatResume\(/g)).toHaveLength(1);
     // Opening: newChat first (it hides everything before it), then the read. No send, no resume, nothing armed.
     const open = app.match(/func openConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*request\(AppRequest\.historyConversation\(newId\(\), conv: conv\)\)/);
+    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*let id = newId\(\)\s*openRequest = id\s*\/\/[^\n]*\n\s*request\(AppRequest\.historyConversation\(id, conv: conv\)\)/);
+    // Only the latest open shows: a double click or New chat during the read drops the older answer.
+    expect(open).toContain('guard let self = self, self.openRequest == id, self.openedConv == conv else { return }');
+    expect(app.match(/func newChat\(\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('openRequest = nil');
     expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
     // Its turns are .stored, never .typed: Try again never re-sends them.
     expect(open).toContain('self.showStored(msg.historyEntries ?? [])');
@@ -1036,7 +1039,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(stored).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
     expect(stored).not.toMatch(/\.typed|request\(/);
     // A late answer after New chat, a heard command or the first Send adds nothing.
-    expect(open).toContain('guard let self = self, self.openedConv == conv else { return }');
+    expect(open).toContain('self.openedConv == conv else { return }');
     // The first Send: chatResume, then chatSend, in that order, and openedConv cleared so later Sends send no resume.
     const send = app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '';
     expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
@@ -1049,7 +1052,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app.match(/continuing = nil/g)).toHaveLength(1);
     // The title moves to the continued conv, unless the old chat was opened again meanwhile.
     expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
     // #548 PR 4: the one caller is openRow, which a Conversations or Home Recent row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
