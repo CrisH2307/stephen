@@ -54,6 +54,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.graphNodes = dec("""
       [{"id":"m1","text":"My gym is Example Fitness","kind":"places","new":false},{"id":"m2","text":"Lab 4 is due on Thursdays","kind":"school","new":false},
        {"id":"m3","text":"My roommate is Alex","kind":"people","new":false},{"id":"m4","text":"I study at night","kind":"habits","new":false},
+       {"id":"m5","text":"My Tuesday and Thursday classes are in the engineering building, room 2040, and the Thursday lab often runs late, so plan dinner after eight","kind":"school","new":false},
        {"id":"p1","text":"Working on a robotics project","kind":"projects","new":true}]
       """)
       model.graphLinks = dec(#"[{"a":"m2","b":"m4"}]"#)
