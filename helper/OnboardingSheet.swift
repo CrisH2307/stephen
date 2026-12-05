@@ -192,7 +192,7 @@ struct BrowserSetupStep: View {
     .padding(Space.m)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
-    .onAppear { model.refreshSettings() }
+    .onAppear { if model.connection == .online { model.refreshSettings() } }
   }
 }
 
