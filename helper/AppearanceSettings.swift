@@ -111,7 +111,7 @@ private struct ThemeTile: View {
         ZStack {
           RoundedRectangle(cornerRadius: Corner.row).fill(p.ground)
           HStack(spacing: Space.xs) {
-            Text(verbatim: "Ask Stephen").font(.system(size: 9)).foregroundColor(p.ink2).lineLimit(1)
+            Text(verbatim: "Ask Stephen").font(TypeScale.size(9)).foregroundColor(p.ink2).lineLimit(1)
             Spacer(minLength: 0)
             Circle().fill(p.primary).frame(width: 10, height: 10)
           }

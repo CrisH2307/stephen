@@ -15,7 +15,7 @@ struct PrimaryButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 6) {
-        if let s = symbol { Image(systemName: s).font(.system(size: 14)) }
+        if let s = symbol { Image(systemName: s).font(TypeScale.size(14)) }
         Text(verbatim: title).font(TypeScale.body.weight(t.paper ? .semibold : .medium))
       }
       .frame(minWidth: minWidth)
@@ -41,7 +41,7 @@ struct QuietButton: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 6) {
-        if let s = symbol { Image(systemName: s).font(.system(size: 14)) }
+        if let s = symbol { Image(systemName: s).font(TypeScale.size(14)) }
         Text(verbatim: title).font(TypeScale.body.weight(t.paper ? .semibold : .regular))
       }
       .frame(minWidth: minWidth)
@@ -154,7 +154,7 @@ struct AskField: View {
   var body: some View {
     HStack(alignment: .bottom, spacing: Space.s) {
       TextField(placeholder, text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain)
-        .font(large ? Font.system(size: 17) : TypeScale.body).foregroundColor(t.ink)
+        .font(large ? TypeScale.size(17) : TypeScale.body).foregroundColor(t.ink)
         .frame(minHeight: onMic == nil ? nil : 24)  // one line centres with the 24 pt mic; the row aligns to .bottom for longer text
         .onSubmit(onSubmit)
         .onKeyPress(keys: [.return], phases: .down) { press in
@@ -171,7 +171,7 @@ struct AskField: View {
       if let hint = hint, text.isEmpty { Text(verbatim: hint).font(TypeScale.secondary).foregroundColor(t.ink2).accessibilityHidden(true) }
       if let onMic = onMic {
         Button(action: onMic) {
-          Image(systemName: listening ? "stop.fill" : "mic").font(.system(size: 16)).foregroundColor(listening ? t.ink : t.ink2)
+          Image(systemName: listening ? "stop.fill" : "mic").font(TypeScale.size(16)).foregroundColor(listening ? t.ink : t.ink2)
             .frame(width: 24, height: 24).contentShape(Rectangle())  // a 24 pt target (#145)
             .contentTransition(.symbolEffect(.replace))
             .stephenAnimation(value: listening)

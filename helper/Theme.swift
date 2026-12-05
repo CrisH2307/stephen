@@ -161,6 +161,8 @@ enum TypeScale {
   static var sectionLabel: Font { return Font.system(size: 12 + bump, weight: .semibold) }
   static var eyebrow: Font { return Font.system(size: 12 + bump) }
   static var mono: Font { return Font.system(size: 13 + bump, design: .monospaced) }
+  /// Sizes outside the roles above (icons, badges, the graph's labels).
+  static func size(_ points: CGFloat, weight: Font.Weight = .regular) -> Font { return Font.system(size: points + bump, weight: weight) }
 }
 
 extension View {

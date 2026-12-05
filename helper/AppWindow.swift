@@ -27,7 +27,7 @@ struct OfflineView: View {
         ProgressView().controlSize(.small)
         Text(verbatim: "Connecting to Stephen…").font(TypeScale.body).foregroundColor(t.ink2)
       } else {
-        Image(systemName: "bolt.horizontal.circle").font(.system(size: 32)).foregroundColor(t.ink2).accessibilityHidden(true)
+        Image(systemName: "bolt.horizontal.circle").font(TypeScale.size(32)).foregroundColor(t.ink2).accessibilityHidden(true)
         Text(verbatim: title).font(TypeScale.section).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
         action
         if control.gaveUp && problem == nil {
