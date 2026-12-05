@@ -97,6 +97,18 @@ check(setupDone(allOn).line == "Press Continue. Stephen starts listening. Then h
 check(setupContinueStarts(.stopped), "setup Continue starts a stopped listener")
 check(!setupContinueStarts(.starting) && !setupContinueStarts(.running(fromApp: true)) && !setupContinueStarts(.running(fromApp: false)), "setup Continue leaves a starting or running listener alone")
 
+// #621: Home names the first Mac permission that is off, one line at most.
+check(homePermissionLine(allOn, micNotAsked: true) == nil, "home: all on, no line")
+check(homePermissionLine([:], micNotAsked: true) == nil, "home: not read yet, no line")
+let inputOff = homePermissionLine(allOn.merging(["input": false]) { $1 }, micNotAsked: true)
+check(inputOff?.line == "Input Monitoring is off, so Stephen can't notice F5 and Esc anywhere on the Mac.", "home: input off: \(String(describing: inputOff?.line))")
+check(inputOff?.button == "Open Settings" && inputOff?.row.settingsURL.hasSuffix("Privacy_ListenEvent") == true, "home: input off opens its Settings pane")
+let twoOff = homePermissionLine(allOn.merging(["input": false, "accessibility": false]) { $1 }, micNotAsked: false)
+check(twoOff?.row.id == "input", "home: two off, one line for the first: \(String(describing: twoOff?.row.id))")
+check(homePermissionLine(allOn.merging(["microphone": false]) { $1 }, micNotAsked: true)?.button == "Ask now", "home: microphone not asked yet: Ask now")
+check(homePermissionLine(allOn.merging(["microphone": false]) { $1 }, micNotAsked: false)?.button == "Open Settings", "home: microphone denied: Open Settings")
+check(SETUP_PERMISSIONS.allSatisfy { $0.why.hasPrefix("To ") }, "home: every why reads \"To ...\", so the line reads right")
+
 // The doctor text in the app matches `stephen doctor`: ! for a problem Stephen works without, ✗ only when it blocks.
 let doctorOptional = doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"},{"ok":false,"label":"Chrome","fix":"Turn it on."},{"ok":true,"info":true,"label":"Modes"}],"problems":1,"blocking":0}"#))
 check(doctorOptional == "✓ Node\n! Chrome\n    fix: Turn it on.\n• Modes\nStephen works. 1 optional fix marked ! above.", "doctor optional: \(doctorOptional)")
