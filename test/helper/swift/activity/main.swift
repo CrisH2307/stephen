@@ -161,5 +161,28 @@ let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserS
 check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
 check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
 
+// #548 rename: one line, at most 60 characters; empty goes back to the first message; the copy keeps the old name.
+let suite = "stephen-test-names-\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suite)!
+var names = ConversationNames(defaults)
+check(ConversationNames.clean(String(repeating: "a", count: 80)) == String(repeating: "a", count: 60), "60 character cap")
+check(ConversationNames.clean("  Trip plans\nsecond line") == "Trip plans", "one line, trimmed")
+check(ConversationNames.clean("   ") == nil && ConversationNames.clean("") == nil, "empty is no name")
+names.rename("c_1", to: "Trip plans")
+check(ConversationNames(defaults).byConv["c_1"] == "Trip plans", "saved in UserDefaults")
+names.rename("c_1", to: " ")
+check(names.byConv["c_1"] == nil && ConversationNames(defaults).byConv["c_1"] == nil, "empty falls back to the first message")
+names.rename("", to: "No conv")
+check(names.byConv.isEmpty, "a line with no conv is never named")
+names.rename("c_1", to: "Trip plans")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip plans" && names.byConv["c_1"] == "Trip plans", "continued chat gets the name, old keeps it")
+names.rename("c_2", to: "Trip, part 2")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip, part 2", "copy never overwrites a name")
+names.clear()
+check(names.byConv.isEmpty && ConversationNames(defaults).byConv.isEmpty, "Clear history clears names")
+defaults.removePersistentDomain(forName: suite)
+
 if failed > 0 { exit(1) }
 print("ok")
