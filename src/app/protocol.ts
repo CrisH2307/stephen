@@ -63,12 +63,16 @@
  *    it changes (config.json is re-read every 2 s and on every F5), and after replay.set. Drives the "Recording on"
  *    sign. Read only: nothing the window sends back changes it except replay.set.
  * Additive (ADR-007 v2, resume), sent only by the window, the owner's own clicks; refused from any other connection:
- *  - `{id, type:"chat.resume", conv}` (the "Open in chat" button on a Conversations row) → `{id, type:"ok"}` or an
- *    error. It only arms: nothing goes to the model. The owner's next `chat.send` continues that conversation (a new
- *    Claude process, `--assume-private-read`, the old turns quoted in one wrapper; src/history/resume.ts). Any other
- *    command, `chat.resume.cancel` and RESUME_ARM_MS clear the arm.
- *  - `{id, type:"chat.resume.cancel"}` (Cancel on Home, New chat) → `{id, type:"ok"}`.
- *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, for the "Continuing an earlier chat" line.
+ *  - `{id, type:"chat.resume", conv}` (the owner's first Send in the window after opening an earlier chat, sent just
+ *    before that `chat.send` on the same socket) → `{id, type:"ok"}` or an error. It only arms: nothing goes to the
+ *    model. That `chat.send` continues the conversation (a new Claude process, `--assume-private-read`, the old turns
+ *    quoted in one wrapper; src/history/resume.ts). Any other command, `chat.resume.cancel` and RESUME_ARM_MS clear
+ *    the arm.
+ *  - `{id, type:"chat.resume.cancel"}` (New chat, or a refused first Send) → `{id, type:"ok"}`.
+ *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, so New chat can drop a stale arm.
+ * Additive, read only, from any connection like history.list (opening an earlier chat on Home):
+ *  - `{id, type:"history.conversation", conv}` → `{id, type:"history", entries}`: that conversation's branch view,
+ *    oldest first, the same lines a resume quotes. The oldest are dropped to fit one line.
  * Additive (ADR-010, edit and resend), sent only by the window, the owner's own clicks; refused from any other connection:
  *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in a Conversations row's inline editor, or Return in
  *    its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation
@@ -166,6 +170,7 @@ export type AppRequest =
   | { id: string; type: 'chat.resume.cancel' }
   | { id: string; type: 'chat.edit'; oldId: string; oldHash: string; conv: string; text: string }
   | { id: string; type: 'history.versions'; entryId: string }
+  | { id: string; type: 'history.conversation'; conv: string }
   | { id: string; type: 'history.deleteVersion'; entryId: string }
   | { id: string; type: 'browser.set'; browser: BrowserName };
 
@@ -212,6 +217,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'chat.resume.cancel',
   'chat.edit',
   'history.versions',
+  'history.conversation',
   'history.deleteVersion',
   'browser.set',
 ];
@@ -300,6 +306,10 @@ function entryId(o: Fields): Check {
   return typeof o.entryId === 'string' && APP_ENTRY_ID_RE.test(o.entryId) ? ok : bad('entryId must be a history entry id');
 }
 
+function conv(o: Fields): Check {
+  return typeof o.conv === 'string' && APP_CONV_RE.test(o.conv) ? ok : bad('conv must be a conversation id like c_0123456789abcdef');
+}
+
 function propId(o: Fields): Check {
   return isProposalId(o.propId) ? ok : bad('propId must be a proposal id like "p3"');
 }
@@ -373,7 +383,7 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
   'memory.usage': () => ok,
   'replay.set': (o) => (typeof o.enabled === 'boolean' ? ok : bad('enabled must be true or false')),
   'replay.delete': () => ok,
-  'chat.resume': (o) => (typeof o.conv === 'string' && APP_CONV_RE.test(o.conv) ? ok : bad('conv must be a conversation id like c_0123456789abcdef')),
+  'chat.resume': conv,
   'chat.resume.cancel': () => ok,
   'chat.edit': (o) =>
     typeof o.oldId !== 'string' || !APP_ENTRY_ID_RE.test(o.oldId)
@@ -384,6 +394,7 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
           ? bad('conv must be a conversation id like c_0123456789abcdef')
           : text(o, 'text', APP_CHAT_MAX_CHARS, 'text'),
   'history.versions': entryId,
+  'history.conversation': conv,
   'history.deleteVersion': entryId,
   'browser.set': (o) => (isBrowser(o.browser) ? ok : bad('browser must be zen or chrome')),
 };
@@ -428,6 +439,7 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
     case 'replay.set':
       return { id, type, enabled: o.enabled as boolean };
     case 'chat.resume':
+    case 'history.conversation':
       return { id, type, conv: o.conv as string };
     case 'chat.edit':
       return { id, type, oldId: o.oldId as string, oldHash: o.oldHash as string, conv: o.conv as string, text: o.text as string };

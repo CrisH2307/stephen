@@ -111,3 +111,5 @@
 {"from":"node","kind":"response","msg":{"id":"a50","type":"error","message":"That message is no longer saved."}}
 {"from":"app","kind":"request","msg":{"id":"a51","type":"browser.set","browser":"chrome"}}
 {"from":"node","kind":"response","msg":{"id":"a51","type":"settings","config":{"voice":{"model":"sonnet"},"defaultBrowser":"chrome"},"configPath":"/Users/cris/.stephen/config.json"}}
+{"from":"app","kind":"request","msg":{"id":"a52","type":"history.conversation","conv":"c_0123456789abcdef"}}
+{"from":"node","kind":"response","msg":{"id":"a52","type":"history","entries":[]}}
