@@ -1461,15 +1461,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   // exception text) and any home path go to helper.log only. Settings > Privacy shows the plain sentence once.
   it('R7: Start, Report and the helper start failure never show raw errors or paths', () => {
     const control = read('StephenControl.swift');
-    // What `done` shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
-    expect(control).not.toMatch(/done\("[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
+    // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
+    expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
       ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
       expect(control).toContain(`let ${name} = "${text}"`);
-      expect(control).toContain(`done(${name})`);
+      expect(control).toMatch(new RegExp(`(done\\(|return )${name}\\b`));
     }
     const main = read('main.swift');
     expect(main).not.toContain('setProblem("error:');
@@ -1585,7 +1585,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const sig of ['func opened(_ who: String) {', 'func retry() {', 'func resetRetry() {']) {
       expect(body(appClient, sig), sig).toContain('retryDelay = APP_RETRY_SECONDS');
     }
-    expect(body(read('StephenControl.swift'), 'func start(_ done: (String?) -> Void) {')).toContain('onStart?()');
+    expect(body(read('StephenControl.swift'), 'private func launch() -> String? {')).toContain('onStart?()');
     expect(read('main.swift')).toMatch(/stephenControl\.onStart = \{[^}\n]*resetRetry\(\)[^}\n]*\}/);
     // While offline: a file check every 3 s at most; app.sock newly there means connect now.
     const retry = body(appClient, 'private func scheduleRetry() {');

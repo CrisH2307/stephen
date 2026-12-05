@@ -266,6 +266,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private let menu = NSMenu()
   private let header: NSMenuItem
   private let permission: NSMenuItem
+  private let gaveUpItem = NSMenuItem(title: LISTEN_GAVE_UP, action: nil, keyEquivalent: "")
   private var state: UIState = .idle
   private var granted = false
   private var problem: String?
@@ -313,6 +314,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     permission.action = #selector(openSettings(_:))
     permission.isEnabled = true
     menu.addItem(permission)
+    gaveUpItem.isEnabled = false
+    gaveUpItem.isHidden = true
+    menu.addItem(gaveUpItem)
     recordingItem.isEnabled = false
     recordingItem.isHidden = true
     menu.addItem(recordingItem)
@@ -379,6 +383,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     case .running(let fromApp): startStop.title = fromApp ? "Stop Stephen" : "Stephen is running in Terminal"
     }
     startStop.isEnabled = control.listener != .running(fromApp: false)
+    gaveUpItem.isHidden = !control.gaveUp
     phoneItem.state = control.phoneLinkOn() ? .on : .off
     recordingItem.isHidden = !recordingOn()
     stopItem.isHidden = !working()
