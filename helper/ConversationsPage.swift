@@ -157,7 +157,7 @@ struct ConversationsPage: View {
       ScrollView {
         VStack(alignment: .leading, spacing: Space.xl) {
           // S4: one honest sentence.
-          Text(verbatim: "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.")
+          Text(verbatim: "The list is saved on this Mac.")
             .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
           if let n = model.historyNotice ?? model.auditNotice { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.ink2) }
           // R7: loading, error and empty in words. Empty only after a list that worked. Rows from the last good list
