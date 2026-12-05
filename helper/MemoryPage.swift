@@ -364,6 +364,7 @@ struct MemoryPage: View {
                 .contentShape(Rectangle())
               }
               .buttonStyle(.plain)
+              .help(n.text)
               .accessibilityLabel(nodeLabel(n))
               .accessibilityAddTraits(selected == n.id ? [.isButton, .isSelected] : .isButton)
             }
