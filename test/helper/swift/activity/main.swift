@@ -1,4 +1,4 @@
-// T6 step 4: the Activity row text rules, and R7 failure lines in plain words (plainFailure), run against the real
+// T6 step 4: the Activity row text rules, R7 failure lines in plain words (plainFailure) and the #591 restart rule, run against the real
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
@@ -145,6 +145,25 @@ check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before fini
 check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limit. It resets at 3pm.")) == "You've reached your Claude plan limit. It resets at 3pm.", "plan limit kept")
 check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
+
+// #591: the listener restart rule.
+func after(_ asked: Bool, _ other: Bool, _ ran: Double, _ q: Int) -> String {
+  let (a, n) = afterListenerExit(asked: asked, otherAnswers: other, ranSeconds: ran, quickExits: q)
+  switch a {
+  case .stay: return "stay \(n)"
+  case .giveUp: return "giveUp \(n)"
+  case .restart(let w): return "restart \(Int(w)) \(n)"
+  }
+}
+check(after(true, false, 5, 2) == "stay 0", "Stop or Quit asked: no restart, count clears")
+check(after(false, true, 5, 2) == "stay 0", "a Terminal listener answers: no restart, count clears")
+check(after(false, false, 5, 0) == "restart 1 1", "1st quick exit: 1 s")
+check(after(false, false, 5, 1) == "restart 2 2", "2nd quick exit: 2 s")
+check(after(false, false, 5, 2) == "restart 4 3", "3rd quick exit: 4 s")
+check(after(false, false, 59.9, 3) == "giveUp 4", "4th quick exit in a row gives up")
+check(after(false, false, 60, 3) == "restart 1 0", "a run of 60 s or more was healthy: count starts again")
+check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 1 s")
+check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
 
 if failed > 0 { exit(1) }
 print("ok")
