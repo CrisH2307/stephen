@@ -14,7 +14,6 @@ final class ThemeStore: ObservableObject {
   private static let key = "theme"
   /** The last fixed theme, so turning Follow the Mac off goes back to it. */
   private static let lastKey = "themeLast"
-  /** "large" or nothing (Standard). */
   private static let textKey = "textSize"
 
   init() {
@@ -90,7 +89,6 @@ struct AppearanceSettings: View {
           Text(verbatim: "Large").tag(true)
         }
         .pickerStyle(.segmented)
-        .font(TypeScale.body)
       } header: {
         Text(verbatim: "Text")
       }
