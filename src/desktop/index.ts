@@ -22,7 +22,6 @@ import { wrapUntrusted } from '../safety/index.js';
 import { clean, redactUrl } from '../safety/text.js';
 import type { Hub } from '../server/hub.js';
 import { openPage, TabOpenFailed, type OpenedPage } from '../server/tab-reuse.js';
-import type { ServerDeps } from '../server/index.js';
 import { NoticeError, okResult, safeUrl, toErrorResult } from '../server/util.js';
 import type { Page } from 'puppeteer-core';
 import type { ActionRequest, AuditEntry, BrowserName, ConfirmOutcome, ConfirmPrompt } from '../types.js';
@@ -30,7 +29,7 @@ import { appVerdict, hardBlockCategory, type AppVerdict, type ResolvedApp } from
 import { BROWSER_LABEL, browserAppCandidates, findBrowserApp } from './browsers.js';
 import { parseDesktopConfig, type DesktopConfig } from './config.js';
 import { readBundleId, resolveApp } from './resolve.js';
-import { BIN, defaultDesktopDeps, execErrorText, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
+import { BIN, defaultDesktopDeps, execErrorText, hubDesktopDeps, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
 import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type RedirectSignal } from './url.js';
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
@@ -67,14 +66,6 @@ const intentArg = z
   .describe("One short sentence, in the user's terms, saying why you are doing this. Shown to the user in approval prompts and the audit log.");
 
 const ASK_USER = 'Do not try to reach it another way (another app, a URL scheme or a browser tool); ask the user to do it themselves.';
-
-/** Server deps may carry desktop fakes (tests). */
-type ServerDepsWithDesktop = ServerDeps & { desktop?: Partial<DesktopDeps> };
-
-/** The desktop deps the server uses: the real ones, or the fakes a test put on the server deps. */
-export function hubDesktopDeps(hub: Hub): DesktopDeps {
-  return { ...defaultDesktopDeps(), ...((hub.deps as ServerDepsWithDesktop).desktop ?? {}) };
-}
 
 export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], deps?: Partial<DesktopDeps>): void {
   const dcfg = parseDesktopConfig((hub.cfg as Partial<HubConfig>).desktop ?? {});
@@ -178,7 +169,7 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     `Changes the Mac's output volume: set to a level (0 to 100), up or down by a step (default 10), mute or unmute. Stephen goes up to ${MAX_VOLUME}% only. Refused while the Mac is locked.`,
     {
       action: z.enum(VOLUME_ACTIONS).describe('set, up, down, mute or unmute.'),
-      level: z.number().int().min(0).max(100).optional().describe('For set: the level 0–100 (required). For up/down: the step (default 10).'),
+      level: z.number().int().min(0).max(100).optional().describe(`For set: the level 0 to 100 (required; at most ${MAX_VOLUME} is applied). For up/down: the step (default 10).`),
       intent: intentArg,
     },
     ACT,
