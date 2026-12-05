@@ -169,7 +169,7 @@ export class FakeMac {
       }
       case '/usr/bin/osascript':
         if (this.osascriptFails) throw fail('execution error: -2700');
-        if (args[3] === VOLUME_JXA) return { stdout: `${this.fakeVolume(args[4]!, Number(args[5]))}\n`, stderr: '' };
+        if (args[3] === VOLUME_JXA) return { stdout: `${this.fakeVolume(args[4]!, Number(args[5]), Number(args[6]))}\n`, stderr: '' };
         if (args[3] === PLAYERS_JXA) {
           if (args[4] === 'status') return { stdout: `${JSON.stringify(this.players)}\n`, stderr: '' };
           if (this.playersFail) throw fail(this.playersFail);
@@ -187,15 +187,16 @@ export class FakeMac {
     }
   };
 
-  private fakeVolume(action: string, n: number): string {
+  private fakeVolume(action: string, n: number, max: number): string {
     const v = this.volumeState;
-    if (action === 'set') Object.assign(v, { volume: n, muted: false });
-    else if (action === 'up') Object.assign(v, { volume: Math.min(100, v.volume + n), muted: false });
+    const want = action === 'set' ? n : action === 'up' ? v.volume + n : 0;
+    if (action === 'set') Object.assign(v, { volume: Math.min(n, max), muted: false });
+    else if (action === 'up') Object.assign(v, { volume: Math.max(v.volume, Math.min(max, v.volume + n)), muted: false });
     else if (action === 'down') v.volume = Math.max(0, v.volume - n);
     else if (action === 'mute') v.muted = true;
     else if (action === 'unmute') v.muted = false;
     else throw new Error('bad action');
-    return JSON.stringify(v);
+    return JSON.stringify({ ...v, capped: want > max });
   }
 
   private fakePlayer(action: string, name: string): string {
