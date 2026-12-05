@@ -8,8 +8,9 @@
  *  - TabMediaControl.run: reads the player's Play/Pause button with the page engine (a gated read, like
  *    play_media's ensurePlaying), then acts through hub.action (gate check, identity / focus re-check, audit):
  *    play / pause click the player's own Play or Pause button when exactly one is found, and press nothing when
- *    the state is unknown; toggle clicks it too, else presses the site's shortcut; next / previous press the shortcut, or click the Next / Previous button when focus is in a
- *    text field (where the key would type). The tab is not brought to the front.
+ *    the state is unknown; toggle clicks it too, else presses the site's shortcut; next / previous press the
+ *    shortcut, or click the Next / Previous button when focus is in a text field (where the key would type). The
+ *    tab is not brought to the front.
  *
  * Keyboard shortcuts:
  *  - youtube.com: k = play/pause, Shift+N = next video, Shift+P = previous video (in a playlist). Source: Google's
