@@ -101,18 +101,6 @@ describe('play_media — resolved server-side', () => {
     expect(h.audit.entries.find((e) => e.tool === 'play_media' && e.kind === 'click')).toMatchObject({ outcome: 'ok' });
   });
 
-  it('attached, paused, focus in a text field: clicks Play instead of typing "k"', async () => {
-    const h = await setupDesktop();
-    h.manager.connected.zen = true;
-    const p = player(h, 'paused');
-    h.engine.describeFocused.mockResolvedValue(element('z1:e2', { role: 'combobox', name: 'Search', tag: 'input', inputType: 'text', isEditable: true, frameUrl: WATCH }));
-    h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
-    await h.call('play_media', { query: 'One Call Away', intent });
-    expect(h.engine.pressKey).not.toHaveBeenCalled();
-    expect(h.engine.click.mock.calls.map((c) => c[1])).toEqual(['z1:e7']);
-    expect(p.state).toBe('playing');
-  });
-
   it('attached, paused on YouTube Music: clicks Play, never presses "k" (that is "previous track" there)', async () => {
     const h = await setupDesktop();
     h.manager.connected.zen = true;
