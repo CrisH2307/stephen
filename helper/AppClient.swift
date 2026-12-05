@@ -52,6 +52,15 @@ struct ChatBubble: Identifiable, Equatable {
     /** A turn of an opened earlier chat, from the store. Never re-sent: Try again reads only .typed. */
     case stored
   }
+  /** The saved line of a .stored bubble (#548), for Edit. nil on every other bubble. */
+  var entry: HistoryEntry? = nil
+}
+
+/// #548: the saved line Edit may change. Only your own stored message with a conversation id; never a reply, a bubble
+/// from this session or an older line without a conv.
+func editableEntry(_ b: ChatBubble) -> HistoryEntry? {
+  guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }
+  return e
 }
 
 /// Where a heard (not typed) command came from. Never .typed, even for an unknown or missing source: Try again
@@ -578,18 +587,18 @@ final class AppModel: ObservableObject {
         return
       }
       for e in msg.historyEntries ?? [] {
-        self.addBubble(.said, e.said, detail: "", source: .stored)
+        self.addBubble(.said, e.said, detail: "", source: .stored, entry: e)
         if !e.reply.isEmpty { self.addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: e.steps) }
       }
     }
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in a Conversations row's inline editor, and nothing else, calls this. It
-   * sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version
-   * on screen; the listener builds the earlier
-   * turns from its own store and runs it through the normal send path (every Allow asked again). false (nothing sent)
-   * when the text is empty, the listener is offline or a command runs.
+   * ADR-010, [DEV REVIEW]: Send (or Return) in an inline editor (a Conversations row's, or the one under your message in
+   * an opened chat), and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
+   * stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
+   * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
+   * listener is offline or a command runs.
    */
   @discardableResult
   func editMessage(_ old: HistoryEntry, viewing conv: String, text raw: String) -> Bool {
@@ -597,12 +606,23 @@ final class AppModel: ObservableObject {
     guard !trimmed.isEmpty, connection == .online, !isWorking, !conv.isEmpty else { return false }
     let text = trimmed.count > APP_CHAT_MAX_CHARS ? String(trimmed.prefix(APP_CHAT_MAX_CHARS)) : trimmed
     addBubble(.said, text, detail: "", source: .typed)
+    // #548: an edit runs a command in this chat, so a later Send follows it up and must not resume the opened chat.
+    let opened = openedConv
+    let since = chatSince
+    openedConv = nil
     request(AppRequest.chatEdit(newId(), oldId: old.id, oldHash: textHash(old.said), conv: conv, text: text)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "chat.accepted", let entryId = msg.entryId {
         self.awaitingReplies.insert(entryId)
         self.editsInFlight.insert(entryId)
+        if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }
       } else if msg.type == "error" {
+        // The listener's own refusals ran nothing, so the chat is still the one just opened. A lost answer may have run
+        // the edit, so then the next Send starts fresh rather than resume the old chat.
+        let lost = msg.message == "timed out" || msg.message == "not connected"
+        if self.chatSince == since && self.openedConv == nil {
+          if !lost { self.openedConv = opened } else if let o = opened, self.namedConv == o { self.namedConv = nil }
+        }
         if msg.message == "busy" {
           self.addBubble(.info, "Stephen is busy with another command. Try again when it's done.", detail: "")
         } else {
@@ -681,8 +701,8 @@ final class AppModel: ObservableObject {
     addBubble(outcome == "error" ? .problem : .reply, reply, detail: detailParts.joined(separator: " · "), steps: steps)
   }
 
-  private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil) {
-    chat.append(ChatBubble(id: nextBubble, kind: kind, text: text, detail: detail, steps: steps, source: source))
+  private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil, entry: HistoryEntry? = nil) {
+    chat.append(ChatBubble(id: nextBubble, kind: kind, text: text, detail: detail, steps: steps, source: source, entry: entry))
     nextBubble += 1
     if chat.count > APP_MAX_BUBBLES { chat.removeFirst(chat.count - APP_MAX_BUBBLES) }
   }

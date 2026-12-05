@@ -34,6 +34,7 @@ import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
 import { DialogConfirmer } from '../safety/confirm.js';
 import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
+import { endLeftoverServes } from './leftover-serves.js';
 import { newServeInstance, serveLockPath, sweepServeLocks } from '../server/instance.js';
 import { commandFilePath, toolLogPath } from '../server/tool-log.js';
 import { buildReport, formatReport } from '../telemetry/cli.js';
@@ -527,6 +528,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     const id = newServeInstance();
     return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead) };
   };
+  if (args.text === null && !args.dryRun) {
+    const ended = await endLeftoverServes(home);
+    if (ended) console.error(`[stephen] ended ${ended} command(s) a crashed listener left running`);
+  }
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
   // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
   const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
