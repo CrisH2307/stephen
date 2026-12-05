@@ -166,8 +166,9 @@ check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 
 check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
 
 // #592: Quit's stop. A fake `<sh> <…/dist/cli.js> listen`: one that obeys SIGTERM, one that ignores it and needs SIGKILL.
+let quitTmp = NSTemporaryDirectory() + "stephen-quit-\(UUID().uuidString)"
 func fakeListener(_ body: String) -> Process {
-  let dir = NSTemporaryDirectory() + "stephen-quit-\(UUID().uuidString)/dist"
+  let dir = quitTmp + "/\(UUID().uuidString)/dist"
   try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
   try! "#!/bin/sh\n\(body)\ntouch \"$0.ready\"\nwhile :; do sleep 0.05; done\n".write(toFile: dir + "/cli.js", atomically: true, encoding: .utf8)
   chmod(dir + "/cli.js", 0o755)
@@ -183,11 +184,13 @@ for (body, what) in [("", "SIGTERM ends it"), ("trap '' TERM", "SIGKILL after th
   check(isStephenListen(p.processIdentifier), "fake listener looks like stephen listen (\(what))")
   let t0 = Date()
   terminateListener(p.processIdentifier, grace: 0.5)
-  p.waitUntilExit()
+  for _ in 0..<150 where p.isRunning { usleep(20_000) }
+  if p.isRunning { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
   let took = Date().timeIntervalSince(t0)
   check(!isStephenListen(p.processIdentifier) && took < 2, "\(what): gone in \(took) s")
   check(p.terminationReason == .uncaughtSignal && p.terminationStatus == (body.isEmpty ? SIGTERM : SIGKILL), "\(what): signal \(p.terminationStatus)")
 }
+try? FileManager.default.removeItem(atPath: quitTmp)
 
 // #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
 let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
