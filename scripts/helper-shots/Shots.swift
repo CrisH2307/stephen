@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 
 var SHOTS_HOVERING = false, SHOTS_EDITING = false
+var SHOTS_PERMISSIONS = ["microphone": true, "input": true, "accessibility": true]
 
 func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T.self, from: Data(json.utf8)) }
 
@@ -120,6 +121,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       ThemeStore.shared.pick(name)
       model.chat = []; model.confirms = []; fill()
       nav.page = .home; shot("home-empty-\(theme)", win, root())
+      SHOTS_PERMISSIONS["input"] = false; shot("home-permission-off-\(theme)", win, root()); SHOTS_PERMISSIONS["input"] = true
       thread(); shot("home-thread-\(theme)", win, root())
       model.chat = [
         ChatBubble(id: 1, kind: .said, text: "What's due this week?", detail: "", source: .stored),
