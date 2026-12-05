@@ -49,7 +49,7 @@ struct ChatBubble: Identifiable, Equatable {
     case typed, spoken, wakeWord, phone, cli
     /** A heard command with an unknown or missing source: never treated as typed. */
     case other
-    /** A turn of an opened earlier chat (#548), from the store. Never re-sent: Try again reads only .typed. */
+    /** A turn of an opened earlier chat, from the store. Never re-sent: Try again reads only .typed. */
     case stored
   }
 }
@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
   /** ADR-007 v2: the listener's `resume` push. New chat drops an arm left by a refused first Send. */
   @Published private(set) var resumeArmed = false
   /**
-   * #548: the earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
+   * The earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
    * only that first Send sends chat.resume.
    */
   @Published private(set) var openedConv: String? = nil
@@ -415,7 +415,7 @@ final class AppModel: ObservableObject {
       // Typed commands are already in the chat; only voice commands are added here, never as .typed: Try again
       // re-sends only typed bubbles (R10a-2).
       if let text = msg.text, msg.source != "app" {
-        // #548: the listener never continues an earlier chat from a heard command, so it must not land in one.
+        // The listener never continues an earlier chat from a heard command, so it must not land in one.
         if openedConv != nil { newChat() }
         addBubble(.said, text, detail: "", source: heardSource(msg.source))
       }
@@ -441,7 +441,7 @@ final class AppModel: ObservableObject {
     guard !trimmed.isEmpty, connection == .online else { return false }
     let text = trimmed.count > APP_CHAT_MAX_CHARS ? String(trimmed.prefix(APP_CHAT_MAX_CHARS)) : trimmed
     addBubble(.said, text, detail: "", source: .typed)
-    // #548, ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
+    // ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
     // chat.send on the same socket. Later Sends are ordinary follow-ups.
     let resumed = openedConv
     let since = chatSince
@@ -490,7 +490,7 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * #548, [DEV REVIEW]: show an earlier chat on Home. It only reads (history.conversation): no chat.send, no
+   * [DEV REVIEW]: show an earlier chat on Home. It only reads (history.conversation): no chat.send, no
    * chat.resume. newChat first, because it hides every bubble before it.
    */
   func openConversation(_ conv: String) {
