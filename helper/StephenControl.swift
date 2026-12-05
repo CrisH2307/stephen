@@ -237,6 +237,7 @@ final class StephenControl: ObservableObject {
   func refresh() {
     if let peer = appSocketPeerPid(appSocketPath) {
       listener = .running(fromApp: peer == recordedPid() || peer == child?.processIdentifier)
+      if gaveUp { gaveUp = false }
     } else if child?.isRunning == true || pendingRestart != nil {
       listener = .starting
     } else {
