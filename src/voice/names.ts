@@ -1,12 +1,13 @@
 /**
  * Names in transcription (P7). The speech models Stephen uses (whisper, moonshine, parakeet through sherpa-onnx)
  * take no hotwords or prompt (docs/VOICE.md), so we correct after the fact: a word that is not an ordinary English
- * word and is one edit away from exactly one name in the owner's own memory is fixed. Anything unsure is left as
- * heard: a command is never blocked or questioned over a name. Names only bias spelling here; they never become
+ * word (the short list or the Mac's word list) and is one edit away from exactly one name in the owner's own memory is
+ * fixed. Anything unsure is left as heard: a command is never blocked or questioned over a name. Names only bias spelling here; they never become
  * instructions. Contacts: Stephen has no contacts access, none is added. Canvas course names: not cached anywhere
  * today (buildNameList takes them if a cache is added later).
  */
 
+import { readFileSync } from 'node:fs';
 import { levenshtein } from '../lib/levenshtein.js';
 
 /** Capitalised words that are not names (sentence starters, titles, days, months, the wake words). */
@@ -16,7 +17,7 @@ const NOT_NAMES = new Set(
 
 /** Ordinary words a command may hold; never rewritten into a name. ponytail: short list, extend when a real word gets rewritten. */
 const COMMON = new Set(
-  `about above across after again alarm album all also always amazon android answer any app apple apps around ask audio back bank before behind below best better between bluetooth book bookmark bookmarks both brightness browser button call calendar camera can check chrome class classes clear click close cloud code coffee come copy course create date delete desktop dinner display document download down draft email emails enter event every file files find finder first follow folder food forget friend from game gmail good google great group have help here home hour inbox into item items just keep keys know last later less like line link list listen little local lock look made make mail map mark maybe media meet meeting memory menu message messages minute minutes mode month more most move movie music name need never news next night note notes nothing notion number only open other page pages paste pause people phone photo photos pick place play playlist please podcast post press print quick quiz read ready reminder remind reply restart right save scroll search select send settings share show shut sleep small some song songs sound space speak spotify start still stop store study summarize summary switch take tell text thanks thing think this time timer title today tomorrow tonight turn type under until update upload volume wait wake watch water week weather what when where which while window with word work write yesterday youtube zoom`.split(/\s+/),
+  `about above across after again alarm album all also always amazon android answer any app apple apps around ask audio back bank before behind below best better between bluetooth book bookmark bookmarks both brightness browser button call calendar camera can centre check chrome class classes clear click close cloud code coffee come copy course create date delete desktop dinner display document download down draft email emails enter event every file files find finder first follow folder food forget friend from game gmail good google great group have help here home hour inbox into item items just keep keys know laptop last later less like line link list listen little local lock look made make mail map mark maybe media meet meeting memory menu message messages midterm minute minutes mode month more most move movie music name need never news next night note notes nothing notion number only open other page pages paste pause people phone photo photos pick place play playlist please podcast post press print quick quiz read ready reminder remind reply restart right save scroll search select send settings share show shut sleep small some song songs sound space speak spotify start still stop store study summarize summary switch take tell text thanks thing think this time timer title today tomorrow tonight turn type under until update upload volume wait wake watch water week weather what when where which while window with word work write yesterday youtube zoom`.split(/\s+/),
 );
 
 /** Names from memory item texts (capitalised words, not the first word of an item) plus whole course names. */
@@ -32,9 +33,36 @@ export function buildNameList(memoryTexts: readonly string[], courseNames: reado
 }
 
 const MAX_WINDOW = 3;
+const MAC_WORDS = '/usr/share/dict/words';
+const loaded = new Map<string, ReadonlySet<string>>();
 
-/** Fix a word that is one edit from exactly one name of 5+ letters; ordinary English words and unsure matches stay as heard. */
-export function correctNames(text: string, names: readonly string[]): string {
+/** Lower-case entries only: capitalised ones are proper names, which a misheard name may need to become. */
+function wordList(path: string): ReadonlySet<string> {
+  let set = loaded.get(path);
+  if (!set) {
+    let text = '';
+    try {
+      text = readFileSync(path, 'utf8');
+    } catch {
+      /* no word list (Linux CI): the short list alone */
+    }
+    set = new Set(text.split('\n').filter((w) => /^[a-z]/.test(w)));
+    loaded.set(path, set);
+  }
+  return set;
+}
+
+function isOrdinary(word: string, dict: ReadonlySet<string>): boolean {
+  if (word.includes('-')) return word.split('-').every((part) => !part || isOrdinary(part, dict));
+  const stems = [word, ...[/'s$/, /s$/, /es$/, /ed$/, /d$/, /ing$/, /er$/, /est$/].map((r) => word.replace(r, '')), word.replace(/ing$/, 'e')];
+  return stems.some((w) => COMMON.has(w) || NOT_NAMES.has(w) || dict.has(w));
+}
+
+/**
+ * Fix a word that is one edit from exactly one name of 5+ letters, or 2 or 3 words that spell a name exactly. A word in
+ * the short list or the dictionary (or its stem) is never rewritten, and unsure matches stay as heard.
+ */
+export function correctNames(text: string, names: readonly string[], dict: ReadonlySet<string> | string = MAC_WORDS): string {
   const entries = names.map((n) => ({ name: n, key: n.toLowerCase().replace(/\s+/g, '') })).filter((e) => e.key.length >= 5);
   const words = [...text.matchAll(/[A-Za-z0-9'-]+/g)].map((m) => ({ s: m[0], at: m.index! }));
   let out = '';
@@ -47,9 +75,10 @@ export function correctNames(text: string, names: readonly string[]): string {
         .map((w) => w.s)
         .join('')
         .toLowerCase();
-      if (key.length < 5 || (len === 1 && COMMON.has(key))) continue;
-      const close = entries.filter((e) => key[0] === e.key[0] && levenshtein(key, e.key, 1) <= 1);
-      if (close.length === 1) hit = { len, name: close[0]!.name };
+      if (key.length < 5) continue;
+      const close = entries.filter((e) => (len > 1 ? key === e.key : key[0] === e.key[0] && levenshtein(key, e.key, 1) <= 1));
+      // Loaded here, on the first candidate, so a command with no near name never reads the word list.
+      if (close.length === 1 && (len > 1 || !isOrdinary(key, typeof dict === 'string' ? wordList(dict) : dict))) hit = { len, name: close[0]!.name };
     }
     if (!hit) {
       i++;
