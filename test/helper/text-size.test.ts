@@ -2,7 +2,7 @@
  * #585: Settings > Appearance > Text size (Standard or Large). Large adds 2 pt to every Theme font. Reads the Swift
  * sources, like the other helper source checks.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { helperSourceDir } from '../../src/helper/install.js';
@@ -17,6 +17,20 @@ describe('#585: text size', () => {
     expect(fonts.map((m) => m[1])).toEqual(['homeTitle', 'section', 'body', 'secondary', 'sectionLabel', 'eyebrow', 'mono']);
     for (const m of fonts) expect(m[2], m[1]).toMatch(/size: \d+ \+ bump/);
     expect(scale).toContain('static var bump: CGFloat = 0');
+    expect(scale).toContain('static func size(_ points: CGFloat, weight: Font.Weight = .regular) -> Font { return Font.system(size: points + bump, weight: weight) }');
+  });
+
+  it('#586: no fixed size is left outside the question card files, so Large reaches every page', () => {
+    const cardFiles = new Set(['AskBox.swift', 'Components/ChatThread.swift', 'AppConfirm.swift']);
+    const fixed: string[] = [];
+    for (const f of readdirSync(helperSourceDir(), { recursive: true }) as string[]) {
+      if (!f.endsWith('.swift') || cardFiles.has(f)) continue;
+      for (const line of read(f).split('\n')) if (/system\(size: \d+[,)]/.test(line)) fixed.push(`${f}: ${line.trim()}`);
+    }
+    // The question card's safety label stays pinned until its dev review.
+    expect(fixed).toEqual([
+      'Theme.swift: return self.font(Font.system(size: 11, weight: .medium)).tracking(0.88).textCase(.uppercase).foregroundColor(t.ink2)',
+    ]);
   });
 
   it('the choice is saved under "textSize", read at start, and applied at once by rebuilding the window', () => {
