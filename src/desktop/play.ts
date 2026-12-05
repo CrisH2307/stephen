@@ -30,7 +30,8 @@ import { parseOpenUrl } from './url.js';
 
 const TOOL = 'play_media';
 
-export const DEFAULT_MEDIA_TIMING: MediaTiming = { pollMs: 500, playerWaitMs: 6000, resultsWaitMs: 5000, confirmMs: 2000, maxClicks: 2 };
+export const DEFAULT_MEDIA_TIMING: MediaTiming = { pollMs: 500, playerWaitMs: 6000, resultsWaitMs: 5000, confirmMs: 2000 };
+const MAX_CLICKS = 2;
 
 /** YouTube's player button names: "Pause (k)" / "Play (k)", "Pause keyboard shortcut k", or just "Play"/"Pause". */
 export const PAUSE_RE = /^pause(?:\s*\(k\)|\s+keyboard shortcut k)?$/i;
@@ -231,7 +232,7 @@ export class MediaPlayer {
       const { st, twice } = await this.watch(tab, page);
       if (st.state === 'playing') return 'started';
       if (st.state !== 'paused') return 'unknown';
-      if (!twice || click >= this.timing.maxClicks) return 'pressed';
+      if (!twice || click >= MAX_CLICKS) return 'pressed';
       ref = st.playRef;
     }
   }
