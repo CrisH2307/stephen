@@ -22,6 +22,13 @@ patch("AppClient.swift", [
     "  private func connect() {\n",
 ])
 patch("StephenControl.swift", ["  func refresh() {\n"])
+# Hover and an open editor can't happen offscreen: Shots.swift sets them.
+p = f"{sys.argv[1]}/Components/ChatThread.swift"; s = open(p).read()
+for v in ["hovering", "editing"]:
+    at = f"@State private var {v} = false"
+    assert s.count(at) == 1, f"helper-shots: patch point moved in helper/Components/ChatThread.swift: {at!r}"
+    s = s.replace(at, f"@State private var {v} = SHOTS_{v.upper()}")
+open(p, "w").write(s)
 PY
 echo 'let SHOTS = true' >> "$WORK/src/AppClient.swift"
 xcrun swiftc -swift-version 5 -parse-as-library -o "$WORK/shots" $(find "$WORK/src" -name '*.swift') "$HERE/Shots.swift" \

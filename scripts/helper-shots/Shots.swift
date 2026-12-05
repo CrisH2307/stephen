@@ -2,6 +2,8 @@
 import AppKit
 import SwiftUI
 
+var SHOTS_HOVERING = false, SHOTS_EDITING = false
+
 func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T.self, from: Data(json.utf8)) }
 
 @main struct Main {
@@ -123,6 +125,14 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       shot("home-named-\(theme)", win, root())
       nav.nameDraft = "Week plan"; shot("home-rename-\(theme)", win, root()); nav.nameDraft = nil
       model.names.clear(); model.namedConv = nil
+      let due: HistoryEntry = dec(#"{"id":"h1","source":"app","said":"What's due this week?","conv":"c1"}"#)
+      let form: HistoryEntry = dec(#"{"id":"h3","source":"voice-wake","said":"Send the form on example.com","conv":"c3"}"#)
+      let formOld: HistoryEntry = dec(#"{"id":"h0","source":"voice-wake","said":"Open the form on example.com","conv":"c2"}"#)
+      model.chat[0].entry = due; model.chat[2].entry = form
+      SHOTS_HOVERING = true; shot("home-edit-pencil-\(theme)", win, root()); SHOTS_HOVERING = false
+      model.chat[0].entry = nil; model.versions = ["h3": HistoryVersions(entries: [formOld, form], expired: false)]
+      SHOTS_EDITING = true; shot("home-edit-open-\(theme)", win, root()); SHOTS_EDITING = false
+      model.versions = [:]
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
       model.heldForget = model.graphNodes.first; nav.page = .memory; shot("memory-forget-undo-\(theme)", win, root()); model.heldForget = nil
