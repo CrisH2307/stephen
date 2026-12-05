@@ -764,7 +764,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     }
   });
 
-  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home\'s Next up line', () => {
+  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home sends only from Send', () => {
     expect(window).not.toContain('PersonalView');
     const settings = read('SettingsPage.swift');
     expect(settings).toContain('model.refreshPersonal()');
@@ -780,14 +780,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(moved).not.toMatch(/model\.(add|update|clear|forget|stop|send|save|delete)\w*\(/);
     expect(moved).toContain('PermissionTable(');
     expect(window).toContain('model.refreshAccounts()');
-    // Home's Next up line (plan 6.1, R8) has no "What's my day?" link: Home sends only from its composer's Send.
+    // Home sends only from its composer's Send.
     const home = read('HomeView.swift');
     expect(home).not.toContain('APP_TODAY_PROMPT');
     expect(home.match(/sendChat\(/g)).toHaveLength(1);
     expect(home).toContain('if model.sendChat(draft) { draft = "" }');
-    // "Next up:" only before a running job; with nothing running Home just says "Nothing waiting".
-    expect(home).toMatch(/if running > 0 \{\s*Text\(verbatim: "Next up:"\)/);
-    expect(home).toContain('Button { nav.page = .jobs }');
     expect(client).toContain('AppRequest.accountsStatus(newId())');
     // Only system colours.
     expect(window).not.toMatch(/Color\((red|green|blue|white|black):/);
@@ -1381,22 +1378,17 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const f of ['MainWindow.swift', 'Components/Sidebar.swift']) expect(read(f)).not.toMatch(/SidebarMetrics\.content\(collapsed\)/);
   });
 
-  it('Home Recent (plan 6.1): an accordion of 3, status words, refusals named and counted, verbatim, only View all acts', () => {
+  it('Home (#567): no Next up line and no Recent list; the status word stays for Conversations', () => {
     const home = read('HomeView.swift');
-    expect(home).toContain('model.history.prefix(3)');
-    expect(home).toContain('Accordion(recentChatsTitle(rows.map { $0.word.word }), key: "acc.home.recent")');
-    expect(home).toContain('Text(verbatim: r.entry.said)');
-    // A refusal is the first word checked, so a refused chat is never "Done" or "Failed"; the title counts problems.
+    for (const gone of ['Next up', 'Nothing waiting', 'See jobs', 'recentChatsTitle', 'acc.home.recent', 'View all', 'model.jobs']) {
+      expect(home, gone).not.toContain(gone);
+    }
+    // A refusal is the first word checked, so a refused chat is never "Done" or "Failed".
     const word = home.match(/func recentChatWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
     const order = ['"Refused"', '"Failed"', '"Stopped"', '"Done"'].map((w) => word.indexOf(w));
     expect(order.every((i) => i >= 0), word).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(home).toMatch(/func recentChatsTitle[\s\S]*?"\\\(refused\) refused"[\s\S]*?"\\\(failed\) failed"/);
-    // Refusals come from the same audit join as Conversations.
-    expect(home).toContain('conversationLines(entry: e, audit: model.audit, parse: model.parseDate)');
-    const recent = home.match(/private var recentChats: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(recent.match(/Button \{[^}]*\}/g)).toEqual(['Button { nav.page = .conversations }']);
-    expect(recent).not.toMatch(/sendChat|model\.\w+\(/);
+    expect(read('ConversationsPage.swift')).toContain('recentChatWord(entry, lines: lines)');
   });
 
   it('T6 step 1: Stop next to Working, a Stop menu item while working, and an honest stopped line', () => {
