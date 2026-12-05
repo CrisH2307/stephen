@@ -1121,11 +1121,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
-    // #548 PR 4: the one caller is openRow, which a Conversations or Home Recent row click runs. A line with no conv
+    // #548 PR 4: the one caller is openRow, which a Conversations row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
     expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
     expect(app).toMatch(/func openRow\(_ c: Conversation\) \{\s*if !c\.conv\.isEmpty \{ return openConversation\(c\.conv\) \}\s*newChat\(\)\s*showStored\(c\.entries\)\s*\}/);
-    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift', 'HomeView.swift']);
+    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
     expect(conv).toMatch(/private func open\(_ c: Conversation\) \{\s*model\.openRow\(c\)\s*nav\.page = \.home\s*\}/);
     expect(conv).toContain('first: i == 0) { open(c) }');
