@@ -125,11 +125,27 @@ func plainFailure(_ message: String?, _ fallback: String) -> String {
   return m
 }
 
-struct HistoryDay: Identifiable {
-  /** Day key, e.g. "2026-11-01" (local time). */
-  let id: String
-  let title: String
+/** #548: one Conversations row: the turns of one conv in the loaded pages, newest first. A line with no conv is its own. */
+struct Conversation: Identifiable, Equatable {
+  let conv: String
   let entries: [HistoryEntry]
+  var id: String { return conv.isEmpty ? "line." + (entries.first?.id ?? "") : conv }
+  var newest: HistoryEntry { return entries[0] }
+}
+
+/**
+ * #548: group history (newest first) by conv, keeping that order, so the newest conversation comes first.
+ * ponytail: only the loaded pages; a long chat whose first turn is on an older page is named by its oldest loaded turn.
+ */
+func groupConversations(_ history: [HistoryEntry]) -> [Conversation] {
+  var order: [String] = []
+  var byKey: [String: [HistoryEntry]] = [:]
+  for e in history {
+    let key = e.conv.isEmpty ? "line." + e.id : e.conv
+    if byKey[key] == nil { order.append(key) }
+    byKey[key, default: []].append(e)
+  }
+  return order.map { k in Conversation(conv: byKey[k]![0].conv, entries: byKey[k]!) }
 }
 
 /**
@@ -225,12 +241,13 @@ final class AppModel: ObservableObject {
    */
   var recordingOn: Bool { connection == .online && replayOn }
   /** ADR-007 v2: the listener's `resume` push. New chat drops an arm left by a refused first Send. */
-  @Published private(set) var resumeArmed = false
+  private(set) var resumeArmed = false
   /**
    * The earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
    * only that first Send sends chat.resume.
    */
   @Published private(set) var openedConv: String? = nil
+  private var openRequest: String?
   @Published private(set) var names = ConversationNames()
   /** The conv Home's title names and renames: the opened chat, then the chat that continued it. nil: no rename. */
   @Published private(set) var namedConv: String? = nil
@@ -297,7 +314,6 @@ final class AppModel: ObservableObject {
   private let isoFractional = ISO8601DateFormatter()
   private let isoPlain = ISO8601DateFormatter()
   private let dayKeyFormatter = DateFormatter()
-  private let dayTitleFormatter = DateFormatter()
   private let timeFormatter = DateFormatter()
 
   static let historyPageSize = 50
@@ -312,8 +328,6 @@ final class AppModel: ObservableObject {
     isoPlain.formatOptions = [.withInternetDateTime]
     dayKeyFormatter.locale = Locale(identifier: "en_US_POSIX")
     dayKeyFormatter.dateFormat = "yyyy-MM-dd"
-    dayTitleFormatter.dateStyle = .full
-    dayTitleFormatter.timeStyle = .none
     timeFormatter.dateStyle = .none
     timeFormatter.timeStyle = .short
     link.onLine = { [weak self] line in self?.receive(line) }
@@ -553,6 +567,7 @@ final class AppModel: ObservableObject {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
     namedConv = nil
+    openRequest = nil
     if resumeArmed { cancelResume() }
   }
 
@@ -578,25 +593,46 @@ final class AppModel: ObservableObject {
     newChat()
     openedConv = conv
     namedConv = conv.isEmpty ? nil : conv
-    request(AppRequest.historyConversation(newId(), conv: conv)) { [weak self] msg in
-      guard let self = self, self.openedConv == conv else { return }
+    let id = newId()
+    openRequest = id
+    // Only the latest open shows: a second click on the same row would otherwise show every turn twice.
+    request(AppRequest.historyConversation(id, conv: conv)) { [weak self] msg in
+      guard let self = self, self.openRequest == id, self.openedConv == conv else { return }
       guard msg.type == "history" else {
         self.openedConv = nil
         self.namedConv = nil
         self.addBubble(.problem, plainFailure(msg.message, CHAT_OPEN_FAILED), detail: "")
         return
       }
-      for e in msg.historyEntries ?? [] {
-        self.addBubble(.said, e.said, detail: "", source: .stored, entry: e)
-        if !e.reply.isEmpty { self.addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: e.steps) }
-      }
+      self.showStored(msg.historyEntries ?? [])
     }
   }
 
   /**
-   * ADR-010, [DEV REVIEW]: Send (or Return) in an inline editor (a Conversations row's, or the one under your message in
-   * an opened chat), and nothing else, calls this. It sends the owner's text with the old message's id, the hash of its
-   * stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
+   * #548: a row click. A line saved before conv ids opens read only from the loaded line: no request, no openedConv
+   * (the next message starts a new chat), no name (no rename) and no Edit (editableEntry needs a conv).
+   */
+  func openRow(_ c: Conversation) {
+    if !c.conv.isEmpty { return openConversation(c.conv) }
+    newChat()
+    showStored(c.entries)
+  }
+
+  /// [DEV REVIEW] Safety: the row no longer shows refusals, so every stored step shows here, a refusal with no reply
+  /// too. An older line without stored steps gets them from the audit join, as Conversations did.
+  private func showStored(_ entries: [HistoryEntry]) {
+    for e in entries {
+      addBubble(.said, e.said, detail: "", source: .stored, entry: e)
+      let steps = conversationLines(entry: e, audit: audit, parse: parseDate).map { l in
+        ChatStep(text: l.text, status: l.status == .ok ? "ok" : l.status == .refused ? "refused" : "failed")
+      }
+      if !e.reply.isEmpty || !steps.isEmpty { addBubble(e.outcome == "error" ? .problem : .reply, e.reply, detail: "", steps: steps) }
+    }
+  }
+
+  /**
+   * ADR-010, [DEV REVIEW]: Send (or Return) in the inline editor under your message in an opened chat, and nothing
+   * else, calls this. It sends the owner's text with the old message's id, the hash of its stored text and the conversation of the version on screen; the listener builds the earlier turns from its own store
    * and runs it through the normal send path (every Allow asked again). false (nothing sent) when the text is empty, the
    * listener is offline or a command runs.
    */
@@ -635,7 +671,7 @@ final class AppModel: ObservableObject {
     return true
   }
 
-  /** ADR-010: the versions of one message (read only), for the row's "Version N of M" switch. */
+  /** ADR-010: the versions of one message (read only), for the thread's "Version N of M" switch. */
   func loadVersions(_ entryId: String) {
     request(AppRequest.historyVersions(newId(), entryId: entryId)) { [weak self] msg in
       guard let self = self, msg.type == "versions" else { return }
@@ -895,25 +931,16 @@ final class AppModel: ObservableObject {
     }
   }
 
-  /** History grouped by local day, newest day first (entries arrive newest first). */
-  var historyDays: [HistoryDay] {
-    var days: [HistoryDay] = []
-    var key = ""
-    var title = ""
-    var bucket: [HistoryEntry] = []
-    for e in history {
-      let date = parseDate(e.ts)
-      let k = date.map { dayKeyFormatter.string(from: $0) } ?? "unknown"
-      if k != key {
-        if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-        key = k
-        title = date.map { dayTitleFormatter.string(from: $0) } ?? "Unknown date"
-        bucket = []
-      }
-      bucket.append(e)
-    }
-    if !bucket.isEmpty { days.append(HistoryDay(id: key, title: title, entries: bucket)) }
-    return days
+  var conversations: [Conversation] { return groupConversations(history) }
+
+  /** The row's name: the stored name, else the first line of the oldest loaded turn. */
+  func conversationName(_ c: Conversation) -> String {
+    if let name = names.byConv[c.conv] { return name }
+    return ConversationNames.clean(c.entries.last?.said ?? "") ?? "New chat"
+  }
+
+  func conversationTime(_ c: Conversation, now: Date = Date()) -> String {
+    return parseDate(c.newest.ts).map { relativeTimeText($0, now: now) } ?? ""
   }
 
   // MARK: settings, audit

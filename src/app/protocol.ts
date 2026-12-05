@@ -74,8 +74,8 @@
  *  - `{id, type:"history.conversation", conv}` → `{id, type:"history", entries}`: that conversation's branch view,
  *    oldest first, the same lines a resume quotes. The oldest are dropped to fit one line.
  * Additive (ADR-010, edit and resend), sent only by the window, the owner's own clicks; refused from any other connection:
- *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in a Conversations row's inline editor, or Return in
- *    its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation
+ *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in the editor under your message in an opened chat, or
+ *    Return in its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation
  *    changed. Open it again." (the old line is gone or `oldHash`, SHA-256 hex of its stored text, does not match),
  *    "Too many versions of this message. Start a new conversation instead.". Nothing else is taken from the app: the
  *    listener builds the earlier turns from the store and sends them through the resume path (src/history/branch.ts).

@@ -169,7 +169,7 @@ struct AppRequest: Encodable {
   /** New chat: drop the armed resume. */
   static func chatResumeCancel(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume.cancel") }
   /**
-   * ADR-010, [DEV REVIEW]: only Send (or Return) in a Conversations row's inline editor sends this
+   * ADR-010, [DEV REVIEW]: only Send (or Return) in the editor under your message in an opened chat sends this
    * (AppModel.editMessage). The text is what the owner typed or checked; the listener builds the rest from the store.
    */
   static func chatEdit(_ id: String, oldId: String, oldHash: String, conv: String, text: String) -> AppRequest {
