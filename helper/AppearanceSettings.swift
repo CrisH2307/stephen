@@ -9,12 +9,18 @@ import SwiftUI
 final class ThemeStore: ObservableObject {
   static let shared = ThemeStore()
   @Published private(set) var choice: ThemeChoice
+  @Published private(set) var largeText: Bool
 
   private static let key = "theme"
   /** The last fixed theme, so turning Follow the Mac off goes back to it. */
   private static let lastKey = "themeLast"
+  /** "large" or nothing (Standard). */
+  private static let textKey = "textSize"
 
   init() {
+    let large = UserDefaults.standard.string(forKey: ThemeStore.textKey) == "large"
+    largeText = large
+    TypeScale.bump = large ? 2 : 0
     let raw = UserDefaults.standard.string(forKey: ThemeStore.key) ?? ""
     if raw == "mac" {
       let last = ThemeName(rawValue: UserDefaults.standard.string(forKey: ThemeStore.lastKey) ?? "") ?? .paper
@@ -26,6 +32,12 @@ final class ThemeStore: ObservableObject {
 
   func pick(_ name: ThemeName) { set(ThemeChoice(name: name, followMac: false)) }
   func setFollowMac(_ on: Bool) { set(ThemeChoice(name: choice.name, followMac: on)) }
+
+  func setLargeText(_ on: Bool) {
+    largeText = on
+    TypeScale.bump = on ? 2 : 0
+    UserDefaults.standard.set(on ? "large" : "standard", forKey: ThemeStore.textKey)
+  }
 
   private func set(_ c: ThemeChoice) {
     choice = c
@@ -42,7 +54,9 @@ extension View {
 
 private struct SettingsThemed: ViewModifier {
   @ObservedObject private var store = ThemeStore.shared
-  func body(content: Content) -> some View { return content.stephenThemed(store.choice) }
+  // The Theme fonts are plain values, so a new id rebuilds the window and every font is read again. ponytail: this
+  // also resets unsaved @State (a half-typed message) once, when the choice changes.
+  func body(content: Content) -> some View { return content.stephenThemed(store.choice).id(store.largeText) }
 }
 
 struct AppearanceSettings: View {
@@ -69,6 +83,16 @@ struct AppearanceSettings: View {
         .tint(t.accent)
       } header: {
         Text(verbatim: "Theme")
+      }
+      Section {
+        Picker("Text size", selection: Binding(get: { store.largeText }, set: { store.setLargeText($0) })) {
+          Text(verbatim: "Standard").tag(false)
+          Text(verbatim: "Large").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .font(TypeScale.body)
+      } header: {
+        Text(verbatim: "Text")
       }
     }
     .settingsForm()
