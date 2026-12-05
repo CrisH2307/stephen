@@ -152,5 +152,14 @@ let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't fini
 check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
 check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
 
+// #576: the saved browser, the one request the picker sends, and its failure sentence.
+func cfg(_ json: String) -> AppJSON { return try! JSONDecoder().decode(AppJSON.self, from: Data(json.utf8)) }
+check(savedBrowser(cfg(#"{"defaultBrowser":"chrome"}"#)) == "chrome", "chrome saved")
+check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
+check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
+let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
+check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice. Start Stephen and try again.", "offline save says one sentence")
+
 if failed > 0 { exit(1) }
 print("ok")
