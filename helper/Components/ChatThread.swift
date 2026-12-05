@@ -28,7 +28,7 @@ struct ChatThreadView: View {
           let thread = model.thread
           let canRetry = retryableText(thread) != nil
           ForEach(thread) { b in
-            ChatBubbleRow(bubble: b, isLast: b.id == thread.last?.id, retry: canRetry ? { retry() } : nil, links: links).id(b.id)
+            ChatBubbleRow(bubble: b, isLast: b.id == thread.last?.id, retry: canRetry ? { retry() } : nil, links: links, model: model).id(b.id)
           }
           // T6 step 2: Stop left the jobs alone. Offer to stop them too, under the stopped line only.
           let running = model.jobs.filter { $0.isRunning }.count
@@ -102,6 +102,10 @@ struct ChatBubbleRow: View {
   /** nil when the last message was not typed: no Try again (R10a-2). */
   let retry: (() -> Void)?
   var links = ChatLinks()
+  /// For Edit on a saved message (#548); nil shows no pencil.
+  var model: AppModel? = nil
+  @State private var hovering = false
+  @State private var editing = false
 
   /// A step was refused: the message says where the rules live (L1). Never hidden in the folded chain.
   private var refused: Bool { return bubble.steps.contains { StepStatus($0.status) == .refused } }
@@ -110,15 +114,31 @@ struct ChatBubbleRow: View {
     switch bubble.kind {
     case .said:
       // No source label under the bubble, typed or spoken (owner, 2026-11-26). The source stays on the bubble for Try again.
-      HStack(spacing: 0) {
-        Spacer(minLength: Space.xxl)
-        Text(verbatim: bubble.text).font(TypeScale.body).foregroundColor(t.ink).textSelection(.enabled)
-          .padding(.horizontal, Space.m).padding(.vertical, Space.s)
-          .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.line))
+      let editable = model == nil ? nil : editableEntry(bubble)
+      VStack(alignment: .trailing, spacing: Space.s) {
+        HStack(spacing: Space.s) {
+          Spacer(minLength: Space.xxl)
+          // VoiceOver gets the same Edit as an action on the message, so the hover-only pencil is hidden from it.
+          if editable != nil && hovering && !editing {
+            Button { editing = true } label: {
+              Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
+                .frame(width: 24, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).help("Edit this message").accessibilityHidden(true)
+          }
+          Text(verbatim: bubble.text).font(TypeScale.body).foregroundColor(t.ink).textSelection(.enabled)
+            .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+            .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.line))
+            .accessibilityLabel(Text(verbatim: "You: " + bubble.text))
+            .modifier(EditAction(on: editable != nil && !editing) { editing = true })
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        if editing, let e = editable, let model = model {
+          StoredMessageEdit(model: model, entry: e) { editing = false }
+        }
       }
-      .frame(maxWidth: .infinity, alignment: .trailing)
-      .accessibilityElement(children: .combine)
-      .accessibilityLabel(Text(verbatim: "You: " + bubble.text))
     case .reply:
       // The work first, small and folded; the answer after it, as the main text (owner, 2026-11-09).
       VStack(alignment: .leading, spacing: Space.s) {
@@ -159,6 +179,85 @@ struct ChatBubbleRow: View {
         .frame(minHeight: 24).contentShape(Rectangle())
     }
     .buttonStyle(.plain).accessibilityLabel(title)
+  }
+}
+
+/// VoiceOver's "Edit this message" action on a saved message (#548). Off, it adds nothing.
+private struct EditAction: ViewModifier {
+  let on: Bool
+  let start: () -> Void
+  func body(content: Content) -> some View {
+    if on { content.accessibilityAction(named: "Edit this message", start) } else { content }
+  }
+}
+
+/**
+ * #548, ADR-010, [DEV REVIEW]: Edit under your saved message in an opened chat. A heard message says where it came from
+ * first. Send (or Return) is the one thing here that sends, and only the owner's text, through chat.edit. Opening it
+ * and switching versions only read (history.versions). Delete this version waits for its confirm.
+ */
+struct StoredMessageEdit: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  let entry: HistoryEntry
+  let close: () -> Void
+  /// The version shown (its entry id); nil = this message.
+  @State private var pick: String? = nil
+  @State private var draft: String
+  @State private var confirmDelete = false
+
+  init(model: AppModel, entry: HistoryEntry, close: @escaping () -> Void) {
+    self.model = model
+    self.entry = entry
+    self.close = close
+    _draft = State(initialValue: entry.said)
+  }
+
+  private var all: [HistoryEntry] { model.versions[entry.id]?.entries ?? [] }
+  private var shown: HistoryEntry { all.first { $0.id == pick } ?? entry }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Space.s) {
+      if let line = editSourceLine(shown.source) {
+        Text(verbatim: line).font(TypeScale.secondary).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
+      }
+      if all.count > 1 { versionSwitch }
+      TextField("Edit this message", text: $draft).textFieldStyle(.roundedBorder).font(TypeScale.body)
+        .accessibilityLabel("Edit this message")
+        .onSubmit { sendDraft() }
+      HStack(spacing: Space.s) {
+        QuietButton("Send", symbol: "paperplane") { sendDraft() }
+          .disabled(model.isWorking || shown.conv.isEmpty || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        QuietButton("Cancel") { close() }
+        if all.count > 1 { QuietButton("Delete this version", destructive: true) { confirmDelete = true } }
+      }
+    }
+    .frame(maxWidth: 420, alignment: .leading)
+    .onAppear { model.loadVersions(entry.id) }
+    .alert("Delete this version?", isPresented: $confirmDelete) {
+      // ponytail: the thread keeps the deleted turns until the chat is opened again; an edit on them is refused.
+      Button("Delete", role: .destructive) { model.deleteVersion(shown.id); close() }
+      Button("Cancel", role: .cancel) {}
+    } message: {
+      Text(verbatim: "This message and what followed it in this version are deleted. The other versions stay. If another version still uses these messages, nothing is deleted.")
+    }
+  }
+
+  /// "Version N of M" (ADR-010). Switching shows that version's words in the field; it sends nothing.
+  private var versionSwitch: some View {
+    let i = all.firstIndex { $0.id == shown.id } ?? 0
+    return HStack(spacing: Space.s) {
+      Button { pick = all[i - 1].id; draft = all[i - 1].said } label: { Image(systemName: "chevron.left") }
+        .buttonStyle(.plain).disabled(i == 0).accessibilityLabel("Previous version")
+      Text(verbatim: "Version \(i + 1) of \(all.count)").font(TypeScale.secondary).foregroundColor(t.ink2)
+      Button { pick = all[i + 1].id; draft = all[i + 1].said } label: { Image(systemName: "chevron.right") }
+        .buttonStyle(.plain).disabled(i + 1 >= all.count).accessibilityLabel("Next version")
+    }
+  }
+
+  private func sendDraft() {
+    guard !model.isWorking, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    if model.editMessage(shown, viewing: shown.conv, text: draft) { close() }
   }
 }
 
