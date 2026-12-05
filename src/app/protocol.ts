@@ -70,9 +70,9 @@
  *    the arm.
  *  - `{id, type:"chat.resume.cancel"}` (New chat, or a refused first Send) → `{id, type:"ok"}`.
  *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, so New chat can drop a stale arm.
- *  - `{id, type:"history.conversation", conv}` (#548, opening an earlier chat on Home) → `{id, type:"history",
- *    entries}`: that conversation's branch view, oldest first, the same lines a resume quotes. The oldest are dropped
- *    to fit one line. Read only.
+ * Additive, read only, from any connection like history.list (opening an earlier chat on Home):
+ *  - `{id, type:"history.conversation", conv}` → `{id, type:"history", entries}`: that conversation's branch view,
+ *    oldest first, the same lines a resume quotes. The oldest are dropped to fit one line.
  * Additive (ADR-010, edit and resend), sent only by the window, the owner's own clicks; refused from any other connection:
  *  - `{id, type:"chat.edit", oldId, oldHash, conv, text}` (Send in a Conversations row's inline editor, or Return in
  *    its field; `conv` is the version on screen, and the old line must be in that branch's view) → `chat.accepted` then a `chat.done` push, like chat.send; or an error: "busy", "This conversation

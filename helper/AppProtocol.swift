@@ -141,7 +141,7 @@ struct AppRequest: Encodable {
   /** replay.set: the replay recorder switch (Settings > Privacy and permissions, the owner's click only). */
   var enabled: Bool? = nil
   /**
-   * chat.resume and history.conversation (#548): the conversation id ("c_" + 16 hex) of the opened earlier chat.
+   * chat.resume and history.conversation: the conversation id ("c_" + 16 hex) of the opened earlier chat.
    * chat.edit (ADR-010): the conversation of the version on screen; the listener refuses a line outside that branch.
    */
   var conv: String? = nil
@@ -164,7 +164,7 @@ struct AppRequest: Encodable {
   static func chatStop(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.stop") }
   /** ADR-007 rule 1: only the owner's first Send after opening an earlier chat sends this (AppModel.sendChat). It arms; it sends nothing to the model. */
   static func chatResume(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume", conv: conv) }
-  /** #548: read one conversation's branch view (AppModel.openConversation). Read only. */
+  /** Read one conversation's branch view (AppModel.openConversation). Read only. */
   static func historyConversation(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "history.conversation", conv: conv) }
   /** New chat: drop the armed resume. */
   static func chatResumeCancel(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume.cancel") }

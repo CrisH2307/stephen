@@ -245,7 +245,7 @@ private struct WindowToolbar: View {
       .accessibilityHidden(title(online: online).isEmpty)  // empty Home: no empty heading for VoiceOver
   }
 
-  /** #548: only an opened conversation (one with a conv) has a name to change. */
+  /** Only an opened conversation (one with a conv) has a name to change. */
   private func canRename(online: Bool) -> Bool {
     return nav.page == .home && model.namedConv != nil && !title(online: online).isEmpty
   }

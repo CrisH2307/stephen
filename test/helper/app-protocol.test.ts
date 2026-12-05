@@ -375,15 +375,46 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(refresh).not.toContain('msg.message');
     // memory.list failing is not a raw notice either; a failed change still says why.
     expect(client).toContain('self.assign(\\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)');
-    expect(mem).toContain('if model.graphNodes.isEmpty && model.graphListOk == nil {');
+    expect(mem).toContain('if nodes.isEmpty && model.graphListOk == nil {');
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
     // Both empty lines (graph and list) go through memoryEmptyLine; no other "Nothing saved yet".
-    expect(mem.match(/memoryEmptyLine\(total: model\.graphNodes\.count, listOk: model\.graphListOk/g)).toHaveLength(2);
+    // The graph's local `nodes` is the filtered list, so its total must be the page's (#148).
+    expect(mem).toContain('memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true)');
+    expect(mem).toContain('memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: false)');
     expect(mem.match(/"Nothing saved yet/g)).toHaveLength(2);
     const fn = mem.match(/func memoryEmptyLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(fn).toContain('if total > 0 { return "Nothing matches." }');
     expect(fn).toContain('guard listOk == true else { return nil }');
+  });
+
+  // #148: Undo after Forget delays the send; it never re-adds (that would be a memory write that skips Keep).
+  it('Forget is held for the Undo window, sent once after it, dropped on Undo', () => {
+    const mem = read('MemoryPage.swift');
+    expect(mem).toContain('let FORGET_UNDO_SECONDS = 5.0');
+    // The page's only forget is the owner's Forget click, and it only holds the item.
+    expect(mem.match(/model\.forgetMemory\(/g)).toHaveLength(1);
+    expect(mem).toMatch(/QuietButton\("Forget", destructive: true\) \{\s*model\.forgetMemory\(n\)\s*selected = nil\s*\}/);
+    expect(mem).toMatch(/Text\(verbatim: "Forgot \\\(h\.text\)"\)[\s\S]*QuietButton\("Undo"[^\n]*\{ model\.undoForget\(\) \}/);
+    expect(mem).toContain('model.graphNodes.filter { $0.id != model.heldForget?.id }');
+    expect(mem).toMatch(/\.id\(h\.id\)\s*\.onAppear \{ AccessibilityNotification\.Announcement\("Forgot \\\(h\.text\)\. Undo/);
+    expect(mem.match(/model\.graphNodes/g)).toHaveLength(1);
+    const body = (name: string) => client.slice(client.indexOf(`func ${name}(`), client.indexOf('\n  }\n', client.indexOf(`func ${name}(`)));
+    const forget = body('forgetMemory');
+    expect(forget).not.toContain('memoryForget');
+    expect(forget).toMatch(/sendHeldForget\(\)[\s\S]*asyncAfter\(deadline: \.now\(\) \+ FORGET_UNDO_SECONDS/);
+    const undo = body('undoForget');
+    expect(undo).toContain('forgetTimer?.cancel()');
+    expect(undo).not.toContain('memoryForget');
+    expect(undo).not.toContain('memoryRequest');
+    // Sent once: the timer and the slot are cleared before the request goes out.
+    const send = body('sendHeldForget');
+    expect(send).toMatch(/forgetTimer\?\.cancel\(\)\s*forgetTimer = nil\s*guard let n = heldForget else \{ return \}\s*assign\(\\\.heldForget, nil\)/);
+    expect(send.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    expect(send).toContain('!self.graphNodes.contains(where: { $0.id == n.id })');
+    expect(client.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    // Closing the window doesn't drop a held forget; the link closes once it is answered.
+    expect(client).toContain('if users.isEmpty && heldForget == nil { link.close() }');
   });
 
   // R7: loading, error and empty in words. A failed list never reads as "Nothing yet", and never shows raw "error".
