@@ -27,6 +27,7 @@ export const LATENCY_HELP = `stephen latency: how long Stephen takes, from the l
   stephen latency [--days 1|7|30] [--json]   default: the last 7 days
 
 Per trigger and route: p50 and p95 of each step, measured from end of speech.
+"wake →" rows and the Goal #552 line run from the wake word instead.
 "OVER" marks a group that is slower than the plan's target. Then the 10 slowest commands by id.
 Cost per day shows the daily limit (voice.dailyLimit) and the percent used.`;
 
