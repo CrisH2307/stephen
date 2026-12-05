@@ -212,7 +212,7 @@ struct ConversationsPage: View {
     }
   }
 
-  /// #548, [DEV REVIEW]: shows the chat on Home. It arms nothing; the owner's first Send there continues it.
+  /// [DEV REVIEW]: shows the chat on Home. It arms nothing; the owner's first Send there continues it.
   private func openInChat(_ conv: String) {
     model.openConversation(conv)
     nav.page = .home

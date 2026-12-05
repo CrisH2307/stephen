@@ -49,7 +49,7 @@ struct ChatBubble: Identifiable, Equatable {
     case typed, spoken, wakeWord, phone, cli
     /** A heard command with an unknown or missing source: never treated as typed. */
     case other
-    /** A turn of an opened earlier chat (#548), from the store. Never re-sent: Try again reads only .typed. */
+    /** A turn of an opened earlier chat, from the store. Never re-sent: Try again reads only .typed. */
     case stored
   }
 }
@@ -218,7 +218,7 @@ final class AppModel: ObservableObject {
   /** ADR-007 v2: the listener's `resume` push. New chat drops an arm left by a refused first Send. */
   @Published private(set) var resumeArmed = false
   /**
-   * #548: the earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
+   * The earlier chat opened on Home, until its first Send, New chat or a heard command. Opening arms nothing;
    * only that first Send sends chat.resume.
    */
   @Published private(set) var openedConv: String? = nil
@@ -259,6 +259,8 @@ final class AppModel: ObservableObject {
   @Published private(set) var suggestions: [MemoryProposal] = []
   @Published private(set) var memoryUsage: UsageBar? = nil
   @Published private(set) var memoryPageNotice: String? = nil
+  /** #148: the item the owner just forgot, not sent yet so Undo can drop it. A quit inside the window keeps the item. */
+  @Published private(set) var heldForget: GraphNode? = nil
 
   /** The gate's questions waiting for a click, oldest first. Cleared when the connection drops (the gate falls back). */
   /// Set only here and in AppConfirm.swift (the Allow / Deny code); a test checks no other file changes it. Not
@@ -274,6 +276,7 @@ final class AppModel: ObservableObject {
   /** Who wants the connection ("window", "askbox"); it closes when nobody does. */
   private var users: Set<String> = []
   private var retryItem: DispatchWorkItem? = nil
+  private var forgetTimer: DispatchWorkItem? = nil
   /** Wait before the next connect: 3 s, then 6 s, then 10 s while Stephen stays unreachable (#202 C1). */
   private var retryDelay = APP_RETRY_SECONDS
   /** The current wait: how long it is, and how much of it has passed (checked in steps of at most 3 s). */
@@ -318,7 +321,8 @@ final class AppModel: ObservableObject {
 
   func closed(_ who: String) {
     users.remove(who)
-    if users.isEmpty { link.close() }
+    // A held forget still goes out after its window; sendHeldForget closes the link once it is answered.
+    if users.isEmpty && heldForget == nil { link.close() }
   }
 
   func retry() {
@@ -464,7 +468,7 @@ final class AppModel: ObservableObject {
       // Typed commands are already in the chat; only voice commands are added here, never as .typed: Try again
       // re-sends only typed bubbles (R10a-2).
       if let text = msg.text, msg.source != "app" {
-        // #548: the listener never continues an earlier chat from a heard command, so it must not land in one.
+        // The listener never continues an earlier chat from a heard command, so it must not land in one.
         if openedConv != nil || namedConv != nil { newChat() }
         addBubble(.said, text, detail: "", source: heardSource(msg.source))
       }
@@ -490,7 +494,7 @@ final class AppModel: ObservableObject {
     guard !trimmed.isEmpty, connection == .online else { return false }
     let text = trimmed.count > APP_CHAT_MAX_CHARS ? String(trimmed.prefix(APP_CHAT_MAX_CHARS)) : trimmed
     addBubble(.said, text, detail: "", source: .typed)
-    // #548, ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
+    // ADR-007 rule 1: the owner's first Send after opening an earlier chat arms its resume, right before this
     // chat.send on the same socket. Later Sends are ordinary follow-ups.
     let resumed = openedConv
     let since = chatSince
@@ -558,7 +562,7 @@ final class AppModel: ObservableObject {
   }
 
   /**
-   * #548, [DEV REVIEW]: show an earlier chat on Home. It only reads (history.conversation): no chat.send, no
+   * [DEV REVIEW]: show an earlier chat on Home. It only reads (history.conversation): no chat.send, no
    * chat.resume. newChat first, because it hides every bubble before it.
    */
   func openConversation(_ conv: String) {
@@ -689,13 +693,45 @@ final class AppModel: ObservableObject {
   func updateMemory(_ memId: String, text: String) {
     memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text))
   }
-  func forgetMemory(_ memId: String) { memoryRequest(AppRequest.memoryForget(newId(), memId: memId)) }
-  func clearMemory() { memoryRequest(AppRequest.memoryClear(newId())) }
+  /** #148: Undo by delaying the send, never by a re-add (that would be a memory write that skips Keep). */
+  func forgetMemory(_ n: GraphNode) {
+    sendHeldForget()
+    let item = DispatchWorkItem { [weak self] in self?.sendHeldForget() }
+    forgetTimer = item
+    assign(\.heldForget, n)
+    DispatchQueue.main.asyncAfter(deadline: .now() + FORGET_UNDO_SECONDS, execute: item)
+  }
 
-  private func memoryRequest(_ req: AppRequest) {
+  func undoForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    assign(\.heldForget, nil)
+  }
+
+  private func sendHeldForget() {
+    forgetTimer?.cancel()
+    forgetTimer = nil
+    guard let n = heldForget else { return }
+    assign(\.heldForget, nil)
+    // Off the graph now, so it doesn't show again until the refresh answers.
+    assign(\.graphNodes, graphNodes.filter { $0.id != n.id })
+    memoryRequest(AppRequest.memoryForget(newId(), memId: n.id)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type != "memory" && !self.graphNodes.contains(where: { $0.id == n.id }) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
+      if self.users.isEmpty { self.link.close() } else { self.refreshMemoryPage() }
+    }
+  }
+
+  func clearMemory() {
+    undoForget()  // the clear removes it too
+    memoryRequest(AppRequest.memoryClear(newId()))
+  }
+
+  private func memoryRequest(_ req: AppRequest, then done: ((AppMessage) -> Void)? = nil) {
     let isChange = req.type != "memory.list"
     request(req) { [weak self] msg in
       guard let self = self else { return }
+      defer { done?(msg) }
       if msg.type == "memory" {
         self.assign(\.memory, msg.items ?? [])
         self.assign(\.memoryNotice, isChange ? "Saved. Stephen starts a fresh conversation with the next command." : nil)

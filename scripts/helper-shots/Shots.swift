@@ -125,6 +125,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       model.names.clear(); model.namedConv = nil
       if theme != "paper" && theme != "navy" { continue }  // extra themes: Home only
       for p in [Page.conversations, .activity, .jobs, .memory] { nav.page = p; shot("\(p.rawValue)-\(theme)", win, root()) }
+      model.heldForget = model.graphNodes.first; nav.page = .memory; shot("memory-forget-undo-\(theme)", win, root()); model.heldForget = nil
       d.set(true, forKey: "acc.jobs.earlier"); nav.page = .jobs; shot("jobs-earlier-\(theme)", win, root()); d.set(false, forKey: "acc.jobs.earlier")
       nav.page = .conversations; nav.conversationOpen = "h2"; shot("conversations-open-\(theme)", win, root()); nav.conversationOpen = nil
       d.set(true, forKey: "sidebarCollapsed"); shot("sidebar-collapsed-\(theme)", win, root()); d.set(false, forKey: "sidebarCollapsed")
