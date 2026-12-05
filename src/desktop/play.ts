@@ -311,7 +311,7 @@ function playReply(o: PlayOutcome, playing: string, svc: string, label: string, 
     o === 'pressed'
       ? 'Stephen clicked Play, but the player still looked paused'
       : o === 'unknown'
-        ? "Stephen could not see the player's play button"
+        ? "Stephen could not read the player's state"
         : `pressing play did not work: ${clean(o.failed, 300)}`;
   return `Opened the video page on ${svc} in ${label}, but Stephen could not confirm it is playing (${why}), ${where}.\n${ASK_PERSON}\n${block}`;
 }

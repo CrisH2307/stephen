@@ -131,7 +131,7 @@ describe('play_media — resolved server-side', () => {
     h.manager.connected.zen = true;
     player(h, 'none');
     const r = await h.call('play_media', { query: 'One Call Away', intent });
-    expect(textOf(r)).toMatch(/could not see the player's play button/);
+    expect(textOf(r)).toMatch(/could not read the player's state/);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
   });
 });

@@ -109,9 +109,9 @@ describe('play_media replies: fixed words, in full', () => {
     expect(text).toBe(`Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing (Stephen clicked Play, but the player still looked paused)${tail}`);
   });
 
-  it("unknown: the player's Play button is not there", async () => {
+  it("unknown: the player's state could not be read", async () => {
     const { text } = await play('none');
-    expect(text).toBe(`Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing (Stephen could not see the player's play button)${tail}`);
+    expect(text).toBe(`Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing (Stephen could not read the player's state)${tail}`);
   });
 
   it('failed: the click itself errors', async () => {
