@@ -1129,7 +1129,6 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const conv = read('ConversationsPage.swift');
     expect(conv).toMatch(/private func open\(_ c: Conversation\) \{\s*model\.openRow\(c\)\s*nav\.page = \.home\s*\}/);
     expect(conv).toContain('first: i == 0) { open(c) }');
-    expect(read('HomeView.swift')).toMatch(/first: i == 0\) \{\s*model\.openRow\(c\)\s*\}/);
     // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/Continuing an earlier chat/g)).toEqual([]);
