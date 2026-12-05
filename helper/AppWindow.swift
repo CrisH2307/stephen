@@ -30,6 +30,10 @@ struct OfflineView: View {
         Image(systemName: "bolt.horizontal.circle").font(.system(size: 32)).foregroundColor(t.ink2).accessibilityHidden(true)
         Text(verbatim: title).font(TypeScale.section).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
         action
+        if control.gaveUp && problem == nil {
+          Text(verbatim: LISTEN_GAVE_UP).font(TypeScale.secondary).foregroundColor(t.ink2).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if let p = problem {
           Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

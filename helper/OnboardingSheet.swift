@@ -1,5 +1,5 @@
 // F9 first-run setup in the Stephen window (docs/ARCHITECTURE-PLAN.md F9). F9a: Claude Code present and signed in.
-// F9b: the voice models, downloaded with progress and Retry (`stephen voice-setup --json-progress`).
+// F9b: the voice models, downloaded with progress and Try again (`stephen voice-setup --json-progress`).
 // F9c: the three Mac permissions, read live from macOS, with Open Settings; then the first command to try.
 // Every line here is Stephen's own fixed text, chosen by a code word from `stephen setup --status`; nothing from Claude
 // Code, a page or the network is shown (#382, #390). Installing is the person's: the sheet only opens the official page
@@ -35,7 +35,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
       case "keywords": return "The voice models are in place, but Stephen can't use your wake phrase with them. Change it in Settings, Voice, then press Check again."
       case "busy": return "Another download of the voice models is running. Wait for it to finish, then press Check again."
       case "config": return "Stephen's settings file has a problem. Run stephen doctor in Terminal, then press Check again."
-      default: return "The download stopped. Check the internet, then press Retry. What was already downloaded is kept."
+      default: return "The download stopped. Check the internet, then press Try again. What was already downloaded is kept."
       }
     default: break
     }
@@ -51,6 +51,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
 struct OnboardingSheet: View {
   @Environment(\.stephenTheme) var t
   let control: StephenControl
+  @ObservedObject var model: AppModel
   /// Setup is finished: don't show this again.
   let finish: () -> Void
   /// Not now: close for this time only.
@@ -72,6 +73,7 @@ struct OnboardingSheet: View {
           step
           modelsStep
           PermissionsStep(on: $permissions)
+          BrowserSetupStep(model: model)
           if ready { doneStep }
         }
       }
@@ -120,7 +122,7 @@ struct OnboardingSheet: View {
         ProgressView(value: Double(p.event == "installed" ? p.index : p.index - 1), total: Double(p.total)).tint(t.accent)
       }
       if models == "missing" && !downloading && (progress?.event != "failed" || progress?.reason == "download" || progress?.reason == "") {
-        PrimaryButton(progress?.event == "failed" ? "Retry" : "Download") { download() }
+        PrimaryButton(progress?.event == "failed" ? "Try again" : "Download") { download() }
       }
     }
     .padding(Space.m)
@@ -170,6 +172,27 @@ struct OnboardingSheet: View {
     copied = false
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
+  }
+}
+
+/** Step 4: the same browser choice as Settings > Connected (#576). */
+struct BrowserSetupStep: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        Image(systemName: "4.circle").foregroundColor(t.ink2).accessibilityHidden(true)
+        Text(verbatim: "Browser").font(TypeScale.section).foregroundColor(t.ink)
+      }
+      BrowserPicker(model: model)
+      Text(verbatim: "You can change it later in Settings, Connected.").font(TypeScale.secondary).foregroundColor(t.ink2)
+    }
+    .padding(Space.m)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
+    .onAppear { if model.connection == .online { model.refreshSettings() } }
   }
 }
 

@@ -76,21 +76,21 @@ func activityText(_ a: AuditEntry) -> String {
 /** The result in words, never color alone. */
 func activityResult(_ a: AuditEntry) -> (word: String, kind: StatusKind) {
   switch a.outcome {
-  case "ok": return a.confirmation == "approved" ? ("you allowed", .ok) : ("done", .ok)
-  case "denied": return a.confirmation == "declined" ? ("you said no", .idle) : ("refused", .warn)
-  default: return ("failed", .bad)
+  case "ok": return a.confirmation == "approved" ? ("You allowed", .ok) : ("Done", .ok)
+  case "denied": return a.confirmation == "declined" ? ("You said no", .idle) : ("Refused", .warn)
+  default: return ("Failed", .bad)
   }
 }
 
-/** A job's result. Stops come only from the owner (jobs.stop is a click in the app), so "stopped by you" is true. */
+/** A job's result. Stops come only from the owner (jobs.stop is a click in the app), so "Stopped by you" is true. */
 func activityJobResult(_ status: String) -> (word: String, kind: StatusKind) {
   switch status {
-  case "queued": return ("waiting", .warn)
-  case "running": return ("running", .ok)
-  case "done": return ("done", .ok)
-  case "stopped": return ("stopped by you", .idle)
-  case "timeout": return ("failed, timed out", .bad)
-  default: return ("failed", .bad)
+  case "queued": return ("Waiting", .warn)
+  case "running": return ("Running", .ok)
+  case "done": return ("Done", .ok)
+  case "stopped": return ("Stopped by you", .idle)
+  case "timeout": return ("Failed, timed out", .bad)
+  default: return ("Failed", .bad)
   }
 }
 
@@ -201,12 +201,11 @@ struct ActivityPage: View {
     .onAppear { model.refreshAudit(); model.refreshJobs(); model.refreshHistory() }
   }
 
-  /** Conversations with that entry open. Only navigates. */
+  /** Conversations, scrolled to that entry. Only navigates. */
   private func open(_ id: String) {
     nav.conversationQuery = ""
     nav.conversationOpen = id
     nav.page = .conversations
-    model.loadVersions(id)
   }
 }
 

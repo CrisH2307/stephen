@@ -1,4 +1,4 @@
-// T6 step 4: the Activity row text rules, and R7 failure lines in plain words (plainFailure), run against the real
+// T6 step 4: the Activity row text rules, R7 failure lines in plain words (plainFailure) and the #591 restart rule, run against the real
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
@@ -18,13 +18,14 @@ let click = audit(#"{"ts":"2026-11-26T14:14:00Z","tool":"click","kind":"click","
 check(activityText(click) == #"Clicked button "Play" on www.youtube.com"#, "click text: \(activityText(click))")
 let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type","urlBefore":"https://docs.google.com/document/d/1/edit","outcome":"error","error":"Page said: your code is 771204"}"#)
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
-check(activityResult(failedType).word == "failed", "error is just failed")
+check(activityResult(failedType).word == "Failed", "error is just failed")
 
 // Results in words.
-check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "you allowed", "approved")
-check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "you said no", "declined")
-check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "refused", "refused")
-check(activityJobResult("stopped").word == "stopped by you", "job stopped")
+check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "You allowed", "approved")
+check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "You said no", "declined")
+check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "Refused", "refused")
+check(activityJobResult("stopped").word == "Stopped by you", "job stopped")
+check(activityJobResult("done").word == "Done" && jobStatusWord("done").word == "Done", "one word for finished: Done (#551 item 6)")
 
 // Page text is quoted, one line, cut at 60, and can't close the quotes early.
 let long = String(repeating: "x", count: 80)
@@ -144,6 +145,118 @@ check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before fini
 check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limit. It resets at 3pm.")) == "You've reached your Claude plan limit. It resets at 3pm.", "plan limit kept")
 check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
+
+// #591: the listener restart rule.
+func after(_ asked: Bool, _ other: Bool, _ ran: Double, _ q: Int) -> String {
+  let (a, n) = afterListenerExit(asked: asked, otherAnswers: other, ranSeconds: ran, quickExits: q)
+  switch a {
+  case .stay: return "stay \(n)"
+  case .giveUp: return "giveUp \(n)"
+  case .restart(let w): return "restart \(Int(w)) \(n)"
+  }
+}
+check(after(true, false, 5, 2) == "stay 0", "Stop or Quit asked: no restart, count clears")
+check(after(false, true, 5, 2) == "stay 0", "a Terminal listener answers: no restart, count clears")
+check(after(false, false, 5, 0) == "restart 1 1", "1st quick exit: 1 s")
+check(after(false, false, 5, 1) == "restart 2 2", "2nd quick exit: 2 s")
+check(after(false, false, 5, 2) == "restart 4 3", "3rd quick exit: 4 s")
+check(after(false, false, 59.9, 3) == "giveUp 4", "4th quick exit in a row gives up")
+check(after(false, false, 60, 3) == "restart 1 0", "a run of 60 s or more was healthy: count starts again")
+check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 1 s")
+check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
+
+// #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
+let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
+let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")
+check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
+check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
+
+// #576: the saved browser, the one request the picker sends, and its failure sentence.
+func cfg(_ json: String) -> AppJSON { return try! JSONDecoder().decode(AppJSON.self, from: Data(json.utf8)) }
+check(savedBrowser(cfg(#"{"defaultBrowser":"chrome"}"#)) == "chrome", "chrome saved")
+check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
+check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
+let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
+check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
+
+// #548 PR 3: Edit only on your saved message with a conv. Never a reply, a bubble typed now or a line with no conv.
+func line(_ json: String) -> HistoryEntry { return try! JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8)) }
+let saved = line(#"{"id":"h1","source":"voice-wake","said":"read my email","conv":"c1"}"#)
+check(editableEntry(ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored, entry: saved))?.id == "h1", "stored message is editable")
+check(editableEntry(ChatBubble(id: 2, kind: .reply, text: "Done.", detail: "", source: .stored, entry: saved)) == nil, "no Edit on a reply")
+check(editableEntry(ChatBubble(id: 3, kind: .said, text: "read my email", detail: "", source: .typed, entry: saved)) == nil, "no Edit on an unsaved bubble")
+check(editableEntry(ChatBubble(id: 4, kind: .said, text: "read my email", detail: "", source: .stored)) == nil, "no Edit without the saved line")
+check(editableEntry(ChatBubble(id: 5, kind: .said, text: "old", detail: "", source: .stored, entry: line(#"{"id":"h0","said":"old"}"#))) == nil, "no Edit on a line with no conv")
+// A heard message says where it came from; a typed one says nothing.
+check(editSourceLine(saved.source) == "Heard by the wake word. It may not have been you. Check the words before you send.", "wake word source line")
+check(editSourceLine("phone") != nil && editSourceLine("voice-ptt") != nil, "phone and F5 source lines")
+check(editSourceLine("app") == nil, "no source line for typed")
+
+// #548 rename: one line, at most 60 characters; empty goes back to the first message; the copy keeps the old name.
+let suite = "stephen-test-names-\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suite)!
+var names = ConversationNames(defaults)
+check(ConversationNames.clean(String(repeating: "a", count: 80)) == String(repeating: "a", count: 60), "60 character cap")
+check(ConversationNames.clean("  Trip plans\nsecond line") == "Trip plans", "one line, trimmed")
+check(ConversationNames.clean("   ") == nil && ConversationNames.clean("") == nil, "empty is no name")
+names.rename("c_1", to: "Trip plans")
+check(ConversationNames(defaults).byConv["c_1"] == "Trip plans", "saved in UserDefaults")
+names.rename("c_1", to: " ")
+check(names.byConv["c_1"] == nil && ConversationNames(defaults).byConv["c_1"] == nil, "empty falls back to the first message")
+names.rename("", to: "No conv")
+check(names.byConv.isEmpty, "a line with no conv is never named")
+names.rename("c_1", to: "Trip plans")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip plans" && names.byConv["c_1"] == "Trip plans", "continued chat gets the name, old keeps it")
+names.rename("c_2", to: "Trip, part 2")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip, part 2", "copy never overwrites a name")
+names.clear()
+check(names.byConv.isEmpty && ConversationNames(defaults).byConv.isEmpty, "Clear history clears names")
+defaults.removePersistentDomain(forName: suite)
+
+// #548 PR 4: one row per conversation, newest first, in the order history.list gives (newest first).
+let turns = [
+  line(#"{"id":"h5","ts":"2026-11-26T14:50:00Z","said":"and tomorrow?","conv":"c_a"}"#),
+  line(#"{"id":"h4","ts":"2026-11-26T14:40:00Z","said":"play lofi","conv":"c_b","outcome":"error"}"#),
+  line(#"{"id":"h3","ts":"2026-11-26T14:30:00Z","said":"plan my day\nthen more","conv":"c_a"}"#),
+  line(#"{"id":"h2","ts":"2026-11-25T09:00:00Z","said":"old line one"}"#),
+  line(#"{"id":"h1","ts":"2026-11-25T08:00:00Z","said":"old line two"}"#),
+]
+let groups = groupConversations(turns)
+check(groups.map { $0.id } == ["c_a", "c_b", "line.h2", "line.h1"], "grouped by conv, newest first: \(groups.map { $0.id })")
+check(groups[0].entries.map { $0.id } == ["h5", "h3"] && groups[0].newest.id == "h5", "a conversation holds its turns, newest first")
+check(groups[2].conv.isEmpty && groups[2].entries.count == 1, "a line with no conv is its own conversation")
+// Chips and search match any turn of a conversation.
+check(conversationsShown(groups, audit: [], parse: parse, query: "plan my").map { $0.id } == ["c_a"], "search matches an older turn")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "failed").map { $0.id } == ["c_b"], "Failed chip keeps the conversation")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "refused").isEmpty, "Refused chip with no refusal")
+check(conversationsShown(groups, audit: [], parse: parse, query: "").count == 4, "All keeps every conversation")
+// The row's time, in words.
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+let at = { (iso: String) in ISO8601DateFormatter().date(from: iso)! }  // now is Thursday 2026-11-26 15:00 UTC
+check(relativeTimeText(at("2026-11-26T14:59:40Z"), now: now, calendar: utc) == "Just now", "just now")
+check(relativeTimeText(at("2026-11-26T14:25:00Z"), now: now, calendar: utc) == "35 minutes ago", "minutes")
+check(relativeTimeText(at("2026-11-26T14:00:00Z"), now: now, calendar: utc) == "1 hour ago", "one hour")
+check(relativeTimeText(at("2026-11-25T23:00:00Z"), now: now, calendar: utc) == "Yesterday", "yesterday")
+check(relativeTimeText(at("2026-11-23T10:00:00Z"), now: now, calendar: utc) == "Monday", "weekday this week")
+check(relativeTimeText(at("2026-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2", "older date")
+check(relativeTimeText(at("2025-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2, 2025", "last year")
+// The row's name: the stored name, else the first line of the oldest loaded turn. A line with no conv opens read only:
+// its turns show, but nothing is opened (the next message starts a new chat), named or editable.
+let model = AppModel(socketPath: "/nonexistent/app.sock", log: { _ in })
+check(model.conversationName(groups[0]) == "plan my day", "name falls back to the first message: \(model.conversationName(groups[0]))")
+model.openRow(groups[2])
+check(model.thread.map { $0.text } == ["old line one"] && model.thread.allSatisfy { $0.source == .stored }, "no-conv line shows")
+check(model.openedConv == nil && model.namedConv == nil, "no-conv line opens read only: no continue, no rename")
+check(model.thread.allSatisfy { editableEntry($0) == nil }, "no-conv line has no Edit")
+check(Array(groups.prefix(3)).map { $0.id } == ["c_a", "c_b", "line.h2"], "Home Recent: the 3 newest conversations")
+// A refusal with no reply still shows its steps when the chat opens: the row no longer shows them.
+model.openRow(groupConversations([line(#"{"id":"h9","said":"send the form","outcome":"refused","steps":[{"text":"Submit a form","status":"refused"}]}"#)])[0])
+check(model.thread.count == 2 && model.thread[1].steps.map { $0.status } == ["refused"], "a refused turn shows its step")
+check(model.conversationName(groupConversations([line(#"{"id":"h8","said":"  "}"#)])[0]) == "New chat", "an empty message is named New chat")
 
 if failed > 0 { exit(1) }
 print("ok")

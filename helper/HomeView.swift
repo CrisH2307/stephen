@@ -1,7 +1,7 @@
 // Stephen Helper: Home (UI-V4-IA-PLAN section 6.1), a chat layout. With no messages: "Morning, Cris.", the date, a
 // large centred composer with Talk and Send, and three suggestion chips. Jobs and past chats have their own pages.
-// With messages: the same thread as the Ask box (ChatThreadView) and the composer at the bottom. No weather, no cards. The chat title and New chat (⌘N) are in the window toolbar
-// (UI v4, MainWindow.swift).
+// With messages: the same thread as the Ask box (ChatThreadView) and the composer at the bottom. No weather, no cards.
+// The chat title and New chat (⌘N) are in the window toolbar (UI v4, MainWindow.swift).
 //
 // Motion: one layout, not two swapped views. The composer is the same view in both states; the space under it shrinks
 // to nothing when the chat starts, so the composer glides from the centre to the bottom while the greeting and chips
@@ -14,16 +14,6 @@ func homeGreeting(hour: Int, name: String) -> String {
   let part = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening"
   let first = name.split(separator: " ").first.map(String.init) ?? ""
   return first.isEmpty ? "\(part)." : "\(part), \(first)."
-}
-
-/// A past chat's status word (plan 6.1). A refusal is named first and never called done; a
-/// failed step or an error is Failed. Same words and shapes as Conversations and the chat (#140).
-func recentChatWord(_ entry: HistoryEntry, lines: [DoneLine]) -> (word: String, kind: StatusKind) {
-  if lines.contains(where: { $0.status == .refused }) { return ("Refused", .warn) }
-  if entry.outcome == "error" || lines.contains(where: { $0.status == .failed }) { return ("Failed", .bad) }
-  if entry.outcome == "cancelled" { return ("Stopped", .idle) }
-  if entry.outcome == "memory" { return ("Memory", .idle) }
-  return ("Done", .ok)
 }
 
 /** Suggestion chips: a click puts the words in the field, nothing is sent until Send. */
@@ -57,7 +47,6 @@ struct HomeView: View {
         if empty { greeting.transition(.opacity) } else { thread.transition(.opacity) }
       }
       .frame(maxHeight: .infinity)
-      if model.resumeArmed { resumeLine }
       composer
       // Under the composer: the chips while empty. It takes half the free height (so the composer sits in the
       // middle), then none once the chat starts, which is what moves the composer down.
@@ -72,11 +61,12 @@ struct HomeView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .stephenAnimation(Motion.bar, value: glide)
     // Ready to type again: after New chat (toolbar, ⌘N) and when the palette closes (its Ask row fills the composer).
-    .onChange(of: empty) { e in if e { composerFocused = true; refreshRecent() } }
+    .onChange(of: empty) { e in if e { composerFocused = true; model.refreshHistory(); model.refreshAudit() } }
     .onChange(of: nav.paletteOpen) { open in if !open { composerFocused = true } }
     .onAppear {
       model.refreshSettings()  // the name for the greeting
-      refreshRecent()
+      model.refreshHistory()
+      model.refreshAudit()  // the ⌘K palette searches past chats and their refusals
       // Ready to type when Home opens (#149). Next turn: the field must be in the window before it can take focus.
       DispatchQueue.main.async { composerFocused = true }
     }
@@ -90,16 +80,6 @@ struct HomeView: View {
       Text(verbatim: now.formatted(date: .complete, time: .omitted)).font(TypeScale.body).foregroundColor(t.ink2)
     }
     .padding(.bottom, Space.l)
-  }
-
-  /// ADR-007 v2: an Open in chat click is armed. The next message from the window continues that chat; Cancel drops it.
-  private var resumeLine: some View {
-    HStack(spacing: Space.s) {
-      Text(verbatim: "Continuing an earlier chat. Your next message goes with it.").font(TypeScale.secondary).foregroundColor(t.ink2)
-      Spacer(minLength: Space.s)
-      QuietButton("Cancel") { model.cancelResume() }
-    }
-    .accessibilityElement(children: .contain)
   }
 
   /// The one composer, the same in both states (large, Talk and Send).
@@ -121,9 +101,6 @@ struct HomeView: View {
     ChatThreadView(model: model, links: ChatLinks(permissions: { selectSettingsPane(.privacy); nav.page = .settings }))
       .frame(maxHeight: .infinity)
   }
-
-  /** Past chats and their status words, for the ⌘K palette's conversation search. */
-  private func refreshRecent() { model.refreshHistory(); model.refreshAudit() }
 
   private func send() {
     if model.sendChat(draft) { draft = "" }  // the reply shows right here in the thread

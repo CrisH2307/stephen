@@ -148,7 +148,7 @@ struct CommandPalette: View {
 
   /// [DEV REVIEW] Plan 7.2 and 7.5.3: up to 5 past conversations that match, from the page's own rows and search
   /// (conversationRows, conversationMatches). Local only: typed text never leaves the Mac. Shown verbatim, one line.
-  /// A result only navigates: Conversations with the query filled and that row open.
+  /// A result only navigates: Conversations with the query filled.
   private func conversations(_ q: String) -> [PaletteItem] {
     guard !q.isEmpty else { return [] }
     return conversationRows(model.history, audit: model.audit, parse: model.parseDate, query: q).prefix(5).map { r in
