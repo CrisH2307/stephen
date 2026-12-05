@@ -745,13 +745,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   it('#587: the Memory list uses the shared plain row, laid out like a Conversations row', () => {
     const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
-    const conv = read('ConversationsPage.swift').match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const conv = read('ConversationsPage.swift').match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // Same shape as the Conversations row: top aligned, a two line verbatim title, one secondary line.
-    for (const src of [row, conv]) {
-      expect(src).toContain('HStack(alignment: .top, spacing: Space.m)');
-      expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
-    }
+    // The same row padding as a Conversations row. Only the memory row is top aligned: its title can wrap to two lines.
+    for (const src of [row, conv]) expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
+    expect(row).toContain('HStack(alignment: .top, spacing: Space.m)');
     expect(row).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(2\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
     expect(row).toContain('Text(verbatim: d)');
     // The list draws memory text only through that row; no row of its own.
