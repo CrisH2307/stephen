@@ -106,7 +106,8 @@ the turn, run at that moment, would also speak it.**
   conversation that read mail never speaks early.
 - Every early sentence must pass `announcementRefusal` (`src/voice/announce.ts`, reused, not edited). A finished
   sentence like "press Allow when asked" is spoken before the tool call that opens the dialog, so the cut alone does
-  not stop it. A sentence with a steering word stops early speech for the turn.
+  not stop it. A sentence with a steering word stops early speech for the turn. The list matches common reply words ("ok", "yes",
+  "type"), so this may stop early speech often. Issue 3b counts how often.
 - Not while sound is playing: `soundPlaying()` is asked once, before the first early sentence.
 - If the private flag turns on later in the turn, the end of the turn shows the reply and says `ON_SCREEN_MESSAGE`,
   as today. The sentences already spoken were made before the private read.
@@ -117,8 +118,9 @@ the turn, run at that moment, would also speak it.**
   speech in the `speaking` phase. `silenceMs` is measured from the cancel, as today.
 - No sentence starts after a cancel. The history line keeps the sentences already said aloud.
 - Wake word barge-in: today the wake word cancels a running turn and is ignored while speaking, because then it is
-  most likely Stephen's own voice (`src/voice/listener.ts`, the `busy` case). While early speech plays, the listener
-  treats the turn as speaking: the wake word is ignored, Esc and "Stephen stop" still cancel. A real barge-in by wake
+  most likely Stephen's own voice (`src/voice/listener.ts`, the `busy` case). Once early speech has started, the
+  listener ignores the wake word for the rest of the turn, also in the gaps between sentences, where Stephen's own
+  echo could still trigger it. Esc and "Stephen stop" still cancel. A real barge-in by wake
   word during early speech is ignored, as during any spoken reply today.
 
 **A one-shot run (not warm), or Claude Code without partial messages**
@@ -155,8 +157,7 @@ the turn, run at that moment, would also speak it.**
 ## Safety
 
 - Allow and Deny stay clicks only. A and C speak no model text during a turn. B stops speaking model text the moment
-  a tool call starts, so no early sentence plays while a confirmation could be open, and an early sentence with a
-  steering word ("allow", "press", "password" and the rest of `ANNOUNCE_FORBIDDEN_RE`) is never spoken.
+  a tool call starts, so no early sentence plays while a confirmation could be open. Steering words are filtered too (rules for B).
 - Third-party text stays data. Early speech only says text out loud, the same text the end of the turn says today,
   except for the failed run case above.
   Nothing in it is acted on.
