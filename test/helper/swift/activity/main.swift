@@ -165,5 +165,11 @@ check(after(false, false, 60, 3) == "restart 1 0", "a run of 60 s or more was he
 check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 1 s")
 check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
 
+// #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
+let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
+let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")
+check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
+check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
+
 if failed > 0 { exit(1) }
 print("ok")
