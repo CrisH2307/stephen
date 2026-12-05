@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { helperDoctorChecks, type HelperDoctorDeps } from '../../src/helper/doctor.js';
 import {
   HELPER_FRAMEWORKS,
+  HELPER_QUIT_WAIT_MS,
   HELPER_SOURCES,
   type HelperInstallPlan,
   type InstallHelperDeps,
@@ -242,6 +243,12 @@ describe('install-helper SDK fallback (#248)', () => {
     expect(await installHelper(plan(), {}, deps(other.run, { fallbackSdks: () => ((asked = true), ['/C/MacOSX26.5.sdk']) }).deps)).toBe(1);
     expect(compiled(other.calls)).toEqual(['/SDKs/MacOSX.sdk']);
     expect(asked).toBe(false);
+  });
+});
+
+describe('install-helper waits for the old app to quit (#607)', () => {
+  it('waits longer than Quit, which may give its listener 3 s to stop (#592)', () => {
+    expect(HELPER_QUIT_WAIT_MS).toBeGreaterThanOrEqual(3_000 + 1_000);
   });
 });
 
