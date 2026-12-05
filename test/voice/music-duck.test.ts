@@ -345,6 +345,8 @@ describe('"play" never pauses what is already playing (R45)', () => {
       const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: [said], mac });
       await t.listener.run();
       expect(t.lines).toContain(LOCKED_LINE);
+      expect(t.lines.some((l) => l.startsWith("Couldn't"))).toBe(false);
+      expect(t.audit.map((e) => [e.outcome, e.error])).toEqual([['denied', LOCKED_LINE]]);
       expect(keys(t.fake)).toEqual([]);
       expect(mac.calls.some((c) => c.args[3] === PLAYERS_JXA || c.args[3] === VOLUME_JXA)).toBe(false);
     }
