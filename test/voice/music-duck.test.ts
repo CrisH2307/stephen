@@ -9,7 +9,8 @@ import type { KeywordHit, Transcriber } from '../../src/voice/engine.js';
 import { CANNOT_TELL, HelperBridge, MAKING_SOUND, assistantHooks } from '../../src/voice/helper-link.js';
 import { Listener, type ListenerOptions } from '../../src/voice/listener.js';
 import { HOLD_F5, mediaCommand, soundControl, type MediaCommand, type SoundControl } from '../../src/voice/media-command.js';
-import { PLAYERS_JXA } from '../../src/desktop/sound.js';
+import { CAPPED_NOTE, MAX_VOLUME, PLAYERS_JXA, VOLUME_JXA } from '../../src/desktop/sound.js';
+import { LOCKED_LINE } from '../../src/desktop/system.js';
 import { standardMac, type FakeMac } from '../desktop/fakes.js';
 import { FakeHelper, FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSource, ScriptedSpotter, frames } from './fakes.js';
 import { RecordingChimes, RecordingSpeaker } from './helpers.js';
@@ -335,6 +336,25 @@ describe('"play" never pauses what is already playing (R45)', () => {
     expect(t.chimes.played).toContain('done');
     expect(t.speaker.said).toEqual([]);
     expect(t.audit.map((e) => [e.args, e.outcome])).toEqual([[{ verb: 'play' }, 'ok']]);
+  });
+
+  it('a locked Mac: media and volume commands are refused with the plain line, nothing pressed or changed (issue #555)', async () => {
+    for (const said of ['hey stephen pause', 'hey stephen volume 50']) {
+      const mac = standardMac();
+      mac.status.locked = true;
+      const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: [said], mac });
+      await t.listener.run();
+      expect(t.lines).toContain(LOCKED_LINE);
+      expect(keys(t.fake)).toEqual([]);
+      expect(mac.calls.some((c) => c.args[3] === PLAYERS_JXA || c.args[3] === VOLUME_JXA)).toBe(false);
+    }
+  });
+
+  it('a spoken volume above the cap is held there, unlocked (issue #555)', async () => {
+    const mac = standardMac();
+    const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: ['hey stephen volume 100'], mac });
+    await t.listener.run();
+    expect(t.lines).toContain(`Volume ${MAX_VOLUME}%. ${CAPPED_NOTE}`);
   });
 
   it('wake word "play" with Spotify running and paused: Spotify plays, no key', async () => {
