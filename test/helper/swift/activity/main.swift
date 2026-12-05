@@ -159,7 +159,7 @@ check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
 check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
 let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
 check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
-check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice. Start Stephen and try again.", "offline save says one sentence")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
 
 if failed > 0 { exit(1) }
 print("ok")

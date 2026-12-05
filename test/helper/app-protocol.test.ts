@@ -501,7 +501,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       ['saveTalk', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveModel', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveReplay', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
-      ['saveBrowser', 'BROWSER_SAVE_FAILED', "Couldn't save your browser choice. Start Stephen and try again."],
+      ['saveBrowser', 'BROWSER_SAVE_FAILED', "Couldn't save your browser choice right now."],
       ['deleteRecordings', 'RECORDINGS_DELETE_FAILED', "Couldn't delete your recordings right now."],
       ['refreshAccounts', 'ACCOUNTS_FAILED', "Couldn't check your accounts right now."],
       ['stopJob', 'JOBS_STOP_FAILED', "Couldn't stop that job right now."],
