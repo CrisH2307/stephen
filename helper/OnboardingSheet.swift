@@ -62,6 +62,7 @@ struct OnboardingSheet: View {
   @State private var downloading = false
   @State private var copied = false
   @State private var permissions: [String: Bool] = [:]
+  @State private var startProblem: String? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: Space.m) {
@@ -77,11 +78,14 @@ struct OnboardingSheet: View {
           if ready { doneStep }
         }
       }
+      if let p = startProblem {
+        Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+      }
       HStack(spacing: Space.s) {
         QuietButton("Check again") { check() }
         Spacer()
         QuietButton("Later") { later() }
-        PrimaryButton("Continue") { finish() }.disabled(!ready).opacity(ready ? 1 : 0.5)
+        PrimaryButton("Continue") { continueSetup() }.disabled(!ready).opacity(ready ? 1 : 0.5)
       }
     }
     .padding(Space.xl)
@@ -164,12 +168,23 @@ struct OnboardingSheet: View {
     .background(RoundedRectangle(cornerRadius: Corner.button).stroke(t.line))
   }
 
+  /** #622: the first command needs a listener, so Continue starts one; on failure the sheet stays with the reason. */
+  private func continueSetup() {
+    startProblem = nil
+    control.refresh()
+    guard setupContinueStarts(control.listener) else { return finish() }
+    control.start { why in
+      if let why = why { startProblem = why } else { finish() }
+    }
+  }
+
   private func check() {
     if downloading { return }
     claude = "checking"
     models = "checking"
     progress = nil
     copied = false
+    startProblem = nil
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
   }
@@ -217,10 +232,13 @@ let SETUP_PERMISSIONS: [PermissionRow] = [
  * The last card of the sheet. "You're set" only when macOS says every permission above is on; a permission that is off
  * (or not read yet) is named, so the person is not sent to hold F5 with nothing listening for it.
  */
+/** Continue starts the listener only when none runs or is starting (a Terminal one counts as running). Pure. */
+func setupContinueStarts(_ s: ListenerStatus) -> Bool { s == .stopped }
+
 func setupDone(_ on: [String: Bool]) -> (title: String, line: String) {
   let off = SETUP_PERMISSIONS.filter { on[$0.id] != true }.map(\.title)
   if off.isEmpty {
-    return ("You're set", "Press Continue, start Stephen from the menu bar, then try your first command: hold F5 and say \"what time is it\".")
+    return ("You're set", "Press Continue. Stephen starts listening. Then hold F5 and say \"what time is it\".")
   }
   return ("Almost set", "Still off: \(off.joined(separator: ", ")). Turn \(off.count == 1 ? "it" : "them") on in step 3, then press Check again. You can also press Continue and do it later.")
 }

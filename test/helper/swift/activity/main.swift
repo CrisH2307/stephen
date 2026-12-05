@@ -92,6 +92,10 @@ check(micOff.title == "Almost set" && micOff.line.hasPrefix("Still off: Micropho
 let unread = setupDone(["microphone": true])
 check(unread.title == "Almost set" && unread.line.hasPrefix("Still off: Input Monitoring, Accessibility. Turn them on"), "setup: not read yet: \(unread)")
 check(!setupDone([:]).line.contains("F5"), "setup: no first command while permissions are off")
+check(setupDone(allOn).line == "Press Continue. Stephen starts listening. Then hold F5 and say \"what time is it\".", "setup: #622 line: \(setupDone(allOn).line)")
+// #622: Continue starts the listener only when it is stopped.
+check(setupContinueStarts(.stopped), "setup Continue starts a stopped listener")
+check(!setupContinueStarts(.starting) && !setupContinueStarts(.running(fromApp: true)) && !setupContinueStarts(.running(fromApp: false)), "setup Continue leaves a starting or running listener alone")
 
 // The doctor text in the app matches `stephen doctor`: ! for a problem Stephen works without, ✗ only when it blocks.
 let doctorOptional = doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"},{"ok":false,"label":"Chrome","fix":"Turn it on."},{"ok":true,"info":true,"label":"Modes"}],"problems":1,"blocking":0}"#))
