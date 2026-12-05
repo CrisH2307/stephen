@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { configUnknownKeys, doctor, ignoredKeysNotice, main, startConfigCheck } from '../../src/cli.js';
+import { configUnknownKeys, doctor, ignoredKeysNotice, main, startConfigCheck } from '../../src/cli-main.js';
 import { loadConfig, looksLikeSecretKey } from '../../src/config.js';
 import { HubError } from '../../src/errors.js';
 import { parseVoiceConfig } from '../../src/voice/config.js';
