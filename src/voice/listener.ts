@@ -201,7 +201,7 @@ export class Listener {
   private sawHelperUp = false;
   private lastCommandEndMs: number | null = null;
   private ignoredWakes = 0;
-  /** The command whose Claude run or reply is in progress (cmdId is cleared when processing starts). */
+  /** The voice command being transcribed: the assistant has no id for it yet (cmdId is cleared when processing starts). */
   private busyId: string | null = null;
   /** The wake that started the current capture was a bare "Stephen" (stricter transcript check). */
   private bareWake = false;
@@ -339,7 +339,7 @@ export class Listener {
    */
   cancel(reason: string): boolean {
     this.d.assistant.endConversation();
-    this.noteCancel(this.state === 'busy' ? this.busyId : this.cmdId, reason);
+    this.noteCancel(this.state === 'busy' ? (this.d.assistant.commandId ?? this.busyId) : this.cmdId, reason);
     if (this.state === 'capturing' || this.state === 'recording') {
       const pressed = this.state === 'recording';
       this.d.status(`Cancelled (${reason}).`);
