@@ -1295,6 +1295,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(fn).not.toContain('"Listening"');
   });
 
+  it('#649 F: a connected account says only Connected, wherever its secret is', () => {
+    const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(fn).toContain('case "connected": return ("Connected", .ok)');
+    expect(fn).not.toMatch(/Keychain|source/);
+  });
+
   it('Settings (UI v4 step c, plan 6.5): 8 panes in 3 labelled groups, each a grouped Form, rare things in accordions', () => {
     const settings = read('SettingsPage.swift');
     expect(settings).toContain('case aboutYou, connected, privacy, routines, voice, model, appearance, about');
