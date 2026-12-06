@@ -5,7 +5,7 @@
  *     That fetch is a read of a public page: it never arms the private-read taint, and it is audited. It only
  *     happens when the gate would let YouTube open without asking (pure pre-check, also the rate limit);
  *     otherwise the search URL goes through the normal gate, which asks the user.
- *  2. Open the watch URL through Desktop.openParsed — the exact path and safety gate of open_url (attached
+ *  2. Open the watch URL through Desktop.openParsed: the exact path and safety gate of open_url (attached
  *     browser → the open YouTube tab is reused per desktop.reuseTabs (src/server/tab-reuse.ts), else a new tab;
  *     unattached → `open -a <browser> <url>`).
  *  3. Attached only: make sure it plays. The player's Play/Pause button is read with the page engine (find,
@@ -39,8 +39,8 @@ export const PLAY_RE = /^play(?:\s*\(k\)|\s+keyboard shortcut k)?$/i;
 const LINK_REF_RE = /^\s*-\s+link\b.*\[ref=([^\]\s]+)\]/;
 const MAX_RESULT_LINKS = 40;
 
-type PlayerState = { state: 'playing' } | { state: 'paused'; playRef: string } | { state: 'unknown' };
-type PlayOutcome = 'playing' | 'started' | 'pressed' | 'unknown' | { failed: string };
+type PlayerState = { state: 'playing' } | { state: 'paused'; playRef: string } | { state: 'unknown'; cut?: true };
+type PlayOutcome = 'playing' | 'started' | 'pressed' | 'unknown' | 'unread' | 'unsure' | { failed: string };
 
 const SERVICE_LABEL: Record<MediaService, string> = { youtube: 'YouTube', youtube_music: 'YouTube Music' };
 
@@ -60,12 +60,12 @@ export function isWatchHref(href: string | null | undefined): boolean {
   }
 }
 
-/** `"<title>" — <channel> (<duration>)`, cleaned; page-controlled, so callers wrap it as untrusted. */
+/** `"<title>", <channel> (<duration>)`, cleaned; page-controlled, so callers wrap it as untrusted. */
 export function hitLine(hit: Pick<VideoHit, 'title' | 'channel' | 'duration'>): string {
   const title = clean(hit.title, 150) || 'untitled';
   const channel = clean(hit.channel, 80);
   const duration = clean(hit.duration, 12);
-  return `"${title}"${channel ? ` — ${channel}` : ''}${duration ? ` (${duration})` : ''}`;
+  return `"${title}"${channel ? `, ${channel}` : ''}${duration ? ` (${duration})` : ''}`;
 }
 
 export class MediaPlayer {
@@ -180,11 +180,13 @@ export class MediaPlayer {
       const pause = await hub.guarded(tab, () => hub.engine.find(page, tab, 'pause', 10), 'find');
       let out: PlayerState = { state: 'unknown' };
       if (pause.some((m) => m.role === 'button' && PAUSE_RE.test(m.name.trim()))) out = { state: 'playing' };
+      else if (pause.stoppedEarly) out = { state: 'unknown', cut: true }; // a cut read may have missed Pause
       else {
         const play = await hub.guarded(tab, () => hub.engine.find(page, tab, 'play', 10), 'find');
         const btns = play.filter((m) => m.role === 'button' && PLAY_RE.test(m.name.trim()));
         const btn = btns.find((m) => /\bk\b/i.test(m.name)) ?? btns[0];
         if (btn) out = { state: 'paused', playRef: btn.ref };
+        else if (play.stoppedEarly) out = { state: 'unknown', cut: true };
       }
       await hub.noteReads(tab, page, ticket);
       return out;
@@ -211,7 +213,7 @@ export class MediaPlayer {
         playRef = st.playRef;
         if (++pausedSeen >= 2) return this.start(tab, page, intent, playRef);
       } else pausedSeen = 0;
-      if (Date.now() >= deadline) return 'unknown';
+      if (Date.now() >= deadline) return pausedSeen ? 'unsure' : st.state === 'unknown' && st.cut ? 'unread' : 'unknown';
       await this.sleep(this.timing.pollMs);
     }
   }
@@ -312,7 +314,11 @@ function playReply(o: PlayOutcome, playing: string, svc: string, label: string, 
       ? 'Stephen clicked Play, but the player still looked paused'
       : o === 'unknown'
         ? "Stephen could not read the player's state"
-        : `pressing play did not work: ${clean(o.failed, 300)}`;
+        : o === 'unread'
+          ? 'Stephen could not read the player this time and pressed nothing, try playing again in a moment'
+          : o === 'unsure'
+            ? 'the player looked paused once, so Stephen waited and pressed nothing'
+            : `pressing play did not work: ${clean(o.failed, 300)}`;
   return `Opened the video page on ${svc} in ${label}, but Stephen could not confirm it is playing (${why}), ${where}.\n${ASK_PERSON}\n${block}`;
 }
 

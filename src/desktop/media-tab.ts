@@ -103,6 +103,8 @@ type PlayState = 'playing' | 'paused' | 'unknown';
 
 interface PlayerRead {
   state: PlayState;
+  /** unknown because the page read stopped early, not because the page has no player button. */
+  cut?: true;
   /** The one exact Play / Pause / Next / Previous button, when there is exactly one. */
   pauseRef?: string;
   playRef?: string;
@@ -136,9 +138,15 @@ export class TabMediaControl {
       hub.assertNoDialog(tab);
       const ticket = await hub.gateRead(TOOL, tab, page);
       const find = (q: string) => hub.guarded(tab, () => hub.engine.find(page, tab, q, 10), 'find');
-      const pauseRef = onlyButton(await find('pause'), PAUSE_RE);
-      const playRef = pauseRef ? undefined : onlyButton(await find('play'), PLAY_RE);
+      const pauseFound = await find('pause');
+      const pauseRef = onlyButton(pauseFound, PAUSE_RE);
+      // A cut read may have missed the Pause button, so a visible Play button proves nothing for play and pause.
+      // Toggle presses whichever button it finds, so it still looks.
+      const cutPause = !pauseRef && pauseFound.stoppedEarly === true;
+      const playFound = pauseRef || (cutPause && action !== 'toggle') ? undefined : await find('play');
+      const playRef = playFound && onlyButton(playFound, PLAY_RE);
       const out: PlayerRead = { state: pauseRef ? 'playing' : playRef ? 'paused' : 'unknown', pauseRef, playRef };
+      if (out.state === 'unknown' && (cutPause || playFound?.stoppedEarly)) out.cut = true;
       if (action === 'next') out.nextRef = onlyButton(await find('next'), NEXT_RE);
       if (action === 'previous') out.previousRef = onlyButton(await find('previous'), PREVIOUS_RE);
       await hub.noteReads(tab, page, ticket);
@@ -165,7 +173,9 @@ export class TabMediaControl {
     // play and pause act only on a known state: with no button to read, a toggle could do the opposite.
     if ((action === 'play' || action === 'pause') && before.state === 'unknown') {
       await this.hub.audit({ tool: TOOL, tab, args: { action, site, state: 'unknown' }, outcome: 'ok', intent: clean(intent, 200) });
-      const text = `Nothing pressed on ${label} (tab ${tab}): Stephen could not see the player's ${action === 'play' ? 'Play' : 'Pause'} button, so it does not know the state. Do not call again with toggle.`;
+      const text = before.cut
+        ? `Nothing pressed on ${label} (tab ${tab}): Stephen could not read the player this time. Try again in a moment.`
+        : `Nothing pressed on ${label} (tab ${tab}): Stephen could not see the player's ${action === 'play' ? 'Play' : 'Pause'} button, so it does not know the state. Do not call again with toggle.`;
       return { done: true, tab, site, result: { content: [{ type: 'text', text }] } };
     }
 
