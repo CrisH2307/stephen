@@ -166,7 +166,9 @@ describe('WarmClaude against the fake stream-json claude', () => {
     const p = new WarmClaude(t.o, undefined);
     await p.ready();
     const a = await p.turn('open youtube');
-    expect(a.kind === 'ok' && 'tailMs' in a.model!).toBe(false);
+    if (a.kind !== 'ok') throw new Error('not ok');
+    expect(a.model!.toolMs).toBeGreaterThan(0);
+    expect('tailMs' in a.model!).toBe(false);
     await p.kill();
   });
 
