@@ -758,18 +758,27 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
   });
 
-  it('#587: the Memory list uses the shared plain row, laid out like a Conversations row', () => {
+  it('#587, #190: Conversations, Jobs and Memory draw their rows with the one shared list row', () => {
     const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
     const conv = read('ConversationsPage.swift').match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // The same row padding as a Conversations row. Only the memory row is top aligned: its title can wrap to two lines.
-    for (const src of [row, conv]) expect(src).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
+    const text = lists.match(/struct ListRowText: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(row).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
     expect(row).toContain('HStack(alignment: .top, spacing: Space.m)');
-    expect(row).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(2\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
-    expect(row).toContain('Text(verbatim: d)');
+    expect(row).toContain('ListRowText(eyebrow: eyebrow, title: title, details: detail.map { [$0] } ?? [])');
+    expect(row).toContain('if let s = status { StatusPill(s.word, kind: s.kind) }');
+    expect(row).toContain('.accessibilityElement(children: .combine)');
+    // Stored text: every line of the row is verbatim; the title wraps to two lines.
+    expect(text).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(titleLines\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
+    for (const v of ['e', 'd']) expect(text).toContain(`Text(verbatim: ${v})`);
+    expect(text).not.toMatch(/Text\((?!verbatim:)/);
+    // Conversations and Jobs use the same row; no row of their own.
+    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
+    expect(conv).not.toMatch(/Text\((?!verbatim:)|\.padding\(/);
+    expect(read('JobsPage.swift')).toContain('ListRowText(title: job.task, details: [facts, jobVersionText(job) ?? ""], titleLines: expanded ? nil : 2)');
     // The list draws memory text only through that row; no row of its own.
     const list = memory.match(/private var list: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
-    expect(list).toContain('GroupedRow(n.text, detail:');
+    expect(list).toContain('GroupedRow(n.text, eyebrow: n.new ? nil : sourceLine(n), detail:');
     expect(list).toMatch(/\.buttonStyle\(\.plain\)\s*\.help\(n\.text\)/);
     expect(list).not.toMatch(/Text\((?!verbatim:)/);
     expect(list).not.toMatch(/RoundedRectangle|\.padding\(/);
@@ -997,7 +1006,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(item).toContain('if let r = reason { Text(verbatim: r)');
     // Version N of M, verbatim, only when there is more than one version.
     expect(jobs).toContain('return job.versions > 1 ? "Version \\(job.version) of \\(job.versions)" : nil');
-    expect(item).toContain('if let v = jobVersionText(job) { Text(verbatim: v)');
+    expect(item).toContain('details: [facts, jobVersionText(job) ?? ""]');
     expect(read('AppProtocol.swift')).toContain('case id, task, status, createdAt, startedAt, endedAt, turns, costUsd, folder, summary, error, request, version, versions');
     // All text on the page stays verbatim.
     expect(jobs.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
@@ -1019,15 +1028,16 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('Each summary is written by the job: check it before you rely on it.');
     expect(jobs).not.toContain('The summary is written by the job itself');
     expect(jobs).toContain('Text(verbatim: "Summary, written by the job")');
-    expect(jobs).toContain('Text(verbatim: job.task)');
+    expect(jobs).toContain('ListRowText(title: job.task,');
     const body = jobs.match(/struct JobsView: View \{[\s\S]*?\n  var body: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
-    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }');
+    expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running) } }');
     // A failed job is never hidden: its group is open, and not inside any Accordion.
     const failedLine = body.split('\n').find((l) => l.includes('GroupedList("Failed")')) ?? '';
-    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }');
-    // #551 item 3: no status word under a heading that already names it; Earlier keeps it (mixed statuses).
+    expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }');
+    // #190: no status word on a job row (the Failed heading says it); Waiting and Stopped are said in the facts line.
     expect(body).toContain('GroupedList { rows(earlier) }');
-    expect(jobs).toContain('if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }');
+    expect(jobs).not.toContain('StatusPill(');
+    expect(jobs).toContain('let state = job.status == "queued" ? "Waiting" : job.status == "stopped" ? "Stopped" : ""');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
@@ -1055,7 +1065,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(conv).toContain('model.refreshHistory(); model.refreshAudit()');
     expect(conv).toContain('Refused: ');
     expect(conv).toContain('Clear all conversations?');
-    expect(conv).toContain('Text(verbatim: name)');
+    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
   });
 
   it('T6 step 4: Activity reads only, shows every string verbatim, and never uses args, intent or error text', () => {
@@ -1079,13 +1089,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const conv = read('ConversationsPage.swift');
     // Every Text in the view is verbatim (the name is the owner's or the first message, third-party-shaped text).
     expect(conv.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
-    for (const s of ['name', 'time']) expect(conv).toContain(`Text(verbatim: ${s})`);
+    expect(conv).toContain('.accessibilityLabel(Text(verbatim: [eyebrow, name, status?.word ?? ""]');
     // Stored steps become the same step lines (shown by the verbatim ForEach above).
     expect(conv).toContain('if !entry.steps.isEmpty { return entry.steps.map { DoneLine(text: $0.text, status: StepStatus($0.status)) } }');
     // Only reads, Load older, Clear all and (#548) opening a chat on Home: nothing sends stored text anywhere. Edit and
     // the versions moved into the opened chat (#548 PR 3), so the page has no editMessage, loadVersions or deleteVersion.
     const calls = [...new Set(conv.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    expect(calls).toEqual(['model.clearHistory', 'model.conversationName', 'model.conversationTime', 'model.loadOlderHistory', 'model.openRow', 'model.refreshAudit', 'model.refreshHistory']);
+    expect(calls).toEqual(['model.clearHistory', 'model.conversationName', 'model.loadOlderHistory', 'model.openRow', 'model.parseDate', 'model.refreshAudit', 'model.refreshHistory', 'model.timeText']);
     expect(conv).not.toMatch(/AppRequest|\.send\(|chatSend/);
     expect(conv).not.toMatch(/(Button|QuietButton)\("(Retry|Try again|Continue|Resume|Resend|Ask again)/i);
     expect(conv).not.toMatch(/(Button|QuietButton)\("Send"/);
@@ -1735,7 +1745,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('Conversations (step e): intro, chips on top of conversationMatches, S5 rows, verbatim, Load older', () => {
     // The row's VoiceOver label is verbatim, never a literal with third-party text (LocalizedStringKey).
     const convPage = read('ConversationsPage.swift');
-    expect(convPage).toContain('.accessibilityLabel(Text(verbatim: "\\(name), \\(time)"))');
+    expect(convPage).toContain('.accessibilityLabel(Text(verbatim: [eyebrow, name, status?.word ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))');
     // Sidebar and ⌘2 clear the palette's query and open row; the palette jump sets them (#255 review).
     expect(read('MainWindow.swift')).toContain('if p == .conversations { nav.conversationQuery = ""; nav.conversationOpen = nil }');
     expect(convPage).not.toMatch(/accessibilityLabel\("[^"]*\\\(/);
@@ -1759,24 +1769,23 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(page).not.toMatch(/\.filter \{/);
     expect(page).toContain('TextField("Search conversations", text: $nav.conversationQuery)');
     expect(page).toContain('QuietButton("Load older") { model.loadOlderHistory() }');
-    // #548 row: the name and the time, verbatim.
-    expect(conv).toContain('Text(verbatim: name)');
-    expect(conv).toContain('Text(verbatim: time)');
+    // #548, #190 row: the shared row, which draws every line verbatim.
+    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
     // All conversation text is data: no Markdown, no links.
     expect(conv.match(/\bText\((?!verbatim:)/g)).toBeNull();
     expect(conv).not.toMatch(/AttributedString|LocalizedStringKey|Link\(/);
   });
 
-  it('#548 PR 4: the row holds only the name and the time; no day headings; refusals show in the opened chat', () => {
+  it('#190: day headings; the row holds source and time, the name, and Refused or Failed only', () => {
     const conv = read('ConversationsPage.swift');
     const row = conv.match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // Two Texts, both verbatim; the whole row is one Button. No pill, no chevron, no step line, no other button.
-    expect(row.match(/Text\(verbatim: \w+\)/g)).toEqual(['Text(verbatim: name)', 'Text(verbatim: time)']);
+    // One Button, no chevron, no step line, no other button. The status is the shared one: Refused or Failed, else none.
     expect(row.match(/Button\(/g)).toHaveLength(1);
-    expect(row).not.toMatch(/StatusPill|chevron|StepMark|QuietButton|Image\(/);
+    expect(row).not.toMatch(/chevron|StepMark|QuietButton|Image\(/);
+    expect(read('Components/Lists.swift')).toMatch(/if refused \{ return \("Refused", \.warn\) \}\s*if failed \{ return \("Failed", \.bad\) \}\s*return nil/);
     const page = conv.match(/struct ConversationsPage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(page).not.toMatch(/historyDays|GroupedList\(group|day\.title/);
-    expect(read('AppClient.swift')).not.toMatch(/historyDays|HistoryDay\b/);
+    expect(page).toContain('ForEach(dayGroups(rows, date: { model.parseDate($0.newest.ts) }, now: Date()), id: \\.title) { day in');
+    expect(page).toContain('GroupedList(day.title) {');
     // The opened chat shows each turn's steps, refusals included, where they happened.
     const stored = read('AppClient.swift').match(/private func showStored[\s\S]*?\n  \}/)?.[0] ?? '';
     expect(stored).toContain('conversationLines(entry: e, audit: audit, parse: parseDate)');
