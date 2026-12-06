@@ -7,7 +7,19 @@
 // to nothing when the chat starts, so the composer glides from the centre to the bottom while the greeting and chips
 // fade out and the thread fades in (above and below it, never pushing it). Instant with Reduce Motion.
 
+import AVFoundation
 import SwiftUI
+
+/**
+ * #621: the first Mac permission that is off, as one line and one button, or nil when all are on. A permission not
+ * read yet counts as on, so Home never warns before macOS has answered.
+ */
+func homePermissionLine(_ on: [String: Bool], micNotAsked: Bool) -> (row: PermissionRow, line: String, ask: Bool)? {
+  guard let p = SETUP_PERMISSIONS.first(where: { on[$0.id] == false }) else { return nil }
+  // Every `why` reads "To <what it does>.", so it finishes the sentence.
+  let line = "\(p.title) is off, so Stephen can't \(p.why.dropFirst("To ".count))"
+  return (p, line, p.id == "microphone" && micNotAsked)
+}
 
 /** "Morning, Cris." / "Afternoon." Name is the first word of voice.aboutMe.name; none when it isn't set. */
 func homeGreeting(hour: Int, name: String) -> String {
@@ -25,6 +37,9 @@ struct HomeView: View {
   @ObservedObject var nav: WindowNav
   let actions: WindowActions
   @FocusState private var composerFocused: Bool
+  @State private var permissions: [String: Bool] = [:]
+  // State, not read in body: a denied Ask now leaves `permissions` unchanged, and this must still flip the button.
+  @State private var micNotAsked = false
 
   /// The composer text lives in WindowNav, so the ⌘K palette's Ask row can fill it (it never sends).
   private var draft: String {
@@ -47,6 +62,7 @@ struct HomeView: View {
         if empty { greeting.transition(.opacity) } else { thread.transition(.opacity) }
       }
       .frame(maxHeight: .infinity)
+      permissionLine
       composer
       // Under the composer: the chips while empty. It takes half the free height (so the composer sits in the
       // middle), then none once the chat starts, which is what moves the composer down.
@@ -63,7 +79,10 @@ struct HomeView: View {
     // Ready to type again: after New chat (toolbar, ⌘N) and when the palette closes (its Ask row fills the composer).
     .onChange(of: empty) { e in if e { composerFocused = true; model.refreshHistory(); model.refreshAudit() } }
     .onChange(of: nav.paletteOpen) { open in if !open { composerFocused = true } }
+    // Back from System Settings: the person may have just turned one on.
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readMacPermissions() }
     .onAppear {
+      readMacPermissions()
       model.refreshSettings()  // the name for the greeting
       model.refreshHistory()
       model.refreshAudit()  // the ⌘K palette searches past chats and their refusals
@@ -80,6 +99,27 @@ struct HomeView: View {
       Text(verbatim: now.formatted(date: .complete, time: .omitted)).font(TypeScale.body).foregroundColor(t.ink2)
     }
     .padding(.bottom, Space.l)
+  }
+
+  @ViewBuilder private var permissionLine: some View {
+    if let off = homePermissionLine(permissions, micNotAsked: micNotAsked) {
+      HStack(spacing: Space.s) {
+        Text(verbatim: off.line).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: Space.s)
+        QuietButton(off.ask ? "Ask now" : "Open Settings") {
+          if off.ask {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { readMacPermissions() } }
+          } else if let u = URL(string: off.row.settingsURL) {
+            _ = NSWorkspace.shared.open(u)
+          }
+        }
+      }
+    }
+  }
+
+  private func readMacPermissions() {
+    permissions = readPermissions()
+    micNotAsked = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
   }
 
   /// The one composer, the same in both states (large, the mic and Send).
