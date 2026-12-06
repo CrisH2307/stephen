@@ -244,6 +244,18 @@ describe('media_control play and pause act only on a known state (R44)', () => {
     expect(clicks(h)).toEqual([]);
   });
 
+  it('toggle on a cut Pause read still clicks a Play button that was found, with no key', async () => {
+    const h = await withTabs([YT]);
+    player(h, 'paused', { toggleKey: 'k' });
+    const find = h.engine.find.getMockImplementation() as (pg: Page, tab: string, q: string) => Promise<unknown[]>;
+    h.engine.find.mockImplementation(async (pg: Page, tab: string, q: string) => (q === 'pause' ? Object.assign([], { stoppedEarly: true as const }) : find(pg, tab, q)));
+    h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { name: 'Play', text: '' }));
+    const r = await h.call('media_control', { action: 'toggle', intent });
+    expect(r.isError).toBeFalsy();
+    expect(clicks(h)).toEqual(['z1:e7']);
+    expect(keys(h)).toEqual([]);
+  });
+
   it('play when it is already playing presses nothing (YouTube)', async () => {
     const h = await withTabs([YT]);
     player(h, 'playing', { toggleKey: 'k' });
