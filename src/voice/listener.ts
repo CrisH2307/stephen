@@ -201,6 +201,8 @@ export class Listener {
   private sawHelperUp = false;
   private lastCommandEndMs: number | null = null;
   private ignoredWakes = 0;
+  /** The voice command being transcribed: the assistant has no id for it yet (cmdId is cleared when processing starts). */
+  private busyId: string | null = null;
   /** The wake that started the current capture was a bare "Stephen" (stricter transcript check). */
   private bareWake = false;
   /** Command id of the capture or recording in progress (minted at the trigger); null once it is being processed. */
@@ -258,6 +260,12 @@ export class Listener {
   private traceEnd(outcome: LatencyOutcome): void {
     if (this.cmdId) this.d.latency?.end(this.cmdId, outcome);
     this.cmdId = null;
+  }
+
+  /** Say on the open row what cancelled it. Code words only (LATENCY_CANCEL_BY), so a cancelled row is never a mystery. */
+  private noteCancel(id: string | null, reason: string): void {
+    const by = { 'stop phrase': 'stop_phrase', 'wake word': 'wake_word', Esc: 'esc', 'push-to-talk': 'ptt', app: 'app', 'Ctrl-C': 'ctrl_c' }[reason];
+    if (id) this.d.latency?.note(id, { cancelBy: by ?? 'other' });
   }
 
   /** A wake word that was heard but not acted on still gets a row (trigger failures, plan 7.0). */
@@ -331,6 +339,7 @@ export class Listener {
    */
   cancel(reason: string): boolean {
     this.d.assistant.endConversation();
+    this.noteCancel(this.state === 'busy' ? (this.d.assistant.commandId ?? this.busyId) : this.cmdId, reason);
     if (this.state === 'capturing' || this.state === 'recording') {
       const pressed = this.state === 'recording';
       this.d.status(`Cancelled (${reason}).`);
@@ -606,6 +615,7 @@ export class Listener {
     if (this.exitRequested || this.state === 'recording') return;
     // A new press cancels whatever is running (Claude or the spoken reply) or an unfinished wake-word capture.
     if (this.state === 'busy') this.cancel('push-to-talk');
+    this.noteCancel(this.cmdId, 'push-to-talk');
     this.traceEnd('cancelled'); // an unfinished wake-word capture
     this.soundWake = false;
     void this.unduck();
@@ -735,6 +745,7 @@ export class Listener {
     this.state = 'busy';
     this.menu('working');
     const id = this.cmdId ?? newHistoryId();
+    this.busyId = id;
     this.cmdId = null;
     this.d.latency?.mark(id, 'captureEnd');
     if (ptt) this.d.spotter.restart(); // "hey stephen" said while holding the keys must not cancel this command

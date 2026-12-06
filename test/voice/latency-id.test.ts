@@ -38,7 +38,7 @@ class RecordingTrace implements LatencyTrace {
   }
 }
 
-function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>; texts: string[]; gates?: (f: FakeHelper) => [number, () => void][] }) {
+function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>; texts: string[]; gates?: (f: FakeHelper) => [number, () => void][]; hold?: boolean }) {
   const trace = new RecordingTrace();
   const reports: CommandReport[] = [];
   const started: string[] = [];
@@ -47,13 +47,16 @@ function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>;
   const bridge = new HelperBridge(fake);
   // The same hooks `stephen listen` installs (src/voice/index.ts): the assistant's report ends the row.
   const assistant = new Assistant({
-    runner: new FakeRunner(),
+    runner: new FakeRunner(opts.hold),
     speaker: new RecordingSpeaker(0),
     chimes,
     speak: true,
     status: () => undefined,
     ...assistantHooks(bridge),
-    onStart: (c) => started.push(c.id),
+    onStart: (c) => {
+      started.push(c.id);
+      trace.begin(c.id, c.source === 'voice-ptt' ? 'ptt' : c.source === 'voice-wake' ? 'wake' : c.source); // what src/voice/index.ts does
+    },
     onDone: (r) => {
       reports.push(r);
       trace.mark(r.id, 'done');
@@ -73,7 +76,7 @@ function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>;
     helper: bridge,
     latency: trace,
   });
-  return { listener, trace, reports, started, fake };
+  return { listener, trace, reports, started, fake, assistant };
 }
 
 const down = (f: FakeHelper) => () => f.emit({ type: 'ptt_down', at: Date.now() });
@@ -133,5 +136,52 @@ describe('command id from the trigger (plan A2)', () => {
     const quiet = setup({ pattern: '.'.repeat(120), texts: [], gates: (f) => [[5, down(f)], [90, up(f, 85)]] });
     await quiet.listener.run();
     expect(quiet.trace.rows.map((r) => [r.trigger, r.outcome])).toEqual([['ptt', 'no_speech']]);
+  });
+
+  describe('a cancelled row says what cancelled it', () => {
+    const capture = '.'.repeat(60) + 's'.repeat(60) + '.'.repeat(80);
+    const cancelled = (t: ReturnType<typeof setup>) => t.trace.rows.find((r) => r.outcome === 'cancelled');
+
+    it('"stephen stop" while a wake capture is open: stop_phrase', async () => {
+      const t = setup({ pattern: capture, hits: { 65: 'WAKE', 80: 'STOP' }, texts: ['hey stephen open youtube'] });
+      await t.listener.run();
+      expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'stop_phrase' });
+    });
+
+    it('Esc while a wake capture is open: esc', async () => {
+      const t = setup({ pattern: capture, hits: { 65: 'WAKE' }, texts: ['hey stephen open youtube'], gates: (f) => [[80, () => f.emit({ type: 'esc', at: Date.now() })]] });
+      await t.listener.run();
+      expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'esc' });
+    });
+
+    it('a push-to-talk press over an unfinished wake capture: ptt', async () => {
+      const t = setup({ pattern: capture, hits: { 65: 'WAKE' }, texts: ['hey stephen open youtube'], gates: (f) => [[80, down(f)], [140, up(f, 3)]] });
+      await t.listener.run();
+      expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'ptt' });
+    });
+
+    it('a wake word while the model runs: wake_word', async () => {
+      const t = setup({ pattern: '.'.repeat(60) + 's'.repeat(40) + '.'.repeat(200), hits: { 65: 'WAKE', 200: 'WAKE' }, texts: ['hey stephen open youtube'], hold: true });
+      await t.listener.run();
+      expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'wake_word' });
+    });
+
+    it('"stephen stop" while the model runs: stop_phrase', async () => {
+      const t = setup({ pattern: '.'.repeat(60) + 's'.repeat(40) + '.'.repeat(200), hits: { 65: 'WAKE', 200: 'STOP' }, texts: ['hey stephen open youtube'], hold: true });
+      await t.listener.run();
+      expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'stop_phrase' });
+    });
+
+    it('a typed command cancelled from the app: app', async () => {
+      const t = setup({ pattern: '.'.repeat(120), texts: [], hold: true, gates: (f) => [[10, () => void t.listener.submit(() => t.assistant.command('open youtube', { source: 'app' }))], [40, () => void t.listener.cancel('app')]] });
+      await t.listener.run();
+      expect(cancelled(t)).toMatchObject({ trigger: 'app', notes: { cancelBy: 'app' } });
+    });
+
+    it('a typed command cancelled with Esc: esc', async () => {
+      const t = setup({ pattern: '.'.repeat(120), texts: [], hold: true, gates: (f) => [[10, () => void t.listener.submit(() => t.assistant.command('open youtube', { source: 'app' }))], [40, () => f.emit({ type: 'esc', at: Date.now() })]] });
+      await t.listener.run();
+      expect(cancelled(t)).toMatchObject({ trigger: 'app', notes: { cancelBy: 'esc' } });
+    });
   });
 });
