@@ -284,7 +284,7 @@ private struct WindowToolbar: View {
         Menu {
           Button("Clear all…", role: .destructive) { nav.confirmClearAll = true }
         } label: {
-          Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundColor(t.ink2)
+          Image(systemName: "ellipsis.circle").font(TypeScale.size(16)).foregroundColor(t.ink2)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("More").accessibilityLabel("More")
@@ -298,7 +298,7 @@ private struct WindowToolbar: View {
   private var searchButton: some View {
     Button { nav.paletteOpen = true } label: {
       HStack(spacing: Space.s) {
-        Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundColor(t.ink2)
+        Image(systemName: "magnifyingglass").font(TypeScale.size(13)).foregroundColor(t.ink2)
         Text(verbatim: "Search").font(TypeScale.secondary).foregroundColor(t.ink2)
         Spacer(minLength: Space.s)
         Text(verbatim: "⌘K").font(TypeScale.secondary).foregroundColor(t.ink2)
@@ -358,7 +358,7 @@ private struct SidebarView: View {
         Text(verbatim: "Stephen").font(TypeScale.section).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
           .padding(.leading, Space.s).opacity(collapsed ? 0 : 1).fixedSize()
         Button { collapsed.toggle() } label: {
-          Image(systemName: "sidebar.left").font(.system(size: 16)).foregroundColor(t.ink2).frame(width: 24, height: 24)
+          Image(systemName: "sidebar.left").font(TypeScale.size(16)).foregroundColor(t.ink2).frame(width: 24, height: 24)
         }
         .buttonStyle(.plain)
         .keyboardShortcut("\\", modifiers: .command)
@@ -437,10 +437,17 @@ private struct StatusRow: View {
             railButton.padding(.leading, Space.s - 4)
           }
         } else {
-          HStack(spacing: Space.s) {
-            pill
-            Spacer(minLength: 0)
-            startStop
+          // A narrow sidebar, Large text or "Microphone off" leaves no room beside the word: the button goes under it (#637).
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.s) {
+              pill
+              Spacer(minLength: 0)
+              startStop.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Space.s) {
+              pill
+              startStop.fixedSize()
+            }
           }
         }
       }
@@ -479,7 +486,7 @@ private struct StatusRow: View {
         problem = nil
         if case .stopped = control.listener { control.start { problem = $0 } } else { control.stop { problem = $0 } }
       }) {
-        Image(systemName: b.symbol).font(.system(size: 14)).foregroundColor(t.ink)
+        Image(systemName: b.symbol).font(TypeScale.size(14)).foregroundColor(t.ink)
           .frame(width: 28, height: 28).contentShape(Rectangle())
       }
       .buttonStyle(.plain)

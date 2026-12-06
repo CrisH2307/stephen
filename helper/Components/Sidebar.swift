@@ -45,18 +45,19 @@ struct SidebarRow: View {
     Button(action: action) {
       // The icon sits at the same x in both states; the label fades while the width animates (clipped).
       HStack(spacing: Space.s) {
-        Image(systemName: symbol).font(.system(size: 16, weight: selected ? .semibold : .regular))
+        Image(systemName: symbol).font(TypeScale.size(16, weight: selected ? .semibold : .regular))
           .foregroundColor(selected ? t.accent : t.ink2).frame(width: 20)
           // On the icon, so the rail (collapsed) shows it too.
           .overlay(alignment: .topTrailing) {
             if badge > 0 {
-              Text(verbatim: "\(badge)").font(.system(size: 10, weight: .semibold)).foregroundColor(t.primaryText)
+              Text(verbatim: "\(badge)").font(TypeScale.size(10, weight: .semibold)).foregroundColor(t.primaryText)
                 .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
                 .background(Capsule().fill(t.primary)).offset(x: 8, y: -7)
             }
           }
+        // The sidebar animates its width, so its labels stay on one line; a fixed-width list wraps long ones (#637).
         Text(verbatim: title).font(TypeScale.body.weight(selected ? .semibold : .regular)).foregroundColor(t.ink)
-          .lineLimit(1).fixedSize().opacity(collapsed ? 0 : 1)
+          .lineLimit(width == nil ? 1 : 2).fixedSize(horizontal: width == nil, vertical: true).opacity(collapsed ? 0 : 1)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, Space.s).padding(.vertical, 8)

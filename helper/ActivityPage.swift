@@ -224,7 +224,7 @@ private struct ActivityItem: View {
       Spacer(minLength: Space.m)
       StatusPill(row.result, kind: row.kind)
       if open != nil {
-        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
+        Image(systemName: "chevron.right").font(TypeScale.size(12, weight: .semibold)).foregroundColor(t.ink2)
           .accessibilityHidden(true)
       }
     }

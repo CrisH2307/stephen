@@ -250,7 +250,7 @@ struct MemoryPage: View {
         Button("Refresh") { model.refreshMemoryPage() }
         Button("Forget all…") { confirmClear = true }.disabled(model.memory.isEmpty)
       } label: {
-        Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundColor(t.ink2)
+        Image(systemName: "ellipsis.circle").font(TypeScale.size(18)).foregroundColor(t.ink2)
       }
       .menuStyle(.borderlessButton).fixedSize().frame(minWidth: 24, minHeight: 24).contentShape(Rectangle())
       .accessibilityLabel("More")
@@ -329,7 +329,7 @@ struct MemoryPage: View {
             Circle().stroke(t.ink2, lineWidth: 1).frame(width: 14, height: 14)
           }
         }
-        Text(verbatim: n.text).font(.system(size: 11)).foregroundColor(isSel ? t.accent : t.ink).lineLimit(1)
+        Text(verbatim: n.text).font(TypeScale.size(11)).foregroundColor(isSel ? t.accent : t.ink).lineLimit(1)
           .frame(maxWidth: 110)
       }
       .contentShape(Rectangle())

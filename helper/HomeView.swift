@@ -1,6 +1,5 @@
-// Stephen Helper: Home (UI-V4-IA-PLAN section 6.1), a chat layout. With no messages: "Morning, Cris.", the date and the
-// Next up line ("1 job running · See jobs", or "Nothing waiting"; only what app.sock already knows), a large centred
-// composer with the mic and Send, three suggestion chips, and the Recent accordion (#548: the 3 newest conversations).
+// Stephen Helper: Home (UI-V4-IA-PLAN section 6.1), a chat layout. With no messages: "Morning, Cris.", the date, a
+// large centred composer with the mic and Send, and three suggestion chips. Jobs and past chats have their own pages.
 // With messages: the same thread as the Ask box (ChatThreadView) and the composer at the bottom. No weather, no cards.
 // The chat title and New chat (⌘N) are in the window toolbar (UI v4, MainWindow.swift).
 //
@@ -8,7 +7,19 @@
 // to nothing when the chat starts, so the composer glides from the centre to the bottom while the greeting and chips
 // fade out and the thread fades in (above and below it, never pushing it). Instant with Reduce Motion.
 
+import AVFoundation
 import SwiftUI
+
+/**
+ * #621: the first Mac permission that is off, as one line and one button, or nil when all are on. A permission not
+ * read yet counts as on, so Home never warns before macOS has answered.
+ */
+func homePermissionLine(_ on: [String: Bool], micNotAsked: Bool) -> (row: PermissionRow, line: String, ask: Bool)? {
+  guard let p = SETUP_PERMISSIONS.first(where: { on[$0.id] == false }) else { return nil }
+  // Every `why` reads "To <what it does>.", so it finishes the sentence.
+  let line = "\(p.title) is off, so Stephen can't \(p.why.dropFirst("To ".count))"
+  return (p, line, p.id == "microphone" && micNotAsked)
+}
 
 /** "Morning, Cris." / "Afternoon." Name is the first word of voice.aboutMe.name; none when it isn't set. */
 func homeGreeting(hour: Int, name: String) -> String {
@@ -26,6 +37,9 @@ struct HomeView: View {
   @ObservedObject var nav: WindowNav
   let actions: WindowActions
   @FocusState private var composerFocused: Bool
+  @State private var permissions: [String: Bool] = [:]
+  // State, not read in body: a denied Ask now leaves `permissions` unchanged, and this must still flip the button.
+  @State private var micNotAsked = false
 
   /// The composer text lives in WindowNav, so the ⌘K palette's Ask row can fill it (it never sends).
   private var draft: String {
@@ -48,8 +62,9 @@ struct HomeView: View {
         if empty { greeting.transition(.opacity) } else { thread.transition(.opacity) }
       }
       .frame(maxHeight: .infinity)
+      permissionLine
       composer
-      // Under the composer: chips and Today while empty. It takes half the free height (so the composer sits in the
+      // Under the composer: the chips while empty. It takes half the free height (so the composer sits in the
       // middle), then none once the chat starts, which is what moves the composer down.
       ZStack(alignment: .top) {
         if empty { extras.transition(.opacity) }
@@ -64,11 +79,13 @@ struct HomeView: View {
     // Ready to type again: after New chat (toolbar, ⌘N) and when the palette closes (its Ask row fills the composer).
     .onChange(of: empty) { e in if e { composerFocused = true; model.refreshHistory(); model.refreshAudit() } }
     .onChange(of: nav.paletteOpen) { open in if !open { composerFocused = true } }
+    // Back from System Settings: the person may have just turned one on.
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in readMacPermissions() }
     .onAppear {
+      readMacPermissions()
       model.refreshSettings()  // the name for the greeting
-      model.refreshJobs()
       model.refreshHistory()
-      model.refreshAudit()  // an older line's refusals, shown when its row opens
+      model.refreshAudit()  // the ⌘K palette searches past chats and their refusals
       // Ready to type when Home opens (#149). Next turn: the field must be in the window before it can take focus.
       DispatchQueue.main.async { composerFocused = true }
     }
@@ -80,9 +97,29 @@ struct HomeView: View {
       Text(verbatim: homeGreeting(hour: Calendar.current.component(.hour, from: now), name: model.ownerName))
         .font(TypeScale.homeTitle).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
       Text(verbatim: now.formatted(date: .complete, time: .omitted)).font(TypeScale.body).foregroundColor(t.ink2)
-      nextUp.padding(.top, Space.xs)
     }
     .padding(.bottom, Space.l)
+  }
+
+  @ViewBuilder private var permissionLine: some View {
+    if let off = homePermissionLine(permissions, micNotAsked: micNotAsked) {
+      HStack(spacing: Space.s) {
+        Text(verbatim: off.line).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: Space.s)
+        QuietButton(off.ask ? "Ask now" : "Open Settings") {
+          if off.ask {
+            AVCaptureDevice.requestAccess(for: .audio) { _ in DispatchQueue.main.async { readMacPermissions() } }
+          } else if let u = URL(string: off.row.settingsURL) {
+            _ = NSWorkspace.shared.open(u)
+          }
+        }
+      }
+    }
+  }
+
+  private func readMacPermissions() {
+    permissions = readPermissions()
+    micNotAsked = AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined
   }
 
   /// The one composer, the same in both states (large, the mic and Send).
@@ -94,11 +131,8 @@ struct HomeView: View {
   }
 
   private var extras: some View {
-    VStack(spacing: Space.m) {
-      HStack(spacing: Space.s) {
-        ForEach(HOME_SUGGESTIONS, id: \.self) { s in Tag(s) { draft = s } }
-      }
-      if !model.history.isEmpty { recentChats.padding(.top, Space.s) }
+    HStack(spacing: Space.s) {
+      ForEach(HOME_SUGGESTIONS, id: \.self) { s in Tag(s) { draft = s } }
     }
   }
 
@@ -106,54 +140,6 @@ struct HomeView: View {
   private var thread: some View {
     ChatThreadView(model: model, links: ChatLinks(permissions: { selectSettingsPane(.privacy); nav.page = .settings }))
       .frame(maxHeight: .infinity)
-  }
-
-  /// Next up (S8, R8): facts only. Running jobs first; else "Nothing waiting". The "Plan my day" chip asks about the day,
-  /// so there is no second "What's my day?" link. (A waiting question is never here: it makes the chat non-empty, so
-  /// Home shows the card instead, and the banner shows on every page, #138.)
-  /// ponytail: no calendar item yet. app.sock has no calendar read; add it with a read-only request (S8, C5).
-  private var nextUp: some View {
-    let running = model.jobs.filter { $0.isRunning }.count
-    return HStack(spacing: Space.s) {
-      if running > 0 {
-        Text(verbatim: "Next up:").font(TypeScale.secondary.weight(.medium)).foregroundColor(t.ink2)
-        Text(verbatim: running == 1 ? "1 job running" : "\(running) jobs running").font(TypeScale.secondary).foregroundColor(t.ink)
-        Text(verbatim: "·").font(TypeScale.secondary).foregroundColor(t.ink2).accessibilityHidden(true)
-        Button { nav.page = .jobs } label: {
-          Text(verbatim: "See jobs").font(TypeScale.secondary.weight(.medium)).foregroundColor(t.accent)
-            .frame(minHeight: 24).contentShape(Rectangle())  // a 24 pt target (#149)
-        }
-        .buttonStyle(.plain).accessibilityLabel("See jobs")
-      } else {
-        Text(verbatim: "Nothing waiting").font(TypeScale.secondary).foregroundColor(t.ink)
-      }
-    }
-    .frame(minHeight: 24)
-    .accessibilityElement(children: .contain)
-  }
-
-  /// #548: the 3 newest conversations, closed by default (owner's option B), in the Conversations row. A row opens its
-  /// conversation here, as on Conversations; "View all" opens that page.
-  private var recentChats: some View {
-    let rows = Array(model.conversations.prefix(3))
-    let now = Date()
-    return Accordion("Recent", key: "acc.home.recent") {
-      VStack(alignment: .leading, spacing: Space.s) {
-        GroupedList {
-          ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
-            ConversationRow(name: model.conversationName(c), time: model.conversationTime(c, now: now), first: i == 0) {
-              model.openRow(c)
-            }
-          }
-        }
-        Button { nav.page = .conversations } label: {
-          Text(verbatim: "View all").font(TypeScale.secondary.weight(.medium)).foregroundColor(t.accent)
-            .frame(minHeight: 24).contentShape(Rectangle())  // a 24 pt target (#149)
-        }
-        .buttonStyle(.plain).accessibilityLabel("View all conversations")
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private func send() {

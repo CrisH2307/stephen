@@ -22,6 +22,10 @@ patch("AppClient.swift", [
     "  private func connect() {\n",
 ])
 patch("StephenControl.swift", ["  func refresh() {\n"])
+# Sample Mac permissions, not this Mac's (Shots.swift sets them).
+p = f"{sys.argv[1]}/OnboardingSheet.swift"; s = open(p).read(); at = "func readPermissions() -> [String: Bool] {\n"
+assert s.count(at) == 1, f"helper-shots: patch point moved in helper/OnboardingSheet.swift: {at!r}"
+open(p, "w").write(s.replace(at, at + "  if SHOTS { return SHOTS_PERMISSIONS }\n"))
 # Hover and an open editor can't happen offscreen: Shots.swift sets them.
 p = f"{sys.argv[1]}/Components/ChatThread.swift"; s = open(p).read()
 for v in ["hovering", "editing"]:

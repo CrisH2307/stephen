@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 
 var SHOTS_HOVERING = false, SHOTS_EDITING = false
+var SHOTS_PERMISSIONS = ["microphone": true, "input": true, "accessibility": true]
 
 func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T.self, from: Data(json.utf8)) }
 
@@ -101,7 +102,12 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       print(name)
     }
     func root() -> some View { return AppRootView(model: model, nav: nav, control: control, actions: WindowActions()) }
-    let win = NSSize(width: 1080, height: 720)
+    // STEPHEN_SHOTS_LARGE=1 draws with Text size Large; STEPHEN_SHOTS_SIZE=860x640 sets the window (the smallest one).
+    let env = ProcessInfo.processInfo.environment
+    ThemeStore.shared.setLargeText(env["STEPHEN_SHOTS_LARGE"] == "1")
+    let dims = (env["STEPHEN_SHOTS_SIZE"] ?? "1080x720").split(separator: "x").compactMap { Double($0) }
+    if dims.count != 2 { print("STEPHEN_SHOTS_SIZE must look like 860x640"); exit(2) }
+    let win = NSSize(width: dims[0], height: dims[1])
     let boxActions = AskBoxActions(close: {}, micDown: {}, stop: {}, micCancel: {}, openApp: {}, reviewMemory: {}, openPermissions: {}, quit: {}, dragEnded: {}, resetPosition: {}, start: { _ in })
 
     let doctor: AppMessage = dec(#"{"type":"doctor","checks":[{"ok":true,"label":"Node","detail":"v22"},{"ok":true,"label":"Claude Code","detail":"signed in"},{"ok":false,"label":"Chrome remote debugging","detail":"off","fix":"Open Chrome, then turn it on."},{"ok":true,"label":"Microphone","detail":"allowed"}],"problems":1,"blocking":0}"#)
@@ -115,6 +121,7 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       ThemeStore.shared.pick(name)
       model.chat = []; model.confirms = []; fill()
       nav.page = .home; shot("home-empty-\(theme)", win, root())
+      SHOTS_PERMISSIONS["input"] = false; shot("home-permission-off-\(theme)", win, root()); SHOTS_PERMISSIONS["input"] = true
       thread(); shot("home-thread-\(theme)", win, root())
       model.chat = [
         ChatBubble(id: 1, kind: .said, text: "What's due this week?", detail: "", source: .stored),

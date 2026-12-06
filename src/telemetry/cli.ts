@@ -69,7 +69,7 @@ export const SPANS: readonly { name: string; from: From; to: LatencyStage; wake?
   { name: 'wake → audio', from: 'trigger', to: 'firstAudio', wake: true },
 ];
 /** Rows from a model run's own numbers (LatencyRecord.modelMs and so on), shown after the spans. */
-export const MODEL_ROWS: Record<(typeof LATENCY_MODEL_FIELDS)[number], string> = { modelMs: 'model', toolMs: 'tools', firstTokenMs: 'first token' };
+export const MODEL_ROWS: Record<(typeof LATENCY_MODEL_FIELDS)[number], string> = { modelMs: 'model', toolMs: 'tools', firstTokenMs: 'first token', tailMs: 'stream tail' };
 /** The span the targets and the slowest list use. */
 export const TOTAL_SPAN = 'speech → reply';
 
