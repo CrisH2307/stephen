@@ -666,7 +666,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const offline = read('AppWindow.swift').match(/struct OfflineView: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(offline).toContain('@Environment(\\.stephenTheme) var t');
     expect(offline).not.toMatch(/foregroundColor\(\.secondary\)|\.title3|`|Button\("Retry"\)/);
-    expect(offline).toContain('case .stopped: return "Stephen is not running"');
+    expect(offline).toContain('case .stopped: return WORD_NOT_LISTENING');
     expect(offline).toContain('PrimaryButton("Start") { problem = nil; control.start { problem = $0 } }');
     expect(offline).toMatch(/DisclosureGroup \{[\s\S]*?model\.offlineReason|offlineReason[\s\S]*?DisclosureGroup/);
     // Settings keeps Appearance while offline.
@@ -1300,7 +1300,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   it('#649 D: the sidebar status row says Ready when Stephen is on and idle; Listening is only for the Ask box while it records', () => {
     const fn = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(fn).toContain('listening ? ("Ready", .ok) : ("Microphone off", .warn)');
+    expect(fn).toContain('listening ? (WORD_READY, .ok) : ("Microphone off", .warn)');
     expect(fn).not.toContain('"Listening"');
   });
 
