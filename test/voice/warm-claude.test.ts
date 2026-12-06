@@ -122,7 +122,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
     await p.kill();
   });
 
-  it('model times come from when the stream lines arrive: model wait, tool wait, first token; never their text', async () => {
+  it('model times come from when the stream lines arrive: model wait, tool wait, first token, stream tail; never their text', async () => {
     const t = setup({ FAKE_CLAUDE_DURATION_MS: '60', FAKE_CLAUDE_STEPS: '80' });
     const p = new WarmClaude(t.o, undefined);
     await p.ready();
@@ -131,7 +131,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
     for (const out of [a, b]) {
       if (out.kind !== 'ok') throw new Error('not ok');
       const m = out.model!;
-      expect(Object.keys(m).sort()).toEqual(['firstTokenMs', 'modelMs', 'toolMs']);
+      expect(Object.keys(m).sort()).toEqual(['firstTokenMs', 'modelMs', 'tailMs', 'toolMs']);
       // 60 ms to the first model message, 80 ms of tool, 80 ms to the final message (timers are never early by much).
       expect(m.toolMs).toBeGreaterThanOrEqual(70);
       expect(m.toolMs).toBeLessThan(400);
@@ -139,8 +139,26 @@ describe('WarmClaude against the fake stream-json claude', () => {
       expect(m.modelMs).toBeLessThan(900);
       expect(m.firstTokenMs).toBeGreaterThanOrEqual(50);
       expect(m.firstTokenMs!).toBeLessThanOrEqual(m.modelMs);
+      // The thinking delta right after the tool result is not text: the tail starts at the text delta 80 ms later.
+      expect(typeof m.tailMs).toBe('number');
+      expect(m.tailMs).toBeGreaterThanOrEqual(70);
+      expect(m.tailMs!).toBeLessThanOrEqual(m.modelMs);
       expect(JSON.stringify(out)).not.toContain('SECRET');
     }
+    await p.kill();
+  });
+
+  it('the stream tail counts from the last tool result only, not from text after an earlier tool', async () => {
+    const t = setup({ FAKE_CLAUDE_STEPS: '100', FAKE_CLAUDE_TOOL_ROUNDS: '2' });
+    const p = new WarmClaude(t.o, undefined);
+    await p.ready();
+    const a = await p.turn('open youtube and gmail');
+    if (a.kind !== 'ok') throw new Error('not ok');
+    const m = a.model!;
+    // Text comes at once after tool 1 (a tail of about 0) and 100 ms after tool 2.
+    expect(m.tailMs).toBeGreaterThanOrEqual(90);
+    expect(m.tailMs!).toBeLessThan(m.toolMs);
+    expect(JSON.stringify(a)).not.toContain('SECRET');
     await p.kill();
   });
 
@@ -152,6 +170,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
     expect(a.kind === 'ok' && a.model).toMatchObject({ toolMs: 0 });
     expect(a.kind === 'ok' && a.model!.modelMs).toBeGreaterThanOrEqual(30);
     expect(a.kind === 'ok' && 'firstTokenMs' in a.model!).toBe(false);
+    expect(a.kind === 'ok' && 'tailMs' in a.model!).toBe(false);
     await p.kill();
   });
 
