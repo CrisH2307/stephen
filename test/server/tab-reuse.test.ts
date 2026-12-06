@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { UserConfig } from '../../src/config.js';
-import { LOCKED_LINE } from '../../src/desktop/system.js';
+import { LOCK_UNKNOWN_LINE, LOCKED_LINE } from '../../src/desktop/system.js';
 import { standardMac } from '../desktop/fakes.js';
 import { findReusableTab, siteKey, siteLabel } from '../../src/server/tab-reuse.js';
 import type { BrowserName, TabInfo } from '../../src/types.js';
@@ -179,7 +179,7 @@ describe('tab_open reuses tabs (MCP)', () => {
       const r = await h.call('tab_open', { url, intent });
       expect(r.isError).toBe(true);
       expect(textOf(r)).toBe(LOCKED_LINE);
-      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', tab: 'z2', outcome: 'denied', error: 'screen locked' });
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: 'screen locked' });
     }
     expect(gm.gotoCalls).toEqual([]);
     expect(focus).not.toHaveBeenCalled();
@@ -220,6 +220,28 @@ describe('tab_open reuses tabs (MCP)', () => {
     expect(r.isError).toBe(true);
     expect(gm.gotoCalls).toEqual([]);
     expect(h.manager.current.get('zen')).not.toBe('z2');
+  });
+
+  it('a locked Mac opens no new tab at all, blank or with a URL, and asks no one (issue #651)', async () => {
+    const mac = standardMac();
+    const h = await setup({ extraDeps: { desktop: mac.deps() } });
+    const calls: [boolean | null, Record<string, unknown>, string][] = [
+      [true, { intent }, LOCKED_LINE],
+      [true, { url: 'https://example.com/', intent }, LOCKED_LINE],
+      [true, { url: 'https://example.com/', new_tab: true, intent }, LOCKED_LINE],
+      [null, { url: 'https://example.com/', intent }, LOCK_UNKNOWN_LINE],
+    ];
+    for (const [locked, args, line] of calls) {
+      mac.status.locked = locked;
+      const r = await h.call('tab_open', args);
+      expect(r.isError).toBe(true);
+      expect(textOf(r)).toBe(line);
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: locked ? 'screen locked' : 'screen lock state unknown' });
+    }
+    expect(h.manager.opened.size).toBe(0);
+    expect(h.gate.checks).toEqual([]);
+    mac.status.locked = false;
+    expect(textOf(await h.call('tab_open', { intent }))).toMatch(/^Opened new blank tab z2 in zen/);
   });
 
   it('a blank tab_open is always a new tab', async () => {
