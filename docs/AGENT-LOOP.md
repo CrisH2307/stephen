@@ -65,8 +65,8 @@ Cris as a decision.
 5. **A real Mac step for what CI cannot see.** Work on the helper UI, voice, Mac permissions, or setup and update
    steps a person follows needs `real Mac run` or `Cris checked` before it is called done. Use sample data only.
    - A PR that changes anything under `helper/` lists the two-minute click check steps (`docs/MAC-TEST-PLAN.md`)
-     and what it changed, so Cris can test after merge. It does not wait for his check: it merges when green with
-     two reviews (Cris, 2026-12-06).
+     and what it changed, so Cris can test after merge. It does not wait for his check: once green with two reviews it
+     merges on his yes, like every PR (Cris, 2026-12-06).
    - Such work with no Mac run, helper PRs included, keeps the `NEEDS_CRIS_REVIEW | ` title prefix. If it merges under a standing ok (rule 6), the top lead
      owns the open Mac check, lists it under "Decided for you" in every report until it is done, and it must be done
      before the next release PR.

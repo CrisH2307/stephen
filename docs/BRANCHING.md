@@ -40,7 +40,8 @@
   more fixes (#65, #123).
 - **Mac click check for helper PRs (H2, #202).** A PR that changes anything under `helper/` lists the steps of the
   two-minute click check in `docs/MAC-TEST-PLAN.md` ("Two-minute click check") and what it changed, so Cris can test
-  after merge. It does not wait for his check: it merges when green with two reviews (Cris, 2026-12-06).
+  after merge. It does not wait for his check: once green with two reviews it merges on his yes, like every PR
+  (Cris, 2026-12-06).
 
 ## History
 - Until 2026-11-10 feature PRs targeted `main` and the agent merged branches into `qa`. PR #44 was merged straight to
