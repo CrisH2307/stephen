@@ -62,10 +62,15 @@ function wordList(path: string): ReadonlySet<string> {
   return set;
 }
 
+/** The word and its stems: the Mac's word list holds no plurals or verb forms ("magnified", "gamers", "stickier"). */
+function stems(word: string): string[] {
+  const endings: [RegExp, string][] = [[/'s$/, ''], [/s$/, ''], [/es$/, ''], [/ed$/, ''], [/d$/, ''], [/ing$/, ''], [/ing$/, 'e'], [/er$/, ''], [/er$/, 'e'], [/ers$/, ''], [/ers$/, 'e'], [/est$/, ''], [/i(?:ed|es|er|est)$/, 'y']];
+  return [word, ...endings.map(([r, to]) => word.replace(r, to))];
+}
+
 function isOrdinary(word: string, dict: ReadonlySet<string>): boolean {
   if (word.includes('-')) return word.split('-').every((part) => !part || isOrdinary(part, dict));
-  const stems = [word, ...[/'s$/, /s$/, /es$/, /ed$/, /d$/, /ing$/, /er$/, /est$/].map((r) => word.replace(r, '')), word.replace(/ing$/, 'e')];
-  return stems.some((w) => COMMON.has(w) || NOT_NAMES.has(w) || dict.has(w));
+  return stems(word).some((w) => COMMON.has(w) || NOT_NAMES.has(w) || dict.has(w));
 }
 
 /**
@@ -92,8 +97,10 @@ export function correctNames(text: string, names: readonly string[], dict: Reado
       const key = parts.join('');
       if (key.length < 5) continue;
       const close = entries.filter((e) => (len > 1 ? key === e.key : key[0] === e.key[0] && levenshtein(key, e.key, 1) <= 1));
-      // A word that is the name give or take a trailing "s" was heard right ("delete old screenshots", "one message").
-      if (len === 1 && close.some((e) => e.key.replace(/s$/, '') === key.replace(/s$/, ''))) break;
+      // A word that is the name with an ending, or the name without its "s", was heard right ("delete old screenshots",
+      // "one message", "i facetimed mom", "other gamers").
+      const own = len === 1 ? stems(key) : [];
+      if (close.some((e) => own.includes(e.key) || own.includes(e.key.replace(/s$/, '')))) break;
       // Loaded here, on the first candidate, so a command with no near name never reads the word list.
       if (close.length === 1 && (len > 1 || !isOrdinary(key, typeof dict === 'string' ? wordList(dict) : dict))) hit = { len, name: close[0]!.name };
     }
