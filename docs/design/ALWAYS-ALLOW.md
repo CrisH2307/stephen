@@ -1,6 +1,7 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: proposed, waiting on Cris and an independent safety review. No code until both.
+Status: proposed, revision 2 (after the safety review and code review on #645). Waits on Cris. No code until he
+says yes.
 
 ## For Cris
 
@@ -8,7 +9,9 @@ Status: proposed, waiting on Cris and an independent safety review. No code unti
 - Settings gets a Permissions page. It lists every remembered choice. Each row can be set to Ask, Allow or Block, or
   removed. Block means Stephen refuses that step without asking.
 - Payments, passwords, deleting, sending money, uploads, pasting, running page code and anything that would carry
-  private data to another site always ask. The card does not offer "Always allow" for them.
+  private data to another site always ask. So does every step on mail, bank and other private sites. The card does not
+  offer "Always allow" for them.
+- Voice and phone commands, and the "never ask, always decline" mode, never use an Allow row.
 - Only the Stephen window can change the list. A page, a voice command or the model has no way to reach it.
 - You decide two things before code (section "Questions for Cris").
 
@@ -30,11 +33,13 @@ in a text box) or `high-risk-click` (a button labelled Send). The gate asks thro
 (`src/safety/confirm.ts`): MCP elicitation if the client has it, then the Ask box over app.sock
 (`src/safety/app-confirm.ts`, `src/app/server.ts`), then the macOS dialog. The answer is a click.
 
-The gate already remembers one thing: after a private read, a host the user approved for `first-interaction` stays
-trusted for the session (`trustedHosts`). Nothing is remembered across sessions.
+The gate already remembers one thing: after a private read, a host the user approved for `first-interaction` or
+`first-destination` stays trusted for the session (`trustedHosts`). Nothing is remembered across sessions.
 
 So typing into Gemini and pressing Enter asks every time (`high-risk-key`), and the browser may ask on top. Part of
-#547 is to find which asks are Stephen's and which are the browser's; that is a read-only check (task A below).
+#547 is to find which asks are Stephen's and which are the browser's; that is a read-only check (task A below). One known
+browser ask: Chrome shows its own Allow when Stephen connects to it (code review of #646). Stephen cannot remember
+that one for Chrome; task A says how often it appears.
 
 ## Design
 
@@ -47,7 +52,7 @@ One row per (host, rule):
 ```
 
 - `host` is the exact normalized host of the page (no wildcard, no parent domain). `mail.google.com` and
-  `gemini.google.com` are separate rows.
+  `gemini.google.com` are separate rows. An element inside a frame from another host is never rememberable.
 - `rule` is a policy rule id. The key never uses page text (labels, titles), because the page controls that text.
 - `choice` is `allow` or `block`. "Ask" in Settings removes the row (asking is the default).
 
@@ -58,18 +63,24 @@ Only `allow` needs a list. `block` is safe for any rule.
 | Rule | Always allow offered | Why |
 |---|---|---|
 | `high-risk-key` (Enter or Cmd+Enter in a text box) | yes | The Gemini case: sending a message you asked for |
-| `high-risk-click` | yes, unless the label is a never word (below) | Send, Post, Comment, Share on a site you chose |
-| `first-interaction` | yes | Already trusted per session; this makes it last |
+| `high-risk-click` | yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
+| `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
-| `cross-site-typing`, `cross-site-navigate`, `first-destination` | never | They stop private data leaving for another site; a remembered allow would let an injected page drain mail |
+| `cross-site-typing`, `cross-site-navigate` | never | They stop private data leaving for another site |
 | `upload`, `paste`, `evaluate`, `dialog-accept`, `destructive-shortcut` | never | Files, clipboard (may hold a password), page code, deleting |
 | every `deny` rule (`secret-field`, `blocked-url`, `rate-limit` and the rest) | never | They are refusals, not asks |
 
-Never words: a `high-risk-click` whose matched word is in the payment, money, delete or password groups of
-`HIGH_RISK_WORDS` (pay, buy, purchase, order, checkout, transfer, withdraw, deposit, donate, save payment, delete,
-remove, trash, erase, wipe, discard, empty trash, and the same words in the other languages) always asks. The
-implementation splits `HIGH_RISK_WORDS` into "can remember" and "never" groups; a test pins every word to one group.
-A click inside a payment frame (`isPaymentFrame`) always asks.
+Never hosts: no Allow row for any private source host (mail, private apps, sensitive sites, the user's
+`sensitiveDomains`; `privateSources` in `policy.ts`). Typing on the same mail site you just read does not fire the
+cross-site rules, so a remembered Enter on mail would let an injected email send your inbox out with no click.
+
+Never words: today `highRiskReason` (`classify.ts`) returns only the first word that matches, so "Send money" reads as
+"send". The new check scans every label field (`name`, `text`, `ariaLabel`) for every match. If any match is in the
+payment, money, delete or password groups, the step asks. PR 1 adds money words that are missing today (money, wire,
+payment, send money, and the same in the other languages) and splits `HIGH_RISK_WORDS` into "can remember" and
+"never"; a test pins every word to one group. A plain form submit (reason `form submit`, no word) is never
+rememberable. A step in a payment frame (`isPaymentFrame`) is never rememberable; today that check only refuses typing,
+so PR 1 adds it to the matcher.
 
 A decision can fire several rules. The gate skips the ask only when every `confirm` rule that fired has an `allow`
 row for this host and none of them is on the never list. If any fired rule has a `block` row, the step is refused
@@ -82,10 +93,14 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
 `chat.edit`):
 
 - `confirm.answer` gets an optional `always: true`. The server honours it only when the answering socket is the
-  window and the question is one the gate marked as rememberable. Then it writes the rows and answers the gate
-  `approved`.
+  window. It does not trust the gate's `rememberable` field: it runs the same pure never check (from
+  `src/safety/remembered.ts`; `src/app` may import safety code, never the other way) on the host and rules itself,
+  and writes nothing if any fails. Then it writes the rows and answers the gate `approved`.
+- A local process that fakes a `confirm.ask` can only make the window show a card; a row still needs the owner's
+  click and passes the never check. A local process can already write files in `~/.stephen`, so that is the same
+  trust line as `config.json`.
 - `permissions.list` and `permissions.set {host, rule, choice: "ask" | "allow" | "block"}` serve the Settings page.
-  Both are window only. `set` refuses `allow` for a never rule.
+  Both are window only. `set` runs the same never check and refuses `allow` for a never rule or a never host.
 
 No MCP tool, voice command, CLI flag or config key writes the list. The gate process only reads it. The model has no
 file tools, so it cannot edit the file; a test pins that no tool registry entry and no voice intent touches it.
@@ -99,10 +114,13 @@ be the owner's own window, so it never remembers.
   "Always allow" only then, with the host and a plain rule name ("press Enter to send on gemini.google.com").
 - Before asking, the gate reads the list (small file, read per decision, no cache, so a change in Settings applies to
   the next step). Unreadable or malformed file: treat it as empty, so Stephen asks. Fail closed toward asking.
-- A remembered allow writes an audit line like a click does, with `confirmation: "remembered"`, and the Activity page
-  shows it. A remembered block audits as `declined`.
-- The prompt text the model gets back is unchanged for block ("Not performed ... the user blocked this step on this
-  site"), so the model cannot tell a block from a click and has nothing new to probe.
+- Allow rows apply only to commands with full trust (typed in the window or a chat client). Wake-word and phone
+  commands (`serve --trust wake`) always ask. With `safety.confirm = "deny"` Stephen never acts on a confirm step, so
+  Allow rows do not apply; Block rows still refuse.
+- A remembered allow writes the audit line a click writes, `confirmation: "approved"`, with `remembered: true` in its
+  args. `ConfirmOutcome` does not change, so nothing that reads it changes. A remembered block audits as `declined`.
+- The text the model gets back for a block is the existing "declined" text, word for word, so the model cannot tell a
+  block from a click and has nothing new to probe.
 
 ### Settings page
 
@@ -113,9 +131,9 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
 ## Known limits
 
 - Inside a host the person allowed, the page still chooses its labels. A hostile page could label a Pay button
-  "Send". The never words, the payment frame check and the sensitive-domain list still ask, but a page that hides a
-  payment behind a harmless word on a host you allowed would pass. That is why rows are per exact host and never
-  offered on sensitive sites. Upgrade path if it matters: remember (host, rule, element ref path) instead of (host, rule).
+  "Send". The never words, the payment frame check, the form submit rule and the never hosts still ask, but a page
+  that hides a payment behind a harmless word on a host you allowed would pass. That is why rows are per exact host
+  and never offered on private or sensitive sites. Upgrade path if it matters: remember (host, rule, element ref path) instead of (host, rule).
 - Rows do not expire. Settings shows the date so old ones are easy to spot.
 
 ## Build order (each a small PR to qa, all `[DEV REVIEW]`)
@@ -123,10 +141,13 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
 - Task A (Haiku, read-only): list every ask a person sees for "type into Gemini in Chrome and send", and say which
   come from Stephen and which from the browser. Output: a table in this note. No code.
 - PR 1 (Opus, safety code): `src/safety/remembered.ts`, a pure matcher (decision + rows to allow, block or ask), the
-  never list, the `HIGH_RISK_WORDS` split, strict reader for `permissions.json`. Tests for every row of the table.
+  never list, the `HIGH_RISK_WORDS` split, strict reader for `permissions.json`, the money words, and the payment frame check. Tests for every row of the
+  table, every never host kind, a label with two words ("Send money"), a form submit and a cross-host frame. Adds
+  `permissions.json` to `docs/DATA-STORES.md` and the data CLI.
 - PR 2 (Opus): app.sock `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; protocol pair
-  and fixture; tests that a gate connection and a non-window client are refused.
-- PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, audit line.
+  and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
+  for a never rule or host writes nothing. This is a contract change: full local suite.
+- PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, the trust and confirm-mode limits, audit args.
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.
 
