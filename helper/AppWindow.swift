@@ -74,11 +74,10 @@ struct OfflineView: View {
 
 // ───────────────────────────── accounts ─────────────────────────────
 
-/** An accounts.status row in words (Settings > Accounts). Where the secret was found, never the secret. */
+/** An accounts.status row in words (Settings > Accounts). Never the secret, and not where it is kept. */
 func accountStateWord(_ account: AccountRow) -> (word: String, kind: StatusKind) {
-  let place = account.source.map { $0 == "keychain" ? " · Keychain" : " · \($0)" } ?? ""
   switch account.state {
-  case "connected": return ("Connected" + place, .ok)
+  case "connected": return ("Connected", .ok)
   case "off": return ("Turned off", .idle)
   default: return ("Not set up", .warn)
   }
