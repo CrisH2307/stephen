@@ -1,5 +1,6 @@
 // Stephen Helper: Conversations (UI-V4-IA-PLAN section 6.2, #548). Intro line, search and the All, Refused, Failed
-// chips, then one row per conversation: its name and when it last changed. A click opens it on Home, where its steps,
+// chips, then the conversations under day headings, each one shared list row (#190): source and time, its name, and
+// Refused or Failed when a turn was. A click opens it on Home, where its steps,
 // refusals and failures show. Search and the chips read a line's steps: stored ones (ADR-007), or for an older line,
 // history.list joined with audit.recent by time.
 
@@ -129,6 +130,53 @@ func relativeTimeText(_ date: Date, now: Date, calendar: Calendar = .current) ->
   return f.string(from: date)
 }
 
+/** #190: where a command came from, on its row. "" for an unknown source: never claim it was typed. */
+func conversationSourceWord(_ source: String) -> String {
+  switch source {
+  case "app": return "Typed"
+  case "voice-ptt": return "Spoken"
+  case "voice-wake": return "Wake word"
+  case "phone": return "Phone"
+  case "cli": return "Command line"
+  default: return ""
+  }
+}
+
+/** #190: "Typed · 11:12 AM"; either part left out when unknown. */
+func conversationEyebrow(_ source: String, time: String) -> String {
+  return [conversationSourceWord(source), time].filter { !$0.isEmpty }.joined(separator: " · ")
+}
+
+/** #190: Refused or Failed when any turn of the conversation was, the same test as the chips; nil for a plain one. */
+func conversationStatus(_ c: Conversation, audit: [AuditEntry], parse: (String) -> Date?) -> (word: String, kind: StatusKind)? {
+  let lines = c.entries.flatMap { conversationLines(entry: $0, audit: audit, parse: parse) }
+  return listStatus(refused: lines.contains { $0.status == .refused },
+                    failed: c.entries.contains { $0.outcome == "error" } || lines.contains { $0.status == .failed })
+}
+
+/**
+ * #190: day headings, "Today", "Yesterday", then the date, in the order the items come (newest first). Items without
+ * a date go under "Earlier".
+ */
+func dayGroups<T>(_ items: [T], date: (T) -> Date?, now: Date, calendar: Calendar = .current) -> [(title: String, items: [T])] {
+  var groups: [(title: String, items: [T])] = []
+  for item in items {
+    let title: String
+    if let d = date(item) {
+      if calendar.isDate(d, inSameDayAs: now) { title = "Today" }
+      else if let y = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(d, inSameDayAs: y) { title = "Yesterday" }
+      else {
+        let f = relativeDayFormatter
+        f.timeZone = calendar.timeZone
+        f.dateFormat = calendar.component(.year, from: d) == calendar.component(.year, from: now) ? "EEEE, MMM d" : "MMM d, yyyy"
+        title = f.string(from: d)
+      }
+    } else { title = "Earlier" }
+    if let i = groups.firstIndex(where: { $0.title == title }) { groups[i].items.append(item) } else { groups.append((title, [item])) }
+  }
+  return groups
+}
+
 /** R7: the Conversations page states, in plain words. */
 let CONVERSATIONS_LOADING = "Loading your conversations..."
 let CONVERSATIONS_LIST_FAILED = "Couldn't load your conversations right now."
@@ -187,11 +235,13 @@ struct ConversationsPage: View {
               Text(verbatim: nav.conversationQuery.isEmpty ? "Nothing here." : "Nothing matches \"\(nav.conversationQuery)\".")
                 .font(TypeScale.body).foregroundColor(t.ink2)
             } else {
-              let now = Date()
-              GroupedList {
-                ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
-                  ConversationRow(name: model.conversationName(c), time: model.conversationTime(c, now: now), first: i == 0) { open(c) }
-                    .id(c.id)
+              ForEach(dayGroups(rows, date: { model.parseDate($0.newest.ts) }, now: Date()), id: \.title) { day in
+                GroupedList(day.title) {
+                  ForEach(Array(day.items.enumerated()), id: \.element.id) { i, c in
+                    ConversationRow(name: model.conversationName(c), eyebrow: eyebrow(c),
+                                    status: conversationStatus(c, audit: model.audit, parse: model.parseDate), first: i == 0) { open(c) }
+                      .id(c.id)
+                  }
                 }
               }
             }
@@ -225,6 +275,11 @@ struct ConversationsPage: View {
     DispatchQueue.main.async { proxy.scrollTo(c.id, anchor: .top) }
   }
 
+  /// "Typed · 11:12 AM": the newest turn's source and time; the day is the heading above.
+  private func eyebrow(_ c: Conversation) -> String {
+    return conversationEyebrow(c.newest.source, time: model.parseDate(c.newest.ts) == nil ? "" : model.timeText(c.newest.ts))
+  }
+
   /// #548, [DEV REVIEW]: shows the chat on Home. It arms nothing; the owner's first Send there continues it.
   private func open(_ c: Conversation) {
     model.openRow(c)
@@ -251,34 +306,27 @@ struct ConversationsPage: View {
   }
 }
 
-/** #548: one conversation: its name on the left, when it last changed on the right. The whole row is the button. */
+/** #548, #190: one conversation as the shared list row: source and time, its name, Refused or Failed. The whole row is the button. */
 struct ConversationRow: View {
   @Environment(\.stephenTheme) var t
   let name: String
-  let time: String
+  let eyebrow: String
+  let status: (word: String, kind: StatusKind)?
   var first = false
   let action: () -> Void
   @State private var hovering = false
 
   var body: some View {
-    VStack(spacing: 0) {
-      if !first { Rectangle().fill(t.line).frame(height: 1) }
-      Button(action: action) {
-        HStack(spacing: Space.m) {
-          Text(verbatim: name).font(TypeScale.body).foregroundColor(t.ink).lineLimit(1).truncationMode(.tail)
-          Spacer(minLength: Space.m)
-          Text(verbatim: time).font(TypeScale.secondary).foregroundColor(t.ink2).lineLimit(1).fixedSize()
-        }
-        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+    Button(action: action) {
+      GroupedRow(name, eyebrow: eyebrow, status: status, first: first)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(hovering ? t.selection : Color.clear)
         .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .onHover { hovering = $0 }
-      // Verbatim: the name is stored text, never a localization key.
-      .accessibilityLabel(Text(verbatim: "\(name), \(time)"))
-      .accessibilityHint("Opens this chat on Home")
     }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
+    // Verbatim: the name is stored text, never a localization key.
+    .accessibilityLabel(Text(verbatim: [eyebrow, name, status?.word ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))
+    .accessibilityHint("Opens this chat on Home")
   }
 }
