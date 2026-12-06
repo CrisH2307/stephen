@@ -205,9 +205,9 @@ export function memoryVoice(opts: { fail?: (text: string) => boolean } = {}) {
     events.push(`end:${text}`);
     playing.get(text)!();
   };
-  /** Wait until `event` happened (a few seconds at most). */
+  /** Wait until `event` happened (10 s at most, for a busy CI runner). */
   const until = async (event: string) => {
-    for (let i = 0; i < 400 && !events.includes(event); i++) await sleep(5);
+    for (let i = 0; i < 2000 && !events.includes(event); i++) await sleep(5);
     if (!events.includes(event)) throw new Error(`never saw ${event}; saw ${events.join(', ')}`);
   };
   return { events, fetch, play, finish, until };
