@@ -260,7 +260,7 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
       })().catch((e: unknown) => {
         ahead?.handle.cancel();
         logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`);
-      });
+      }).finally(() => ahead?.failed); // a cancelled prefetch still removes its temp folder; done waits for that
       return {
         done,
         cancel: () => {
