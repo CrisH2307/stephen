@@ -93,6 +93,23 @@ describe('play_media starts playback by clicking Play, never by a blind toggle',
     expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm/);
   });
 
+  it('paused, unknown, paused, then the deadline: the unknown reading resets the count, nothing is clicked', async () => {
+    const h = await attached();
+    youtubePlayer(h, 'none');
+    let reads = 0;
+    h.engine.find.mockImplementation(async (_pg: Page, tab: string, query: string) => {
+      if (query !== 'play') return [];
+      reads++;
+      return reads === 1 || reads === 3 ? [{ ref: `${tab}:e7`, role: 'button', name: 'Play (k)', context: '' }] : [];
+    });
+    const text = textOf(await h.call('play_media', { query: 'One Call Away Charlie Puth', intent }));
+    expect(reads).toBeGreaterThan(3);
+    expect(buttonClicks(h)).toEqual([]);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+    expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm/);
+    expect(text).not.toMatch(/^Playing on/);
+  });
+
   it('no Play button (a consent or ad screen): nothing is clicked or pressed', async () => {
     const { h, text } = await play('none');
     expect(h.engine.click).not.toHaveBeenCalled();
