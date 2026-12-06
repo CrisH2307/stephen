@@ -20,7 +20,7 @@ So the first spoken word waits for two things that could overlap with something 
 
 ## What the numbers say
 
-Source: the latency files on the owner's Mac (`~/.browser-hub/telemetry/latency-*.jsonl`), 78 records in 7 day files
+Source: the latency files on the owner's Mac (`~/.browser-hub/telemetry/latency-*.jsonl`), 78 records in 8 day files
 dated 2026-11-11 to 2026-12-01 (local time), 46 of them model runs that ended ok. This is an early sample on older code, not the #610
 baseline. Every number below must be computed again from #610.
 
@@ -92,10 +92,11 @@ the turn, run at that moment, would also speak it.**
 
 - Only `text_delta` text from a text block of the model's message. Never tool input, never a tool result.
 - Only a complete sentence (it ends in `.`, `!` or `?` and the next text has started, or the block ended).
-- Only while this message has not started a tool call. The moment a `tool_use` block starts, the early speech is cut
-  and nothing more is spoken early this turn. Claude Code runs a tool only after its block is complete, so the cut
-  comes before the tool runs. This means Stephen never speaks model text while a tool of this turn could be waiting
-  on Allow or Deny, and never talks over music that a tool starts.
+- Only while the current model message has not started a tool call. The moment a `tool_use` block starts, the
+  early speech is cut, and nothing is spoken early again until that tool's result is back and the model starts its
+  next message. Claude Code runs a tool only after its block is complete, so the cut comes before the tool runs. This
+  means Stephen never speaks model text while a tool of this turn could be waiting on Allow or Deny. The text after
+  the last tool result, the final reply, is spoken early under the same rules: that is the gain B is for.
 - Only when `deliver()` would speak this command: the same speaking setting and the same per-command override.
 - Never in a resumed chat (`assumePrivateRead`). Its serve marks the private read only when its safety is first
   used, so the state file can still say "nothing read" while the prompt already holds the old turns.
@@ -108,7 +109,8 @@ the turn, run at that moment, would also speak it.**
   sentence like "press Allow when asked" is spoken before the tool call that opens the dialog, so the cut alone does
   not stop it. A sentence with a steering word stops early speech for the turn. The list matches common reply words ("ok", "yes",
   "type"), so this may stop early speech often. Issue 3b counts how often.
-- Not while sound is playing: `soundPlaying()` is asked once, before the first early sentence.
+- Not while sound is playing: `soundPlaying()` is asked again before the first early sentence of each model message,
+  so a final "Playing ..." line never talks over the music a tool just started.
 - If the private flag turns on later in the turn, the end of the turn shows the reply and says `ON_SCREEN_MESSAGE`,
   as today. The sentences already spoken were made before the private read.
 
@@ -130,8 +132,9 @@ the turn, run at that moment, would also speak it.**
 **The end of the turn**
 
 - `deliver()` waits for the early speech to finish before it speaks, so two players never overlap. Then it runs as
-  today and speaks only what was not spoken yet. If the final text does not start with what was
-  spoken (for example, early speech was cut at a tool call), it speaks the whole final reply. Saying a sentence twice
+  today and speaks only the part of the final reply not spoken yet. It compares the final text with the sentences
+  spoken early from the last model message only. Sentences cut at an earlier tool call belong to another message and
+  do not count. If the final text does not start with them, it speaks the whole final reply. Saying a sentence twice
   is better than losing one.
 - A router prefix ("Saved. " in "remember X and play Y") is spoken before the first early sentence.
 - An error after early sentences: the failure line is spoken after them. This is a change: today a failed run's
@@ -180,7 +183,7 @@ Each one says "Part of #552" and is under 200 lines with tests.
    `src/voice/claude.ts` (`ModelTimes`), `src/telemetry/latency.ts`, `src/telemetry/cli.ts`. No safety path.
 3. **Speak the final reply while it streams.** Option B with the rules above, in two issues so each stays under 200
    lines. File them only if #610 and issue 2 show it is worth it.
-   - 3a: the warm runner hands finished sentences of the final text to a hook, and cuts at a `tool_use` start. File:
+   - 3a: the warm runner hands finished sentences of each model message to a hook, and cuts at a `tool_use` start. File:
      `src/voice/warm-claude.ts`.
    - 3b: the assistant speaks them under the rules above (private flag, steering words, barge-in, cancel, dedupe).
      Files: `src/voice/assistant.ts`, `src/voice/listener.ts`. Title with `[DEV REVIEW]`.
