@@ -1289,6 +1289,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
   });
 
+  it('#649 D: the sidebar status row says Ready when Stephen is on and idle; Listening is only for the Ask box while it records', () => {
+    const fn = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(fn).toContain('listening ? ("Ready", .ok) : ("Microphone off", .warn)');
+    expect(fn).not.toContain('"Listening"');
+  });
+
   it('#649 F: a connected account says only Connected, wherever its secret is', () => {
     const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(fn).toContain('case "connected": return ("Connected", .ok)');

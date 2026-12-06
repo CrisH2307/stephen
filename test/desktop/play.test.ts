@@ -29,9 +29,7 @@ function player(h: Setup, start: 'playing' | 'paused' | 'none') {
         : [];
     return [];
   });
-  h.engine.pressKey.mockImplementation(async (_p: Page, key: string) => {
-    if (key === 'k' && p.state === 'paused') p.state = 'playing';
-  });
+  h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
   h.engine.click.mockImplementation(async (_p: Page, ref: string) => {
     if (ref.endsWith(':e7') && p.state === 'paused') p.state = 'playing';
   });
@@ -85,34 +83,22 @@ describe('play_media — resolved server-side', () => {
     player(h, 'playing');
     const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent });
     expect(r.isError).toBeFalsy();
-    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen — tab z1\./);
+    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen, tab z1\./);
     expect(h.manager.pages.get('z1')!.gotoCalls[0]![0]).toBe(WATCH);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
     expect(h.mac.opens()).toEqual([]);
   });
 
-  it('attached and paused: presses k through the gate (press, focus re-check, audit)', async () => {
+  it('attached and paused: clicks the Play button by ref through the gate, never presses k', async () => {
     const h = await setupDesktop();
     h.manager.connected.zen = true;
     const p = player(h, 'paused');
     const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent });
-    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen \(it was paused, so Stephen pressed play\) — tab z1\./);
-    expect(h.engine.pressKey).toHaveBeenCalledTimes(1);
-    expect(h.engine.pressKey.mock.calls[0]![1]).toBe('k');
-    expect(p.state).toBe('playing');
-    expect(h.audit.entries.find((e) => e.tool === 'play_media' && e.kind === 'press')).toMatchObject({ outcome: 'ok', args: { key: 'k' } });
-  });
-
-  it('attached, paused, focus in a text field: clicks Play instead of typing "k"', async () => {
-    const h = await setupDesktop();
-    h.manager.connected.zen = true;
-    const p = player(h, 'paused');
-    h.engine.describeFocused.mockResolvedValue(element('z1:e2', { role: 'combobox', name: 'Search', tag: 'input', inputType: 'text', isEditable: true, frameUrl: WATCH }));
-    h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
-    await h.call('play_media', { query: 'One Call Away', intent });
+    expect(textOf(r)).toMatch(/^Playing on YouTube in Zen \(it was paused, so Stephen pressed play\), tab z1\./);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
     expect(h.engine.click.mock.calls.map((c) => c[1])).toEqual(['z1:e7']);
     expect(p.state).toBe('playing');
+    expect(h.audit.entries.find((e) => e.tool === 'play_media' && e.kind === 'click')).toMatchObject({ outcome: 'ok' });
   });
 
   it('attached, paused on YouTube Music: clicks Play, never presses "k" (that is "previous track" there)', async () => {
@@ -133,7 +119,7 @@ describe('play_media — resolved server-side', () => {
     h.manager.connected.zen = true;
     player(h, 'none');
     const r = await h.call('play_media', { query: 'One Call Away', intent });
-    expect(textOf(r)).toMatch(/couldn't see the player's play button/);
+    expect(textOf(r)).toMatch(/could not read the player's state/);
     expect(h.engine.pressKey).not.toHaveBeenCalled();
   });
 });
@@ -192,10 +178,10 @@ describe('play_media — fallback when the search cannot be resolved', () => {
     const r = await h.call('play_media', { query: 'One Call Away', intent });
     expect(r.isError).toBeFalsy();
     expect(h.manager.pages.get('z1')!.gotoCalls[0]![0]).toBe(results);
-    expect(h.engine.click.mock.calls[0]![1]).toBe('z1:e5');
-    expect(h.engine.pressKey.mock.calls.map((c) => c[1])).toEqual(['k']);
+    expect(h.engine.click.mock.calls.map((c) => c[1])).toEqual(['z1:e5', 'z1:e7']);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
     const text = textOf(r);
-    expect(text).toMatch(/^Playing the first YouTube result in Zen \(it was paused, so Stephen pressed play\) — tab z1\./);
+    expect(text).toMatch(/^Playing the first YouTube result in Zen \(it was paused, so Stephen pressed play\), tab z1\./);
     expect(text).toContain('<untrusted_web_content source="z1" origin="https://www.youtube.com">\n"One Call Away [Official Video]"\n</untrusted_web_content>');
     expect(h.audit.entries.find((e) => e.tool === 'play_media' && e.kind === 'click')).toMatchObject({ outcome: 'ok' });
   });

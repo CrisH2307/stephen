@@ -73,7 +73,7 @@ struct WindowActions {
 /** The status row's word and dot. States are named in words (UI-PLAN section 2), never by color alone. */
 func listenerWord(connection: AppConnectionState, listening: Bool, listener: ListenerStatus) -> (word: String, kind: StatusKind) {
   switch (connection, listener) {
-  case (.online, _): return listening ? ("Listening", .ok) : ("Microphone off", .warn)
+  case (.online, _): return listening ? ("Ready", .ok) : ("Microphone off", .warn)
   case (_, .starting): return ("Starting", .warn)
   case (_, .stopped): return ("Stopped", .idle)
   case (.connecting, .running): return ("Connecting", .warn)
