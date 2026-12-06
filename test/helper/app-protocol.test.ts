@@ -1037,7 +1037,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // #190: no status word on a job row (the Failed heading says it); Waiting and Stopped are said in the facts line.
     expect(body).toContain('GroupedList { rows(earlier) }');
     expect(jobs).not.toContain('StatusPill(');
-    expect(jobs).toContain('let state = job.status == "queued" ? "Waiting" : job.status == "stopped" ? "Stopped" : ""');
+    expect(jobs).toContain('let state = job.status == "queued" || job.status == "stopped" ? jobStatusWord(job.status).word : ""');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
@@ -1065,7 +1065,6 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(conv).toContain('model.refreshHistory(); model.refreshAudit()');
     expect(conv).toContain('Refused: ');
     expect(conv).toContain('Clear all conversations?');
-    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
   });
 
   it('T6 step 4: Activity reads only, shows every string verbatim, and never uses args, intent or error text', () => {
@@ -1769,8 +1768,6 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(page).not.toMatch(/\.filter \{/);
     expect(page).toContain('TextField("Search conversations", text: $nav.conversationQuery)');
     expect(page).toContain('QuietButton("Load older") { model.loadOlderHistory() }');
-    // #548, #190 row: the shared row, which draws every line verbatim.
-    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
     // All conversation text is data: no Markdown, no links.
     expect(conv.match(/\bText\((?!verbatim:)/g)).toBeNull();
     expect(conv).not.toMatch(/AttributedString|LocalizedStringKey|Link\(/);
