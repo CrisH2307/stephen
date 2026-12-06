@@ -104,7 +104,7 @@ describe('click on a locked Mac (issue #650)', () => {
     expect(reads()).toBe(once * 3);
   });
 
-  it('the check sits in hub.action, so a click from any other tool (play_media, media_control) is refused too', async () => {
+  it('the check sits in hub.action, so a click another tool sends through it (media_control here) is refused too', async () => {
     const mac = standardMac();
     mac.status.locked = true;
     const cfg = loadConfig({}, { HOME: '/tmp/stephen-unused', STEPHEN_HOME: '/tmp/stephen-unused/hub' });
