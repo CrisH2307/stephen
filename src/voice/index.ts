@@ -27,7 +27,7 @@ import { HistoryStore, localDate } from '../history/store.js';
 import { ResumeArm, conversationEntries, quotePrompt } from '../history/resume.js';
 import { branchView } from '../history/branch.js';
 import { MemoryConfigError, parseMemoryConfig, type MemoryConfig } from '../memory/config.js';
-import { buildNameList } from './names.js';
+import { buildNameList, plainAppNames } from './names.js';
 import { MemoryStore } from '../memory/store.js';
 import { ProposalStore } from '../memory/proposals.js';
 import { AuditLog } from '../safety/audit.js';
@@ -648,8 +648,15 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // Shadow mode (plan 2.5, E6a): the classifier only labels the latency row with its tier and reason code. Its text
   // outputs never leave this function, and nothing it says changes what Stephen does. Sites: the code-owned built-in list
   // (no owner aliases exist yet).
+  // The same app list feeds name correction (R49). It stays in memory only: never written, logged or sent as a list.
   let ownerApps: string[] = [];
-  if (latency) void listApps(defaultDesktopDeps()).then((l) => (ownerApps = l.map((a) => a.name))).catch(() => undefined);
+  let appsReadAt = -Infinity;
+  const refreshApps = () => {
+    if (!latency || Date.now() - appsReadAt < 10 * 60_000) return;
+    appsReadAt = Date.now();
+    void listApps(defaultDesktopDeps()).then((l) => (ownerApps = l.map((a) => a.name))).catch(() => undefined);
+  };
+  refreshApps();
   const shadowTier = (id: string, said: string) => {
     try {
       const k = classify(said, builtinLists(ownerApps));
@@ -1056,7 +1063,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         // A wake word over playing sound (issue #205). Tests with a fake helper never touch the real volume.
         audit,
         sound: env.sound !== undefined ? env.sound : !args.dryRun && !env.helper && process.platform === 'darwin' ? soundControl(defaultDesktopDeps(), () => bridge) : null,
-        names: memoryStore ? () => buildNameList(memoryStore.listSync().map((m) => m.text)) : undefined,
+        names: () => {
+          refreshApps(); // in the background, never awaited on the command path
+          return [...(memoryStore ? buildNameList(memoryStore.listSync().map((m) => m.text)) : []), ...plainAppNames(ownerApps)];
+        },
         status: out,
         onTranscript: env.onTranscript,
         helper: bridge,
