@@ -584,11 +584,12 @@ struct AppMessage: Decodable {
   var confirmId: String? = nil
   var title: String? = nil
   var body: String? = nil
+  var reason: String? = nil
 
   enum CodingKeys: String, CodingKey {
     case id, type, version, listening, model, entryId, reply, outcome, tools, ms, steps, message, entries, items, config,
       configPath, state, text, source, accounts, note, jobs, job, on, lines, ok, checks, problems, blocking, context, memory,
-      confirmId, title, body, suggestions, nodes, links, armed, expired
+      confirmId, title, body, reason, suggestions, nodes, links, armed, expired
   }
 
   init(localError: String, id: String?) {
@@ -647,6 +648,7 @@ struct AppMessage: Decodable {
     confirmId = try? c.decodeIfPresent(String.self, forKey: .confirmId)
     title = try? c.decodeIfPresent(String.self, forKey: .title)
     body = try? c.decodeIfPresent(String.self, forKey: .body)
+    reason = try? c.decodeIfPresent(String.self, forKey: .reason)
   }
 }
 
