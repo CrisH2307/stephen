@@ -55,7 +55,7 @@ Rule for the builder: if a screen starts to look like a specific other product, 
 - Section label "STEPHEN" (11 pt uppercase): **Home**, **Conversations** (what you asked, what Stephen did, refusals;
   replaces History + Audit), **Jobs**.
 - Section label "YOU": **Personal**, **Settings**.
-- Bottom: status row (dot + word: Listening / Stopped / Offline) with **Start/Stop** (P2). Quit is ⌘Q in the menu.
+- Bottom: status row (dot + word: Ready / Not listening / Offline) with **Start/Stop** (P2). Quit is ⌘Q in the menu.
 
 ## 5. Ask box (a chat thread, in the menu bar)
 A 360 pt panel under Stephen's menu bar icon, 14 pt corners. Opened by clicking the icon, Control Option Command Space from any app, or F5. It is a real chat,
