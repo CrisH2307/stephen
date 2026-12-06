@@ -151,7 +151,7 @@ export class WarmClaude implements WarmProcess {
   private readonly pending = new Map<string, { resolve: (r: Record<string, unknown>) => void; reject: (e: Error) => void }>();
   private current: ((o: ClaudeOutcome) => void) | null = null;
   /** The running turn's clock (ModelTimes): `mark` is when the model or a tool started working. */
-  private timing: { sentAt: number; mark: number; phase: 'model' | 'tool'; times: ModelTimes; toolDoneAt?: number } | null = null;
+  private timing: { sentAt: number; mark: number; phase: 'model' | 'tool'; times: ModelTimes; afterTool?: boolean; textAt?: number } | null = null;
   private prevApiMs = 0;
   private prevCostUsd = 0;
   private contextTokens: number | null = null;
@@ -425,11 +425,14 @@ export class WarmClaude implements WarmProcess {
       this.onResult(msg as ResultJson);
     } else if (msg.type === 'assistant') {
       this.contextTokens = contextTokensOf(msg) ?? this.contextTokens;
+      const t = this.timing;
+      if (t?.textAt !== undefined && t.times.tailMs === undefined) t.times.tailMs = Math.max(0, Math.round(this.now() - t.textAt));
       this.clock('tool');
     } else if (msg.type === 'user') {
       this.clock('model'); // a tool result went back to the model
       if (this.timing) {
-        this.timing.toolDoneAt = this.now();
+        this.timing.afterTool = true;
+        delete this.timing.textAt;
         delete this.timing.times.tailMs;
       }
     } else if (msg.type === 'stream_event') {
@@ -438,7 +441,7 @@ export class WarmClaude implements WarmProcess {
       const ev = msg.event as { type?: unknown; delta?: { type?: unknown } } | undefined;
       if (t && ev?.type === 'content_block_delta') {
         if (t.times.firstTokenMs === undefined) t.times.firstTokenMs = Math.max(0, Math.round(this.now() - t.sentAt));
-        if (t.toolDoneAt !== undefined && t.times.tailMs === undefined && ev.delta?.type === 'text_delta') t.times.tailMs = Math.max(0, Math.round(this.now() - t.toolDoneAt));
+        if (t.afterTool && t.textAt === undefined && ev.delta?.type === 'text_delta') t.textAt = this.now();
       }
     }
     // system/*, rate_limit_event…: ignored.

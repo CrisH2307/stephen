@@ -68,7 +68,7 @@ export interface LatencyRecord {
   toolMs?: number;
   /** Model run only: prompt sent → first streamed token, ms. Only when Claude Code streams partial messages. */
   firstTokenMs?: number;
-  /** Model run only: last tool result → first text of the final reply, ms. Tool turns with partial messages only. */
+  /** Model run only: first text after the last tool result → the final reply's message ends, ms. Tool turns with partial messages only. */
   tailMs?: number;
   /** Time from the owner's cancel to the spoken reply actually stopping, ms (Esc, "stephen stop", barge-in). */
   silenceMs?: number;
