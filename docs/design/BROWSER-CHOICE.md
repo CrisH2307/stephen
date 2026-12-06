@@ -18,8 +18,10 @@ named browser still wins; the choice is saved and shown in plain words. Default 
 
 ## Design as built
 
-- Config: top-level `defaultBrowser`, `"zen"` or `"chrome"`, default `"zen"` (`src/config.ts`). A missing or other
-  value reads as Zen in both the listener and the helper (`helper/AppProtocol.swift`, `savedBrowser`).
+- Config: top-level `defaultBrowser`, `"zen"` or `"chrome"`, default `"zen"` (`src/config.ts`). A missing or
+  null value means Zen. Any other value (for example `"safari"`) is a config error when Stephen loads the config
+  (`validate` in `src/config.ts`). The helper's display shows Zen for anything but `"chrome"` (`savedBrowser` in
+  `helper/AppProtocol.swift`).
 - Who uses it: every place that opens a page without a named browser reads `cfg.defaultBrowser`: new tabs in
   `src/server/hub.ts` and `src/server/tools.ts`, `open_url` and `play_media` in `src/desktop/index.ts` and
   `src/desktop/play.ts`. A browser argument from the request is used first.
