@@ -257,7 +257,10 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
           i += n;
           if (i >= parts.length) last = name;
         }
-      })().catch((e: unknown) => logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`));
+      })().catch((e: unknown) => {
+        ahead?.handle.cancel();
+        logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`);
+      });
       return {
         done,
         cancel: () => {
