@@ -225,21 +225,22 @@ describe('tab_open reuses tabs (MCP)', () => {
   it('a locked Mac opens no new tab at all, blank or with a URL, and asks no one (issue #651)', async () => {
     const mac = standardMac();
     const h = await setup({ extraDeps: { desktop: mac.deps() } });
-    const calls: [boolean | null, Record<string, unknown>, string][] = [
-      [true, { intent }, LOCKED_LINE],
-      [true, { url: 'https://example.com/', intent }, LOCKED_LINE],
-      [true, { url: 'https://example.com/', new_tab: true, intent }, LOCKED_LINE],
-      [null, { url: 'https://example.com/', intent }, LOCK_UNKNOWN_LINE],
-    ];
-    for (const [locked, args, line] of calls) {
-      mac.status.locked = locked;
+    const refused = async (args: Record<string, unknown>, line: string, error: string): Promise<void> => {
       const r = await h.call('tab_open', args);
       expect(r.isError).toBe(true);
       expect(textOf(r)).toBe(line);
-      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: locked ? 'screen locked' : 'screen lock state unknown' });
-    }
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error });
+    };
+    mac.status.locked = true;
+    await refused({ intent }, LOCKED_LINE, 'screen locked');
+    await refused({ url: 'https://example.com/', intent }, LOCKED_LINE, 'screen locked');
+    await refused({ url: 'https://example.com/', new_tab: true, intent }, LOCKED_LINE, 'screen locked');
+    mac.osascriptFails = true;
+    mac.ioreg = null;
+    await refused({ url: 'https://example.com/', intent }, LOCK_UNKNOWN_LINE, 'screen lock state unknown');
     expect(h.manager.opened.size).toBe(0);
     expect(h.gate.checks).toEqual([]);
+    mac.osascriptFails = false;
     mac.status.locked = false;
     expect(textOf(await h.call('tab_open', { intent }))).toMatch(/^Opened new blank tab z2 in zen/);
   });
