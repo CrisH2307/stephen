@@ -55,8 +55,9 @@ struct SidebarRow: View {
                 .background(Capsule().fill(t.primary)).offset(x: 8, y: -7)
             }
           }
+        // The sidebar animates its width, so its labels stay on one line; a fixed-width list wraps long ones (#637).
         Text(verbatim: title).font(TypeScale.body.weight(selected ? .semibold : .regular)).foregroundColor(t.ink)
-          .lineLimit(1).fixedSize().opacity(collapsed ? 0 : 1)
+          .lineLimit(width == nil ? 1 : 2).fixedSize(horizontal: width == nil, vertical: true).opacity(collapsed ? 0 : 1)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, Space.s).padding(.vertical, 8)
