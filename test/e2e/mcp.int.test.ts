@@ -13,6 +13,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI = join(ROOT, 'dist/cli.js');
@@ -50,7 +51,7 @@ const refFor = (snapshot: string, label: string): string => {
   return m[1]!;
 };
 
-describe('Stephen end-to-end over stdio (Chrome agent mode, real Chromium)', () => {
+describe.skipIf(REAL_MAC_LOCKED)('Stephen end-to-end over stdio (Chrome agent mode, real Chromium)', () => {
   let home: string;
   let http: Server;
   let url: string;
