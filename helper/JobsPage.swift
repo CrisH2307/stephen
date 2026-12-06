@@ -1,6 +1,6 @@
 // Stephen Helper: Jobs (UI-V4-IA-PLAN section 6.4). Intro line with the caution (R9), then Running (open), Failed
 // (open, never an accordion: a failed job is never hidden, however old), then the closed accordion Earlier (N) for
-// the rest. Each row: the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), the status in words, Stop on
+// the rest. Each row (the shared list row, #190): the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), Stop on
 // running rows only (the owner's own click, as before), and on a failed row one line saying why. An open row: the
 // job's own summary (labelled as written by the job, so check it), its name, and Reveal in Finder for the output folder.
 
@@ -29,6 +29,15 @@ func jobUsedText(_ job: JobRow, now: Double) -> String {
   }
   if let c = job.costUsd { parts.append(String(format: "$%.2f spent", c)) }
   return parts.joined(separator: " · ")
+}
+
+/**
+ * #190: the facts line. The row shows no status word (only Refused and Failed have one, and Failed is the heading), so
+ * the two states no heading names are said here in plain words.
+ */
+func jobFactsText(_ job: JobRow, now: Double) -> String {
+  let state = job.status == "queued" ? "Waiting" : job.status == "stopped" ? "Stopped" : ""
+  return [state, jobUsedText(job, now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
 /** Failed or timed out (the red status words). */
@@ -105,9 +114,9 @@ struct JobsView: View {
             Text(verbatim: JOBS_EMPTY).font(TypeScale.body).foregroundColor(t.ink2)
           }
         }
-        if !running.isEmpty { GroupedList("Running") { rows(running, status: false) } }
+        if !running.isEmpty { GroupedList("Running") { rows(running) } }
         // [DEV REVIEW] Safety: failed jobs are never inside a closed accordion.
-        if !failed.isEmpty { GroupedList("Failed") { rows(failed, status: false) } }
+        if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }
         if !earlier.isEmpty {
           Accordion(jobsEarlierTitle(earlier), key: "acc.jobs.earlier") { GroupedList { rows(earlier) } }
         }
@@ -130,10 +139,9 @@ struct JobsView: View {
     .onReceive(model.$state.dropFirst().removeDuplicates()) { s in if s == "idle" { model.refreshJobs() } }
   }
 
-  /// `status: false` under a heading that already names the status (#551 item 3).
-  private func rows(_ jobs: [JobRow], status: Bool = true) -> some View {
+  private func rows(_ jobs: [JobRow]) -> some View {
     ForEach(Array(jobs.enumerated()), id: \.element.id) { i, job in
-      JobItem(job: job, first: i == 0, expanded: openId == job.id, showStatus: status,
+      JobItem(job: job, first: i == 0, expanded: openId == job.id,
               toggle: { openId = openId == job.id ? nil : job.id }, stop: { model.stopJob(job.id) },
               edit: { model.editJob(job.id, request: $0) })
     }
@@ -145,7 +153,6 @@ private struct JobItem: View {
   let job: JobRow
   let first: Bool
   let expanded: Bool
-  let showStatus: Bool
   let toggle: () -> Void
   let stop: () -> Void
   /** ADR-010 Edit request: the edited text goes to the listener, which shows the job dialog again. */
@@ -155,7 +162,7 @@ private struct JobItem: View {
 
   var body: some View {
     let s = jobStatusWord(job.status)
-    let used = jobUsedText(job, now: Date().timeIntervalSince1970 * 1000.0)
+    let facts = jobFactsText(job, now: Date().timeIntervalSince1970 * 1000.0)
     let reason = jobFailReason(job)
     VStack(spacing: 0) {
       if !first { Rectangle().fill(t.line).frame(height: 1) }
@@ -166,16 +173,11 @@ private struct JobItem: View {
           Button(action: toggle) {
             HStack(alignment: .top, spacing: Space.m) {
               VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: job.task).font(TypeScale.body).foregroundColor(t.ink).lineLimit(expanded ? nil : 2)
-                  .fixedSize(horizontal: false, vertical: true)
-                if !used.isEmpty { Text(verbatim: used).font(TypeScale.secondary).foregroundColor(t.ink2) }
-                if let v = jobVersionText(job) { Text(verbatim: v).font(TypeScale.secondary).foregroundColor(t.ink2) }
+                ListRowText(title: job.task, details: [facts, jobVersionText(job) ?? ""], titleLines: expanded ? nil : 2)
                 if let r = reason { Text(verbatim: r).font(TypeScale.secondary).foregroundColor(t.ink).lineLimit(expanded ? nil : 2)
                   .fixedSize(horizontal: false, vertical: true) }
               }
               Spacer(minLength: Space.m)
-              // "Waiting" is not what the Running heading says, so a queued job keeps its word.
-              if showStatus || job.status == "queued" { StatusPill(s.word, kind: s.kind) }
               Image(systemName: "chevron.right").font(TypeScale.size(12, weight: .semibold)).foregroundColor(t.ink2)
                 .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 24, height: 24).accessibilityHidden(true)
             }
@@ -183,7 +185,7 @@ private struct JobItem: View {
           }
           .buttonStyle(.plain)
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel([job.task, s.word, reason ?? "", used].filter { !$0.isEmpty }.joined(separator: ". "))
+          .accessibilityLabel([job.task, s.word, reason ?? "", facts].filter { !$0.isEmpty }.joined(separator: ". "))
           .accessibilityHint(expanded ? "Hides the summary" : "Shows the summary")
           .accessibilityAddTraits(.isButton)
           if job.isRunning { QuietButton("Stop", destructive: true, action: stop).accessibilityLabel("Stop job: \(job.task)") }
