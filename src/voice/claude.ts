@@ -477,6 +477,8 @@ export interface ModelTimes {
   toolMs: number;
   /** Prompt sent → first streamed token. Only with --include-partial-messages. */
   firstTokenMs?: number;
+  /** First text after the last tool result → that model message ends: the final reply streaming in. Same flag, tool turns only. */
+  tailMs?: number;
 }
 
 export interface ResultJson {
