@@ -11,7 +11,8 @@ says yes.
 - Payments, passwords, deleting, sending money, uploads, pasting, running page code and anything that would carry
   private data to another site always ask. So does every step on mail, bank and other private sites. The card does not
   offer "Always allow" for them.
-- Voice and phone commands, and the "never ask, always decline" mode, never use an Allow row.
+- Wake-word and phone commands, and the "never ask, always decline" mode, never use an Allow row. Push to talk
+  (F5) and typed commands do.
 - Only the Stephen window can change the list. A page, a voice command or the model has no way to reach it.
 - You decide two things before code (section "Questions for Cris").
 
@@ -111,7 +112,8 @@ be the owner's own window, so it never remembers.
 ### How the gate uses it
 
 - `confirm.ask` gets `rememberable: [{host, rule}]` when every fired confirm rule can be remembered. The Ask box shows
-  "Always allow" only then, with the host and a plain rule name ("press Enter to send on gemini.google.com").
+  "Always allow" only then, with the host and a plain rule name ("press Enter to send on gemini.google.com"). The
+  button text is built from the structured `rememberable` field, never from the prompt body (which holds page text).
 - Before asking, the gate reads the list (small file, read per decision, no cache, so a change in Settings applies to
   the next step). Unreadable or malformed file: treat it as empty, so Stephen asks. Fail closed toward asking.
 - Allow rows apply only to commands with full trust (typed in the window or a chat client). Wake-word and phone
