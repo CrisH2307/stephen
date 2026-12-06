@@ -358,14 +358,14 @@ struct MemoryPage: View {
           GroupedList(memoryKindTitle(kind)) {
             ForEach(Array(group.enumerated()), id: \.element.id) { i, n in
               Button { select(n.id) } label: {
-                GroupedRow(n.text, detail: n.new ? "New, not kept yet" : nil, first: i == 0) {
+                GroupedRow(n.text, eyebrow: n.new ? nil : sourceLine(n), detail: n.new ? "New, not kept yet" : nil, first: i == 0) {
                   if selected == n.id { Image(systemName: "checkmark").foregroundColor(t.accent).accessibilityHidden(true) }
                 }
                 .contentShape(Rectangle())
               }
               .buttonStyle(.plain)
               .help(n.text)
-              .accessibilityLabel(nodeLabel(n))
+              .accessibilityLabel([n.new ? "" : sourceLine(n), nodeLabel(n)].filter { !$0.isEmpty }.joined(separator: ". "))
               .accessibilityAddTraits(selected == n.id ? [.isButton, .isSelected] : .isButton)
             }
           }

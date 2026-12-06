@@ -289,6 +289,16 @@ check(conversationsShown(groups, audit: [], parse: parse, query: "plan my").map 
 check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "failed").map { $0.id } == ["c_b"], "Failed chip keeps the conversation")
 check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "refused").isEmpty, "Refused chip with no refusal")
 check(conversationsShown(groups, audit: [], parse: parse, query: "").count == 4, "All keeps every conversation")
+// #190: the row's status word shows only for Refused and Failed.
+check(conversationStatus(groups[0], audit: [], parse: parse) == nil, "a plain conversation shows no word")
+check(conversationStatus(groups[1], audit: [], parse: parse)?.word == "Failed", "a failed turn shows Failed")
+let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"2026-11-26T14:00:00Z","said":"send it","conv":"c_r","steps":[{"text":"Refused: send","status":"refused"}]}"#)])
+check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
+check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
+check(conversationEyebrow("app", time: "11:12 AM") == "Typed · 11:12 AM" && conversationEyebrow("zz", time: "") == "", "row line")
+check(conversationSourceWord("app") == "Typed" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
+check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
+check(jobFactsText(job, now: 0).hasPrefix("Stopped"), "job facts name Stopped: \(jobFactsText(job, now: 0))")
 // The row's time, in words.
 var utc = Calendar(identifier: .gregorian)
 utc.timeZone = TimeZone(identifier: "UTC")!
@@ -300,6 +310,12 @@ check(relativeTimeText(at("2026-11-25T23:00:00Z"), now: now, calendar: utc) == "
 check(relativeTimeText(at("2026-11-23T10:00:00Z"), now: now, calendar: utc) == "Monday", "weekday this week")
 check(relativeTimeText(at("2026-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2", "older date")
 check(relativeTimeText(at("2025-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2, 2025", "last year")
+// #190: day headings in the order the rows come; no date goes under Earlier.
+let days = dayGroups(["2026-11-26T14:00:00Z", "2026-11-26T09:00:00Z", "2026-11-25T23:00:00Z", "bad", "2026-11-02T10:00:00Z", "2025-11-02T10:00:00Z"],
+                     date: { ISO8601DateFormatter().date(from: $0) }, now: now, calendar: utc)
+check(days.map { $0.title } == ["Today", "Yesterday", "Earlier", "Monday, Nov 2", "Nov 2, 2025"], "day headings: \(days.map { $0.title })")
+check(days[0].items.count == 2, "two rows today")
+check(dayGroups([String](), date: { _ in nil }, now: now, calendar: utc).isEmpty, "no rows, no headings")
 // The row's name: the stored name, else the first line of the oldest loaded turn. A line with no conv opens read only:
 // its turns show, but nothing is opened (the next message starts a new chat), named or editable.
 let model = AppModel(socketPath: "/nonexistent/app.sock", log: { _ in })
