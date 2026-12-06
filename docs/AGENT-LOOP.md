@@ -68,8 +68,8 @@ Cris as a decision.
      and what it changed, so Cris can test after merge. It does not wait for his check: once green with two reviews it
      merges on his yes, like every PR (Cris, 2026-12-06).
    - Such work with no Mac run keeps the `NEEDS_CRIS_REVIEW | ` title prefix. Once it merges with the Mac run still
-     open (a helper PR, or a standing ok under rule 6), the top lead owns the open Mac check, lists it under "Decided for you" in every report until it is done, and it must be done
-     before the next release PR.
+     open (a helper PR, or a standing ok under rule 6), the top lead owns the open Mac check, lists it under
+     "Decided for you" in every report until it is done, and it must be done before the next release PR.
 6. **Read the body before a merge.** If a PR says Cris decides, checks or says ok, it waits for his "ok" with the
    PR number. Two agent approvals do not replace his decision. If Cris gave a standing ok ("merge without asking"),
    it may merge, and the next report to him lists it under "Decided for you", with one line on how to undo it.
