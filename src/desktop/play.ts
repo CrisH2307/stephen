@@ -201,7 +201,6 @@ export class MediaPlayer {
     const deadline = Date.now() + this.timing.playerWaitMs;
     let pausedSeen = 0;
     let playRef = '';
-    let cut = false;
     for (;;) {
       let st: PlayerState;
       try {
@@ -214,8 +213,7 @@ export class MediaPlayer {
         playRef = st.playRef;
         if (++pausedSeen >= 2) return this.start(tab, page, intent, playRef);
       } else pausedSeen = 0;
-      cut = st.state === 'unknown' && st.cut === true;
-      if (Date.now() >= deadline) return pausedSeen ? 'unsure' : cut ? 'unread' : 'unknown';
+      if (Date.now() >= deadline) return pausedSeen ? 'unsure' : st.state === 'unknown' && st.cut ? 'unread' : 'unknown';
       await this.sleep(this.timing.pollMs);
     }
   }
