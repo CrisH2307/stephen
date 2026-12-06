@@ -115,7 +115,7 @@ be the owner's own window, so it never remembers.
   "Always allow" only then, with the host and a plain rule name ("press Enter to send on gemini.google.com"). The
   button text is built from the structured `rememberable` field, never from the prompt body (which holds page text).
 - Before asking, the gate reads the list (small file, read per decision, no cache, so a change in Settings applies to
-  the next step). Unreadable or malformed file: treat it as empty, so Stephen asks. Fail closed toward asking.
+  the next step). Missing, unreadable or malformed file: treat it as empty, so Stephen asks. Fail closed toward asking.
 - Allow rows apply only to commands with full trust (typed in the window or a chat client). Wake-word and phone
   commands (`serve --trust wake`) always ask. With `safety.confirm = "deny"` Stephen never acts on a confirm step, so
   Allow rows do not apply; Block rows still refuse.
