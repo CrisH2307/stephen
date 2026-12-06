@@ -437,10 +437,17 @@ private struct StatusRow: View {
             railButton.padding(.leading, Space.s - 4)
           }
         } else {
-          HStack(spacing: Space.s) {
-            pill
-            Spacer(minLength: 0)
-            startStop
+          // A narrow sidebar, Large text or "Microphone off" leaves no room beside the word: the button goes under it (#637).
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.s) {
+              pill
+              Spacer(minLength: 0)
+              startStop.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Space.s) {
+              pill
+              startStop.fixedSize()
+            }
           }
         }
       }
