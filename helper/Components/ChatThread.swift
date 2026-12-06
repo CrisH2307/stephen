@@ -123,7 +123,7 @@ struct ChatBubbleRow: View {
           // VoiceOver gets the same Edit as an action on the message, so the pencil is hidden from it.
           if editable != nil && !editing {
             Button { editing = true } label: {
-              Image(systemName: "pencil").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
+              Image(systemName: "pencil").font(TypeScale.size(12, weight: .semibold)).foregroundColor(t.ink2)
                 .frame(width: 24, height: 24).contentShape(Rectangle())
             }
             // Tab reaches it even with the system's keyboard navigation setting off; onKeyPress keeps Space working if activate does not.
@@ -282,7 +282,7 @@ enum StepStatus: Equatable {
   }
 }
 
-/** Check = done, hand = refused, x mark = failed. Used by the action chain and by Conversations. */
+/** Check = done, hand = refused, x mark = failed. Used by the action chain. */
 struct StepMark: View {
   @Environment(\.stephenTheme) var t
   let status: StepStatus
@@ -295,8 +295,8 @@ struct StepMark: View {
       case .failed: return ("xmark", t.bad)
       }
     }()
-    return Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundColor(color)
-      .frame(width: 12).accessibilityHidden(true)
+    return Image(systemName: symbol).font(TypeScale.size(10, weight: .bold)).foregroundColor(color)
+      .frame(width: 12 + TypeScale.bump).accessibilityHidden(true)
   }
 }
 
@@ -335,7 +335,7 @@ struct ActionChain: View {
         if reduceMotion { open.toggle() } else { withAnimation(.easeInOut(duration: Motion.state)) { open.toggle() } }
       } label: {
         HStack(spacing: Space.xs) {
-          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+          Image(systemName: "chevron.right").font(TypeScale.size(10, weight: .semibold))
             .rotationEffect(.degrees(open ? 90 : 0))
           Text(verbatim: summary).font(TypeScale.secondary)
         }

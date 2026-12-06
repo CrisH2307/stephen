@@ -162,7 +162,7 @@ struct AskBoxView: View {
       }
       menu
       Button(action: actions.close) {
-        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(t.ink2)
+        Image(systemName: "xmark").font(TypeScale.size(13, weight: .semibold)).foregroundColor(t.ink2)
           .frame(width: 28, height: 28).contentShape(Rectangle())
       }
       .buttonStyle(.plain).help("Close (Esc)").accessibilityLabel("Close")
@@ -221,7 +221,7 @@ struct AskBoxView: View {
       Divider()
       Button("Quit  ⌘Q") { actions.quit() }
     } label: {
-      Image(systemName: "ellipsis").font(.system(size: 16)).foregroundColor(t.ink2)
+      Image(systemName: "ellipsis").font(TypeScale.size(16)).foregroundColor(t.ink2)
     }
     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     .frame(width: 28, height: 28)

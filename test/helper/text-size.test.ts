@@ -20,17 +20,14 @@ describe('#585: text size', () => {
     expect(scale).toContain('static func size(_ points: CGFloat, weight: Font.Weight = .regular) -> Font { return Font.system(size: points + bump, weight: weight) }');
   });
 
-  it('#586: no fixed size is left outside the question card files, so Large reaches every page', () => {
-    const cardFiles = new Set(['AskBox.swift', 'Components/ChatThread.swift', 'AppConfirm.swift']);
+  it('#586, #632: no fixed size is left in the helper, so Large reaches every page and the question card', () => {
     const fixed: string[] = [];
     for (const f of readdirSync(helperSourceDir(), { recursive: true }) as string[]) {
-      if (!f.endsWith('.swift') || cardFiles.has(f)) continue;
+      if (!f.endsWith('.swift')) continue;
       for (const line of read(f).split('\n')) if (/system\(size: \d+[,)]/.test(line)) fixed.push(`${f}: ${line.trim()}`);
     }
-    // The question card's safety label stays pinned until its dev review.
-    expect(fixed).toEqual([
-      'Theme.swift: return self.font(Font.system(size: 11, weight: .medium)).tracking(0.88).textCase(.uppercase).foregroundColor(t.ink2)',
-    ]);
+    expect(fixed).toEqual([]);
+    expect(read('Theme.swift')).toContain('Font.custom("Avenir Next", size: size + TypeScale.bump)');
   });
 
   it('the choice is saved under "textSize", read at start, and applied at once by rebuilding the window', () => {
