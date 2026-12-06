@@ -1,6 +1,6 @@
 // Stephen Helper: Jobs (UI-V4-IA-PLAN section 6.4). Intro line with the caution (R9), then Running (open), Failed
 // (open, never an accordion: a failed job is never hidden, however old), then the closed accordion Earlier (N) for
-// the rest. Each row (the shared list row, #190): the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), Stop on
+// the rest. Each row (the shared list row): the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), Stop on
 // running rows only (the owner's own click, as before), and on a failed row one line saying why. An open row: the
 // job's own summary (labelled as written by the job, so check it), its name, and Reveal in Finder for the output folder.
 
@@ -31,12 +31,9 @@ func jobUsedText(_ job: JobRow, now: Double) -> String {
   return parts.joined(separator: " · ")
 }
 
-/**
- * #190: the facts line. The row shows no status word (only Refused and Failed have one, and Failed is the heading), so
- * the two states no heading names are said here in plain words.
- */
+/** The row has no status word (Failed is the heading), so Waiting and Stopped, which no heading names, go here. */
 func jobFactsText(_ job: JobRow, now: Double) -> String {
-  let state = job.status == "queued" ? "Waiting" : job.status == "stopped" ? "Stopped" : ""
+  let state = job.status == "queued" || job.status == "stopped" ? jobStatusWord(job.status).word : ""
   return [state, jobUsedText(job, now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
