@@ -19,38 +19,67 @@ struct GroupedList<Content: View>: View {
   }
 }
 
-/// One plain list row, laid out like a Conversations row: title, optional detail line, optional trailing view.
-/// Draws a divider above unless first.
+/// #190: a list row's status word. Only Refused and Failed show; a plain row says nothing (Cris, 2026-12-06).
+func listStatus(refused: Bool, failed: Bool) -> (word: String, kind: StatusKind)? {
+  if refused { return ("Refused", .warn) }
+  if failed { return ("Failed", .bad) }
+  return nil
+}
+
+/// The text of a list row (#190): a small line (source and time), the title, then detail lines. Conversations, Jobs
+/// and Memory all draw their rows with it. Stored text, so every line is verbatim.
+struct ListRowText: View {
+  @Environment(\.stephenTheme) var t
+  var eyebrow: String? = nil
+  let title: String
+  var details: [String] = []
+  var titleLines: Int? = 2
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      if let e = eyebrow, !e.isEmpty { Text(verbatim: e).font(TypeScale.secondary).foregroundColor(t.ink2).lineLimit(1) }
+      Text(verbatim: title).font(TypeScale.body).foregroundColor(t.ink).lineLimit(titleLines)
+        .fixedSize(horizontal: false, vertical: true)
+      ForEach(Array(details.filter { !$0.isEmpty }.enumerated()), id: \.offset) { _, d in
+        Text(verbatim: d).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+}
+
+/// One plain list row: ListRowText, then the status word (Refused or Failed only) and an optional trailing view.
+/// Draws a divider above unless first. VoiceOver reads it as one element.
 struct GroupedRow<Trailing: View>: View {
   @Environment(\.stephenTheme) var t
   let title: String
+  var eyebrow: String? = nil
   var detail: String? = nil
+  var status: (word: String, kind: StatusKind)? = nil
   var first: Bool = false
   let trailing: Trailing
-  init(_ title: String, detail: String? = nil, first: Bool = false, @ViewBuilder trailing: () -> Trailing) {
-    self.title = title; self.detail = detail; self.first = first; self.trailing = trailing()
+  init(_ title: String, eyebrow: String? = nil, detail: String? = nil, status: (word: String, kind: StatusKind)? = nil,
+       first: Bool = false, @ViewBuilder trailing: () -> Trailing) {
+    self.title = title; self.eyebrow = eyebrow; self.detail = detail; self.status = status; self.first = first
+    self.trailing = trailing()
   }
   var body: some View {
     VStack(spacing: 0) {
       if !first { Rectangle().fill(t.line).frame(height: 1) }
       HStack(alignment: .top, spacing: Space.m) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(verbatim: title).font(TypeScale.body).foregroundColor(t.ink).lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-          if let d = detail { Text(verbatim: d).font(TypeScale.secondary).foregroundColor(t.ink2) }
-        }
+        ListRowText(eyebrow: eyebrow, title: title, details: detail.map { [$0] } ?? [])
         Spacer(minLength: Space.m)
+        if let s = status { StatusPill(s.word, kind: s.kind) }
         trailing
       }
       .padding(.horizontal, Space.l).padding(.vertical, Space.m)
     }
-    .accessibilityElement(children: .contain)
+    .accessibilityElement(children: .combine)
   }
 }
 
 extension GroupedRow where Trailing == EmptyView {
-  init(_ title: String, detail: String? = nil, first: Bool = false) {
-    self.init(title, detail: detail, first: first) { EmptyView() }
+  init(_ title: String, eyebrow: String? = nil, detail: String? = nil, status: (word: String, kind: StatusKind)? = nil,
+       first: Bool = false) {
+    self.init(title, eyebrow: eyebrow, detail: detail, status: status, first: first) { EmptyView() }
   }
 }
 
