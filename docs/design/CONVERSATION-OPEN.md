@@ -149,8 +149,8 @@ removes them from the row.
    Recent shows the 3 newest conversations and opens them the same way. Tests: grouping, the row holds only the name
    and the time, newest first, chips match any turn, a no-`conv` line opens read only.
 
-Each UI PR has before and after pictures (`scripts/helper-shots`) and waits for the owner's two-minute Mac click
-check.
+Each UI PR has before and after pictures (`scripts/helper-shots`) and lists the owner's two-minute Mac click check
+steps, which he runs after merge.
 
 ## Decisions (approved 2026-12-03)
 
