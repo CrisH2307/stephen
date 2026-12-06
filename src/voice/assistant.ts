@@ -207,6 +207,7 @@ export class Assistant {
   private phaseValue: Phase = 'idle';
   private speech: SpeakHandle | null = null;
   private cancelled = false;
+  private currentId: string | null = null;
   /** LOCAL_STILL_WORKS was said in this run (R5: once). */
   private localNoteSaid = false;
   /** When a cancel hit a reply being spoken (assistant clock), and how long the speech took to end after it. */
@@ -239,6 +240,11 @@ export class Assistant {
     return this.phaseValue !== 'idle';
   }
 
+  /** The id of the command running or being spoken, voice or typed; null when idle. */
+  get commandId(): string | null {
+    return this.busy ? this.currentId : null;
+  }
+
   async handle(text: string, opts: HandleOptions = {}): Promise<CommandResult> {
     return (await this.command(text, opts)).result;
   }
@@ -254,6 +260,7 @@ export class Assistant {
     const source: CommandSource = opts.source ?? 'voice-wake';
     const trust = trustOf(source);
     const id = opts.id ?? newHistoryId();
+    this.currentId = id;
     this.cancelled = false;
     this.silenceFrom = null;
     this.silenceMs = undefined;

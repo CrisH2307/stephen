@@ -151,7 +151,7 @@ describe('LatencyMonitor', () => {
 
 describe('new fields: closed lists, numbers only', () => {
   const base = { v: 1, id: 'h_a', ts: new Date(T0).toISOString(), trigger: 'ptt', route: 'model', tier: null, outcome: 'ok', followUp: false, turns: 1, stages: {} };
-  const KNOWN = new Set(['v', 'id', 'ts', 'trigger', 'route', 'tier', 'outcome', 'followUp', 'turns', 'stages', 'loopP99Ms', 'modelMs', 'toolMs', 'firstTokenMs', 'tailMs', 'silenceMs', 'asr', 'tts', 'start', 'reason', 'ignored', 'noWake', 'tools']);
+  const KNOWN = new Set(['v', 'id', 'ts', 'trigger', 'route', 'tier', 'outcome', 'followUp', 'turns', 'stages', 'loopP99Ms', 'modelMs', 'toolMs', 'firstTokenMs', 'tailMs', 'silenceMs', 'asr', 'tts', 'start', 'reason', 'ignored', 'noWake', 'cancelBy', 'tools']);
 
   it('each field is kept when valid', () => {
     const r = parseLatencyRecord({ ...base, silenceMs: 85.4, asr: 'whisper-small.en', tts: 'kokoro', start: 'cold', reason: 'question', ignored: 'cooldown', stages: { chime: 70 }, tools: [{ name: 'navigate', ms: 300 }] });
@@ -160,6 +160,10 @@ describe('new fields: closed lists, numbers only', () => {
 
   it.each(['empty', 'no_phrase', 'long_capture'] as const)('no_wake cause %s is kept', (cause) => {
     expect(parseLatencyRecord({ ...base, trigger: 'wake', route: null, outcome: 'no_wake', noWake: cause })?.noWake).toBe(cause);
+  });
+
+  it.each(['stop_phrase', 'wake_word', 'esc', 'ptt', 'app', 'ctrl_c'] as const)('cancelled cause %s is kept', (cause) => {
+    expect(parseLatencyRecord({ ...base, outcome: 'cancelled', cancelBy: cause })?.cancelBy).toBe(cause);
   });
 
   it('no free text enters a record: unknown keys dropped, unknown codes become other or are dropped, tools capped', () => {
@@ -174,6 +178,7 @@ describe('new fields: closed lists, numbers only', () => {
       start: secret,
       ignored: secret,
       noWake: secret,
+      cancelBy: secret,
       reason: secret,
       tier: secret,
       silenceMs: secret,
@@ -190,6 +195,7 @@ describe('new fields: closed lists, numbers only', () => {
     expect(rec.start).toBe('other');
     expect(rec.ignored).toBe('other');
     expect(rec.noWake).toBe('other');
+    expect(rec.cancelBy).toBe('other');
     expect(rec.reason).toBeUndefined();
     expect(rec.silenceMs).toBeUndefined();
     expect(rec.tools!.length).toBeLessThanOrEqual(MAX_LATENCY_TOOLS);
