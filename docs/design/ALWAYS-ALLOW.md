@@ -63,7 +63,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 
 | Rule | Always allow offered | Why |
 |---|---|---|
-| `high-risk-key` (Enter or Cmd+Enter in a text box) | yes | The Gemini case: sending a message you asked for |
+| `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form (below) | The Gemini case: sending a message you asked for |
 | `high-risk-click` | yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
@@ -82,6 +82,12 @@ payment, send money, and the same in the other languages) and splits `HIGH_RISK_
 "never"; a test pins every word to one group. A plain form submit (reason `form submit`, no word) is never
 rememberable. A step in a payment frame (`isPaymentFrame`) is never rememberable; today that check only refuses typing,
 so PR 1 adds it to the matcher.
+
+Enter into a form: Stephen sees the field that has focus, not the button Enter presses. A field labelled "Item name"
+can sit in a form whose submit button says "Delete", and the never words never see that button. So `high-risk-key` is
+rememberable only when Enter (or Cmd+Enter) goes into a message editor (`isMultilineEditor`: a textarea or an
+editable area) whose `inForm` is false. Enter in a single-line field, or in any field inside a form, asks every time.
+Task A checks that the Gemini box fits this rule.
 
 A decision can fire several rules. The gate skips the ask only when every `confirm` rule that fired has an `allow`
 row for this host and none of them is on the never list. If any fired rule has a `block` row, the step is refused
@@ -144,7 +150,8 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   come from Stephen and which from the browser. Output: a table in this note. No code.
 - PR 1 (Opus, safety code): a new `remembered` module in `src/safety`, a pure matcher (decision + rows to allow, block or ask), the
   never list, the `HIGH_RISK_WORDS` split, strict reader for `permissions.json`, the money words, and the payment frame check. Tests for every row of the
-  table, every never host kind, a label with two words ("Send money"), a form submit and a cross-host frame. Adds
+  table, every never host kind, a label with two words ("Send money"), a form submit, Enter in a field inside a form whose
+  submit button says "Delete" (asks), and a cross-host frame. Adds
   `permissions.json` to `docs/DATA-STORES.md` and the data CLI.
 - PR 2 (Opus): app.sock `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; protocol pair
   and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
