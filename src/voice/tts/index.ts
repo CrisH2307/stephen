@@ -6,7 +6,9 @@
  *     player missing), the SAME text is spoken with the next one, and the reason is logged once per session.
  *     Failures that won't fix themselves (bad key, no credits, missing voice) disable that provider for the
  *     rest of the session; network errors and timeouts are retried on the next reply.
- * Text is markdown-stripped and capped (stripForSpeech) before it reaches any provider.
+ * Text is markdown-stripped and capped (stripForSpeech) before it reaches any provider, then spoken one sentence at a
+ * time: sentence n+1 is made while sentence n plays, so the first audio starts after one sentence, not the whole reply.
+ * After a failure partway, the rest of the reply stays on the fallback voice.
  */
 import { join } from 'node:path';
 import { stripForSpeech, type SpeakHandle, type Speaker } from '../speech.js';
@@ -15,7 +17,7 @@ import { kokoroSpeakerId } from './config.js';
 import { ElevenLabsSpeaker } from './elevenlabs.js';
 import { findApiKey, type FoundKey, type KeyDeps, type KeyLookup } from './keys.js';
 import { isKokoroInstalled, KokoroSpeaker, type KokoroEngineFactory } from './kokoro.js';
-import { afplayPlayer, TtsFailure, type PlayFn, type TtsProvider } from './player.js';
+import { afplayPlayer, TtsFailure, type PlayFn, type PlayHandle, type TtsProvider } from './player.js';
 import { redactKey } from './redact.js';
 import { SayProvider } from './say.js';
 import type { TtsProviderName } from './types.js';
@@ -76,6 +78,16 @@ export interface TtsSpeaker extends Speaker {
   /** The provider that spoke the last finished reply (null before the first one). */
   readonly lastProvider: TtsProviderName | null;
 }
+
+/** One sentence on its way: `ready` is true once its audio is made, `failed` holds the provider's error or null. */
+interface Job {
+  handle: SpeakHandle;
+  open: () => void;
+  ready: Promise<boolean>;
+  failed: Promise<unknown>;
+}
+
+const sentences = (s: string): string[] => (s ? s.split(/(?<=[.!?…])\s+/) : []);
 
 /** Build the voice-output Speaker (see the file header). Cheap: nothing runs until the first speak()/plan(). */
 export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
@@ -175,7 +187,6 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
       return last;
     },
     // Rejects when the warm-up fails; the caller logs it. speak() does not depend on a warm-up.
-    // Rejects when the warm-up fails; the caller logs it. speak() does not depend on a warm-up.
     async warm() {
       const { plan, key } = await getPlan();
       const first = plan.providers.find((p) => !dead.has(p));
@@ -185,36 +196,77 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
       }
     },
     speak(text: string): SpeakHandle {
-      const clean = stripForSpeech(text);
+      const parts = sentences(stripForSpeech(text));
       let cancelled = false;
-      let current: SpeakHandle | null = null;
+      let cur: Job | null = null;
+      let ahead: Job | null = null;
       const done = (async () => {
-        if (!clean) return;
+        if (!parts.length) return;
         const { plan, key } = await getPlan();
         const order = plan.providers;
-        for (let i = 0; i < order.length; i++) {
-          const name = order[i]!;
-          if (dead.has(name)) continue;
+        const alive = (from: number) => order.findIndex((n, j) => j >= from && !dead.has(n));
+        const job = (name: TtsProviderName, line: string): Job => {
+          let open!: () => void;
+          const gate = new Promise<void>((r) => (open = r));
+          let made!: () => void;
+          const madeP = new Promise<void>((r) => (made = r));
+          // The audio waits here until the sentence before it has played, so making it overlaps that playback.
+          const held: PlayFn = (file, n) => {
+            made();
+            let player: PlayHandle | null = null;
+            let stopped = false;
+            return {
+              done: gate.then(() => {
+                if (stopped || cancelled) return;
+                player = play(file, n);
+                return player.done;
+              }),
+              cancel: () => {
+                stopped = true;
+                open();
+                player?.cancel();
+              },
+            };
+          };
+          const handle = provider(name, key).speak(line, held);
+          const failed = handle.done.then(() => null, (e: unknown) => e);
+          return { handle, open, failed, ready: Promise.race([madeP.then(() => true), failed.then(() => false)]) };
+        };
+        let p = alive(0);
+        let i = 0;
+        while (p >= 0 && i < parts.length && !cancelled) {
+          const name = order[p]!;
+          // `say` makes and plays in one step, so it gets the rest at once instead of a pause per sentence.
+          const n = name === 'say' ? parts.length - i : 1;
+          cur = ahead ?? job(name, parts.slice(i, i + n).join(' '));
+          ahead = null;
+          cur.open();
+          if (i + n < parts.length && (await cur.ready) && !cancelled) ahead = job(name, parts[i + n]!);
+          const e = await cur.failed;
           if (cancelled) return;
-          current = provider(name, key).speak(clean);
-          try {
-            await current.done;
-            if (!cancelled) last = name;
-            return;
-          } catch (e) {
-            if (cancelled) return;
+          if (e !== null) {
+            ahead?.handle.cancel();
+            ahead = null;
             const f = e instanceof TtsFailure ? e : new TtsFailure(name, 'engine', (e as Error).message);
             if (f.sticky) dead.add(name);
-            const next = order.slice(i + 1).find((p) => !dead.has(p));
+            p = alive(p + 1);
+            const next = order[p];
             logOnce(`fail:${name}:${f.reason}`, `Voice output: ${f.message} — ${next ? `using ${PROVIDER_LABEL[next]}` : 'reply not spoken'}.`);
+            continue;
           }
+          i += n;
+          if (i >= parts.length) last = name;
         }
-      })().catch((e: unknown) => logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`));
+      })().catch((e: unknown) => {
+        ahead?.handle.cancel();
+        logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`);
+      });
       return {
         done,
         cancel: () => {
           cancelled = true;
-          current?.cancel();
+          cur?.handle.cancel();
+          ahead?.handle.cancel();
         },
       };
     },

@@ -78,10 +78,10 @@ export class ElevenLabsSpeaker implements TtsProvider {
   readonly name = 'elevenlabs' as const;
   constructor(private readonly o: ElevenLabsOptions) {}
 
-  speak(text: string): SpeakHandle {
+  speak(text: string, play: PlayFn = this.o.play): SpeakHandle {
     const ac = new AbortController();
     const state: { cancelled: boolean; player: PlayHandle | null } = { cancelled: false, player: null };
-    const done = this.run(text, ac, state);
+    const done = this.run(text, ac, state, play);
     return {
       done,
       cancel: () => {
@@ -92,7 +92,7 @@ export class ElevenLabsSpeaker implements TtsProvider {
     };
   }
 
-  private async run(text: string, ac: AbortController, state: { cancelled: boolean; player: PlayHandle | null }): Promise<void> {
+  private async run(text: string, ac: AbortController, state: { cancelled: boolean; player: PlayHandle | null }, play: PlayFn): Promise<void> {
     const { key, voiceId, modelId, timeoutMs } = this.o;
     const base = (this.o.baseUrl ?? ELEVENLABS_BASE_URL).replace(/\/+$/, '');
     const url = `${base}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=${ELEVENLABS_OUTPUT_FORMAT}`;
@@ -127,7 +127,7 @@ export class ElevenLabsSpeaker implements TtsProvider {
     if (state.cancelled) return;
     if (audio.byteLength === 0) throw new TtsFailure('elevenlabs', 'http', 'ElevenLabs returned no audio');
     if (audio.byteLength > MAX_AUDIO_BYTES) throw new TtsFailure('elevenlabs', 'http', 'ElevenLabs sent too much audio — refused');
-    await playBuffer(audio, 'mp3', 'elevenlabs', this.o.play, state, this.o.tmpRoot);
+    await playBuffer(audio, 'mp3', 'elevenlabs', play, state, this.o.tmpRoot);
   }
 }
 

@@ -39,7 +39,8 @@ export class TtsFailure extends Error {
  */
 export interface TtsProvider {
   readonly name: TtsProviderName;
-  speak(text: string): SpeakHandle;
+  /** `play` overrides the provider's player for this call (the speaker uses it to hold a sentence's audio). */
+  speak(text: string, play?: PlayFn): SpeakHandle;
 }
 
 export interface PlayHandle {

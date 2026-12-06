@@ -10,7 +10,9 @@ import { parseServeArgs } from '../../../src/serve-args.js';
 import { buildServer, type ServerDeps } from '../../../src/server/index.js';
 import { ANNOUNCE_DESCRIPTION, ANNOUNCE_PRIVATE_REFUSAL, cleanAnnouncement, type AnnounceOptions, type ServerDepsWithVoice } from '../../../src/voice/announce.js';
 import type { SpeakHandle, Speaker } from '../../../src/voice/speech.js';
+import { createTts, parseTtsConfig } from '../../../src/voice/tts/index.js';
 import { SafetyGate } from '../../../src/safety/gate.js';
+import { FAKE_KEY, memoryVoice } from './helpers.js';
 import { deferred, FakeAudit, FakeConfirmer, FakeGate, FakeManager, makeEngine, textOf } from '../../server/fakes.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-announce-'));
@@ -96,6 +98,30 @@ describe('announce', () => {
     expect(res.isError).toBeFalsy();
     expect(textOf(res)).toBe('Said: "Playing Say So by Doja Cat". Go ahead.');
     expect(audit.entries).toMatchObject([{ tool: 'announce', args: { text: 'Playing Say So by Doja Cat' }, outcome: 'ok' }]);
+  });
+
+  it('with the real speaker, returns only after the last sentence was spoken', async () => {
+    const v = memoryVoice();
+    const speaker = createTts(parseTtsConfig({}), {
+      home: tmp,
+      findKey: async () => ({ found: { key: FAKE_KEY, source: 'keychain', where: 'k' }, notes: [] }),
+      fetch: v.fetch,
+      play: v.play,
+      log: () => {},
+      tmpRoot: tmp,
+    });
+    const { call } = await setup({ speaker });
+    let returned = false;
+    const p = call({ text: 'Here it is. Playing Say So by Doja Cat.' }).then((r) => {
+      returned = true;
+      return r;
+    });
+    await v.until('play:Here it is.');
+    v.finish('Here it is.');
+    await v.until('play:Playing Say So by Doja Cat.');
+    expect(returned).toBe(false);
+    v.finish('Playing Say So by Doja Cat.');
+    expect(textOf(await p)).toBe('Said: "Here it is. Playing Say So by Doja Cat.". Go ahead.');
   });
 
   it('gives up after the cap and stops the speech', async () => {
