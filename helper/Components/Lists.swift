@@ -19,15 +19,14 @@ struct GroupedList<Content: View>: View {
   }
 }
 
-/// #190: a list row's status word. Only Refused and Failed show; a plain row says nothing (Cris, 2026-12-06).
+/// Only Refused and Failed get a word: a word on every plain row would add noise.
 func listStatus(refused: Bool, failed: Bool) -> (word: String, kind: StatusKind)? {
   if refused { return ("Refused", .warn) }
   if failed { return ("Failed", .bad) }
   return nil
 }
 
-/// The text of a list row (#190): a small line (source and time), the title, then detail lines. Conversations, Jobs
-/// and Memory all draw their rows with it. Stored text, so every line is verbatim.
+/// Stored text, so every line is verbatim.
 struct ListRowText: View {
   @Environment(\.stephenTheme) var t
   var eyebrow: String? = nil

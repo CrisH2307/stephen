@@ -1,5 +1,5 @@
 // Stephen Helper: Conversations (UI-V4-IA-PLAN section 6.2, #548). Intro line, search and the All, Refused, Failed
-// chips, then the conversations under day headings, each one shared list row (#190): source and time, its name, and
+// chips, then the conversations under day headings, each one shared list row: source and time, its name, and
 // Refused or Failed when a turn was. A click opens it on Home, where its steps,
 // refusals and failures show. Search and the chips read a line's steps: stored ones (ADR-007), or for an older line,
 // history.list joined with audit.recent by time.
@@ -130,7 +130,7 @@ func relativeTimeText(_ date: Date, now: Date, calendar: Calendar = .current) ->
   return f.string(from: date)
 }
 
-/** #190: where a command came from, on its row. "" for an unknown source: never claim it was typed. */
+/** "" for an unknown source: never claim it was typed. */
 func conversationSourceWord(_ source: String) -> String {
   switch source {
   case "app": return "Typed"
@@ -142,12 +142,11 @@ func conversationSourceWord(_ source: String) -> String {
   }
 }
 
-/** #190: "Typed · 11:12 AM"; either part left out when unknown. */
 func conversationEyebrow(_ source: String, time: String) -> String {
   return [conversationSourceWord(source), time].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
-/** #190: Refused or Failed when any turn of the conversation was, the same test as the chips; nil for a plain one. */
+/** The same test as the Refused and Failed chips, so a row and its chip never disagree. */
 func conversationStatus(_ c: Conversation, audit: [AuditEntry], parse: (String) -> Date?) -> (word: String, kind: StatusKind)? {
   let lines = c.entries.flatMap { conversationLines(entry: $0, audit: audit, parse: parse) }
   return listStatus(refused: lines.contains { $0.status == .refused },
@@ -155,8 +154,7 @@ func conversationStatus(_ c: Conversation, audit: [AuditEntry], parse: (String) 
 }
 
 /**
- * #190: day headings, "Today", "Yesterday", then the date, in the order the items come (newest first). Items without
- * a date go under "Earlier".
+ * Keeps the order the items come in (newest first) rather than sorting, so the list order and the headings agree.
  */
 func dayGroups<T>(_ items: [T], date: (T) -> Date?, now: Date, calendar: Calendar = .current) -> [(title: String, items: [T])] {
   var groups: [(title: String, items: [T])] = []
@@ -306,7 +304,7 @@ struct ConversationsPage: View {
   }
 }
 
-/** #548, #190: one conversation as the shared list row: source and time, its name, Refused or Failed. The whole row is the button. */
+/** The whole row is the button. */
 struct ConversationRow: View {
   @Environment(\.stephenTheme) var t
   let name: String
