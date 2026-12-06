@@ -53,7 +53,10 @@ function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>;
     speak: true,
     status: () => undefined,
     ...assistantHooks(bridge),
-    onStart: (c) => started.push(c.id),
+    onStart: (c) => {
+      started.push(c.id);
+      trace.begin(c.id, c.source === 'voice-ptt' ? 'ptt' : c.source === 'voice-wake' ? 'wake' : c.source); // what src/voice/index.ts does
+    },
     onDone: (r) => {
       reports.push(r);
       trace.mark(r.id, 'done');
@@ -73,7 +76,7 @@ function setup(opts: { pattern: string; hits?: Record<number, KeywordHit['id']>;
     helper: bridge,
     latency: trace,
   });
-  return { listener, trace, reports, started, fake };
+  return { listener, trace, reports, started, fake, assistant };
 }
 
 const down = (f: FakeHelper) => () => f.emit({ type: 'ptt_down', at: Date.now() });
@@ -167,6 +170,18 @@ describe('command id from the trigger (plan A2)', () => {
       const t = setup({ pattern: '.'.repeat(60) + 's'.repeat(40) + '.'.repeat(200), hits: { 65: 'WAKE', 200: 'STOP' }, texts: ['hey stephen open youtube'], hold: true });
       await t.listener.run();
       expect(cancelled(t)?.notes).toMatchObject({ cancelBy: 'stop_phrase' });
+    });
+
+    it('a typed command cancelled from the app: app', async () => {
+      const t = setup({ pattern: '.'.repeat(120), texts: [], hold: true, gates: (f) => [[10, () => void t.listener.submit(() => t.assistant.command('open youtube', { source: 'app' }))], [40, () => void t.listener.cancel('app')]] });
+      await t.listener.run();
+      expect(cancelled(t)).toMatchObject({ trigger: 'app', notes: { cancelBy: 'app' } });
+    });
+
+    it('a typed command cancelled with Esc: esc', async () => {
+      const t = setup({ pattern: '.'.repeat(120), texts: [], hold: true, gates: (f) => [[10, () => void t.listener.submit(() => t.assistant.command('open youtube', { source: 'app' }))], [40, () => f.emit({ type: 'esc', at: Date.now() })]] });
+      await t.listener.run();
+      expect(cancelled(t)).toMatchObject({ trigger: 'app', notes: { cancelBy: 'esc' } });
     });
   });
 });
