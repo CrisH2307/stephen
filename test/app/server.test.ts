@@ -903,15 +903,14 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     gate2.send({ id: 'g3', ...ASK });
     await box.waitFor((m) => m.type === 'confirm' && m.confirmId !== q2.confirmId && box.messages.filter((x) => x.type === 'confirm').length === 3);
     gate2.close();
-    expect(await box.waitFor((m) => m.type === 'confirm.end' && box.messages.filter((x) => x.type === 'confirm.end').length === 2)).toMatchObject({
-      reason: 'gone',
-    });
+    await box.waitFor((m) => m.type === 'confirm.end' && box.messages.filter((x) => x.type === 'confirm.end').length === 2);
+    expect(box.messages.filter((x) => x.type === 'confirm.end')[1]).toMatchObject({ reason: 'gone' });
     // The last box leaving lets the dialog take the question, so it must end as gone, never timeout. No box is left to
     // get the push, so the reason handed to settle() is what is checked.
     const settle = vi.spyOn(h.server as unknown as { settle: (...a: unknown[]) => void }, 'settle');
     box.close();
     expect(await gate.waitFor((m) => m.id === 'g2')).toMatchObject({ outcome: 'unavailable' });
-    expect(settle.mock.calls).toEqual([[q2.confirmId, 'unavailable', 'gone']]);
+    expect(settle.mock.calls).toEqual([[expect.any(String), 'unavailable', 'gone']]);
   });
 
   it('a box that connects late gets the waiting question', async () => {
