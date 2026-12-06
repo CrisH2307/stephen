@@ -199,8 +199,8 @@ extension View {
     return self.font(TypeScale.eyebrow).foregroundColor(t.ink2)
   }
 
-  /// The pre-v4 label look (11 pt medium, upper case, tracked). Pinned on the two safety labels, the question card's
-  /// "Needs your OK" and the refusal / failure label, until a dev-lane review changes them (review of #246).
+  /// The pre-v4 label look (11 pt medium at Standard, upper case, tracked), kept on the two safety labels: the question
+  /// card's "Needs your OK" and the refusal / failure label (review of #246). It follows Text size (#632).
   func safetyLabelStyle(_ t: Theme) -> some View {
     return self.font(TypeScale.size(11, weight: .medium)).tracking(0.88).textCase(.uppercase).foregroundColor(t.ink2)
   }

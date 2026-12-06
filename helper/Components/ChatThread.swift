@@ -282,7 +282,7 @@ enum StepStatus: Equatable {
   }
 }
 
-/** Check = done, hand = refused, x mark = failed. Used by the action chain and by Conversations. */
+/** Check = done, hand = refused, x mark = failed. Used by the action chain. */
 struct StepMark: View {
   @Environment(\.stephenTheme) var t
   let status: StepStatus
