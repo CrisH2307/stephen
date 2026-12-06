@@ -16,6 +16,7 @@ import { isPidAlive } from '../../src/lib/process.js';
 import { defaultSelftestDeps, runSelftest, type SelftestReport } from '../../src/selftest/index.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
 import { writeFakeZen } from '../helpers/fake-zen.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI = join(ROOT, 'dist/cli.js');
@@ -96,7 +97,7 @@ describe('Stephen selftest (real Chromium)', () => {
     return b;
   };
 
-  it('selftest --browser chrome --json: all 16 checks pass over CDP in a temp agent profile', async () => {
+  it.skipIf(REAL_MAC_LOCKED)('selftest --browser chrome --json: all 16 checks pass over CDP in a temp agent profile', async () => {
     const r = await runCli(['selftest', '--browser', 'chrome', '--json'], { STEPHEN_HOME: home });
     const report = JSON.parse(r.stdout) as SelftestReport;
     expect(r.code, r.stdout + r.stderr).toBe(0);
@@ -113,7 +114,7 @@ describe('Stephen selftest (real Chromium)', () => {
     expectCleanHome();
   }, 180_000);
 
-  it('selftest --browser zen: the real Zen launch path (BiDi line on stderr → /session) passes all checks', async () => {
+  it.skipIf(REAL_MAC_LOCKED)('selftest --browser zen: the real Zen launch path (BiDi line on stderr → /session) passes all checks', async () => {
     const r = await runCli(['selftest', '--browser', 'zen'], { STEPHEN_HOME: home });
     expect(r.code, r.stdout + r.stderr).toBe(0);
     expect(r.stdout).toMatch(/^Zen \(WebDriver BiDi\) — .*\/zen$/m);

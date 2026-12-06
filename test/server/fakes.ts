@@ -429,7 +429,7 @@ export async function setup(opts: SetupOptions = {}) {
     confirmerFactory: () => confirmer,
     ...(opts.actionTimeoutMs !== undefined ? { actionTimeoutMs: opts.actionTimeoutMs } : {}),
     orphanWaitMs: opts.orphanWaitMs ?? 500, // fakes that hang forever must not stall the suite
-    // tab_focus reads the lock state through the desktop deps: never the real Mac's in a test.
+    // Lock checks (tab_focus, tab_open) read the desktop deps: never the real Mac's in a test.
     desktop: { platform: 'linux' },
     ...(opts.extraDeps ?? {}),
   } as ServerDeps;

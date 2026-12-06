@@ -264,7 +264,8 @@ which is not scheduled.
 ## Shared rules
 
 - **Locked screen.** `open_app`, `open_url` and `play_media` refuse with "Your Mac is locked". They also refuse when
-  the lock state **cannot be determined**, because the check fails closed.
+  the lock state **cannot be determined**, because the check fails closed. The browser tool `tab_open` refuses the
+  same way, so no new tab opens while the Mac is locked, scheduled jobs included (#651).
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision

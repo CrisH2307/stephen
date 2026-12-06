@@ -22,6 +22,7 @@ import { isProcessRunning, readDevToolsActivePort } from '../../src/drivers/maco
 import { isPidAlive } from '../../src/lib/process.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
 import { writeFakeZen } from '../helpers/fake-zen.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 // The owner's own Zen open on a dev Mac makes zen-launch rightly refuse (exit 2), so the no-Zen flow can't run then.
@@ -207,7 +208,7 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
     }
   }, 240_000);
 
-  it('a Zen opened normally (no Stephen access): zen-launch exits 2, serve says to reopen it with the app; nothing is quit or spawned', async () => {
+  it.skipIf(REAL_MAC_LOCKED)('a Zen opened normally (no Stephen access): zen-launch exits 2, serve says to reopen it with the app; nothing is quit or spawned', async () => {
     // Stop the Stephen-ready one from the previous test (test cleanup only — Stephen itself never kills Zen).
     try {
       execFileSync('pkill', ['-TERM', '-f', fakeZen], { stdio: 'ignore' });
