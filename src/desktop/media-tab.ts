@@ -7,9 +7,10 @@
  *    with a pending dialog, only https pages.
  *  - TabMediaControl.run: reads the player's Play/Pause button with the page engine (a gated read, like
  *    play_media's ensurePlaying), then acts through hub.action (gate check, identity / focus re-check, audit):
- *    play / pause / toggle click the player's own Play or Pause button when exactly one is found, else press the
- *    site's shortcut; next / previous press the shortcut, or click the Next / Previous button when focus is in a
- *    text field (where the key would type). The tab is not brought to the front.
+ *    play / pause click the player's own Play or Pause button when exactly one is found, and press nothing when
+ *    the state is unknown; toggle clicks it too, else presses the site's shortcut; next / previous press the
+ *    shortcut, or click the Next / Previous button when focus is in a text field (where the key would type). The
+ *    tab is not brought to the front.
  *
  * Keyboard shortcuts:
  *  - youtube.com: k = play/pause, Shift+N = next video, Shift+P = previous video (in a playlist). Source: Google's
@@ -159,6 +160,13 @@ export class TabMediaControl {
     if (action === 'play' && before.state === 'playing') {
       await this.hub.audit({ tool: TOOL, tab, args: { action, site, state: 'playing' }, outcome: 'ok', intent: clean(intent, 200) });
       return { done: true, tab, site, result: { content: [{ type: 'text', text: `${label} is already playing (tab ${tab}); nothing pressed.` }] } };
+    }
+
+    // play and pause act only on a known state: with no button to read, a toggle could do the opposite.
+    if ((action === 'play' || action === 'pause') && before.state === 'unknown') {
+      await this.hub.audit({ tool: TOOL, tab, args: { action, site, state: 'unknown' }, outcome: 'ok', intent: clean(intent, 200) });
+      const text = `Nothing pressed on ${label} (tab ${tab}): Stephen could not see the player's ${action === 'play' ? 'Play' : 'Pause'} button, so it does not know the state. Do not call again with toggle.`;
+      return { done: true, tab, site, result: { content: [{ type: 'text', text }] } };
     }
 
     // play/pause/toggle: the player's own button (whichever exists says the state); next/previous: the shortcut.

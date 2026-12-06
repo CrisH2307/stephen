@@ -31,5 +31,5 @@ When you add a check, change its row here.
 | Comments say only what the code cannot | Prose only | Reviewers ask for changes when a comment restates code. |
 | Cheapest model with a precise spec; hand over at 50% | Prose only | A team rule, not a code rule. |
 | A `Requirement:` and a `Verified how:` line in every brief and PR | Prose only | `docs/AGENT-LOOP.md`, "Requirement and verification". The reviewer's step 0. |
-| A PR under `helper/` waits for Cris's two-minute click check before merge (H2) | Prose only | Prose only for now. The PR template has the box. Nothing reads it. |
+| A PR under `helper/` lists the two-minute click check steps so Cris can test after merge (H2) | Prose only | The PR template has the box. Nothing reads it. |
 | A PR that waits on Cris merges only after his "ok", or is reported as "Decided for you" | Prose only | The `NEEDS_CRIS_REVIEW` title prefix marks it. |

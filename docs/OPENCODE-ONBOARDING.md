@@ -126,7 +126,7 @@ The review lane picks one. Each one is a single small PR to `qa`.
 
 | Task | Area | Risk |
 |---|---|---|
-| A. Replace the deprecated single-argument `.onChange(of:) { v in }` in `helper/` with the two-argument form. No behavior change. | SwiftUI | Low (needs Cris's two-minute Mac click check) |
+| A. Replace the deprecated single-argument `.onChange(of:) { v in }` in `helper/` with the two-argument form. No behavior change. | SwiftUI | Low (the PR lists the click steps; Cris runs them after merge) |
 | B. Test audit of one folder (for example `test/page/`): list duplicate or low-value tests and the code they keep alive. Report only, no deletes. | Tests | None |
 | C. Docs: check that every `docs/ADR-*.md` "Status" line matches what is merged on `qa`, and list the ones that are out of date. Report, then a docs PR if the review lane agrees. | Docs | None |
 
