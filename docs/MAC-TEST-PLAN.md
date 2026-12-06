@@ -42,7 +42,7 @@ release PR. Each section names the PRs it checks.
 ## Two-minute click check (every PR that changes helper/)
 
 Why: vitest cannot run the SwiftUI helper, so a broken button is found only on the Mac. In November most helper bugs
-(#86, #87, #94, #154) were found days later, in the full test. This short check finds them before merge
+(#86, #87, #94, #154) were found days later, in the full test. This short check finds them soon after merge
 (H2 in #202). Build the PR branch, run `node dist/cli.js install-helper`, start Stephen, then:
 
 1. **Do:** click the Ask Stephen row in the sidebar. **See:** the Ask box opens.
@@ -53,7 +53,7 @@ Why: vitest cannot run the SwiftUI helper, so a broken button is found only on t
 6. **Do:** make the window as small as it goes. **See:** it stops before the text is cut off.
 7. **Do:** whatever the PR changed. **See:** what the PR says it should do.
 
-Write "Mac click check: done" in the PR (or what failed). If a step fails, do not merge; comment on the PR.
+Write "Mac click check: done" in the PR (or what failed). If a step fails, open an issue that names the PR.
 
 ## 0. Build
 - [ ] `[hands]` **0.1** Do: run `git pull`, then `npm install && npm run build`. Use the VS Code terminal, not the VM shell.

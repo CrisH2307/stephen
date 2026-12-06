@@ -195,6 +195,62 @@ describe('media_control on a YouTube Music tab', () => {
   });
 });
 
+describe('media_control play and pause act only on a known state (R44)', () => {
+  const NO_TOGGLE = /Do not call again with toggle\./;
+
+  it.each([
+    ['play', YT],
+    ['play', YTM],
+    ['pause', YT],
+    ['pause', YTM],
+  ])('%s with no visible player button: presses nothing, answers as done, and says not to toggle (%s)', async (action, url) => {
+    const h = await withTabs([url]);
+    h.mac.players.Spotify = { running: true, state: 'playing' };
+    player(h, 'none', { toggleKey: MEDIA_KEYS[url === YT ? 'youtube' : 'youtube_music'].toggle });
+    const r = await h.call('media_control', { action, intent });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toBe(
+      `Nothing pressed on ${url === YT ? 'YouTube' : 'YouTube Music'} (tab z1): Stephen could not see the player's ${action === 'play' ? 'Play' : 'Pause'} button, so it does not know the state. Do not call again with toggle.`,
+    );
+    expect(textOf(r)).toMatch(NO_TOGGLE);
+    expect(keys(h)).toEqual([]);
+    expect(clicks(h)).toEqual([]);
+    expect(h.mac.mediaKeys).toEqual([]);
+    expect(osa(h)).toEqual([]);
+  });
+
+  it('play when it is already playing presses nothing (YouTube)', async () => {
+    const h = await withTabs([YT]);
+    player(h, 'playing', { toggleKey: 'k' });
+    expect(textOf(await h.call('media_control', { action: 'play', intent }))).toBe('YouTube is already playing (tab z1); nothing pressed.');
+    expect(keys(h)).toEqual([]);
+    expect(clicks(h)).toEqual([]);
+  });
+
+  it('pause when it is paused presses nothing (YouTube)', async () => {
+    const h = await withTabs([YT]);
+    player(h, 'paused', { toggleKey: 'k' });
+    await h.call('media_control', { action: 'pause', intent });
+    expect(keys(h)).toEqual([]);
+    expect(clicks(h)).toEqual([]);
+  });
+
+  it('play on a paused player clicks Play by ref; pause on a playing one clicks Pause by ref; no key either way', async () => {
+    const a = await withTabs([YT]);
+    const pa = player(a, 'paused', { toggleKey: 'k' });
+    expect(textOf(await a.call('media_control', { action: 'play', intent }))).toBe('Playing YouTube (tab z1).');
+    expect(pa.state).toBe('playing');
+    expect(clicks(a)).toEqual(['z1:e7']);
+    expect(keys(a)).toEqual([]);
+    const b = await withTabs([YT]);
+    const pb = player(b, 'playing', { toggleKey: 'k' });
+    expect(textOf(await b.call('media_control', { action: 'pause', intent }))).toBe('Paused YouTube (tab z1).');
+    expect(pb.state).toBe('paused');
+    expect(clicks(b)).toEqual(['z1:e7']);
+    expect(keys(b)).toEqual([]);
+  });
+});
+
 describe('media_control: which target', () => {
   it('YouTube Music wins over a YouTube tab (even the current one)', async () => {
     const h = await withTabs([YT, YTM]);

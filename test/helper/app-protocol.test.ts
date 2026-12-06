@@ -1298,6 +1298,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
   });
 
+  it('#649 D: the sidebar status row says Ready when Stephen is on and idle; Listening is only for the Ask box while it records', () => {
+    const fn = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(fn).toContain('listening ? ("Ready", .ok) : ("Microphone off", .warn)');
+    expect(fn).not.toContain('"Listening"');
+  });
+
   it('Settings (UI v4 step c, plan 6.5): 8 panes in 3 labelled groups, each a grouped Form, rare things in accordions', () => {
     const settings = read('SettingsPage.swift');
     expect(settings).toContain('case aboutYou, connected, privacy, routines, voice, model, appearance, about');

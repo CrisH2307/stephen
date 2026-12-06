@@ -4,8 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
-import { FakePage } from '../server/fakes.js';
-import { setupDesktop, textOf } from './fakes.js';
+import { element, FakePage } from '../server/fakes.js';
+import { setupDesktop, standardMac, textOf } from './fakes.js';
+import { youtubePlayer } from './youtube-player.js';
 
 const intent = 'the user asked for directions';
 const WATCH = 'https://www.youtube.com/watch?v=BxuY9FET9Y4';
@@ -142,7 +143,7 @@ describe('open_url reuses tabs', () => {
 });
 
 describe('play_media still reuses the YouTube tab and presses play', () => {
-  it('paused video in the reused tab → k pressed', async () => {
+  it('paused video in the reused tab → Play clicked, no key', async () => {
     const h = await attached();
     const yt = h.manager.addPage('z4', new FakePage('https://m.youtube.com/watch?v=OLDVIDEO123', 'old'));
     h.manager.connected.zen = false;
@@ -152,15 +153,17 @@ describe('play_media still reuses the YouTube tab and presses play', () => {
       if (q === 'play') return state.s === 'paused' ? [{ ref: `${tab}:e7`, role: 'button', name: 'Play (k)', context: '' }] : [];
       return [];
     });
-    h.engine.pressKey.mockImplementation(async (_p: Page, key: string) => {
-      if (key === 'k') state.s = 'playing';
+    h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }));
+    h.engine.click.mockImplementation(async (_p: Page, ref: string) => {
+      if (ref.endsWith(':e7')) state.s = 'playing';
     });
     const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent: 'play a song' });
     expect(r.isError, textOf(r)).toBeFalsy();
     expect(yt.gotoCalls.map((c) => c[0])).toEqual([WATCH]);
     expect(h.manager.opened.size).toBe(0);
     expect(state.s).toBe('playing');
-    expect(textOf(r)).toMatch(/Playing on YouTube in Zen \(it was paused, so Stephen pressed play\) — tab z4 \(your YouTube tab that was already open, no new tab\)/);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+    expect(textOf(r)).toMatch(/Playing on YouTube in Zen \(it was paused, so Stephen pressed play\), tab z4 \(your YouTube tab that was already open, no new tab\)/);
   });
 
   it('YouTube Music is its own site: a YouTube tab is not reused for it', async () => {
@@ -171,5 +174,36 @@ describe('play_media still reuses the YouTube tab and presses play', () => {
     expect(r.isError, textOf(r)).toBeFalsy();
     expect(yt.gotoCalls).toEqual([]);
     expect(h.manager.opened.size).toBe(1);
+  });
+});
+
+describe('play_media in a reused YouTube tab never toggles blind (R44)', () => {
+  async function reused(state: 'paused', opts: Parameters<typeof youtubePlayer>[2]) {
+    const mac = standardMac();
+    const deps = mac.deps.bind(mac);
+    mac.deps = () => ({ ...deps(), mediaTiming: { pollMs: 5, playerWaitMs: 60, resultsWaitMs: 60, confirmMs: 40 } });
+    const h = await setupDesktop({ mac });
+    h.manager.unreachable.delete('zen');
+    h.manager.addPage('z4', new FakePage('https://m.youtube.com/watch?v=OLDVIDEO123', 'old'));
+    h.manager.connected.zen = false;
+    const p = youtubePlayer(h, state, opts);
+    const r = await h.call('play_media', { query: 'One Call Away Charlie Puth', intent: 'play a song' });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    return { h, p, text: textOf(r) };
+  }
+
+  it('the video starts by itself before the click: nothing clicked, no key, result playing', async () => {
+    const { h, p, text } = await reused('paused', { autostart: 'playing' });
+    expect(p.state).toBe('playing');
+    expect(p.clicks).toBe(0);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+    expect(text).toMatch(/^Playing on YouTube in Zen, tab z4 \(your YouTube tab that was already open, no new tab\)\./);
+  });
+
+  it('it never starts: exactly 2 clicks and an honest reply', async () => {
+    const { h, p, text } = await reused('paused', { ignoreClicks: 99 });
+    expect(p.clicks).toBe(2);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+    expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing/);
   });
 });
