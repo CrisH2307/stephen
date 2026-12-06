@@ -10,7 +10,7 @@ import { Hub } from '../../src/server/hub.js';
 import type { ServerDeps } from '../../src/server/index.js';
 import { NoticeError } from '../../src/server/util.js';
 import { standardMac } from '../desktop/fakes.js';
-import { FakeAudit, FakeGate, FakeManager, FakePage, element, makeEngine, setup, textOf } from './fakes.js';
+import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf } from './fakes.js';
 
 const intent = 'open the message';
 const KINDS: Array<Record<string, unknown>> = [{}, { double: true }, { button: 'right' }, { button: 'middle' }, { double: true, button: 'right' }];
@@ -71,6 +71,37 @@ describe('click on a locked Mac (issue #650)', () => {
     mac.status.locked = true;
     expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
     expect(h.engine.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('a Mac that locks while a person approves (the MCP client can answer away from the Mac) is read again: refused', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return { ...allow(), confirmation: 'approved' };
+    };
+    const r = await h.call('click', { target: 'z1:e1', intent });
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(h.engine.click).not.toHaveBeenCalled();
+    expect(h.engine.settle).not.toHaveBeenCalled();
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', kind: 'click', outcome: 'denied', error: 'screen locked', confirmation: 'approved' });
+
+    mac.status.locked = false;
+    h.gate.decide = () => ({ ...allow(), confirmation: 'approved' });
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+    expect(h.engine.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('a click nobody had to approve reads the lock once, not twice', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    const reads = () => mac.calls.filter((c) => c.file === '/usr/bin/osascript').length;
+    await h.call('click', { target: 'z1:e1', intent });
+    const once = reads();
+    expect(once).toBeGreaterThan(0);
+    h.gate.decide = () => ({ ...allow(), confirmation: 'approved' });
+    await h.call('click', { target: 'z1:e1', intent });
+    expect(reads()).toBe(once * 3);
   });
 
   it('the check sits in hub.action, so a click from any other tool (play_media, media_control) is refused too', async () => {
