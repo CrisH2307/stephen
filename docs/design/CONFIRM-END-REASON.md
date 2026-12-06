@@ -85,7 +85,7 @@ close handlers pass `gone`. About five changed lines. `confirm.result` to the ga
 7. **Several Ask boxes.** Every box that showed the question gets the line. Fine: each one saw the card disappear.
 8. **The last Ask box leaves.** Then the question settles as `unavailable` and the gate falls back to the dialog, which
    may still run the step. That end must carry `gone`, never `timeout`. No box is left to get the push, so the test
-   checks the reason passed to `settle()` (or keeps a second box connected).
+   checks the reason passed to `settle()` when the only box leaves.
 9. **Two questions time out together.** Two identical lines appear, in whichever chat is open. Accepted: each line is
    true, and this is rare.
 
