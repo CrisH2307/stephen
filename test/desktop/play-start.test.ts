@@ -118,6 +118,32 @@ describe('play_media starts playback by clicking Play, never by a blind toggle',
   });
 });
 
+describe('play_media: a read that stopped early is said so, and nothing is pressed', () => {
+  it('every find stops early: no click, no key, one fixed sentence that says to try again', async () => {
+    const h = await attached();
+    youtubePlayer(h, 'paused');
+    h.engine.find.mockImplementation(async () => Object.assign([], { stoppedEarly: true as const }));
+    const text = textOf(await h.call('play_media', { query: 'One Call Away Charlie Puth', intent }));
+    expect(buttonClicks(h)).toEqual([]);
+    expect(h.engine.click).not.toHaveBeenCalled();
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+    expect(text).toMatch(/^Opened the video page on YouTube in Zen, but Stephen could not confirm it is playing \(Stephen could not read the player this time and pressed nothing, try playing again in a moment\), tab z1\./);
+  });
+
+  it('a normal page with no player button keeps the old wording', async () => {
+    const { text } = await play('none');
+    expect(text).toMatch(/\(Stephen could not read the player's state\)/);
+    expect(text).not.toMatch(/try playing again/);
+  });
+
+  it('one paused reading then the deadline: says it looked paused once, not that it could not read', async () => {
+    const { h, text } = await play('paused', { slowFirstReadMs: 30 }, { playerWaitMs: 10 });
+    expect(buttonClicks(h)).toEqual([]);
+    expect(text).toMatch(/\(the player looked paused once, so Stephen waited and pressed nothing\)/);
+    expect(text).not.toMatch(/could not read the player/);
+  });
+});
+
 describe('play_media replies: fixed words, in full', () => {
   const tail = `, tab z1.\n${ASK}\n${BLOCK}`;
 

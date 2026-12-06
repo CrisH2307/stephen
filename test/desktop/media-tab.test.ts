@@ -219,6 +219,31 @@ describe('media_control play and pause act only on a known state (R44)', () => {
     expect(osa(h)).toEqual([]);
   });
 
+  it.each(['play', 'pause'])('%s on a read that stopped early: one fixed sentence, try again, nothing pressed', async (action) => {
+    const h = await withTabs([YT]);
+    h.mac.players.Spotify = { running: true, state: 'playing' };
+    player(h, 'paused', { toggleKey: 'k' });
+    h.engine.find.mockImplementation(async () => Object.assign([], { stoppedEarly: true as const }));
+    const r = await h.call('media_control', { action, intent });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toBe('Nothing pressed on YouTube (tab z1): Stephen could not read the player this time. Try again in a moment.');
+    expect(keys(h)).toEqual([]);
+    expect(clicks(h)).toEqual([]);
+    expect(h.mac.mediaKeys).toEqual([]);
+    expect(osa(h)).toEqual([]);
+  });
+
+  it('a stopped-early pause read never says the player is paused, even when a Play button shows', async () => {
+    const h = await withTabs([YT]);
+    player(h, 'paused', { toggleKey: 'k' });
+    const find = h.engine.find.getMockImplementation() as (pg: Page, tab: string, q: string) => Promise<unknown[]>;
+    h.engine.find.mockImplementation(async (pg: Page, tab: string, q: string) => (q === 'pause' ? Object.assign([], { stoppedEarly: true as const }) : find(pg, tab, q)));
+    const r = await h.call('media_control', { action: 'pause', intent });
+    expect(textOf(r)).toMatch(/could not read the player this time/);
+    expect(textOf(r)).not.toMatch(/already paused/);
+    expect(clicks(h)).toEqual([]);
+  });
+
   it('play when it is already playing presses nothing (YouTube)', async () => {
     const h = await withTabs([YT]);
     player(h, 'playing', { toggleKey: 'k' });
