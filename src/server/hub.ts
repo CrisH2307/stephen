@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
+import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
@@ -660,6 +661,26 @@ export class Hub {
   /** gate.check (+ extra checks) → re-check → act (raced against dialogs, with timeout) → audit → result. */
   async action(spec: ActionSpec): Promise<CallToolResult> {
     const urlBefore = safeUrl(spec.page);
+    // A click can bring a background tab to the front or open a popup (#650): none on a locked Mac, and no question.
+    if (spec.kind === 'click') {
+      const locked = await lockRefusal(hubDesktopDeps(this));
+      if (locked) {
+        const { tool, tab, intent, element, auditArgs } = spec;
+        await this.audit({
+          tool,
+          browser: this.manager.browserOf(tab),
+          tab,
+          kind: 'click',
+          urlBefore,
+          ...(element ? { element: elementLabel(element) } : {}),
+          ...(auditArgs ? { args: auditArgs } : {}),
+          intent,
+          outcome: 'denied',
+          error: locked.error,
+        });
+        throw new NoticeError(locked.line);
+      }
+    }
     const g = await timed('gate.check', () => this.safety().gate.check(this.request(spec, urlBefore)));
     if (!g.allowed) throw this.denied(g, urlBefore);
     for (const extra of spec.extraChecks ?? []) {
