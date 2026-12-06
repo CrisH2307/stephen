@@ -20,6 +20,17 @@ let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
 check(activityResult(failedType).word == "Failed", "error is just failed")
 
+// A tool with no kind of its own reads in plain words; an unknown tool is "Did a step", never its name (#649 E).
+let filled = audit(#"{"tool":"fill_form","outcome":"ok","urlBefore":"https://forms.example.com/x"}"#)
+check(activityText(filled) == "Filled a form on forms.example.com", "fill_form text: \(activityText(filled))")
+check(activityText(audit(#"{"tool":"zz_new","outcome":"ok","urlBefore":"https://a.example/"}"#)) == "Did a step on a.example", "unknown tool")
+for tool in ["fill_form", "gmail_search", "gmail_read", "calendar_events", "canvas_due", "canvas_inbox", "canvas_announcements",
+             "notion_search", "notion_todos", "open_app", "open_url", "play_media", "media_control", "volume", "weather_now",
+             "screenshot", "snapshot", "find", "read_text", "tabs_list", "tab_focus", "wait_for", "history", "browser_connect", "zz_new"] {
+  let text = activityText(audit(#"{"tool":"\#(tool)","outcome":"ok"}"#))
+  check(!text.contains("_") && !text.isEmpty, "raw tool name in \(tool): \(text)")
+}
+
 // Results in words.
 check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "You allowed", "approved")
 check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "You said no", "declined")
