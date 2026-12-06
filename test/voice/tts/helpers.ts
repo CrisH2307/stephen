@@ -9,6 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ExecFn, ExecResult } from '../../../src/lib/keychain.js';
+import type { PlayFn } from '../../../src/voice/tts/player.js';
 
 export const FAKE_KEY = 'sk_fake0000000000000000000000000000000000000000beef';
 export const OTHER_FAKE_KEY = 'sk_fake1111111111111111111111111111111111111111cafe';
@@ -173,3 +174,41 @@ function tokenize(line: string): string[] {
 }
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * In-memory ElevenLabs and player for the sentence tests. Each mp3 carries its sentence, so `events` reads
+ * "make:One.", "play:One.", "end:One." in the order things happened. Playback lasts until `finish(text)`.
+ */
+export function memoryVoice(opts: { fail?: (text: string) => boolean } = {}) {
+  const events: string[] = [];
+  const playing = new Map<string, () => void>();
+  const fetch = (async (_url: unknown, init?: RequestInit) => {
+    const text = (JSON.parse(String(init?.body)) as { text: string }).text;
+    events.push(`make:${text}`);
+    if (opts.fail?.(text)) return new Response(JSON.stringify({ detail: { status: 'error', message: 'boom' } }), { status: 500 });
+    const body = new Uint8Array(Buffer.from(`ID3${text}`));
+    return new Response(body, { status: 200, headers: { 'content-length': String(body.byteLength) } });
+  }) as typeof globalThis.fetch;
+  const play: PlayFn = (file) => {
+    const text = readFileSync(file).subarray(3).toString();
+    events.push(`play:${text}`);
+    const done = new Promise<void>((r) => playing.set(text, r));
+    return {
+      done,
+      cancel: () => {
+        events.push(`cancel:${text}`);
+        playing.get(text)?.();
+      },
+    };
+  };
+  const finish = (text: string) => {
+    events.push(`end:${text}`);
+    playing.get(text)!();
+  };
+  /** Wait until `event` happened (a few seconds at most). */
+  const until = async (event: string) => {
+    for (let i = 0; i < 400 && !events.includes(event); i++) await sleep(5);
+    if (!events.includes(event)) throw new Error(`never saw ${event}; saw ${events.join(', ')}`);
+  };
+  return { events, fetch, play, finish, until };
+}
