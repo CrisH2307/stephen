@@ -63,7 +63,8 @@ close handlers pass `gone`. About five changed lines. `confirm.result` to the ga
 - On `confirm.end` with `reason == "timeout"`, and only when this client was shown that `confirmId` (it got the
   `confirm` push), add one `.info` bubble with the fixed text above. Any other reason, a missing reason, or an id this
   client never showed: remove the card only, as today.
-- The helper keeps the ids it was shown in a small set, cleared when the line is added or the card ends.
+- The helper keeps the ids it was shown in a small set, cleared when the line is added or the card ends, and on
+  disconnect, where `confirms` is already cleared (`helper/AppClient.swift` ~424).
 
 ## Safety review points
 
@@ -82,6 +83,11 @@ close handlers pass `gone`. About five changed lines. `confirm.result` to the ga
 6. **Nothing can approve.** The change touches only how a question ends in the UI. Allow stays a click. A timeout stays
    `declined`.
 7. **Several Ask boxes.** Every box that showed the question gets the line. Fine: each one saw the card disappear.
+8. **The last Ask box leaves.** Then the question settles as `unavailable` and the gate falls back to the dialog, which
+   may still run the step. That end must carry `gone`, never `timeout`. No box is left to get the push, so the test
+   checks the reason passed to `settle()` (or keeps a second box connected).
+9. **Two questions time out together.** Two identical lines appear, in whichever chat is open. Accepted: each line is
+   true, and this is rare.
 
 ## Files and paths
 
@@ -93,7 +99,8 @@ contract.
 ## Tests
 
 - `test/app/`: the timer settles with `confirm.end {reason:"timeout"}`; an answer with `answered`; the asker closing
-  with `gone`; the gate still gets `declined` on timeout.
+  with `gone`; the last Ask box leaving settles with `gone` and `unavailable`, never `timeout` (point 8); the gate still
+  gets `declined` on timeout.
 - `test/safety/`: a `declined` from the app confirmer does not fall through to the dialog (pins point 2).
 - `test/helper/`: a Swift logic check: `timeout` for a shown id adds exactly one `.info` bubble with the fixed text;
   `answered`, `gone`, no reason, or an unknown id add none.
