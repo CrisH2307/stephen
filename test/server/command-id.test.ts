@@ -207,7 +207,7 @@ async function realServer(h: ReturnType<typeof home>, opts: { commandFile?: bool
   manager.addPage('z1', new FakePage('https://example.com/page', 'Example'));
   const confirmer = new FakeConfirmer();
   const cmd = opts.commandFile ? h.cmd : undefined;
-  const deps: ServerDeps = {
+  const deps = {
     cfg,
     manager,
     engine: makeEngine(),
@@ -217,8 +217,10 @@ async function realServer(h: ReturnType<typeof home>, opts: { commandFile?: bool
     confirmerFactory: () => confirmer,
     orphanWaitMs: 200,
     toolLog: h.log,
+    // A click reads the lock state (#650): never the real Mac's in a test.
+    desktop: { platform: 'linux' },
     ...(cmd ? { commandFile: cmd } : {}),
-  };
+  } as ServerDeps;
   const client = new Client({ name: 't', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([buildServer(deps).connect(b), client.connect(a)]);

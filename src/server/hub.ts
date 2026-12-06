@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
+import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
@@ -660,13 +661,38 @@ export class Hub {
   /** gate.check (+ extra checks) → re-check → act (raced against dialogs, with timeout) → audit → result. */
   async action(spec: ActionSpec): Promise<CallToolResult> {
     const urlBefore = safeUrl(spec.page);
+    await this.refuseLockedClick(spec, urlBefore);
     const g = await timed('gate.check', () => this.safety().gate.check(this.request(spec, urlBefore)));
     if (!g.allowed) throw this.denied(g, urlBefore);
     for (const extra of spec.extraChecks ?? []) {
       const x = await this.safety().gate.check(extra);
       if (!x.allowed) throw this.denied(x, extra.pageUrl);
     }
+    // An approval can come from the MCP client, away from the Mac, after the Mac locked: read the lock again.
+    if (g.confirmation === 'approved') await this.refuseLockedClick(spec, urlBefore, g);
     return this.perform(spec, g, urlBefore);
+  }
+
+  /** A click can bring a background tab to the front or open a popup (#650): none on a locked Mac, and no question. */
+  private async refuseLockedClick(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
+    if (spec.kind !== 'click') return;
+    const locked = await lockRefusal(hubDesktopDeps(this));
+    if (!locked) return;
+    const { tool, tab, intent, element, auditArgs } = spec;
+    const base = g
+      ? this.auditBase(spec, g, urlBefore)
+      : {
+          tool,
+          browser: this.manager.browserOf(tab),
+          tab,
+          kind: spec.kind,
+          urlBefore,
+          ...(element ? { element: elementLabel(element) } : {}),
+          ...(auditArgs ? { args: auditArgs } : {}),
+          intent,
+        };
+    await this.audit({ ...base, outcome: 'denied', error: locked.error });
+    throw new NoticeError(locked.line);
   }
 
   /** Perform an already-approved action (used by action(), tab_open and handle_dialog). */
