@@ -7,7 +7,7 @@ import { buildNameList, correctNames, plainAppNames } from '../../src/voice/name
 
 // A tiny word list file, so CI (no /usr/share/dict/words) and the Mac load the same way.
 const dict = join(mkdtempSync(join(tmpdir(), 'stephen-names-')), 'words');
-writeFileSync(dict, ['garden', 'harbor', 'page', 'Okafer', 'canvas', 'weekend', 'station', 'school'].join('\n'));
+writeFileSync(dict, ['garden', 'harbor', 'page', 'Okafer', 'canvas', 'weekend', 'station', 'school', 'magnify', 'sticky', 'game'].join('\n'));
 
 // R49 fixture vocabulary: the stock /System/Applications names (macOS 27, file names) plus common third-party apps.
 const APPS = plainAppNames(
@@ -131,6 +131,12 @@ describe('correctNames', () => {
       'find my email from the bank',
       'open the app store',
       'open system settings',
+      // Independent review probes: inflected words one letter from a stock app name.
+      'make the text magnified',
+      'it magnifies the page',
+      'play with other gamers',
+      'i facetimed mom yesterday',
+      'the stickier the better',
     ])('never changes an ordinary command with app names: %s', (cmd) => {
       expect(correctNames(cmd, [...memory, ...APPS], dict)).toBe(cmd);
     });
