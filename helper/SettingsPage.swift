@@ -395,7 +395,7 @@ private struct ConnectedSettingsPane: View {
         if model.accounts.isEmpty { FormRow(model.accountsNotice ?? "No accounts listed yet") }
         ForEach(model.accounts, id: \.id) { a in
           let w = accountStateWord(a)
-          FormRow(a.name, detail: a.state == "connected" ? a.detail : a.hint) { StatusPill(w.word, kind: w.kind) }
+          FormRow(a.name, detail: a.state == "off" ? nil : (a.state == "connected" ? a.detail : a.hint)) { StatusPill(w.word, kind: w.kind) }
         }
         FormRow("Zen and Chrome", detail: "Stephen works in Zen (the one you have open) and Chrome. Zen needs to be opened with the Zen for Stephen app. A normal Zen window can't connect to Stephen.") {
           if zenWorking { StatusPill("Opening", kind: .warn) } else if let z = zen { StatusPill(z.isEmpty ? "Ready" : "Not ready", kind: z.isEmpty ? .ok : .warn) }
