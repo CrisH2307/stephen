@@ -20,6 +20,12 @@ let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
 check(activityResult(failedType).word == "Failed", "error is just failed")
 
+// A question that timed out leaves one fixed line, only for a question this window showed (#649 B).
+check(confirmEndLine(reason: "timeout", shown: true) == "No answer, so Stephen did not do it.", "timeout line")
+for (reason, shown) in [("answered", true), ("gone", true), (nil, true), ("timeout", false), ("other", true)] as [(String?, Bool)] {
+  check(confirmEndLine(reason: reason, shown: shown) == nil, "no line for \(reason ?? "nil") shown \(shown)")
+}
+
 // A tool with no kind of its own reads in plain words; an unknown tool is "Did a step", never its name (#649 E).
 let filled = audit(#"{"tool":"fill_form","outcome":"ok","urlBefore":"https://forms.example.com/x"}"#)
 check(activityText(filled) == "Filled a form on forms.example.com", "fill_form text: \(activityText(filled))")

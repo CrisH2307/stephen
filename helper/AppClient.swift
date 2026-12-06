@@ -296,6 +296,8 @@ final class AppModel: ObservableObject {
   /// Set only here and in AppConfirm.swift (the Allow / Deny code); a test checks no other file changes it. Not
   /// private(set) since the split: AppConfirm.swift's extension removes the answered question.
   @Published var confirms: [PendingConfirm] = []
+  /** Questions this window was shown, so a timeout line is only ever said about one of them. */
+  private var shownConfirms = Set<String>()
 
   let socketPath: String
   let log: (String) -> Void  // internal for AppConfirm.swift
@@ -422,6 +424,7 @@ final class AppModel: ObservableObject {
     pending = [:]
     awaitingReplies = []
     confirms = []
+    shownConfirms = []
     for (id, handler) in waiting { handler(AppMessage(localError: REQUEST_SEND_FAILED, id: id)) }
     if connection == .online { log("app.sock: disconnected") }
     goOffline(users.isEmpty ? "window closed" : "the connection to stephen listen closed")
@@ -504,9 +507,12 @@ final class AppModel: ObservableObject {
     case "confirm":
       if let id = msg.confirmId, !confirms.contains(where: { $0.id == id }) {
         confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? ""))
+        shownConfirms.insert(id)
       }
     case "confirm.end":
       confirms.removeAll { $0.id == msg.confirmId }
+      let shown = msg.confirmId.map { shownConfirms.remove($0) != nil } ?? false
+      if let line = confirmEndLine(reason: msg.reason, shown: shown) { addBubble(.info, line, detail: "") }
     default:
       break  // unknown types are ignored (protocol v1)
     }

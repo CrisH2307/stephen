@@ -316,6 +316,7 @@ describe('app.sock protocol v1 fixture', () => {
           break;
         case 'confirm.end':
           expect(typeof msg.confirmId).toBe('string');
+          if (msg.reason !== undefined) expect(['answered', 'timeout', 'gone']).toContain(msg.reason);
           break;
       }
     }
@@ -1296,6 +1297,17 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Not inside an accordion, and not hidden when the sidebar is collapsed (the waveform stays).
     expect(row).not.toMatch(/Accordion|DisclosureGroup/);
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
+  });
+
+  it('#649 B: the timeout line is only said about a question this window was shown, and the shown list empties on disconnect', () => {
+    const client = read('AppClient.swift');
+    const onConfirm = client.match(/case "confirm":([\s\S]*?)case "confirm\.end":/)?.[1] ?? '';
+    expect(onConfirm).toContain('shownConfirms.insert(id)');
+    const onEnd = client.match(/case "confirm\.end":([\s\S]*?)default:/)?.[1] ?? '';
+    expect(onEnd).toContain('let shown = msg.confirmId.map { shownConfirms.remove($0) != nil } ?? false');
+    expect(onEnd).toContain('confirmEndLine(reason: msg.reason, shown: shown)');
+    const onDrop = client.match(/confirms = \[\]\n([^\n]*)/)?.[1] ?? '';
+    expect(onDrop.trim()).toBe('shownConfirms = []');
   });
 
   it('#649 D: the sidebar status row says Ready when Stephen is on and idle; Listening is only for the Ask box while it records', () => {
