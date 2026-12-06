@@ -21,6 +21,7 @@
 //                     an assistant line (tool call), <ms> later a user line (tool result), a thinking and a text delta,
 //                     then the next round at once, or <ms> later the final assistant after the last round
 //   FAKE_CLAUDE_TOOL_ROUNDS=<n>  with FAKE_CLAUDE_STEPS: n tool rounds (default 1)
+//   FAKE_CLAUDE_REPLY_DELTA=<kind>  with FAKE_CLAUDE_STEPS: the delta kind after the last tool (default text_delta)
 //   FAKE_CLAUDE_INIT_MS  delay before answering initialize; FAKE_CLAUDE_REPLY  the reply text
 //   FAKE_CLAUDE_TRANSCRIPT_DIR  write <dir>/<session id>.jsonl at system/init, like Claude Code's transcript
 // Serve instance (docs/REVIEW-7.md R7-1): when the --mcp-config gives serve `--instance <id>`, the serve child takes
@@ -177,7 +178,7 @@ export async function runStream({ argv, at, mode, logTools }) {
         await step();
         out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${r}`, content: 'SECRET-TOOL-RESULT' }] }, session_id: sessionId });
         delta('thinking_delta', 'SECRET-THINKING');
-        delta('text_delta', 'SECRET-REPLY-TEXT');
+        delta(r === rounds ? (env.FAKE_CLAUDE_REPLY_DELTA ?? 'text_delta') : 'text_delta', 'SECRET-REPLY-TEXT');
         if (r === rounds) await step();
       }
     }

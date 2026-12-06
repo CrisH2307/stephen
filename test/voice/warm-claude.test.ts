@@ -161,6 +161,15 @@ describe('WarmClaude against the fake stream-json claude', () => {
     await p.kill();
   });
 
+  it('only a text delta starts the stream tail: thinking after the last tool gives no tail', async () => {
+    const t = setup({ FAKE_CLAUDE_STEPS: '20', FAKE_CLAUDE_REPLY_DELTA: 'thinking_delta' });
+    const p = new WarmClaude(t.o, undefined);
+    await p.ready();
+    const a = await p.turn('open youtube');
+    expect(a.kind === 'ok' && 'tailMs' in a.model!).toBe(false);
+    await p.kill();
+  });
+
   it('without tool lines or partial messages: all the time is model time, and there is no first token', async () => {
     const t = setup({ FAKE_CLAUDE_DURATION_MS: '40' });
     const p = new WarmClaude(t.o, undefined);
