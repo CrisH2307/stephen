@@ -53,13 +53,14 @@ describe('LatencyMonitor', () => {
     t.m.begin('h_m', 'ptt');
     t.clock.t += 900;
     t.m.mark('h_m', 'firstAudio');
-    t.m.end('h_m', 'ok', { route: 'model', turns: 3, model: { modelMs: 1800.4, toolMs: 620, firstTokenMs: 410 } });
+    t.m.end('h_m', 'ok', { route: 'model', turns: 3, model: { modelMs: 1800.4, toolMs: 620, firstTokenMs: 410, tailMs: 655.6 } });
     t.m.begin('h_n', 'ptt');
     t.m.end('h_n', 'ok', { route: 'model', model: { modelMs: -5, toolMs: Number.NaN, said: 'secret' } as never });
     const rows = t.lines().map((l) => JSON.parse(l));
-    expect(rows[0]).toMatchObject({ id: 'h_m', stages: { firstAudio: 900 }, modelMs: 1800, toolMs: 620, firstTokenMs: 410 });
+    expect(rows[0]).toMatchObject({ id: 'h_m', stages: { firstAudio: 900 }, modelMs: 1800, toolMs: 620, firstTokenMs: 410, tailMs: 656 });
     expect(Object.keys(rows[1]).sort()).toEqual(['followUp', 'id', 'loopP99Ms', 'outcome', 'route', 'stages', 'tier', 'trigger', 'ts', 'turns', 'v']);
     expect(parseLatencyRecord({ ...rows[0], firstTokenMs: 'soon' })).not.toHaveProperty('firstTokenMs');
+    expect(parseLatencyRecord({ ...rows[0], tailMs: 'the reply text' })).not.toHaveProperty('tailMs');
   });
 
   it('end() writes the model cost as a number, and drops a bad one', () => {
@@ -150,7 +151,7 @@ describe('LatencyMonitor', () => {
 
 describe('new fields: closed lists, numbers only', () => {
   const base = { v: 1, id: 'h_a', ts: new Date(T0).toISOString(), trigger: 'ptt', route: 'model', tier: null, outcome: 'ok', followUp: false, turns: 1, stages: {} };
-  const KNOWN = new Set(['v', 'id', 'ts', 'trigger', 'route', 'tier', 'outcome', 'followUp', 'turns', 'stages', 'loopP99Ms', 'modelMs', 'toolMs', 'firstTokenMs', 'silenceMs', 'asr', 'tts', 'start', 'reason', 'ignored', 'noWake', 'tools']);
+  const KNOWN = new Set(['v', 'id', 'ts', 'trigger', 'route', 'tier', 'outcome', 'followUp', 'turns', 'stages', 'loopP99Ms', 'modelMs', 'toolMs', 'firstTokenMs', 'tailMs', 'silenceMs', 'asr', 'tts', 'start', 'reason', 'ignored', 'noWake', 'tools']);
 
   it('each field is kept when valid', () => {
     const r = parseLatencyRecord({ ...base, silenceMs: 85.4, asr: 'whisper-small.en', tts: 'kokoro', start: 'cold', reason: 'question', ignored: 'cooldown', stages: { chime: 70 }, tools: [{ name: 'navigate', ms: 300 }] });

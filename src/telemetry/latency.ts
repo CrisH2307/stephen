@@ -68,6 +68,8 @@ export interface LatencyRecord {
   toolMs?: number;
   /** Model run only: prompt sent → first streamed token, ms. Only when Claude Code streams partial messages. */
   firstTokenMs?: number;
+  /** Model run only: last tool result → first text of the final reply, ms. Tool turns with partial messages only. */
+  tailMs?: number;
   /** Time from the owner's cancel to the spoken reply actually stopping, ms (Esc, "stephen stop", barge-in). */
   silenceMs?: number;
   /** Speech-to-text model that handled the command (a code word). */
@@ -108,7 +110,7 @@ export interface LatencyNote {
 }
 
 /** The model-run numbers of a record (LatencyRecord's optional fields). */
-export const LATENCY_MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs'] as const;
+export const LATENCY_MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs', 'tailMs'] as const;
 export type LatencyModelTimes = Partial<Record<(typeof LATENCY_MODEL_FIELDS)[number], number>>;
 
 /**
