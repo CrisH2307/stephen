@@ -316,6 +316,7 @@ describe('app.sock protocol v1 fixture', () => {
           break;
         case 'confirm.end':
           expect(typeof msg.confirmId).toBe('string');
+          if (msg.reason !== undefined) expect(['answered', 'timeout', 'gone']).toContain(msg.reason);
           break;
       }
     }
