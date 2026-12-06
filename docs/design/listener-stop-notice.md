@@ -1,7 +1,8 @@
 # Design note: say so when Stephen stops listening (#656, #659)
 
 Status: proposal, no code yet. Describes `qa` at `1086bf2` on 2026-12-06. Part of #656 and #659.
-The owner said yes to the design step only, on 2026-12-06: "if Stephen stops listening again, I must be told."
+The owner said yes to the design step only, on 2026-12-06. The requirement: if Stephen stops listening again, the
+person must be told.
 No code until the owner says yes to this note.
 
 ## The problem
@@ -109,6 +110,14 @@ The owner runs these. No step makes a sound. Agents never make Stephen speak.
   all call it. Words: Ready, Recording, Working, Speaking, Starting, Microphone off, Not listening.
   "Ready" replaces the menu bar's "Listening" (that closes #659). "Not listening" replaces "Idle", "Stopped" and
   "Stephen is not running".
+- Two words stay as they are: "Connecting" and "Offline". They mean a listener runs but this surface's own link to
+  it is not up (`listenerWord`, `helper/MainWindow.swift:79-80`). The function keeps them, per surface:
+
+  | A listener runs, and this surface's link is | Menu bar | Sidebar | Window | Ask box |
+  |---|---|---|---|---|
+  | connecting | the listener's own word (the menu bar has no such link) | "Connecting" | "Connecting to Stephen…" | "Connecting" |
+  | down | the listener's own word | "Offline" | "Can't reach Stephen" | "Offline" |
+
 - New: the helper looks by itself. Today the 2 s timer in `helper/main.swift` (the watchdog) only checks the
   permission and the key tap, and the link drop at `helper/Core.swift:948` only sets the menu word. The timer gains
   a call to `refresh()`. So does the link drop, in the wiring at `helper/main.swift:570`, because `Core.swift` cannot
@@ -177,7 +186,7 @@ code. Opus for safety code. The strong model checks every result and number.
 
 | PR | Task | Owned files | Test idea | Model, tag |
 |---|---|---|---|---|
-| 1 | One word list. The menu bar says "Ready" while waiting (#659). All three surfaces say "Not listening" when no listener runs. No new behaviour. | `helper/Core.swift`, `helper/main.swift` (`render` only), `helper/MainWindow.swift` (`listenerWord`), `helper/AppWindow.swift` (`title`), `test/helper/swift/`, `test/helper/app-protocol.test.ts`, `test/helper/plain-words.test.ts` | A table test of the pure function: every state gives one word, and the old words "Idle", "Stopped" and "Listening" are gone from the three surfaces. The test at `test/helper/app-protocol.test.ts:1301` moves to the new function. | Sonnet |
+| 1 | One word list. The menu bar says "Ready" while waiting (#659). All three surfaces say "Not listening" when no listener runs. No new behaviour. | `helper/Core.swift`, `helper/main.swift` (`render` only), `helper/MainWindow.swift` (`listenerWord`), `helper/AppWindow.swift` (`title`), `test/helper/swift/`, `test/helper/app-protocol.test.ts`, `test/helper/plain-words.test.ts` | A table test of the pure function: every state gives one word, the old words "Idle", "Stopped" and "Listening" are gone from the three surfaces, and a running listener with the link connecting or down still gives "Connecting" and "Offline" in the sidebar. The test at `test/helper/app-protocol.test.ts:1301` moves to the new function. | Sonnet |
 | 2 | The helper notices by itself and shows the notice. `refresh()` on the 2 s timer and on link drop. A pure rule: not listening and Stop not pressed gives the icon, the words beside it and the line. | `helper/StephenControl.swift`, `helper/main.swift` (watchdog, the link drop wiring, `render`, `menuWillOpen`), `test/helper/swift/` | A table test of the rule: stopped after Stop gives no notice, stopped with no Stop gives it, Stop is forgotten once a listener answers, starting under 60 s gives none, starting over 60 s gives it, gave up gives the gave-up line. Mac steps 2 to 6. | Sonnet |
 | 3 | The Ask box uses the word list: "Not listening" when no listener runs, "Offline" only when one runs and cannot be reached. The box is given the listener status where it is built (`helper/main.swift:617-621`). | `helper/AskBox.swift`, `helper/main.swift` (the Ask box setup only) | A source test like the one for `listenerWord`. Mac step 5. | Opus, `[DEV REVIEW]`, independent review, full suite |
 | 4 | Option 2: the marker, start at helper launch, and watch a listener from before a helper restart. Update ADR-018 and `LISTENER-RESTART.md` (its header still says "no code yet", and its Limits). | `helper/StephenControl.swift`, `helper/main.swift` (launch only), `docs/ADR-018-listener-supervision.md`, `docs/design/LISTENER-RESTART.md`, `test/helper/swift/` | A pure rule test: marker and no listener at launch gives start, no marker gives no start, Stop removes the marker. The 2 s rule: marker, silent app.sock, no child, no restart waiting and not given up gives a start; any one missing gives none. Mac steps 7 and 8. | Opus, `[DEV REVIEW]`, independent review |
