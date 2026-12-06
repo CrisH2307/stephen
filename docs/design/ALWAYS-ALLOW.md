@@ -95,7 +95,7 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
 
 - `confirm.answer` gets an optional `always: true`. The server honours it only when the answering socket is the
   window. It does not trust the gate's `rememberable` field: it runs the same pure never check (from
-  `src/safety/remembered.ts`; `src/app` may import safety code, never the other way) on the host and rules itself,
+  a new `remembered` module in `src/safety` (PR 1); `src/app` may import safety code, never the other way) on the host and rules itself,
   and writes nothing if any fails. Then it writes the rows and answers the gate `approved`.
 - A local process that fakes a `confirm.ask` can only make the window show a card; a row still needs the owner's
   click and passes the never check. A local process can already write files in `~/.stephen`, so that is the same
@@ -142,7 +142,7 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
 
 - Task A (Haiku, read-only): list every ask a person sees for "type into Gemini in Chrome and send", and say which
   come from Stephen and which from the browser. Output: a table in this note. No code.
-- PR 1 (Opus, safety code): `src/safety/remembered.ts`, a pure matcher (decision + rows to allow, block or ask), the
+- PR 1 (Opus, safety code): a new `remembered` module in `src/safety`, a pure matcher (decision + rows to allow, block or ask), the
   never list, the `HIGH_RISK_WORDS` split, strict reader for `permissions.json`, the money words, and the payment frame check. Tests for every row of the
   table, every never host kind, a label with two words ("Send money"), a form submit and a cross-host frame. Adds
   `permissions.json` to `docs/DATA-STORES.md` and the data CLI.
