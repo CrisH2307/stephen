@@ -45,6 +45,7 @@ import {
   type AppMessage,
   type AppRequest,
   type AppState,
+  type ConfirmEndReason,
   type ConfirmResult,
 } from './protocol.js';
 import type { AppSettings } from './settings.js';
@@ -302,9 +303,9 @@ export class AppServer {
       this.askBoxes.delete(sock);
       this.gates.delete(sock);
       for (const [confirmId, c] of this.confirms) {
-        if (c.asker === sock) this.settle(confirmId, null);
+        if (c.asker === sock) this.settle(confirmId, null, 'gone');
         // The last Ask box left: the gate shows the dialog instead.
-        else if (this.askBoxes.size === 0) this.settle(confirmId, 'unavailable');
+        else if (this.askBoxes.size === 0) this.settle(confirmId, 'unavailable', 'gone');
       }
     });
   }
@@ -351,7 +352,7 @@ export class AppServer {
         return;
       }
       this.send(sock, { id: req.id, type: 'ok' });
-      this.settle(req.confirmId, req.approve ? 'approved' : 'declined');
+      this.settle(req.confirmId, req.approve ? 'approved' : 'declined', 'answered');
       return;
     }
     if (req.type === 'chat.edit') {
@@ -568,20 +569,20 @@ export class AppServer {
     }
     const confirmId = randomUUID();
     const push: AppMessage = { type: 'confirm', confirmId, title: req.title, body: req.body };
-    const timer = setTimeout(() => this.settle(confirmId, 'declined'), req.timeoutMs);
+    const timer = setTimeout(() => this.settle(confirmId, 'declined', 'timeout'), req.timeoutMs);
     timer.unref?.();
     this.confirms.set(confirmId, { asker: sock, id: req.id, timer, push });
     for (const b of boxes) this.send(b, push);
   }
 
-  /** End a question: answer the asker (null = it left), and tell the Ask boxes it is gone. */
-  private settle(confirmId: string, outcome: ConfirmResult | null): void {
+  /** End a question: answer the asker (null = it left), and tell the Ask boxes it is gone and why. */
+  private settle(confirmId: string, outcome: ConfirmResult | null, reason: ConfirmEndReason): void {
     const c = this.confirms.get(confirmId);
     if (!c) return;
     this.confirms.delete(confirmId);
     clearTimeout(c.timer);
     if (outcome) this.send(c.asker, { id: c.id, type: 'confirm.result', outcome });
-    for (const b of this.askBoxes) this.send(b, { type: 'confirm.end', confirmId });
+    for (const b of this.askBoxes) this.send(b, { type: 'confirm.end', confirmId, reason });
   }
 
   private memoryChanged(): void {

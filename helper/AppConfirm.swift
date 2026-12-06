@@ -11,6 +11,14 @@ struct PendingConfirm: Identifiable, Equatable {
   let body: String
 }
 
+/**
+ * The one line left after a question ends, or nil. Only a timeout of a question this window showed: a timeout is settled
+ * as declined, so the step was not done. The text is fixed here, never taken from the wire.
+ */
+func confirmEndLine(reason: String?, shown: Bool) -> String? {
+  return shown && reason == "timeout" ? "No answer, so Stephen did not do it." : nil
+}
+
 extension AppModel {
   /** Allow / Deny for one question. It leaves the box at once; confirm.end (or an error: already gone) follows. */
   func answerConfirm(_ confirmId: String, approve: Bool) {

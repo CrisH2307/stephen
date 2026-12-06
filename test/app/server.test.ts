@@ -7,7 +7,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAppConfig } from '../../src/app/config.js';
 import { APP_MAX_LINE_BYTES } from '../../src/app/protocol.js';
 import {
@@ -873,7 +873,7 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     const confirmId = q.confirmId as string;
     expect(await box.request({ id: 'b1', type: 'confirm.answer', confirmId, approve: true })).toEqual({ id: 'b1', type: 'ok' });
     expect(await gate.waitFor((m) => m.id === 'g1')).toEqual({ id: 'g1', type: 'confirm.result', outcome: 'approved' });
-    expect(await box.waitFor((m) => m.type === 'confirm.end')).toEqual({ type: 'confirm.end', confirmId });
+    expect(await box.waitFor((m) => m.type === 'confirm.end')).toEqual({ type: 'confirm.end', confirmId, reason: 'answered' });
     // A second answer (replay) or another id answers nothing.
     expect(await box.request({ id: 'b2', type: 'confirm.answer', confirmId, approve: false })).toMatchObject({ id: 'b2', type: 'error' });
     expect(gate.messages.filter((m) => m.id === 'g1')).toHaveLength(1);
@@ -895,7 +895,7 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     const { h, box, gate } = await withBox();
     gate.send({ id: 'g1', ...ASK, timeoutMs: 1000 });
     expect(await gate.waitFor((m) => m.id === 'g1', 3000)).toMatchObject({ outcome: 'declined' });
-    await box.waitFor((m) => m.type === 'confirm.end');
+    expect(await box.waitFor((m) => m.type === 'confirm.end')).toMatchObject({ reason: 'timeout' });
 
     gate.send({ id: 'g2', ...ASK });
     const q2 = await box.waitFor((m) => m.type === 'confirm' && box.messages.filter((x) => x.type === 'confirm').length === 2);
@@ -904,8 +904,13 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     await box.waitFor((m) => m.type === 'confirm' && m.confirmId !== q2.confirmId && box.messages.filter((x) => x.type === 'confirm').length === 3);
     gate2.close();
     await box.waitFor((m) => m.type === 'confirm.end' && box.messages.filter((x) => x.type === 'confirm.end').length === 2);
+    expect(box.messages.filter((x) => x.type === 'confirm.end')[1]).toMatchObject({ reason: 'gone' });
+    // The last box leaving lets the dialog take the question, so it must end as gone, never timeout. No box is left to
+    // get the push, so the reason handed to settle() is what is checked.
+    const settle = vi.spyOn(h.server as unknown as { settle: (...a: unknown[]) => void }, 'settle');
     box.close();
     expect(await gate.waitFor((m) => m.id === 'g2')).toMatchObject({ outcome: 'unavailable' });
+    expect(settle.mock.calls).toEqual([[expect.any(String), 'unavailable', 'gone']]);
   });
 
   it('a box that connects late gets the waiting question', async () => {

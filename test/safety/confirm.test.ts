@@ -150,6 +150,11 @@ describe('DenyConfirmer / ChainConfirmer', () => {
     expect(a.prompts).toHaveLength(1);
     expect(c.prompts).toHaveLength(0);
   });
+  it('an Ask box timeout (declined) never falls through to the dialog, so its "did not do it" line is true', async () => {
+    const dialog = new FakeConfirmer('approved');
+    expect(await new ChainConfirmer([new FakeConfirmer('declined'), dialog]).confirm(P)).toBe('declined');
+    expect(dialog.prompts).toHaveLength(0);
+  });
   it('throwing confirmers are skipped as unavailable', async () => {
     const boom = new FakeConfirmer(async () => {
       throw new Error('x');
