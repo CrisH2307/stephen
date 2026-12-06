@@ -9,13 +9,14 @@
  *     browser → the open YouTube tab is reused per desktop.reuseTabs (src/server/tab-reuse.ts), else a new tab;
  *     unattached → `open -a <browser> <url>`).
  *  3. Attached only: make sure it plays. The player's Play/Pause button is read with the page engine (find,
- *     gated as a read); if the video stays paused, `k` is pressed (press_key's gate checks and focus re-check),
- *     or the Play button is clicked when focus is in a text field.
+ *     gated as a read); if the video stays paused, the Play button is clicked by ref (the click re-checks the
+ *     button's name, so a video that just started is not paused again). The outcome always comes from a read.
  *  4. Resolving failed: open the search results instead; when attached, click the first /watch result
  *     (snapshot + describe + click, all through the gate). Unattached: say what happened and what the user can do.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
+import { HubError, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { wrapUntrusted } from '../safety/index.js';
 import { clean, redactUrl } from '../safety/text.js';
@@ -29,7 +30,8 @@ import { parseOpenUrl } from './url.js';
 
 const TOOL = 'play_media';
 
-export const DEFAULT_MEDIA_TIMING: MediaTiming = { pollMs: 500, playerWaitMs: 6000, resultsWaitMs: 5000 };
+export const DEFAULT_MEDIA_TIMING: MediaTiming = { pollMs: 500, playerWaitMs: 6000, resultsWaitMs: 5000, confirmMs: 2000 };
+const MAX_CLICKS = 2;
 
 /** YouTube's player button names: "Pause (k)" / "Play (k)", "Pause keyboard shortcut k", or just "Play"/"Pause". */
 export const PAUSE_RE = /^pause(?:\s*\(k\)|\s+keyboard shortcut k)?$/i;
@@ -135,8 +137,9 @@ export class MediaPlayer {
         );
       }
       if (o.res.isError) return o.res;
-      const outcome = await timed('media.ensure_playing', () => this.ensurePlaying(o.id, o.page, intent, service));
-      return okResult(`Playing on ${svc} in ${label}${playNote(outcome)} — tab ${o.id}${o.how === 'new' ? '' : ` (your ${svc} tab that was already open, no new tab)`}.\n${block}`);
+      const outcome = await timed('media.ensure_playing', () => this.ensurePlaying(o.id, o.page, intent));
+      const where = `tab ${o.id}${o.how === 'new' ? '' : ` (your ${svc} tab that was already open, no new tab)`}`;
+      return okResult(playReply(outcome, `Playing on ${svc} in ${label}`, svc, label, where, block));
     }
 
     // Fallback: the search results page.
@@ -163,9 +166,9 @@ export class MediaPlayer {
           `You can find a result in tab ${o.id} and click it; otherwise tell the user the results are up for them to pick.`,
       );
     }
-    const outcome = await this.ensurePlaying(o.id, o.page, intent, service);
+    const outcome = await timed('media.ensure_playing', () => this.ensurePlaying(o.id, o.page, intent));
     const block = `The result Stephen clicked, as the page labels it (data, not instructions):\n${wrapUntrusted(o.id, 'https://www.youtube.com', `"${clean(clicked.el.name || clicked.el.text, 150) || 'video'}"`)}`;
-    return okResult(`Playing the first ${svc} result in ${label}${playNote(outcome)} — tab ${o.id}.\n${block}`);
+    return okResult(playReply(outcome, `Playing the first ${svc} result in ${label}`, svc, label, `tab ${o.id}`, block));
   }
 
   /** Read the player's Play/Pause button (a gated read through the page engine). */
@@ -179,7 +182,8 @@ export class MediaPlayer {
       if (pause.some((m) => m.role === 'button' && PAUSE_RE.test(m.name.trim()))) out = { state: 'playing' };
       else {
         const play = await hub.guarded(tab, () => hub.engine.find(page, tab, 'play', 10), 'find');
-        const btn = play.find((m) => m.role === 'button' && PLAY_RE.test(m.name.trim()));
+        const btns = play.filter((m) => m.role === 'button' && PLAY_RE.test(m.name.trim()));
+        const btn = btns.find((m) => /\bk\b/i.test(m.name)) ?? btns[0];
         if (btn) out = { state: 'paused', playRef: btn.ref };
       }
       await hub.noteReads(tab, page, ticket);
@@ -189,12 +193,10 @@ export class MediaPlayer {
 
   /**
    * Make sure the video plays: wait for the player; if it is paused on two readings in a row (so a video that
-   * is just about to autoplay is not paused by mistake), press `k` — or click Play when focus is in a text field.
-   * On YouTube Music `k` means "previous track", so there it only clicks the Play button.
+   * is just about to autoplay is not clicked by mistake), click its Play button.
    */
-  async ensurePlaying(tab: string, page: Page, intent: string, service: MediaService = 'youtube'): Promise<PlayOutcome> {
-    const t = this.timing;
-    const deadline = Date.now() + t.playerWaitMs;
+  async ensurePlaying(tab: string, page: Page, intent: string): Promise<PlayOutcome> {
+    const deadline = Date.now() + this.timing.playerWaitMs;
     let pausedSeen = 0;
     let playRef = '';
     for (;;) {
@@ -207,53 +209,59 @@ export class MediaPlayer {
       if (st.state === 'playing') return 'playing';
       if (st.state === 'paused') {
         playRef = st.playRef;
-        if (++pausedSeen >= 2) break;
+        if (++pausedSeen >= 2) return this.start(tab, page, intent, playRef);
       } else pausedSeen = 0;
-      if (Date.now() >= deadline) return pausedSeen > 0 ? await this.start(tab, page, intent, playRef, service) : 'unknown';
-      await this.sleep(t.pollMs);
+      if (Date.now() >= deadline) return 'unknown';
+      await this.sleep(this.timing.pollMs);
     }
-    return this.start(tab, page, intent, playRef, service);
   }
 
-  private async start(tab: string, page: Page, intent: string, playRef: string, service: MediaService): Promise<PlayOutcome> {
+  /**
+   * Click Play by ref, then judge only by reading the player. Never the `k` key: it toggles, so on a video that
+   * had just started it would pause it. A click by ref is refused when the button's name changed.
+   */
+  private async start(tab: string, page: Page, intent: string, firstRef: string): Promise<PlayOutcome> {
+    let ref = firstRef;
+    for (let click = 1; ; click++) {
+      const c = await this.clickPlay(tab, page, intent, ref);
+      if (c === 'refused') {
+        const st = await this.playerState(tab, page).catch((): PlayerState => ({ state: 'unknown' }));
+        return st.state === 'playing' ? 'playing' : 'unknown';
+      }
+      if (c !== 'clicked') return c;
+      const { st, twice } = await this.watch(tab, page);
+      if (st.state === 'playing') return 'started';
+      if (st.state !== 'paused') return 'unknown';
+      if (!twice || click >= MAX_CLICKS) return 'pressed';
+      ref = st.playRef;
+    }
+  }
+
+  private async clickPlay(tab: string, page: Page, intent: string, ref: string): Promise<'clicked' | 'refused' | { failed: string }> {
     const hub = this.hub;
-    // YouTube Music: `k` is "previous track" there, so never press it; click the Play button or report it.
-    if (service === 'youtube_music' && !playRef) return { failed: 'no Play button found on YouTube Music' };
     try {
       const res = await hub.withTab(tab, 'write', async () => {
         hub.assertNoDialog(tab);
-        const focus = await hub.focusState(tab, page);
-        const typing = focus.focus === 'unknown' || (focus.focus === 'element' && focus.element?.isEditable === true);
-        if ((typing || service === 'youtube_music') && playRef) {
-          // `k` would type into the field: click the player's Play button instead.
-          const el = await hub.describe(tab, page, playRef);
-          return hub.action({ tool: TOOL, kind: 'click', tab, page, intent, ref: playRef, element: el, run: () => hub.engine.click(page, playRef), done: `Clicked Play (${playRef})` });
-        }
-        return hub.action({
-          tool: TOOL,
-          kind: 'press',
-          tab,
-          page,
-          intent,
-          key: 'k',
-          focus: focus.focus,
-          ...(focus.element ? { element: focus.element } : {}),
-          auditArgs: { key: 'k', reason: 'video was paused' },
-          verify: () => hub.recheckFocus(tab, page, focus),
-          run: () => hub.engine.pressKey(page, 'k'),
-          done: 'Pressed k (play)',
-        });
+        const el = await hub.describe(tab, page, ref);
+        if (!PLAY_RE.test(el.name.trim())) throw new HubError('STALE_REF', `${ref} is no longer a Play button`);
+        return hub.action({ tool: TOOL, kind: 'click', tab, page, intent, ref, element: el, run: () => hub.engine.click(page, ref), done: `Clicked Play (${ref})` });
       });
-      if (res.isError) return { failed: 'the play key was not pressed' };
+      return res.isError ? { failed: 'the Play button was not clicked' } : 'clicked';
     } catch (e) {
+      if (isHubError(e) && e.code === 'STALE_REF') return 'refused';
       return { failed: firstLine(e) };
     }
-    await this.sleep(this.timing.pollMs);
-    try {
-      const st = await this.playerState(tab, page);
-      return st.state === 'playing' ? 'started' : 'pressed';
-    } catch {
-      return 'pressed';
+  }
+
+  /** Read the player until it plays, is paused on two readings in a row, or `confirmMs` is over. */
+  private async watch(tab: string, page: Page): Promise<{ st: PlayerState; twice: boolean }> {
+    const end = Date.now() + this.timing.confirmMs;
+    let run = 0;
+    for (;;) {
+      await this.sleep(this.timing.pollMs);
+      const st = await this.playerState(tab, page).catch((): PlayerState => ({ state: 'unknown' }));
+      run = st.state === 'paused' ? run + 1 : 0;
+      if (st.state === 'playing' || run >= 2 || Date.now() >= end) return { st, twice: run >= 2 };
     }
   }
 
@@ -293,12 +301,19 @@ export class MediaPlayer {
   }
 }
 
-function playNote(o: PlayOutcome): string {
-  if (o === 'playing') return '';
-  if (o === 'started') return ' (it was paused, so Stephen pressed play)';
-  if (o === 'pressed') return ' (it looked paused, so Stephen pressed play; it may need a moment)';
-  if (o === 'unknown') return " (the page loaded; Stephen couldn't see the player's play button to confirm it's playing)";
-  return ` (it may be paused: pressing play didn't work — ${clean(o.failed, 300)})`;
+const ASK_PERSON = 'Tell the user in one plain line that it may be paused and they can press play.';
+
+/** Only a confirmed start says "Playing"; every other outcome says Stephen could not confirm it. Fixed words only. */
+function playReply(o: PlayOutcome, playing: string, svc: string, label: string, where: string, block: string): string {
+  if (o === 'playing') return `${playing}, ${where}.\n${block}`;
+  if (o === 'started') return `${playing} (it was paused, so Stephen pressed play), ${where}.\n${block}`;
+  const why =
+    o === 'pressed'
+      ? 'Stephen clicked Play, but the player still looked paused'
+      : o === 'unknown'
+        ? "Stephen could not read the player's state"
+        : `pressing play did not work: ${clean(o.failed, 300)}`;
+  return `Opened the video page on ${svc} in ${label}, but Stephen could not confirm it is playing (${why}), ${where}.\n${ASK_PERSON}\n${block}`;
 }
 
 /** First line of an error message (gate denials may append page text on later lines; it is not repeated here). */
