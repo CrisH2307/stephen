@@ -36,8 +36,9 @@
  *  - `{id, type:"confirm.ask", title, body, timeoutMs}` (from the safety gate, src/safety/app-confirm.ts) →
  *    `{id, type:"confirm.result", outcome:"approved"|"declined"|"unavailable"}` once answered, timed out (declined)
  *    or when no Ask box is connected (unavailable, so the gate falls back to the dialog).
- *  - push `{type:"confirm", confirmId, title, body}` to Ask box clients only; push `{type:"confirm.end", confirmId}`
- *    when that question is gone (answered, timed out, or the asker left).
+ *  - push `{type:"confirm", confirmId, title, body}` to Ask box clients only; push `{type:"confirm.end", confirmId,
+ *    reason}` when that question is gone: reason "answered", "timeout" (settled as declined) or "gone" (the asker
+ *    left, or no Ask box is left). Optional: an older listener sends none (docs/design/CONFIRM-END-REASON.md).
  *  - `{id, type:"confirm.answer", confirmId, approve}` → `{id, type:"ok"}`, or an error when that exact id is not
  *    waiting. It answers only that one question, and never from the connection that asked.
  * Additive (Personal page, UI-PLAN v3.1 section 7, src/app/personal.ts), read-only: `{id, type:"personal.summary"}` →
@@ -225,6 +226,8 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
 export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking';
 export type ChatOutcome = 'ok' | 'error' | 'cancelled' | 'memory';
 export type ConfirmResult = 'approved' | 'declined' | 'unavailable';
+/** Why a waiting question ended: the Ask box shows its timed out line only for 'timeout'. */
+export type ConfirmEndReason = 'answered' | 'timeout' | 'gone';
 
 /** node → app: responses (with the request's id) and pushes (no id). */
 export type AppMessage =
@@ -251,7 +254,7 @@ export type AppMessage =
   | { id: string; type: 'memory.usage'; memory: UsageReport['memory'] }
   | { id?: string; type: 'error'; message: string }
   | { type: 'confirm'; confirmId: string; title: string; body: string }
-  | { type: 'confirm.end'; confirmId: string }
+  | { type: 'confirm.end'; confirmId: string; reason?: ConfirmEndReason }
   | { type: 'state'; state: AppState }
   | { type: 'replay'; on: boolean }
   | { type: 'resume'; armed: boolean }
