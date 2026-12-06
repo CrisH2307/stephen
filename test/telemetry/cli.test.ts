@@ -136,7 +136,7 @@ describe('buildReport', () => {
   it('rows for first audio and for the model run\'s own numbers, only where a record has them', () => {
     const rep = buildReport(
       [
-        rec(1, { speechEnd: 1000, replyReady: 3000, firstAudio: 3400, done: 5000 }, { modelMs: 1500, toolMs: 400, firstTokenMs: 300 }),
+        rec(1, { speechEnd: 1000, replyReady: 3000, firstAudio: 3400, done: 5000 }, { modelMs: 1500, toolMs: 400, firstTokenMs: 300, tailMs: 700 }),
         rec(2, { speechEnd: 1000, replyReady: 2000, firstAudio: 2600, done: 4000 }, { modelMs: 900, toolMs: 0 }),
         rec(3, { speechEnd: 1000, replyReady: 2000, done: 2000 }),
       ],
@@ -147,7 +147,10 @@ describe('buildReport', () => {
       model: { n: 2, p50: 900, p95: 1500 },
       tools: { n: 2, p50: 0, p95: 400 },
       'first token': { n: 1, p50: 300, p95: 300 },
+      'stream tail': { n: 1, p50: 700, p95: 700 },
     });
+    expect(Object.keys(rep.groups[0]!.spans).slice(-4)).toEqual(['model', 'tools', 'first token', 'stream tail']);
+    expect(formatReport(rep)).toMatch(/\n  stream tail\s+1\s+700 ms\s+700 ms\n/);
     expect(Object.keys(buildReport([rec(3, { speechEnd: 0, replyReady: 5 })], 7).groups[0]!.spans)).toEqual(['speech → reply']);
   });
 
