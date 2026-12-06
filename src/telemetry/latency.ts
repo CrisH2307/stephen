@@ -131,7 +131,6 @@ export const LATENCY_IGNORED = ['sound_playing', 'audio_unknown', 'cooldown', 'o
  * but not the wake phrase; long_capture = the capture ran to the longest command length (sound kept it open).
  */
 export const LATENCY_NO_WAKE = ['empty', 'no_phrase', 'long_capture', 'other'] as const;
-/** cancelled only: what cancelled it. */
 export const LATENCY_CANCEL_BY = ['stop_phrase', 'wake_word', 'esc', 'ptt', 'app', 'ctrl_c', 'other'] as const;
 /** The classifier's reason codes (src/voice/grammar/classify.ts, shadow mode). Only these are ever recorded. */
 export const LATENCY_REASONS = [
