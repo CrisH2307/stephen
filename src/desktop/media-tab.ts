@@ -140,9 +140,10 @@ export class TabMediaControl {
       const find = (q: string) => hub.guarded(tab, () => hub.engine.find(page, tab, q, 10), 'find');
       const pauseFound = await find('pause');
       const pauseRef = onlyButton(pauseFound, PAUSE_RE);
-      // A cut read may have missed the Pause button, so a visible Play button proves nothing.
+      // A cut read may have missed the Pause button, so a visible Play button proves nothing for play and pause.
+      // Toggle presses whichever button it finds, so it still looks.
       const cutPause = !pauseRef && pauseFound.stoppedEarly === true;
-      const playFound = pauseRef || cutPause ? undefined : await find('play');
+      const playFound = pauseRef || (cutPause && action !== 'toggle') ? undefined : await find('play');
       const playRef = playFound && onlyButton(playFound, PLAY_RE);
       const out: PlayerRead = { state: pauseRef ? 'playing' : playRef ? 'paused' : 'unknown', pauseRef, playRef };
       if (out.state === 'unknown' && (cutPause || playFound?.stoppedEarly)) out.cut = true;
