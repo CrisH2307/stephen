@@ -18,8 +18,8 @@
 //                     logged to the --tool-log of the --mcp-config, like the Stephen server
 //   FAKE_CLAUDE_DURATION_MS / FAKE_CLAUDE_API_MS  per message: wait this long, report it (api cumulative)
 //   FAKE_CLAUDE_STEPS=<ms>  per message, like a tool turn with --include-partial-messages: a stream_event (first token),
-//                     an assistant line (tool call), <ms> later a user line (tool result) and a thinking delta, then
-//                     a text delta and the final assistant: at once after an earlier tool round, <ms> later after the last
+//                     an assistant line (tool call), <ms> later a user line (tool result), a thinking and a text delta,
+//                     then the next round at once, or <ms> later the final assistant after the last round
 //   FAKE_CLAUDE_TOOL_ROUNDS=<n>  with FAKE_CLAUDE_STEPS: n tool rounds (default 1)
 //   FAKE_CLAUDE_INIT_MS  delay before answering initialize; FAKE_CLAUDE_REPLY  the reply text
 //   FAKE_CLAUDE_TRANSCRIPT_DIR  write <dir>/<session id>.jsonl at system/init, like Claude Code's transcript
@@ -177,8 +177,8 @@ export async function runStream({ argv, at, mode, logTools }) {
         await step();
         out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${r}`, content: 'SECRET-TOOL-RESULT' }] }, session_id: sessionId });
         delta('thinking_delta', 'SECRET-THINKING');
-        if (r === rounds) await step();
         delta('text_delta', 'SECRET-REPLY-TEXT');
+        if (r === rounds) await step();
       }
     }
     out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'working' }] }, session_id: sessionId });
