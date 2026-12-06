@@ -48,6 +48,35 @@ func activityHost(_ url: String) -> String {
   return activityClean(h, max: 80)
 }
 
+/** A tool's name in plain words. A tool not listed reads "Did a step" (in activityText), never its raw name. */
+func activityToolWords(_ tool: String) -> String? {
+  switch tool {
+  case "fill_form": return "Filled a form"
+  case "gmail_search": return "Searched your mail"
+  case "gmail_read": return "Read an email"
+  case "calendar_events": return "Checked your calendar"
+  case "canvas_due": return "Checked what is due"
+  case "canvas_inbox": return "Checked your Canvas inbox"
+  case "canvas_announcements": return "Checked Canvas announcements"
+  case "notion_search": return "Searched Notion"
+  case "notion_todos": return "Checked your Notion to-dos"
+  case "open_app": return "Opened an app"
+  case "open_url": return "Opened a page"
+  case "play_media": return "Played something"
+  case "media_control": return "Controlled the music"
+  case "volume": return "Changed the volume"
+  case "weather_now": return "Checked the weather"
+  case "screenshot": return "Took a screenshot"
+  case "snapshot", "find", "read_text": return "Read a page"
+  case "tabs_list": return "Looked at your tabs"
+  case "tab_focus": return "Switched tabs"
+  case "wait_for": return "Waited for the page"
+  case "history": return "Looked at history"
+  case "browser_connect": return "Connected a browser"
+  default: return nil
+  }
+}
+
 /** "Clicked button "Play" on youtube.com": the action in words, from kind and tool, with the host. */
 func activityText(_ a: AuditEntry) -> String {
   let el = a.element.isEmpty ? "" : " " + activityQuoted(a.element)
@@ -69,7 +98,7 @@ func activityText(_ a: AuditEntry) -> String {
   case "dialog": return "Answered a dialog" + on(before)
   case "evaluate": return "Ran a script" + on(before)
   case "read": return "Read a page" + on(before)
-  default: return "Used " + activityClean(a.tool, max: 40) + on(before.isEmpty ? after : before)
+  default: return (activityToolWords(a.tool) ?? "Did a step") + on(before.isEmpty ? after : before)
   }
 }
 
