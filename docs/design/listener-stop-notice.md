@@ -110,12 +110,13 @@ The owner runs these. No step makes a sound. Agents never make Stephen speak.
   "Ready" replaces the menu bar's "Listening" (that closes #659). "Not listening" replaces "Idle", "Stopped" and
   "Stephen is not running".
 - New: the helper looks by itself. Today the 2 s timer in `helper/main.swift` (the watchdog) only checks the
-  permission and the key tap, and the link drop at `helper/Core.swift:948` only sets the menu word. Both gain a call
-  to `refresh()`.
+  permission and the key tap, and the link drop at `helper/Core.swift:948` only sets the menu word. The timer gains
+  a call to `refresh()`. So does the link drop, in the wiring at `helper/main.swift:570`, because `Core.swift` cannot
+  reach `StephenControl`.
 - When no listener answers and the person did not press Stop: a different menu bar icon, and the words
   "Not listening" beside the icon in the menu bar itself. Today `render()` puts only "!" there for a problem
   (`helper/main.swift:465`). The tooltip, the VoiceOver label and the menu header say "Not listening. Press Start."
-  After a give-up they show the existing gave-up line instead.
+  After a give-up they show the gave-up line instead. Today only the menu item and the window show that line.
 - After Stop: the same word in the tooltip and header, and nothing beside the icon. "Stop was pressed" is forgotten
   as soon as any listener answers again, so a later stop that nobody asked for is announced.
 - A start that does not answer within 60 s counts as not listening and gets the same notice (case 10).
@@ -136,11 +137,14 @@ The owner runs these. No step makes a sound. Agents never make Stephen speak.
   and the next helper start tries once more with a fresh count.
 - When the helper starts and the marker is there, it starts the listener (case 5 after a login or an update). The
   microphone then comes on with no click. ADR-018 accepted that. The menu bar word shows it.
-- Close the limit in `LISTENER-RESTART.md` (case 6). No exit event exists for a listener from before a helper
-  restart, so the 2 s check from option 1 does the work: the marker is there, the pid in `listen.pid` no longer runs
-  `listen`, and app.sock is silent. That counts as one exit after a healthy run, and the restart rule takes over.
-- A Terminal listener that ends is still only announced (case 4). The helper cannot tell Ctrl-C from a crash there.
-  Starting a new listener would turn the microphone back on right after a person stopped it.
+- Close the limit in `LISTENER-RESTART.md` (case 6) with one rule on the 2 s check, and no pid. Today `refresh()`
+  deletes `listen.pid` when nothing answers and there is no child (`helper/StephenControl.swift:256`), so the pid
+  cannot be the record. The rule: the marker is there, nothing answers app.sock, the helper has no child and no
+  restart waiting, and it has not given up. Then it starts the listener. That start is a new child, so every exit
+  after it goes through the restart rule and its give-up count as today.
+- A Terminal listener that ends with no marker is still only announced (case 4). The helper cannot tell Ctrl-C from
+  a crash there. Starting a new listener would turn the microphone back on right after a person stopped it. With the
+  marker there (the person pressed Start in the app earlier and never pressed Stop), the rule above starts one.
 - Files: `helper/StephenControl.swift`, `helper/main.swift`, tests under `test/helper/`.
 - Safety path: none in the list, no protocol change. It makes the microphone come on with no click, so it still gets
   `[DEV REVIEW]`, Opus code and an independent review, like the kill step of #591 did.
@@ -174,9 +178,9 @@ code. Opus for safety code. The strong model checks every result and number.
 | PR | Task | Owned files | Test idea | Model, tag |
 |---|---|---|---|---|
 | 1 | One word list. The menu bar says "Ready" while waiting (#659). All three surfaces say "Not listening" when no listener runs. No new behaviour. | `helper/Core.swift`, `helper/main.swift` (`render` only), `helper/MainWindow.swift` (`listenerWord`), `helper/AppWindow.swift` (`title`), `test/helper/swift/`, `test/helper/app-protocol.test.ts`, `test/helper/plain-words.test.ts` | A table test of the pure function: every state gives one word, and the old words "Idle", "Stopped" and "Listening" are gone from the three surfaces. The test at `test/helper/app-protocol.test.ts:1301` moves to the new function. | Sonnet |
-| 2 | The helper notices by itself and shows the notice. `refresh()` on the 2 s timer and on link drop. A pure rule: not listening and Stop not pressed gives the icon, the words beside it and the line. | `helper/StephenControl.swift`, `helper/main.swift` (watchdog, `render`, `menuWillOpen`), `helper/Core.swift` (link drop only), `test/helper/swift/` | A table test of the rule: stopped after Stop gives no notice, stopped with no Stop gives it, Stop is forgotten once a listener answers, starting under 60 s gives none, starting over 60 s gives it, gave up gives the gave-up line. Mac steps 2 to 6. | Sonnet |
+| 2 | The helper notices by itself and shows the notice. `refresh()` on the 2 s timer and on link drop. A pure rule: not listening and Stop not pressed gives the icon, the words beside it and the line. | `helper/StephenControl.swift`, `helper/main.swift` (watchdog, the link drop wiring, `render`, `menuWillOpen`), `test/helper/swift/` | A table test of the rule: stopped after Stop gives no notice, stopped with no Stop gives it, Stop is forgotten once a listener answers, starting under 60 s gives none, starting over 60 s gives it, gave up gives the gave-up line. Mac steps 2 to 6. | Sonnet |
 | 3 | The Ask box uses the word list: "Not listening" when no listener runs, "Offline" only when one runs and cannot be reached. The box is given the listener status where it is built (`helper/main.swift:617-621`). | `helper/AskBox.swift`, `helper/main.swift` (the Ask box setup only) | A source test like the one for `listenerWord`. Mac step 5. | Opus, `[DEV REVIEW]`, independent review, full suite |
-| 4 | Option 2: the marker, start at helper launch, and watch a listener from before a helper restart. Update ADR-018 and `LISTENER-RESTART.md` (its header still says "no code yet", and its Limits). | `helper/StephenControl.swift`, `helper/main.swift` (launch only), `docs/ADR-018-listener-supervision.md`, `docs/design/LISTENER-RESTART.md`, `test/helper/swift/` | A pure rule test: marker and no listener at launch gives start, no marker gives no start, Stop removes the marker. The pid rule: marker, dead pid and silent app.sock gives one restart. Mac steps 7 and 8. | Opus, `[DEV REVIEW]`, independent review |
+| 4 | Option 2: the marker, start at helper launch, and watch a listener from before a helper restart. Update ADR-018 and `LISTENER-RESTART.md` (its header still says "no code yet", and its Limits). | `helper/StephenControl.swift`, `helper/main.swift` (launch only), `docs/ADR-018-listener-supervision.md`, `docs/design/LISTENER-RESTART.md`, `test/helper/swift/` | A pure rule test: marker and no listener at launch gives start, no marker gives no start, Stop removes the marker. The 2 s rule: marker, silent app.sock, no child, no restart waiting and not given up gives a start; any one missing gives none. Mac steps 7 and 8. | Opus, `[DEV REVIEW]`, independent review |
 | 5 | Option 3: the notification, after a one-hour Mac test picks the way to send it. | one new helper file, `helper/StephenControl.swift` | A pure test of when a notification is due: once per stop, never after Stop or Quit, never with a sound. | Sonnet |
 
 All five touch `helper/main.swift` or `helper/StephenControl.swift`, so they run one after the other, in this
@@ -198,7 +202,8 @@ Stephen shows updates the Reliability row in `docs/design/REQUIREMENTS.md` and l
 1. Use the words "Ready" while Stephen waits and "Not listening" when it cannot hear, everywhere, with
    "Not listening" shown beside the menu bar icon? Recommended: yes.
 2. After you press Stop yourself, should the menu bar stay calm, with no words beside the icon? Recommended: yes.
-3. When a listener started in Terminal ends, should Stephen only tell you and not start a new one by itself?
+3. When a listener started in Terminal ends, and you never pressed Start in the app, should Stephen only tell you
+   and not start a new one by itself?
    Recommended: yes. Stephen cannot tell Ctrl-C from a crash there, and the microphone would come back on unasked.
 4. After a login, an update or a crash, should Stephen start listening again by itself if it was on before? You
    said yes to this on 2026-11-30 and it was never built. Recommended: yes, as PR 4.
