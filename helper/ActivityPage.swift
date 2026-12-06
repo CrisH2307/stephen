@@ -48,7 +48,7 @@ func activityHost(_ url: String) -> String {
   return activityClean(h, max: 80)
 }
 
-/** A tool's name in plain words. A tool not listed reads "Did a step" (in activityText), never its raw name. */
+/** Plain words for a tool with no kind of its own; nil means activityText says "Did a step". */
 func activityToolWords(_ tool: String) -> String? {
   switch tool {
   case "fill_form": return "Filled a form"
@@ -63,7 +63,9 @@ func activityToolWords(_ tool: String) -> String? {
   case "open_app": return "Opened an app"
   case "open_url": return "Opened a page"
   case "play_media": return "Played something"
-  case "media_control": return "Controlled the music"
+  case "media_control": return "Controlled playback"
+  case "memory": return "Changed your memory"
+  case "edit_resend": return "Sent an edited request"
   case "volume": return "Changed the volume"
   case "weather_now": return "Checked the weather"
   case "screenshot": return "Took a screenshot"
@@ -71,7 +73,6 @@ func activityToolWords(_ tool: String) -> String? {
   case "tabs_list": return "Looked at your tabs"
   case "tab_focus": return "Switched tabs"
   case "wait_for": return "Waited for the page"
-  case "history": return "Looked at history"
   case "browser_connect": return "Connected a browser"
   default: return nil
   }
