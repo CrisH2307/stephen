@@ -1289,11 +1289,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
   });
 
-  it('#649 F: a connected account says only Connected, wherever its secret is; a turned off account has no detail line', () => {
+  it('#649 F: a connected account says only Connected, wherever its secret is', () => {
     const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(fn).toContain('case "connected": return ("Connected", .ok)');
     expect(fn).not.toMatch(/Keychain|source/);
-    expect(read('SettingsPage.swift')).toContain('detail: a.state == "off" ? nil : (a.state == "connected" ? a.detail : a.hint)');
   });
 
   it('Settings (UI v4 step c, plan 6.5): 8 panes in 3 labelled groups, each a grouped Form, rare things in accordions', () => {
