@@ -663,7 +663,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'click',
     'action',
     'Click',
-    'Clicks the element with this ref (a real mouse click, scrolled into view). Returns one line: what was clicked and the page title/URL afterwards. High-impact clicks (send, submit, pay, delete, post, share, authorize…) or anything on a sensitive site may pause for the user to approve; if they decline, do not retry or work around it. If the page navigates, earlier refs become stale. OBSCURED means something covers the element (e.g. a cookie banner): close it first.',
+    'Clicks the element with this ref (a real mouse click, scrolled into view). Returns one line: what was clicked and the page title/URL afterwards. High-impact clicks (send, submit, pay, delete, post, share, authorize…) or anything on a sensitive site may pause for the user to approve; if they decline, do not retry or work around it. If the page navigates, earlier refs become stale. OBSCURED means something covers the element (e.g. a cookie banner): close it first. Refused while the Mac is locked.',
     {
       target: refArg,
       intent: intentArg,
