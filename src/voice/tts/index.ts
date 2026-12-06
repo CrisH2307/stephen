@@ -254,8 +254,8 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
             logOnce(`fail:${name}:${f.reason}`, `Voice output: ${f.message} — ${next ? `using ${PROVIDER_LABEL[next]}` : 'reply not spoken'}.`);
             continue;
           }
-          last = name;
           i += n;
+          if (i >= parts.length) last = name;
         }
       })().catch((e: unknown) => logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`));
       return {
