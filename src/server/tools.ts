@@ -299,7 +299,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'Opens a page in Zen or Chrome (default: the configured default browser), optionally loading a URL (https:// is added if missing). ' +
       'If a tab already shows that page, Stephen switches to it (no reload); if a tab is already on that site (Gmail, Google Maps, Notion, Canvas…), the page loads in that tab instead of piling up a new one. ' +
       'Pass new_tab: true only when the user explicitly asks for a new tab. Returns the tab id and the loaded page title/URL. ' +
-      'Navigating to sensitive sites (banking, account security…) may ask the user first; blocked sites are refused.',
+      'Navigating to sensitive sites (banking, account security…) may ask the user first; blocked sites are refused. Refused while the Mac is locked.',
     {
       browser: browserArg.optional().describe('Which browser; defaults to the configured default browser.'),
       url: z.string().optional().describe('URL to load, e.g. "gmail.com" or "https://calendar.google.com".'),
@@ -311,6 +311,12 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     async ({ browser: b, url, new_tab, intent, include_snapshot }) => {
       const browser: BrowserName = b ?? cfg.defaultBrowser;
       const target = url ? normalizeUrl(url) : undefined;
+      // A new page can autoplay while nobody is there (issue #651): no tab opens on a locked Mac, jobs included.
+      const locked = await lockRefusal(hubDesktopDeps(hub));
+      if (locked) {
+        await hub.audit({ tool: 'tab_open', browser, args: target ? { url: target } : undefined, outcome: 'denied', error: locked.error, intent });
+        throw new NoticeError(locked.line);
+      }
       const req: ActionRequest = {
         kind: 'tab_open',
         tool: 'tab_open',
