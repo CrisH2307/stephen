@@ -92,7 +92,8 @@ describe('#656 the helper looks by itself', () => {
   });
 
   it('the words beside the icon come from the notice, and the gave-up line is not shown twice', () => {
-    expect(main).toContain('button.title = look.notice != nil ? WORD_NOT_LISTENING : problem != nil || !granted ? "!" : ""');
+    // A problem or a missing permission is the line shown, so the mark beside the icon stays its "!".
+    expect(main).toContain('button.title = problem != nil || !granted ? "!" : look.notice != nil ? WORD_NOT_LISTENING : ""');
     expect(main).toContain('gaveUpItem.isHidden = !control.gaveUp || header.title.hasSuffix(LISTEN_GAVE_UP)');
   });
 });

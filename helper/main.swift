@@ -471,7 +471,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
       button.image = image
       button.imagePosition = .imageLeading
       button.contentTintColor = state == .recording ? .systemRed : nil
-      button.title = look.notice != nil ? WORD_NOT_LISTENING : problem != nil || !granted ? "!" : ""
+      button.title = problem != nil || !granted ? "!" : look.notice != nil ? WORD_NOT_LISTENING : ""
       button.toolTip = line
       button.setAccessibilityLabel("Stephen, \(status == look.word ? status.lowercased() : status)")
     }
