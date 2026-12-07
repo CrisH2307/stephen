@@ -348,5 +348,22 @@ MainActor.assumeIsolated {
   check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
 }
 
+// #656: what the menu bar shows when the helper looks by itself.
+func look(_ state: UIState, _ l: ListenerStatus, stop: Bool = false, gaveUp: Bool = false, starting: Double = 0) -> String {
+  let m = menuLook(state: state, listener: l, stopPressed: stop, gaveUp: gaveUp, startingFor: starting)
+  return "\(m.symbol) | \(m.word) | \(m.notice ?? "-")"
+}
+let NOTICE = "ear.trianglebadge.exclamationmark | Not listening | Not listening. Press Start."
+check(look(.idle, .stopped) == NOTICE, "stopped with no Stop: the notice: \(look(.idle, .stopped))")
+check(look(.idle, .stopped, stop: true) == "circle | Not listening | -", "stopped after Stop: calm")
+check(look(.idle, .starting, starting: 59) == "circle | Starting | -", "starting under 60 s: no notice")
+check(look(.idle, .starting, starting: 60) == NOTICE, "starting 60 s: the notice")
+check(look(.idle, .stopped, gaveUp: true) == "ear.trianglebadge.exclamationmark | Not listening | \(LISTEN_GAVE_UP)", "gave up: the gave-up line")
+check(look(.idle, .running(fromApp: false)) == "ear | Ready | -", "link drop while a listener answers: Ready")
+check(look(.working, .stopped) == "hourglass | Working | -", "a listener that talks to the helper is there")
+check(stopStands(stopped: 42, answering: 42) == 42, "the stopped listener still answering keeps Stop")
+check(stopStands(stopped: 42, answering: 43) == nil, "another listener forgets Stop")
+check(stopStands(stopped: 0, answering: 43) == nil, "Stop of a waiting restart is forgotten too")
+
 if failed > 0 { exit(1) }
 print("ok")
