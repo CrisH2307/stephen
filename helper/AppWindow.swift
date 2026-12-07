@@ -56,7 +56,7 @@ struct OfflineView: View {
   /// True words for each listener state: "not running" only when it is stopped.
   private var title: String {
     switch control.listener {
-    case .stopped: return "Stephen is not running"
+    case .stopped: return WORD_NOT_LISTENING
     case .starting: return "Stephen is starting…"
     case .running: return "Can't reach Stephen"
     }

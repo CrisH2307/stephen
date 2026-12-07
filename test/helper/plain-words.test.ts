@@ -46,3 +46,37 @@ describe('#584 AppClient connection failures', () => {
     expect(client).not.toMatch(/"timed out"|"not connected"/);
   });
 });
+
+describe('#659 one word list for the listener state', () => {
+  const core = read('Core.swift');
+  const labelFn = core.match(/enum UIState[\s\S]*?var label: String \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+  const stateWords = Object.fromEntries([...labelFn.matchAll(/case \.(\w+): return (\w+|"[^"]+")/g)].map((m) => [m[1], m[2]]));
+  const words = Object.fromEntries([...core.matchAll(/^let (WORD_\w+) = "([^"]+)"$/gm)].map((m) => [m[1], m[2]]));
+  const resolve = (v: string) => (v.startsWith('"') ? v.slice(1, -1) : words[v]);
+
+  it('every menu bar state gives one word', () => {
+    const table = Object.fromEntries(Object.entries(stateWords).map(([k, v]) => [k, resolve(String(v))]));
+    expect(table).toEqual({ idle: 'Not listening', listening: 'Ready', recording: 'Recording', working: 'Working', speaking: 'Speaking' });
+  });
+
+  it('the sidebar and the window use the same word when no listener runs', () => {
+    const side = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(side).toContain('case (_, .stopped): return (WORD_NOT_LISTENING, .idle)');
+    expect(side).toContain('listening ? (WORD_READY, .ok)');
+    expect(read('AppWindow.swift')).toContain('case .stopped: return WORD_NOT_LISTENING');
+  });
+
+  it('a running listener with a connecting or down link still says Connecting and Offline', () => {
+    const side = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(side).toContain('case (.connecting, .running): return ("Connecting", .warn)');
+    expect(side).toContain('case (.offline, .running): return ("Offline", .bad)');
+    const win = read('AppWindow.swift');
+    expect(win).toContain('case .running: return "Can\'t reach Stephen"');
+    expect(win).toContain('"Connecting to Stephen…"');
+  });
+
+  it('Idle, Stopped, Listening and "Stephen is not running" are gone from the three surfaces', () => {
+    const shown = [labelFn, read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '', read('AppWindow.swift').match(/private var title: String \{([\s\S]*?)\n  \}/)?.[1] ?? ''].join('\n');
+    expect(shown).not.toMatch(/"Idle"|"Stopped"|"Listening"|Stephen is not running/);
+  });
+});

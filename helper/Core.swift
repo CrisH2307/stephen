@@ -116,6 +116,10 @@ func jsonString(_ s: String) -> String {
 
 // ───────────────────────────── commands in (node → helper) ─────────────────────────────
 
+/** The one word list for the listener state. The menu bar, the sidebar and the window all read these (#659). */
+let WORD_READY = "Ready"
+let WORD_NOT_LISTENING = "Not listening"
+
 enum UIState: String, CaseIterable {
   case idle, listening, recording, working, speaking
 
@@ -132,8 +136,8 @@ enum UIState: String, CaseIterable {
 
   var label: String {
     switch self {
-    case .idle: return "Idle"
-    case .listening: return "Listening"
+    case .idle: return WORD_NOT_LISTENING
+    case .listening: return WORD_READY
     case .recording: return "Recording"
     case .working: return "Working"
     case .speaking: return "Speaking"

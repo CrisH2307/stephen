@@ -621,9 +621,9 @@ At the end, remove your memory test items: `node dist/cli.js memory list`, then 
 - [ ] `[hands]` **16.2** Do: look at the Stephen Helper icon in the menu bar while you use Stephen. Idle first. Then say "Hey Stephen" (listening), hold F5 and talk (recording), send a command (working), and wait for the spoken reply (speaking). Try a light and a dark menu bar.
   See: each state has a different shape: a circle (idle), an ear (listening), a filled mic (recording, also red), an hourglass (working), a speaker (speaking). The icon fits both light and dark menu bars. (#143, #159)
 - [ ] `[hands]` **16.3** Do: hover over the icon. Then turn on VoiceOver (⌘F5) and move to the icon. Turn VoiceOver off.
-  See: the tip says "Stephen: Idle" (or the state). VoiceOver says "Stephen, idle" (or the state). (#143, #159)
+  See: the tip says "Stephen: Not listening" (or the state). VoiceOver says "Stephen, not listening" (or the state). (#143, #159)
 - [ ] `[hands]` **16.4** Do: click the icon and read the top line of the menu. Then turn off Stephen Helper in System Settings, Privacy & Security, Input Monitoring, and click the icon again. Turn it back on after (the four steps of 0.2).
-  See: the top line says the state in words ("Stephen: Idle"). With Input Monitoring off, a "!" shows next to the icon, the top line says "Stephen: Input Monitoring is off", and the first item is "Open Input Monitoring settings…". With it on, that item is not there. (#143, #159)
+  See: the top line says the state in words ("Stephen: Not listening"). With Input Monitoring off, a "!" shows next to the icon, the top line says "Stephen: Input Monitoring is off", and the first item is "Open Input Monitoring settings…". With it on, that item is not there. (#143, #159)
 - [ ] `[hands]` **16.5** Do: click the icon, click "Phone link". Open the menu again. Click "Phone link" again, then open the menu a last time.
   See: there is one item "Phone link" (not "on" and "off"). After the first click it has a check mark. After the second click the check mark is gone. (#143, #159)
 
