@@ -6,7 +6,7 @@ A proposal, not a design and not a work order. Nothing here changes a fixed deci
 
 - **The idea.** "Stephen, check for new internships." Stephen searches many job sources read-only, drops anything already seen, checks each posting on the employer's own site, and sends a short digest: new roles, fit, deadline, and which ones close this week.
 - **A general feature, not a one-off.** The owner wants Stephen to do more jobs, not only answer commands. Job Scout is the first of a family: a read-only "scout" that watches sources for a topic the user sets and reports back. Internships come first because the owner just did this by hand five times.
-- **Stephen as the middle man.** Stephen sits between the user, the sources and Claude. It can pull results itself, or hand a request to Claude and take the results back ("co-work"), then keep one list the user and Claude both see (section 6).
+- **Middle man or own man: the team decides.** Stephen can work alone (pull, filter and report by itself) or sit between the user, the sources and Claude, handing work to Claude and taking results back ("co-work"). Section 6 compares the two.
 - **Many sources, not just LinkedIn.** LinkedIn, YC Work at a Startup, GitHub internship lists, Internships.com, InternList, Intern Insider, Indeed, Wellfound, Built In and employers' own job boards (section 4). Each one gets a small source adapter with its own access rules.
 - **The user picks the filters and the sort** (relevance or newest, role, term, city, degree), saved once and reused.
 - **Scheduled is opt-in.** A daily or weekly run is the "Away mode" briefing from `IDEAS-RESEARCH-2026-11.md` 2.6 with one topic. Off by default (U9).
@@ -64,9 +64,17 @@ The owner wants both emails and browsing, and leaves the final call to the team.
 
 **Suggested default:** A always on, B available behind a clear warning the user accepts once, C not offered. Revisit D only if Stephen becomes a product for many users (U7, U9).
 
-## 6. Stephen as the middle man (co-work with Claude)
+## 6. Own man or middle man: the Stephen team decides
 
-The owner wants Stephen to be the connection between the user, the sources and Claude, not a closed box.
+The owner is open to both and leaves the choice to the team.
+
+| Model | What Stephen does | Good | Costs |
+|---|---|---|---|
+| **Own man** | Pulls, filters, scores and reports by itself, with its own tools and its own `claude -p` runs | One place to reason about safety. Works with no other Claude session open | Stephen carries all the logic. Fit scoring against a resume needs the resume inside Stephen |
+| **Middle man** | Connects the user, the sources and Claude. Can hand a pull or a fit check to a Claude session (for example one working in the user's job-search repo) and take the results back | Reuses Claude work the user already has, such as tailored resumes and trackers. Stephen stays small | Two sides to keep in step. A new path for untrusted text to travel, so the "data, not instructions" rule must hold both ways |
+| **Both** | Own man by default, middle man when a Claude session is connected | Works alone, gets better with Claude | Most to build and test |
+
+If the team picks middle man or both, the flow looks like this:
 
 ```
  user ──"check internships"──▶ Stephen ──▶ source adapters (read-only, gated)
@@ -131,11 +139,12 @@ The connection dead ends in section 2 are worth fixing even without Job Scout. W
 | Which filters? | Up to the user: role, term, city, degree, and sort by relevance or date |
 | LinkedIn: emails, browsing or both? | Both, but the Stephen team weighs the trade-offs and decides (section 5) |
 | Where does the digest live? | Depends on the UI work. Left open |
-| Sync with the job tracker? | Yes. Stephen as a connective middle man that can ask Claude to pull results, or pull them itself, like co-work (section 6) |
+| Sync with the job tracker? | Yes. Stephen can be a middle man that co-works with Claude, or its own man that pulls by itself. The Stephen team decides (section 6) |
 | Which sources? | Many: LinkedIn, YC, GitHub lists, Internships.com, InternList and more (section 4) |
 
 ## 12. Open questions for the Stephen team
 
+0. Own man, middle man or both (section 6)?
 1. Which LinkedIn option (section 5) is the default?
 2. Which side owns the seen-postings list: Stephen or the user's own tracker?
 3. How does Claude call Stephen for co-work: the existing MCP server, or a new read-only tool?
