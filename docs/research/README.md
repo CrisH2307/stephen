@@ -26,3 +26,5 @@
 **UI v4 structure plan (2026-11-18).** `UI-V4-IA-PLAN.md`: inventory of every helper page, one hierarchy and data map, redundancy fixes, per-page order and accordions, the 5-row sidebar, the ⌘K palette and its safety rules, glass with contrast numbers and fallbacks, and the 5-step build mapping. Builds on `UI-V4-DIRECTION.md`. Mock in `ui-v4-mock/`; glass check `scripts/glass-contrast.mjs`. A plan only: the dev lane approves before any build.
 
 `PLATFORM-MACOS-WINDOWS.md` is research on macOS versions (14 is the minimum) and a possible Windows version: what is Mac-only, what carries over, what a Windows helper would need, and the market.
+
+**Job Scout proposal (2026-12).** `PROPOSAL-JOB-SCOUT-2026-12.md`: a read-only, opt-in "check for new internships" feature, based on five hand-run job-search sessions. Sources ranked by safety (employer job-board APIs and job-alert emails first, no LinkedIn automation), a deadline digest, and a "Reconnect" screen for browser dead ends. A proposal only: needs the owner's yes and an ADR.
