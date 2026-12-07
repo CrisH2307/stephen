@@ -199,6 +199,7 @@ func menuLook(state: UIState, listener: ListenerStatus, stopPressed: Bool, gaveU
   if state != .idle { return (state.symbol, state.label, nil) }
   switch listener {
   case .running: return (UIState.listening.symbol, UIState.listening.label, nil)
+  // The same 60 s as a healthy run: Start polls that long for app.sock before it stops looking.
   case .starting where startingFor < LISTEN_HEALTHY_SECONDS: return (state.symbol, "Starting", nil)
   case .stopped where stopPressed: return (state.symbol, state.label, nil)
   default:
