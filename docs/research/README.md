@@ -27,4 +27,4 @@
 
 `PLATFORM-MACOS-WINDOWS.md` is research on macOS versions (14 is the minimum) and a possible Windows version: what is Mac-only, what carries over, what a Windows helper would need, and the market.
 
-**Job Scout proposal (2026-12).** `PROPOSAL-JOB-SCOUT-2026-12.md`: a read-only, opt-in "check for new internships" feature, based on five hand-run job-search sessions. Sources ranked by safety (employer job-board APIs and job-alert emails first, no LinkedIn automation), a deadline digest, and a "Reconnect" screen for browser dead ends. A proposal only: needs the owner's yes and an ADR.
+**Job Scout proposal (2026-12).** `PROPOSAL-JOB-SCOUT-2026-12.md`: a read-only, opt-in "check for new internships" scout, the first of a family of scouts that let Stephen do more jobs. Many sources through small adapters (employer job boards, GitHub lists, alert emails, LinkedIn, YC, Internships.com, InternList and more), user-set filters and sort, a LinkedIn trade-off table for the team, Stephen as a middle man that co-works with Claude, and a "Reconnect" screen. Revision 2 has the owner's answers. Needs an ADR.
