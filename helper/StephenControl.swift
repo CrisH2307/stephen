@@ -181,6 +181,14 @@ func afterListenerExit(asked: Bool, otherAnswers: Bool, ranSeconds: Double, quic
   return (.restart(after: q <= 1 ? 1 : q == 2 ? 2 : 4), q)
 }
 
+/**
+ * #656, ADR-018: start the listener when the helper launches only if the person wanted it on (the marker) and none
+ * answers yet. Pure.
+ */
+func startsAtLaunch(wanted: Bool, listener: ListenerStatus) -> Bool {
+  return wanted && listener == .stopped
+}
+
 enum ListenerStatus: Equatable {
   case stopped
   /** Started by this helper and app.sock isn't up yet, or a restart is waiting. */
@@ -238,6 +246,18 @@ final class StephenControl: ObservableObject {
   var launchInfoPath: String { return home + "/run/launch.json" }
   var pidPath: String { return home + "/run/listen.pid" }
   var logPath: String { return home + "/logs/listen.log" }
+  /** ADR-018: there while the person wants Stephen listening. Start writes it; Stop and a Quit click remove it. */
+  var wantPath: String { return home + "/run/want-listening" }
+
+  var wantsListening: Bool { return FileManager.default.fileExists(atPath: wantPath) }
+
+  private func setWantsListening(_ on: Bool) {
+    if on {
+      _ = FileManager.default.createFile(atPath: wantPath, contents: Data(), attributes: [.posixPermissions: 0o600])
+    } else {
+      try? FileManager.default.removeItem(atPath: wantPath)
+    }
+  }
 
   private func recordedPid() -> pid_t? {
     guard let s = try? String(contentsOfFile: pidPath, encoding: .utf8) else { return nil }
@@ -292,7 +312,20 @@ final class StephenControl: ObservableObject {
     if listener == .starting { return done(nil) }
     quickExits = 0
     gaveUp = false
-    done(launch())
+    let why = launch()
+    if why == nil { setWantsListening(true) }
+    done(why)
+  }
+
+  /**
+   * #656: at helper launch, start the listener again if the person had it on. A rebuild (`stephen install-helper`),
+   * an update, a logout or a crash ends the helper without a Quit click, and its Quit stopped the listener (#592).
+   */
+  func startIfWanted() {
+    refresh()
+    guard startsAtLaunch(wanted: wantsListening, listener: listener) else { return }
+    log("want-listening is set; starting stephen listen")
+    start { why in if let why = why { log("start at launch: \(why)") } }
   }
 
   /** Run `stephen listen` as our child. nil when started, else why not. */
@@ -387,6 +420,7 @@ final class StephenControl: ObservableObject {
 
   /** Stop the listener this helper started. `done(nil)` when asked to stop, else why not. */
   func stop(_ done: (String?) -> Void) {
+    setWantsListening(false)
     if let work = pendingRestart {
       work.cancel()
       pendingRestart = nil
@@ -415,8 +449,13 @@ final class StephenControl: ObservableObject {
     done(nil)
   }
 
-  /** #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. */
-  func stopForQuit() {
+  /**
+   * #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. `byPerson`:
+   * the Quit click, which means off. A quit by install-helper or a signal keeps the marker, so the next helper starts
+   * the listener again (#656).
+   */
+  func stopForQuit(byPerson: Bool) {
+    if byPerson { setWantsListening(false) }
     pendingRestart?.cancel()
     pendingRestart = nil
     guard let pid = ownListener().pid else { return }
