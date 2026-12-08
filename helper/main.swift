@@ -355,11 +355,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     item.button?.action = #selector(buttonClicked(_:))
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     granted = checkPermission()
-    render()
+    look()
   }
 
   func setState(_ s: UIState) {
     state = s
+    render()
+  }
+
+  /** #656: the helper looks by itself, so a listener that is gone shows with nothing opened. */
+  func look() {
+    control.refresh()
     render()
   }
 
@@ -383,7 +389,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     case .running(let fromApp): startStop.title = fromApp ? "Stop Stephen" : "Stephen is running in Terminal"
     }
     startStop.isEnabled = control.listener != .running(fromApp: false)
-    gaveUpItem.isHidden = !control.gaveUp
     phoneItem.state = control.phoneLinkOn() ? .on : .off
     recordingItem.isHidden = !recordingOn()
     stopItem.isHidden = !working()
@@ -455,18 +460,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
   private func render() {
     // Words first: a problem, then a missing permission, then the state.
-    let status = problem ?? (granted ? state.label : "Input Monitoring is off")
+    let look = menuLook(
+      state: state, listener: control.listener, stopPressed: control.stopPressed, gaveUp: control.gaveUp,
+      startingFor: control.startingFor)
+    let status = problem ?? (granted ? look.notice ?? look.word : "Input Monitoring is off")
+    let line = status == LISTEN_GAVE_UP ? status : "Stephen: \(status)"
     if let button = item.button {
-      let image = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
+      let image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
       image?.isTemplate = true  // the menu bar tints it for light and dark
       button.image = image
       button.imagePosition = .imageLeading
       button.contentTintColor = state == .recording ? .systemRed : nil
-      button.title = problem != nil || !granted ? "!" : ""
-      button.toolTip = "Stephen: \(status)"
-      button.setAccessibilityLabel("Stephen, \(status == state.label ? status.lowercased() : status)")
+      button.title = problem != nil || !granted ? "!" : look.notice != nil ? WORD_NOT_LISTENING : ""
+      button.toolTip = line
+      button.setAccessibilityLabel("Stephen, \(status == look.word ? status.lowercased() : status)")
     }
-    header.title = "Stephen: \(status)"
+    header.title = line
+    gaveUpItem.isHidden = !control.gaveUp || header.title.hasSuffix(LISTEN_GAVE_UP)
     // The fix sits right under the header, and only while it is needed.
     permission.title = "Open Input Monitoring settings…"
     permission.isHidden = granted
@@ -567,7 +577,7 @@ func postMediaKey(_ key: String) -> String? {
 core.readAudio = { audioWatcher.isPlaying() }
 core.readPostEvents = { CGPreflightPostEventAccess() }
 core.onMediaKey = { key in MainActor.assumeIsolated { postMediaKey(key) } }
-core.onUIState = { s in MainActor.assumeIsolated { statusMenu?.setState(s) } }
+core.onUIState = { s in MainActor.assumeIsolated { if s == .idle { stephenControl.refresh() }; statusMenu?.setState(s) } }
 core.onQuit = { shutdownAndExit(0) }
 core.onOpenWindow = { MainActor.assumeIsolated { showStephenWindow() } }
 // The Ask box's mic shows "Listening" only while the helper's press is really down (F5 can end a press the box started).
@@ -591,7 +601,10 @@ watchdog.schedule(deadline: .now() + .seconds(2), repeating: .seconds(2))
 watchdog.setEventHandler {
   let granted = CGPreflightListenEventAccess()
   core.setInputMonitoring(granted)
-  MainActor.assumeIsolated { statusMenu?.setGranted(granted) }
+  MainActor.assumeIsolated {
+    statusMenu?.setGranted(granted)
+    statusMenu?.look()
+  }
   if !keyTap.isInstalled {
     if granted && keyTap.install() { log("Input Monitoring available; listening for Fn+Option and Esc") }
   } else if !keyTap.isEnabled {

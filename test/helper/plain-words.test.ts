@@ -80,3 +80,20 @@ describe('#659 one word list for the listener state', () => {
     expect(shown).not.toMatch(/"Idle"|"Stopped"|"Listening"|Stephen is not running/);
   });
 });
+
+describe('#656 the helper looks by itself', () => {
+  const main = read('main.swift');
+
+  it('the 2 s watchdog and a dropped link both look at app.sock', () => {
+    const dog = main.match(/watchdog\.setEventHandler \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(dog).toContain('statusMenu?.look()');
+    expect(main).toMatch(/core\.onUIState = \{[^\n]*if s == \.idle \{ stephenControl\.refresh\(\) \}/);
+    expect(main).toMatch(/func look\(\) \{\s*control\.refresh\(\)\s*render\(\)/);
+  });
+
+  it('the words beside the icon come from the notice, and the gave-up line is not shown twice', () => {
+    // A problem or a missing permission is the line shown, so the mark beside the icon stays its "!".
+    expect(main).toContain('button.title = problem != nil || !granted ? "!" : look.notice != nil ? WORD_NOT_LISTENING : ""');
+    expect(main).toContain('gaveUpItem.isHidden = !control.gaveUp || header.title.hasSuffix(LISTEN_GAVE_UP)');
+  });
+});

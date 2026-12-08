@@ -190,6 +190,27 @@ enum ListenerStatus: Equatable {
 }
 
 /**
+ * #656: what the menu bar shows. `notice` is the tooltip line when nobody asked Stephen to stop listening; nil is calm.
+ * A `state` other than idle means a listener is talking to the helper, whatever app.sock says. Pure.
+ */
+func menuLook(state: UIState, listener: ListenerStatus, stopPressed: Bool, gaveUp: Bool, startingFor: Double)
+  -> (symbol: String, word: String, notice: String?)
+{
+  if state != .idle { return (state.symbol, state.label, nil) }
+  switch listener {
+  case .running: return (UIState.listening.symbol, UIState.listening.label, nil)
+  // The same 60 s as a healthy run: Start polls that long for app.sock before it stops looking.
+  case .starting where startingFor < LISTEN_HEALTHY_SECONDS: return (state.symbol, "Starting", nil)
+  case .stopped where stopPressed: return (state.symbol, state.label, nil)
+  default:
+    return ("ear.trianglebadge.exclamationmark", WORD_NOT_LISTENING, gaveUp ? LISTEN_GAVE_UP : "\(WORD_NOT_LISTENING). Press Start.")
+  }
+}
+
+/** #656: Stop is forgotten once a listener other than the stopped one answers. The stopped one answers while it ends. */
+func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped == answering ? stopped : nil }
+
+/**
  * Starts and stops `stephen listen` (ROADMAP P2) and sends the control requests. Main thread only; owned by main.swift,
  * not by the window, so a listener started here keeps running when the window closes. Quit stops it (stopForQuit).
  *
@@ -218,6 +239,11 @@ final class StephenControl: ObservableObject {
   private var child: Process? = nil
   private var childStarted = Date()
   private var stopAsked = false
+  /** The pid Stop was pressed for (0: it cancelled a waiting restart). nil: Stop is not in force. */
+  private var stoppedPid: pid_t? = nil
+  var stopPressed: Bool { return stoppedPid != nil }
+  private var startingSince: Date? = nil
+  var startingFor: Double { return startingSince.map { Date().timeIntervalSince($0) } ?? 0 }
   private var quickExits = 0
   private var pendingRestart: DispatchWorkItem? = nil
   private var logTimer: DispatchSourceTimer? = nil
@@ -244,15 +270,22 @@ final class StephenControl: ObservableObject {
     return pid_t(s.trimmingCharacters(in: .whitespacesAndNewlines))
   }
 
+  /** Publishes only a change: the 2 s look must not redraw the window each time. */
+  private func become(_ status: ListenerStatus) {
+    if status != .starting { startingSince = nil } else if startingSince == nil { startingSince = Date() }
+    if status != listener { listener = status }
+  }
+
   /** Look again: is app.sock answering, and is it our listener? */
   func refresh() {
     if let peer = appSocketPeerPid(appSocketPath) {
-      listener = .running(fromApp: peer == recordedPid() || peer == child?.processIdentifier)
+      become(.running(fromApp: peer == recordedPid() || peer == child?.processIdentifier))
+      stoppedPid = stopStands(stopped: stoppedPid, answering: peer)
       if gaveUp { gaveUp = false }
     } else if child?.isRunning == true || pendingRestart != nil {
-      listener = .starting
+      become(.starting)
     } else {
-      listener = .stopped
+      become(.stopped)
       if child == nil { try? FileManager.default.removeItem(atPath: pidPath) }  // stale (helper restarted, reboot)
     }
   }
@@ -292,6 +325,7 @@ final class StephenControl: ObservableObject {
     if listener == .starting { return done(nil) }
     quickExits = 0
     gaveUp = false
+    stoppedPid = nil
     done(launch())
   }
 
@@ -345,7 +379,7 @@ final class StephenControl: ObservableObject {
     stopAsked = false
     _ = fm.createFile(atPath: pidPath, contents: Data("\(p.processIdentifier)\n".utf8), attributes: [.posixPermissions: 0o600])
     log("started stephen listen, pid \(p.processIdentifier)")
-    listener = .starting
+    become(.starting)
     poll(seconds: 60) { $0 != .starting }
     onStart?()
     return nil
@@ -391,6 +425,7 @@ final class StephenControl: ObservableObject {
       work.cancel()
       pendingRestart = nil
       log("restart cancelled by Stop")
+      stoppedPid = 0
       refresh()
       return done(nil)
     }
@@ -402,6 +437,7 @@ final class StephenControl: ObservableObject {
     }
     log("stopping stephen listen, pid \(pid)")
     if pid == child?.processIdentifier { stopAsked = true }
+    stoppedPid = pid
     kill(pid, SIGINT)
     let alive = { isStephenListen(pid) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { if alive() { kill(pid, SIGINT) } }
