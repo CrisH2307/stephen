@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createTts, parseTtsConfig } from '../../../src/voice/tts/index.js';
-import { FAKE_KEY, fakeBin, memoryVoice } from './helpers.js';
+import { FAKE_KEY, fakeBin, memoryVoice, sleep } from './helpers.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-tts-sentences-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-function setup(fail?: (text: string) => boolean) {
+function setup(fail?: (text: string) => boolean, sayCommand?: string) {
   const v = memoryVoice(fail ? { fail } : {});
   const say = fakeBin('say');
   const audioTmp = mkdtempSync(join(tmp, 'audio-'));
@@ -18,7 +18,7 @@ function setup(fail?: (text: string) => boolean) {
     findKey: async () => ({ found: { key: FAKE_KEY, source: 'keychain', where: 'k' }, notes: [] }),
     fetch: v.fetch,
     play: v.play,
-    sayCommand: say.path,
+    sayCommand: sayCommand ?? say.path,
     log: (l) => logs.push(l),
     tmpRoot: audioTmp,
   });
@@ -53,6 +53,32 @@ describe('a reply is spoken sentence by sentence', () => {
     expect(v.say.log()).toEqual([]);
     expect(v.logs).toEqual([]);
     expect(readdirSync(v.audioTmp)).toEqual([]);
+  });
+
+  // The temp folder races `done` only for some cancel timings, so one run of the test above rarely sees a leak.
+  it('cancel at any point while the next sentence is made leaves no temp folder', async () => {
+    for (let i = 0; i < 100; i++) {
+      const v = setup();
+      const h = v.t.speak('One. Two. Three.');
+      await v.until('make:Two.');
+      await sleep(i % 4);
+      h.cancel();
+      await h.done;
+      expect(readdirSync(v.audioTmp), `run ${i}`).toEqual([]);
+    }
+  });
+
+  it('a sentence that fails to play drops the one made ahead, and done waits for its temp folder', async () => {
+    for (let i = 0; i < 50; i++) {
+      const v = setup(undefined, join(tmp, 'no-such-say'));
+      const h = v.t.speak('One. Two. Three.');
+      await v.until('make:Two.');
+      await sleep(i % 4);
+      v.breakPlay('One.');
+      await h.done;
+      expect(v.events, `run ${i}`).not.toContain('play:Two.');
+      expect(readdirSync(v.audioTmp), `run ${i}`).toEqual([]);
+    }
   });
 
   it('a failure partway speaks the rest with the fallback voice, then the next reply tries ElevenLabs again', async () => {
