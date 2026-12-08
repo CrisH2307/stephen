@@ -1,7 +1,6 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: proposed, revision 2 (after the safety review and code review on #645). Waits on Cris. No code until he
-says yes.
+Status: approved by Cris on 2026-12-08 (Enter only, exact host, AI chat hosts allowed). PR 1 builds the matcher.
 
 ## For Cris
 
@@ -74,6 +73,10 @@ Only `allow` needs a list. `block` is safe for any rule.
 Never hosts: no Allow row for any private source host (mail, private apps, sensitive sites, the user's
 `sensitiveDomains`; `privateSources` in `policy.ts`). Typing on the same mail site you just read does not fire the
 cross-site rules, so a remembered Enter on mail would let an injected email send your inbox out with no click.
+Exception (Cris, 2026-12-08): the AI chat hosts `gemini.google.com`, `chatgpt.com`, `chat.openai.com` and
+`claude.ai` are on the private apps list but may get an Allow row, exact host only (`AI_CHAT_HOSTS` in
+`remembered.ts`). Sending what you typed is the point there, and text read on mail or another private site and typed
+into the chat still asks (`cross-site-typing`, never rememberable). Sensitive and blocked hosts get no row at all.
 
 Never words: today `highRiskReason` (`classify.ts`) returns only the first word that matches, so "Send money" reads as
 "send". The new check scans every label field (`name`, `text`, `ariaLabel`) for every match. If any match is in the
@@ -157,6 +160,8 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
   for a never rule or host writes nothing. This is a contract change: full local suite.
 - PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, the trust and confirm-mode limits, audit args.
+  The gate must run `matchRemembered` on the final rule set, after it adds any rule of its own (`first-interaction`,
+  `first-destination`), never on an earlier one.
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.
 
