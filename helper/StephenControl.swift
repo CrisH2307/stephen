@@ -436,6 +436,7 @@ final class StephenControl: ObservableObject {
 
   /** The 2 s rule: start a listener the person wants and nothing else will start. A failed launch gives up, no loop. */
   func startIfWanted() {
+    guard wantListening, child == nil else { return }  // cheap checks first: app.sock is a blocking connect each tick
     guard autoStart(wanted: wantListening, answers: appSocketPeerPid(appSocketPath) != nil,
       childRunning: child != nil, restartWaiting: pendingRestart != nil, gaveUp: gaveUp)
     else { return }
