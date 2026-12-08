@@ -8,7 +8,7 @@ import { FAKE_KEY, fakeBin, memoryVoice, sleep } from './helpers.js';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-tts-sentences-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-function setup(fail?: (text: string) => boolean) {
+function setup(fail?: (text: string) => boolean, sayCommand?: string) {
   const v = memoryVoice(fail ? { fail } : {});
   const say = fakeBin('say');
   const audioTmp = mkdtempSync(join(tmp, 'audio-'));
@@ -18,7 +18,7 @@ function setup(fail?: (text: string) => boolean) {
     findKey: async () => ({ found: { key: FAKE_KEY, source: 'keychain', where: 'k' }, notes: [] }),
     fetch: v.fetch,
     play: v.play,
-    sayCommand: say.path,
+    sayCommand: sayCommand ?? say.path,
     log: (l) => logs.push(l),
     tmpRoot: audioTmp,
   });
@@ -64,6 +64,19 @@ describe('a reply is spoken sentence by sentence', () => {
       await sleep(i % 4);
       h.cancel();
       await h.done;
+      expect(readdirSync(v.audioTmp), `run ${i}`).toEqual([]);
+    }
+  });
+
+  it('a sentence that fails to play drops the one made ahead, and done waits for its temp folder', async () => {
+    for (let i = 0; i < 50; i++) {
+      const v = setup(undefined, join(tmp, 'no-such-say'));
+      const h = v.t.speak('One. Two. Three.');
+      await v.until('make:Two.');
+      await sleep(i % 4);
+      v.breakPlay('One.');
+      await h.done;
+      expect(v.events, `run ${i}`).not.toContain('play:Two.');
       expect(readdirSync(v.audioTmp), `run ${i}`).toEqual([]);
     }
   });
