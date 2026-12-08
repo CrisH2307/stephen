@@ -1,6 +1,7 @@
 # Design note: the listener restarts on its own (#554)
 
-Describes `qa` at commit `c787ba8` (2026-12-04). Plan only, no code yet.
+Describes `qa` at commit `c787ba8` (2026-12-04). Built in #591 and #592. The marker and the helper-restart limit
+below were built for #656 (`docs/design/listener-stop-notice.md`, PR 4).
 
 ## The problem
 
@@ -112,6 +113,9 @@ is a separate issue.
   SIGTERM, because the listener's SIGTERM path kills Claude's group first and its exit handler removes the lock and the phone link. If it still runs after 3 s, SIGKILL. The helper
   waits for this (at most about 3 s), because delayed timers do not fire after `exit`.
 - The `StephenControl` class comment changes with it.
+- Only a Quit the person clicks (the menu, or the Ask box) also removes `<home>/run/want-listening`. The `quit` that
+  `stephen install-helper` sends over helper.sock and the signal handlers keep it, so the new helper starts the
+  listener again within 2 s (#656).
 - A Terminal listener and running jobs are left alone. See the decisions below.
 
 ## Safety paths
@@ -126,9 +130,10 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 
 ## Limits
 
-- If the helper itself crashes, its listener keeps running with no supervisor, and a later listener crash is not seen.
-  Upgrade path: on start, the helper reads `listen.pid`, and if that pid dies while it watches (the existing
-  `refresh`), treats it like a crash. Not needed for #554.
+- If the helper itself crashes, its listener keeps running with no supervisor. A later exit of that listener is not
+  seen as an exit, but the 2 s rule (#656) catches it: `<home>/run/want-listening` is there, nothing answers
+  app.sock, the helper has no child and no restart waiting, and it has not given up, so it starts a new child. Every
+  exit after that goes through the restart rule and its give-up count.
 - A phone link child left by a SIGKILLed listener is not stopped (`stopOurPhone` runs only on a normal exit).
 - A listener that hangs without exiting is not restarted. A watchdog on app.sock answers is a separate issue if hangs
   are ever seen.
