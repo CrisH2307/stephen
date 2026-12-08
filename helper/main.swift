@@ -529,8 +529,9 @@ func showStephenWindow(page: Page? = nil) {
   appWindow?.show(page: page)
 }
 
-func shutdownAndExit(_ code: Int32) {
-  stephenControl.stopForQuit()
+/** `byPerson`: the Quit click in the menu or the Ask box. install-helper's `quit` and signals are not (#656). */
+func shutdownAndExit(_ code: Int32, byPerson: Bool = false) {
+  stephenControl.stopForQuit(byPerson: byPerson)
   keyTap.remove()
   core.stop()
   log("exiting (\(code))")
@@ -610,14 +611,14 @@ MainActor.assumeIsolated {
     checkPermission: { CGPreflightListenEventAccess() }, openWindow: { showStephenWindow() },
     click: { askBox?.toggle() }, control: stephenControl, recordingOn: { appModel?.recordingOn ?? false },
     working: { appModel?.canStop ?? false }, stopWork: { appModel?.stopChat() },
-    quit: { shutdownAndExit(0) })
+    quit: { shutdownAndExit(0, byPerson: true) })
   let model = sharedAppModel()
   model.opened("askbox")
   stephenControl.onStart = { [weak model] in model?.resetRetry() }
   let box = AskBoxController(model: model)
   box.anchor = { statusMenu?.button }
   box.openWindow = { page in showStephenWindow(page: page) }
-  box.quit = { shutdownAndExit(0) }
+  box.quit = { shutdownAndExit(0, byPerson: true) }
   box.start = { done in stephenControl.start(done) }
   box.ptt = { down in
     if down { core.handleKeyDown(keyCode: KEYCODE_F5, isRepeat: false) } else { core.handleKeyUp(keyCode: KEYCODE_F5) }
@@ -647,6 +648,7 @@ MainActor.assumeIsolated {
   audioWatcher.start()
   if granted && !keyTap.install() { log("event tap could not be created even though Input Monitoring is granted") }
   watchdog.resume()
+  stephenControl.startIfWanted()
   if CommandLine.arguments.contains("--open-window") {
     // After the run loop starts, so activation and the window happen in a launched app.
     DispatchQueue.main.async { MainActor.assumeIsolated { showStephenWindow() } }
