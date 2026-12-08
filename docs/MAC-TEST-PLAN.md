@@ -38,6 +38,7 @@ release PR. Each section names the PRs it checks.
 | 20 | ADR-007 v2: resume, "Open in chat" | 10 | 0 |
 | 21 | ADR-010 part a: edit and resend | 15 | 0 |
 | 22 | ADR-010 part b: Edit request on a job | 11 | 0 |
+| 23 | Release 0.1.4 click check (#551) | 22 | 0 |
 
 ## Two-minute click check (every PR that changes helper/)
 
@@ -824,5 +825,71 @@ finish. Start a second job, "start a job to write a long story about snow", and 
   See: there is no Edit request in the palette. The phrase is an ordinary command (or a new job's dialog if it reads as "start a job"); no old job is edited and no `-v2` folder appears.
 - [ ] `[hands]` **22.11** Do: after 22.5, open the audit log (`auditLogPath` in config.json) and find the newest `job_start` line.
   See: it has the new id, `editOf` with the old id, `version` 2 and source `app`.
+
+Send back: any box you could not tick, with its id.
+
+## 23. Release 0.1.4 click check (tracker #551)
+About 15 minutes. Build `qa` as in section 0 and start Stephen from the menu with the window open. Each part closes one
+issue in #551: tick its box there and close the issue when all its checks pass. These steps replace section 20 for
+#548: the "Open in chat" button is gone.
+
+**#549 Sidebar without shortcut labels**
+- [ ] `[hands]` **23.1** Do: look at the sidebar in a light theme, then a dark theme, then at the smallest window size.
+  See: each row shows only its icon and name. No shortcut label, nothing cut off.
+- [ ] `[hands]` **23.2** Do: press ⌘2, then hover a row.
+  See: Conversations opens. No shortcut label appears on hover.
+
+**#545 One voice button**
+- [ ] `[hands]` **23.3** Do: in the main window, click the mic. Then click it again.
+  See: the field says "Listening…" and the mic turns into Stop with a short smooth change. The second click ends listening at once.
+- [ ] `[hands]` **23.4** Do: open the Ask box (Control Option Command Space) and do the same.
+  See: the same start and stop.
+- [ ] `[hands]` **23.5** Do: Tab to the button and press Space, then Space again. Repeat with VoiceOver on (⌘F5).
+  See: Space starts and stops listening. VoiceOver reads "Start listening", then "Stop listening".
+- [ ] `[hands]` **23.6** Do: turn on Reduce Motion and click the mic.
+  See: the icon changes with no animation.
+
+**#548 Open and rename a conversation**
+- [ ] `[hands]` **23.7** Do: on Home, ask one question and a follow-up. Open Conversations (⌘2).
+  See: each row shows only the name and the time. No Edit or Open in chat button.
+- [ ] `[hands]` **23.8** Do: click the row.
+  See: the whole chat opens on Home: your messages and Stephen's replies.
+- [ ] `[hands]` **23.9** Do: click the name at the top, type a new name, press Return.
+  See: the new name shows at the top and in Conversations.
+- [ ] `[hands]` **23.10** Do: send "what did I just ask?".
+  See: Stephen answers from the earlier chat.
+- [ ] `[hands]` **23.11** Do: Tab to the edit pencil on your message and press Space. Then press New chat (⌘N).
+  See: the edit opens. After New chat, the old chat leaves Home.
+
+**#546 Choose the browser**
+- [ ] `[hands]` **23.12** Do: open Settings, Connected.
+  See: "Browser Stephen uses" shows your saved browser, and the line under it names it.
+- [ ] `[hands]` **23.13** Do: pick Chrome. Type or say "open YouTube". Then say "open YouTube in Zen".
+  See: the first opens in Chrome, the second in Zen.
+- [ ] `[hands]` **23.14** Do: stop Stephen, look at the choice, then start it again.
+  See: while it is off the choice is grey and says "Start Stephen to change this." After the start it is still Chrome.
+- [ ] `[hands]` **23.15** Do: Settings, About, Run setup again. Go to the Browser step and pick Zen.
+  See: the step shows the same choice, and Settings now says Zen.
+
+**#554 The listener restarts on its own** (Terminal)
+- [ ] `[hands]` **23.16** Do: run `pkill -9 -f "cli.js listen"`. Then say "Hey Stephen, what time is it".
+  See: within 10 s the menu shows Stephen running again and the command works. Write down the seconds.
+- [ ] `[hands]` **23.17** Do: run the same command right after each restart, 4 times in a row.
+  See: the window and the menu show "Stephen stopped several times in a row, so it's off for now. Press Start to try again. If it stops again, use Report a problem." No raw error text. Say if the menu is too wide, and if the menu bar icon should show "!".
+- [ ] `[hands]` **23.18** Do: press Start. Then Quit Stephen from the menu and wait 5 s.
+  See: it runs again after Start. After Quit, `pgrep -f "cli.js listen"` and `pgrep -f "serve --instance"` print nothing.
+
+**#555 A locked Mac refuses media** (makes sound)
+Setup: play a song in YouTube Music in Zen at about 40% volume, with a second Zen tab open.
+- [ ] `[hands]` **23.19** Do: lock the screen (Control Command Q). Say "Hey Stephen, pause", then "Hey Stephen, volume 100".
+  See: the music keeps playing at the same volume. The status says "Your Mac is locked, so Stephen did nothing. Unlock it first."
+- [ ] `[hands]` **23.20** Do: still locked, ask from the phone or the Ask box "switch to the YouTube Music tab".
+  See: the tab does not change. The answer says the Mac is locked.
+- [ ] `[hands]` **23.21** Do: unlock. Say "Hey Stephen, volume 100". Then hold F5 and say "turn the volume to 95".
+  See: the volume goes to 80% and stays there. Stephen says it goes up to 80% only.
+- [ ] `[hands]` **23.22** Do: decide if 80% is the right cap. ("unmute" can still bring back a level above 80 that you set yourself.)
+  See: write your answer in #555.
+
+Fail #555 if the sound or the tab changes at any point while the screen is locked.
 
 Send back: any box you could not tick, with its id.
