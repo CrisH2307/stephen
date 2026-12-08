@@ -27,7 +27,8 @@ within 10 s; no command runs twice). Today: 95%, no restart.
 2. **The helper is the only supervisor.** On an unexpected listener exit (not Stop, not Quit) the helper restarts it
    after 1 s, then 5 s, then 30 s. Three exits within 5 minutes stop the loop and the menu says "Stephen stopped.
    Open Settings to see why", with the last exit code word. At helper launch, it starts the listener if a
-   `<home>/run/want-listening` marker exists (written on Start, removed on Stop and Quit). Each restart shows one
+   `<home>/run/want-listening` marker exists (written on Start, removed on Stop and Quit). Built for #656: only the
+   Quit click removes it; the `quit` that `stephen install-helper` sends and a signal keep it. Each restart shows one
    macOS notification. The chat is left as it was: no new line, nothing updated in it.
 3. **No command runs twice.** The restart never replays the queue. The command in flight at the crash is dropped
    and the first thing the new listener says is one fixed line ("I stopped in the middle of that. Say it again.").
