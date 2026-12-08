@@ -340,6 +340,17 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
   });
 
+  it('#656: only a Quit click clears want-listening; install-helper\'s quit and signals keep it, and launch starts again', () => {
+    const main = read('main.swift');
+    expect(main).toContain('stephenControl.stopForQuit(byPerson: byPerson)');
+    expect(main).toContain('quit: { shutdownAndExit(0, byPerson: true) })');
+    expect(main).toContain('box.quit = { shutdownAndExit(0, byPerson: true) }');
+    expect(main).toContain('core.onQuit = { shutdownAndExit(0) }');
+    expect(main.match(/setEventHandler \{ shutdownAndExit\(0\) \}/g)).toHaveLength(2);
+    expect(main).toContain('stephenControl.startIfWanted()');
+    // startsAtLaunch and the marker itself are checked in test/helper/swift/activity/main.swift.
+  });
+
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
     const settings = read('SettingsPage.swift');
     const sheet = read('OnboardingSheet.swift');

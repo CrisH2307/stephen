@@ -1,4 +1,4 @@
-// T6 step 4: the Activity row text rules, R7 failure lines in plain words (plainFailure) and the #591 restart rule, run against the real
+// T6 step 4: the Activity row text rules, R7 failure lines in plain words (plainFailure), the #591 restart rule and the #656 want-listening marker, run against the real
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
@@ -226,6 +226,25 @@ for (body, what) in [("", "SIGTERM ends it"), ("trap '' TERM", "SIGKILL after th
   check(p.terminationReason == .uncaughtSignal && p.terminationStatus == (body.isEmpty ? SIGTERM : SIGKILL), "\(what): signal \(p.terminationStatus)")
 }
 try? FileManager.default.removeItem(atPath: quitTmp)
+
+// #656: the want-listening marker. A rebuild's quit and a signal keep it, so the next helper starts the listener again.
+check(startsAtLaunch(wanted: true, listener: .stopped), "wanted and none answers: start at launch")
+check(!startsAtLaunch(wanted: false, listener: .stopped), "not wanted: no start at launch")
+check(!startsAtLaunch(wanted: true, listener: .running(fromApp: false)), "a Terminal listener answers: no start")
+check(!startsAtLaunch(wanted: true, listener: .starting), "already starting: no second start")
+let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
+try! FileManager.default.createDirectory(atPath: wantHome + "/run", withIntermediateDirectories: true)
+let wantControl = StephenControl(home: wantHome, log: { _ in })
+func setWanted() { _ = FileManager.default.createFile(atPath: wantControl.wantPath, contents: Data()) }
+setWanted()
+wantControl.stopForQuit(byPerson: false)
+check(wantControl.wantsListening, "install-helper's quit or a signal keeps the marker")
+wantControl.stopForQuit(byPerson: true)
+check(!wantControl.wantsListening, "the Quit click removes the marker")
+setWanted()
+wantControl.stop { _ in }
+check(!wantControl.wantsListening, "Stop removes the marker")
+try? FileManager.default.removeItem(atPath: wantHome)
 
 // #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
 let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
