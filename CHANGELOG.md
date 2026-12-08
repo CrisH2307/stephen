@@ -4,45 +4,6 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
-### Added
-- One voice button in the Ask box and the main window. Click the mic and Stephen listens; the mic turns into Stop. Click Stop and it stops right away. Tab and Space reach it, and VoiceOver reads "Start listening" or "Stop listening".
-- Settings, Connected has "Browser Stephen uses": Zen or Chrome. A short request like "open YouTube" opens there. Naming a browser, like "open YouTube in Zen", still uses that one. Setup asks it too.
-- Click a conversation to open the whole chat on Home, then keep talking. Click its name at the top to rename it. You can edit your own message in the chat, with the mouse or with Tab and Space.
-- Settings, Appearance has Text size: Standard or Large. Large makes text, icons and small labels 2 pt bigger everywhere, the Allow card and the Ask box included. It applies at once.
-- Forget on the Memory page can be undone for 5 seconds.
-- If the listener stops by itself, Stephen starts it again, usually within 10 seconds. If it stops 4 times in a row, Stephen leaves it off and says so in one line, with what to do.
-- `stephen latency` shows the time from the wake word to the first spoken word.
-
-### Changed
-- Stephen starts speaking sooner: it says a reply sentence by sentence. Stop still stops the whole reply.
-- Stephen starts up faster, and short Terminal commands no longer load the whole server.
-- One word for each listening state: "Ready" when Stephen is on and idle, "Not listening" when it is off. The sidebar, the menu bar and the offline page all use them.
-- The sidebar shows only each page's icon and name, with no shortcut labels. The shortcuts still work.
-- Home shows only the greeting, the date, the Ask box and the three suggestions. Running jobs are on Jobs and past chats on Conversations. The Ask box is slimmer and lines up with Send.
-- When a Mac permission is off, Home says so in one line.
-- Conversations, Jobs and Memory use the same plain row. Conversations are grouped by day, and a refused request stands out. A long memory shows two lines; hover or select it to read it all, and the row says where it came from. Jobs say Waiting or Stopped in the line under the name. Memory remembers whether you last used Graph or List.
-- Activity says what Stephen did in plain words, like "Filled a form on example.com".
-- A finished step reads "Done" the same way on every page. Jobs and Memory drop words that repeat the heading.
-- Settings, Accounts shows only "Connected" for a connected account.
-- When an Allow question runs out of time, one line says the step was not done.
-- Failure lines say what went wrong, like "Stephen didn't answer in time. Try again." A request that is too big to send says so.
-- In setup, Continue starts Stephen.
-- Doctor counts Accessibility off as a problem that blocks Stephen, and `stephen doctor` fails until it is on.
-- A spoken volume goes up to 80% at most. Stephen says so and points to the volume keys for more.
-- Misheard app names are fixed using the apps on your Mac, and a name never replaces a real word.
-
-### Fixed
-- "Play" clicks the Play button and never pauses a video by mistake. If Stephen cannot read the player or the page, play, pause and find say so instead of guessing or saying nothing is there.
-- Long labels in Settings and the sidebar show in full at both text sizes.
-- Quitting Stephen stops the listener it started. Running jobs keep going to their deadline.
-- A listener that starts again after a crash ends the command the old one left running, so no command runs twice.
-- Reinstalling the helper waits for the old one to quit first.
-- Stopping a spoken reply cleans up its temporary files.
-- With recording on, a Stephen folder on a Desktop or Documents synced by iCloud counts as synced, so no clip is saved there.
-
-### Security
-- While the Mac is locked, Stephen refuses media commands, volume changes, tab switches, new tabs and clicks, and says "Your Mac is locked, so Stephen did nothing. Unlock it first." If it cannot tell whether the Mac is locked, it refuses too.
-
 ## 0.1.3 (2026-12-01)
 
 ### Added
