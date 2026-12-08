@@ -61,60 +61,102 @@ export function isSecretField(el: ElementInfo): boolean {
  * actions that are destructive or create persistence (filters, spam, block, mute, empty trash).
  * Matched as whole words with Unicode-aware boundaries: "Send now" matches, "Sender name",
  * "Sent", "Postal code" and "Deleted items" do not.
+ *
+ * Two groups (docs/design/ALWAYS-ALLOW.md): REMEMBERABLE_WORDS only post or send a message; every other word
+ * (money, payment, delete, sign in, authorize, share, forward…) is in NEVER_REMEMBER_WORDS, and a step whose
+ * labels hold one always asks, even on a host with an Always allow row.
  */
-export const HIGH_RISK_WORDS: readonly string[] = [
-  // English
-  'send', 'send now', 'resend', 'submit', 'pay', 'pay now', 'buy', 'buy now', 'purchase', 'order', 'place order',
-  'checkout', 'check out', 'confirm', 'delete', 'delete forever', 'delete permanently', 'remove', 'trash',
-  'move to trash', 'empty trash', 'empty bin', 'empty recycle bin', 'discard', 'discard draft', 'discard drafts',
-  'archive all', 'unsubscribe', 'post', 'repost', 'retweet', 'tweet', 'publish', 'share', 'invite', 'transfer',
-  'withdraw', 'deposit', 'authorize', 'authorise', 'allow', 'accept', 'approve', 'grant', 'sign', 'sign in',
-  'sign up', 'subscribe', 'reply all', 'forward', 'save payment', 'donate', 'comment', 'merge', 'revoke', 'erase',
-  'wipe', 'deactivate', 'uninstall', 'create filter', 'mark as spam', 'report spam', 'report phishing',
-  'block', 'mute',
-  // French
-  'envoyer', 'supprimer', 'effacer', 'payer', 'acheter', 'commander', 'publier', 'partager', 'transférer',
-  'confirmer', 'valider', 'signaler comme spam', 'bloquer', 'vider la corbeille', 'autoriser', 'accepter',
-  'transférer', 'répondre à tous',
-  // Spanish
-  'enviar', 'eliminar', 'borrar', 'pagar', 'comprar', 'publicar', 'compartir', 'transferir', 'confirmar',
-  'marcar como spam', 'bloquear', 'vaciar papelera', 'autorizar', 'aceptar', 'responder a todos', 'reenviar',
-  // Portuguese
-  'excluir', 'apagar', 'compartilhar', 'partilhar', 'confirmar', 'denunciar spam', 'esvaziar lixeira',
-  'encaminhar',
-  // Italian
-  'invia', 'inviare', 'elimina', 'eliminare', 'cancella', 'paga', 'pagare', 'acquista', 'compra', 'ordina',
-  'pubblica', 'condividi', 'trasferisci', 'conferma', 'segnala come spam', 'blocca', 'svuota cestino', 'inoltra',
-  'autorizza', 'accetta',
-  // German
-  'senden', 'absenden', 'versenden', 'löschen', 'entfernen', 'bezahlen', 'zahlen', 'kaufen', 'jetzt kaufen',
-  'bestellen', 'zahlungspflichtig bestellen', 'veröffentlichen', 'teilen', 'posten', 'überweisen', 'bestätigen',
-  'als spam melden', 'blockieren', 'papierkorb leeren', 'weiterleiten', 'autorisieren', 'akzeptieren', 'zulassen',
-  // Dutch
-  'verzenden', 'versturen', 'verwijderen', 'betalen', 'kopen', 'bestellen', 'delen', 'publiceren', 'bevestigen',
-  'doorsturen',
-  // Russian
-  'отправить', 'удалить', 'оплатить', 'купить', 'опубликовать', 'поделиться', 'подтвердить', 'переслать',
+export const REMEMBERABLE_WORDS: readonly string[] = [
+  'send', 'send now', 'resend', 'submit', 'post', 'repost', 'retweet', 'tweet', 'publish', 'comment',
+  'envoyer', 'publier',
+  'enviar', 'publicar',
+  'invia', 'inviare', 'pubblica',
+  'senden', 'absenden', 'versenden', 'veröffentlichen', 'posten',
+  'verzenden', 'versturen', 'publiceren',
+  'отправить', 'опубликовать',
 ];
 
-/** CJK verbs are matched as substrings (no word spaces): send, delete, pay, purchase, publish. */
-export const HIGH_RISK_CJK: readonly string[] = [
-  '送信', '削除', '購入', '支払', '注文', '投稿', '公開', '共有', '转发', '发送', '删除', '支付', '购买', '发布', '分享',
-  '傳送', '刪除', '購買', '전송', '보내기', '삭제', '결제', '구매', '게시', '공유',
+export const NEVER_REMEMBER_WORDS: readonly string[] = [
+  // English
+  'pay', 'pay now', 'buy', 'buy now', 'purchase', 'order', 'place order', 'checkout', 'check out', 'confirm', 'delete',
+  'delete forever', 'delete permanently', 'remove', 'trash', 'move to trash', 'empty trash', 'empty bin',
+  'empty recycle bin', 'discard', 'discard draft', 'discard drafts', 'archive all', 'unsubscribe', 'share', 'invite',
+  'transfer', 'withdraw', 'deposit', 'authorize', 'authorise', 'allow', 'accept', 'approve', 'grant', 'sign',
+  'sign in', 'sign up', 'subscribe', 'reply all', 'forward', 'save payment', 'donate', 'merge', 'revoke', 'erase',
+  'wipe', 'deactivate', 'uninstall', 'create filter', 'mark as spam', 'report spam', 'report phishing', 'block',
+  'mute', 'money', 'send money', 'wire', 'wire transfer', 'payment', 'make payment',
+  // French
+  'supprimer', 'effacer', 'payer', 'acheter', 'commander', 'partager', 'transférer', 'confirmer', 'valider',
+  'signaler comme spam', 'bloquer', 'vider la corbeille', 'autoriser', 'accepter', 'répondre à tous', 'virement',
+  'paiement', 'argent', "envoyer de l'argent",
+  // Spanish
+  'eliminar', 'borrar', 'pagar', 'comprar', 'compartir', 'transferir', 'confirmar', 'marcar como spam', 'bloquear',
+  'vaciar papelera', 'autorizar', 'aceptar', 'responder a todos', 'reenviar', 'dinero', 'enviar dinero',
+  'transferencia', 'pago',
+  // Portuguese
+  'excluir', 'apagar', 'compartilhar', 'partilhar', 'denunciar spam', 'esvaziar lixeira', 'encaminhar', 'dinheiro',
+  'enviar dinheiro', 'pagamento', 'transferência', 'pix',
+  // Italian
+  'elimina', 'eliminare', 'cancella', 'paga', 'pagare', 'acquista', 'compra', 'ordina', 'condividi', 'trasferisci',
+  'conferma', 'segnala come spam', 'blocca', 'svuota cestino', 'inoltra', 'autorizza', 'accetta', 'denaro',
+  'invia denaro', 'bonifico',
+  // German
+  'löschen', 'entfernen', 'bezahlen', 'zahlen', 'kaufen', 'jetzt kaufen', 'bestellen', 'zahlungspflichtig bestellen',
+  'teilen', 'überweisen', 'bestätigen', 'als spam melden', 'blockieren', 'papierkorb leeren', 'weiterleiten',
+  'autorisieren', 'akzeptieren', 'zulassen', 'geld', 'geld senden', 'überweisung', 'zahlung',
+  // Dutch
+  'verwijderen', 'betalen', 'kopen', 'delen', 'bevestigen', 'doorsturen', 'overmaken', 'geld overmaken', 'betaling',
+  // Russian
+  'удалить', 'оплатить', 'купить', 'поделиться', 'подтвердить', 'переслать', 'перевести деньги', 'денежный перевод',
+  'платёж', 'платеж', 'деньги',
 ];
+
+export const HIGH_RISK_WORDS: readonly string[] = [...REMEMBERABLE_WORDS, ...NEVER_REMEMBER_WORDS];
+
+/** CJK verbs are matched as substrings (no word spaces). Same two groups as above. */
+export const REMEMBERABLE_CJK: readonly string[] = [
+  '送信', '投稿', '公開', '发送', '发布', '傳送', '전송', '보내기', '게시',
+];
+export const NEVER_REMEMBER_CJK: readonly string[] = [
+  '削除', '購入', '支払', '注文', '共有', '转发', '删除', '支付', '购买', '分享', '刪除', '購買', '삭제', '결제', '구매', '공유',
+  '送金', '振込', '汇款', '转账', '轉帳', '付款', '송금', '이체',
+];
+export const HIGH_RISK_CJK: readonly string[] = [...REMEMBERABLE_CJK, ...NEVER_REMEMBER_CJK];
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export const HIGH_RISK_TEXT_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${[...new Set(HIGH_RISK_WORDS)]
-    .sort((a, b) => b.length - a.length)
-    .map((w) => escapeRe(w).replace(/ /g, '\\s+'))
-    .join('|')})(?![\\p{L}\\p{N}])`,
-  'iu',
-);
+function wordsRe(words: readonly string[], flags: string): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${[...new Set(words)]
+      .sort((a, b) => b.length - a.length)
+      .map((w) => escapeRe(w).replace(/ /g, '\\s+'))
+      .join('|')})(?![\\p{L}\\p{N}])`,
+    flags,
+  );
+}
+
+export const HIGH_RISK_TEXT_RE = wordsRe(HIGH_RISK_WORDS, 'iu');
 const HIGH_RISK_CJK_RE = new RegExp(HIGH_RISK_CJK.map(escapeRe).join('|'), 'u');
+const NEVER_REMEMBER_TEXT_RE = wordsRe(NEVER_REMEMBER_WORDS, 'giu');
+const NEVER_REMEMBER_CJK_RE = new RegExp(NEVER_REMEMBER_CJK.map(escapeRe).join('|'), 'gu');
+
+/**
+ * Every never-remember word in any label of the element (name, text, aria-label, label, placeholder), not only the
+ * first high-risk word: "Send money" holds "send" and "send money", and the second one decides.
+ */
+export function neverRememberWords(el: ElementInfo): string[] {
+  const found = new Set<string>();
+  for (const v of [el.name, el.text, el.ariaLabel, el.labelText, el.placeholder]) {
+    if (!v) continue;
+    const flat = stripUnsafe(v);
+    for (const re of [NEVER_REMEMBER_TEXT_RE, NEVER_REMEMBER_CJK_RE]) {
+      for (const m of flat.matchAll(re)) found.add(m[0].toLowerCase().replace(/\s+/g, ' '));
+    }
+  }
+  return [...found];
+}
 
 /** Matched high-risk word (for prompts/tests), or null. */
 export function highRiskReason(el: ElementInfo): string | null {
