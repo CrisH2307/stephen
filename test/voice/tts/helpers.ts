@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ExecFn, ExecResult } from '../../../src/lib/keychain.js';
-import type { PlayFn } from '../../../src/voice/tts/player.js';
+import { TtsFailure, type PlayFn } from '../../../src/voice/tts/player.js';
 
 export const FAKE_KEY = 'sk_fake0000000000000000000000000000000000000000beef';
 export const OTHER_FAKE_KEY = 'sk_fake1111111111111111111111111111111111111111cafe';
@@ -177,11 +177,12 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * In-memory ElevenLabs and player for the sentence tests. Each mp3 carries its sentence, so `events` reads
- * "make:One.", "play:One.", "end:One." in the order things happened. Playback lasts until `finish(text)`.
+ * "make:One.", "play:One.", "end:One." in the order things happened. Playback lasts until `finish(text)` or
+ * `breakPlay(text)`.
  */
 export function memoryVoice(opts: { fail?: (text: string) => boolean } = {}) {
   const events: string[] = [];
-  const playing = new Map<string, () => void>();
+  const playing = new Map<string, { end: () => void; fail: (e: Error) => void }>();
   const fetch = (async (_url: unknown, init?: RequestInit) => {
     const text = (JSON.parse(String(init?.body)) as { text: string }).text;
     events.push(`make:${text}`);
@@ -192,23 +193,27 @@ export function memoryVoice(opts: { fail?: (text: string) => boolean } = {}) {
   const play: PlayFn = (file) => {
     const text = readFileSync(file).subarray(3).toString();
     events.push(`play:${text}`);
-    const done = new Promise<void>((r) => playing.set(text, r));
+    const done = new Promise<void>((end, fail) => playing.set(text, { end, fail }));
     return {
       done,
       cancel: () => {
         events.push(`cancel:${text}`);
-        playing.get(text)?.();
+        playing.get(text)?.end();
       },
     };
   };
   const finish = (text: string) => {
     events.push(`end:${text}`);
-    playing.get(text)!();
+    playing.get(text)!.end();
+  };
+  const breakPlay = (text: string) => {
+    events.push(`broke:${text}`);
+    playing.get(text)!.fail(new TtsFailure('elevenlabs', 'player', 'afplay failed'));
   };
   /** Wait until `event` happened (10 s at most, for a busy CI runner). */
   const until = async (event: string) => {
     for (let i = 0; i < 2000 && !events.includes(event); i++) await sleep(5);
     if (!events.includes(event)) throw new Error(`never saw ${event}; saw ${events.join(', ')}`);
   };
-  return { events, fetch, play, finish, until };
+  return { events, fetch, play, finish, breakPlay, until };
 }
