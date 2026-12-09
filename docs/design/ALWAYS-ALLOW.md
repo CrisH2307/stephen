@@ -12,14 +12,14 @@ adds the AI chat host list and settles two points before PR 3.
   private data to another site always ask. So does every step on mail, bank and other private sites. The card does not
   offer "Always allow" for them.
 - One exception, your decision of 2026-12-09: on a short list of AI chat sites (gemini.google.com, chatgpt.com,
-  claude.ai), "press Enter to send" in the chat box can be remembered. Every other step there still asks. Once
+  chat.openai.com, claude.ai), "press Enter to send" in the chat box can be remembered. Every other step there still asks. Once
   Stephen has read your mail or another private site in the same conversation, Enter there asks again.
 - The risk that is left: injected text on a chat page can make Stephen send a prompt you did not ask for, and an AI
   connected to your mail or files could act there. You can set that site back to Ask at any time.
 - Wake-word and phone commands, and the "never ask, always decline" mode, never use an Allow row. Push to talk
   (F5) and typed commands do.
 - Only the Stephen window can change the list. A page, a voice command or the model has no way to reach it.
-- Your answers so far are under "Questions for Cris". One is left: confirm the names on the AI chat list.
+- Your answers are under "Questions for Cris". All are answered.
 
 ## Requirement
 
@@ -85,15 +85,18 @@ The one exception is the AI chat list below.
 
 A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else changes.
 
-- The list: `AI_CHAT_HOSTS` in `src/safety/remembered.ts`: `gemini.google.com`, `chatgpt.com`, `claude.ai`. Cris
-  confirms the names. Exact hosts only: no subdomain, no parent domain, no `www.` form. `chat.openai.com` now moves
-  to `chatgpt.com`, so it is left out; it is added only if a real run shows Stephen acting there.
+- The list: `AI_CHAT_HOSTS` in `src/safety/remembered.ts`: `gemini.google.com`, `chatgpt.com`,
+  `chat.openai.com`, `claude.ai`. Cris confirmed the names on 2026-12-09. Exact hosts only: no subdomain, no parent
+  domain, no `www.` form. `chat.openai.com` is kept because older links still open there.
+- More AI chat sites (DeepSeek and others) may be added later, one small `[DEV REVIEW]` PR each, only after a real
+  run shows the exact host and that its message box fits the rule (a message editor, not in a form). Agents never
+  sign in; if a check needs a signed-in page, Cris signs in.
 - What a list host may remember: only `high-risk-key`, only Enter or Cmd/Ctrl+Enter into a message editor that is
   not in a form. Every other never check still applies: a frame from another host, a payment frame, a never word, a
   secret-looking field, a submit control. Every other rule on a list host stays never. Every other private host stays
   never.
 - The user's own lists win. If `sensitiveDomains` matches the host in any form (the host, a parent domain, a path),
-  the host is a never host again. The built-in sensitive list wins the same way (it matches none of the three today).
+  the host is a never host again. The built-in sensitive list wins the same way (it matches none of the four today).
   A host on `blockedDomains` is denied before any row is read.
 - No other private read: a remembered allow on a list host applies only when this conversation has read no private
   source other than that same host. The exact comparison: the gate keeps `privateReads` keyed by scope, and each
@@ -217,7 +220,7 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   submit button says "Delete" (asks), and a cross-host frame. Adds
   `permissions.json` to `docs/DATA-STORES.md` and the data CLI.
 - PR 1b (Opus, safety code): `AI_CHAT_HOSTS`, the no-other-private-read rule (a `privateReads` parameter on the
-  matcher), `rowHost` https only on the default port, and `nameAttr` and `idAttr` in `hasNeverWord`. Tests: each
+  matcher), `rowHost` https only on the default port, and `nameAttr` and `idAttr` in `hasNeverWord`. Tests: each of the four
   list host remembers only Enter into a message editor not in a form; a click, a form, a payment frame, a never word
   and a `sensitiveDomains` entry on the same host all ask; a look-alike (`gemini.google.com.evil.example`), a
   subdomain, http and a port are refused; a read of `gemini.google.com` alone keeps the allow, while a read of
@@ -242,5 +245,6 @@ the strong model reviews every result. Every brief names this requirement and ho
    Answer (2026-12-06): Enter only at first.
 2. Is a row per exact host right, or do you want one row to cover a whole site (all of google.com)? Recommended:
    exact host. Answer (2026-12-06): exact host.
-3. AI chat sites (decided 2026-12-09: a short named list may remember Enter to send). Left to confirm: are
-   `gemini.google.com`, `chatgpt.com` and `claude.ai` the right names, and should any other be added?
+3. AI chat sites (decided 2026-12-09: a short named list may remember Enter to send). Which names? Answer
+   (2026-12-09): all four, `gemini.google.com`, `chatgpt.com`, `chat.openai.com` and `claude.ai`; more may follow
+   one at a time after a real run (section "AI chat hosts").
