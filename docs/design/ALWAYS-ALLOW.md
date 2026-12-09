@@ -14,6 +14,8 @@ adds the AI chat host list and settles two points before PR 3.
 - One exception, your decision of 2026-12-09: on a short list of AI chat sites (gemini.google.com, chatgpt.com,
   claude.ai), "press Enter to send" in the chat box can be remembered. Every other step there still asks. Once
   Stephen has read your mail or another private site in the same conversation, Enter there asks again.
+- The risk that is left: injected text on a chat page can make Stephen send a prompt you did not ask for, and an AI
+  connected to your mail or files could act there. You can set that site back to Ask at any time.
 - Wake-word and phone commands, and the "never ask, always decline" mode, never use an Allow row. Push to talk
   (F5) and typed commands do.
 - Only the Stephen window can change the list. A page, a voice command or the model has no way to reach it.
@@ -94,8 +96,11 @@ A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else 
   the host is a never host again. The built-in sensitive list wins the same way (it matches none of the three today).
   A host on `blockedDomains` is denied before any row is read.
 - No other private read: a remembered allow on a list host applies only when this conversation has read no private
-  source other than that same host (the gate's `privateReads`; Stephen's own Gmail, Canvas, Notion and calendar
-  tools count). Otherwise the step asks. The matcher gets the private reads as a parameter (PR 1b), and the gate
+  source other than that same host. The exact comparison: the gate keeps `privateReads` keyed by scope, and each
+  read carries its `host`; the allow holds only when every read's `host` equals the row host
+  (`taintFromOtherHosts(reads, host)` is empty). Host, not scope, because two chats on the same AI site are the same
+  provider. Stephen's own Gmail, Canvas, Notion and calendar tools record a `<source>.private.stephen.invalid` host,
+  so they always count as another host. Otherwise the step asks. The matcher gets the private reads as a parameter (PR 1b), and the gate
   passes its state (PR 3).
 - Who can change the list: code only, through a reviewed `[DEV REVIEW]` PR. No config key, no MCP tool, no voice
   command and no page can change it. The model cannot change it.
@@ -198,6 +203,8 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   that hides a payment behind a harmless word on a host you allowed would pass. That is why rows are per exact host
   and never offered on private or sensitive sites, except Enter on the AI chat list. Upgrade path if it matters: remember (host, rule, element ref path) instead of (host, rule).
 - On an AI chat list host, injected text can still steer the model to send a prompt (section "AI chat hosts").
+- The gate keeps at most `MAX_PRIVATE_SCOPES` (256) private reads and drops the oldest, so in a very long
+  conversation an old read can be forgotten and the no-other-private-read rule no longer sees it.
 - Rows do not expire. Settings shows the date so old ones are easy to spot.
 
 ## Build order (each a small PR to qa, all `[DEV REVIEW]`)
@@ -213,7 +220,8 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   matcher), `rowHost` https only on the default port, and `nameAttr` and `idAttr` in `hasNeverWord`. Tests: each
   list host remembers only Enter into a message editor not in a form; a click, a form, a payment frame, a never word
   and a `sensitiveDomains` entry on the same host all ask; a look-alike (`gemini.google.com.evil.example`), a
-  subdomain, http and a port are refused; another private read makes it ask. Nothing is wired yet.
+  subdomain, http and a port are refused; a read of `gemini.google.com` alone keeps the allow, while a read of
+  `mail.google.com` or `docs.google.com`, or a Gmail tool read, makes it ask. Nothing is wired yet.
 - PR 2 (Opus): app.sock `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; protocol pair
   and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
   for a never rule or host writes nothing. This is a contract change: full local suite.
