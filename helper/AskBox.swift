@@ -327,8 +327,6 @@ final class AskBoxController: NSObject {
   var ptt: (Bool) -> Void = { _ in }
   /** The Esc key's path in the helper (esc, then the press ends): Esc in the box cancels, never sends. */
   var cancelTalk: () -> Void = {}
-  /** Start the listener (main.swift wires StephenControl.start). */
-  var start: (@escaping (String?) -> Void) -> Void = { $0("Stephen Helper can't start Stephen from here.") }
 
   init(model: AppModel, control: StephenControl) {
     self.model = model
@@ -437,7 +435,7 @@ final class AskBoxController: NSObject {
       quit: { [weak self] in self?.quit() },
       dragEnded: { [weak self] in self?.savePosition() },
       resetPosition: { [weak self] in self?.resetPosition() },
-      start: { [weak self] done in self?.start(done) })
+      start: { [weak self] done in self?.control.start(done) })
     let root = AskBoxView(model: model, box: box, control: control, actions: actions)
       .stephenThemedBySettings()
       .padding(Self.margin)
