@@ -141,8 +141,9 @@ The owner runs these. No step makes a sound. Agents never make Stephen speak.
 
 ### Option 2: option 1, plus the helper keeps its own listener on
 
-- Build the marker from ADR-018. Start writes `<home>/run/want-listening`. A click on Stop or on Quit removes it.
-  A helper that ends any other way (logout, update, a signal) keeps it. A give-up keeps it too: the notice shows,
+- Build the marker from ADR-018. Start writes `<home>/run/want-listening`. Only the person's own click on Stop or on
+  Quit (the menu, or the Ask box's Quit and Command Q) removes it. A quit that arrives over helper.sock (`stephen
+  install-helper` and `stephen update` send one), a signal, a logout or a crash keeps it. Built in PR 4. A give-up keeps it too: the notice shows,
   and the next helper start tries once more with a fresh count.
 - When the helper starts and the marker is there, it starts the listener (case 5 after a login or an update). The
   microphone then comes on with no click. ADR-018 accepted that. The menu bar word shows it.

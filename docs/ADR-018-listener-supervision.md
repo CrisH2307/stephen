@@ -27,15 +27,17 @@ within 10 s; no command runs twice). Today: 95%, no restart.
 2. **The helper is the only supervisor.** On an unexpected listener exit (not Stop, not Quit) the helper restarts it
    after 1 s, then 5 s, then 30 s. Three exits within 5 minutes stop the loop and the menu says "Stephen stopped.
    Open Settings to see why", with the last exit code word. At helper launch, it starts the listener if a
-   `<home>/run/want-listening` marker exists (written on Start, removed on Stop and Quit). Each restart shows one
-   macOS notification. The chat is left as it was: no new line, nothing updated in it.
+   `<home>/run/want-listening` marker exists (written on Start, removed only by a click on Stop or Quit; built for
+   #656, see Decision 5). Each restart shows one macOS notification. The chat is left as it was: no new line, nothing updated in it.
 3. **No command runs twice.** The restart never replays the queue. The command in flight at the crash is dropped
    and the first thing the new listener says is one fixed line ("I stopped in the middle of that. Say it again.").
    Jobs are already reconciled.
 4. **A mic fault degrades, it does not exit.** The audio loop catches a read error, sets the state `mic-lost`
    (menu and Ask box say so in words), retries the device every 5 s, and keeps app.sock, timers and typed commands
    alive.
-5. **Quit means off.** Quit removes the marker, stops the listener it owns and tells it "do not relaunch me". A
+5. **Quit means off.** A Quit the person clicks (the menu, or the Ask box) removes the marker. A quit over
+   helper.sock (`stephen install-helper` and `stephen update` send one), a signal, a logout or a crash keeps it, so the
+   next helper starts the listener again (#656). Quit stops the listener it owns and tells it "do not relaunch me". A
    Terminal listener keeps today's rule (the helper refuses to stop it and says so).
 6. **Same cleanup on every signal.** SIGTERM and SIGHUP run the SIGINT path. The helper's Stop sends SIGTERM, waits
    the grace time, then kills the process group, so no Claude group outlives the listener.

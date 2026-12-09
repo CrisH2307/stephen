@@ -539,8 +539,9 @@ func showStephenWindow(page: Page? = nil) {
   appWindow?.show(page: page)
 }
 
-func shutdownAndExit(_ code: Int32) {
-  stephenControl.stopForQuit()
+/** `byClick`: the person chose Quit (menu or Ask box). A socket quit or a signal keeps want-listening (#656). */
+func shutdownAndExit(_ code: Int32, byClick: Bool = false) {
+  stephenControl.stopForQuit(byClick: byClick)
   keyTap.remove()
   core.stop()
   log("exiting (\(code))")
@@ -602,6 +603,7 @@ watchdog.setEventHandler {
   let granted = CGPreflightListenEventAccess()
   core.setInputMonitoring(granted)
   MainActor.assumeIsolated {
+    stephenControl.startIfWanted()  // also the launch-time start: the first tick runs only after core.start succeeded
     statusMenu?.setGranted(granted)
     statusMenu?.look()
   }
@@ -623,14 +625,14 @@ MainActor.assumeIsolated {
     checkPermission: { CGPreflightListenEventAccess() }, openWindow: { showStephenWindow() },
     click: { askBox?.toggle() }, control: stephenControl, recordingOn: { appModel?.recordingOn ?? false },
     working: { appModel?.canStop ?? false }, stopWork: { appModel?.stopChat() },
-    quit: { shutdownAndExit(0) })
+    quit: { shutdownAndExit(0, byClick: true) })
   let model = sharedAppModel()
   model.opened("askbox")
   stephenControl.onStart = { [weak model] in model?.resetRetry() }
   let box = AskBoxController(model: model)
   box.anchor = { statusMenu?.button }
   box.openWindow = { page in showStephenWindow(page: page) }
-  box.quit = { shutdownAndExit(0) }
+  box.quit = { shutdownAndExit(0, byClick: true) }
   box.start = { done in stephenControl.start(done) }
   box.ptt = { down in
     if down { core.handleKeyDown(keyCode: KEYCODE_F5, isRepeat: false) } else { core.handleKeyUp(keyCode: KEYCODE_F5) }

@@ -365,5 +365,36 @@ check(stopStands(stopped: 42, answering: 42) == 42, "the stopped listener still 
 check(stopStands(stopped: 42, answering: 43) == nil, "another listener forgets Stop")
 check(stopStands(stopped: 0, answering: 43) == nil, "Stop of a waiting restart is forgotten too")
 
+// #656 step 4: the 2 s rule. Every condition must hold for a start.
+check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "marker, silence, no child, no restart, not given up: start")
+check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "no marker: no start")
+check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false), "a listener answers: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false), "our child is starting: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false), "a restart waits: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true), "gave up: no start")
+
+// #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
+let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
+try! FileManager.default.createDirectory(atPath: wantHome + "/run", withIntermediateDirectories: true)
+let wantFile = wantHome + "/run/want-listening"
+var c1 = StephenControl(home: wantHome, log: { _ in })
+c1.start { _ in }
+check(FileManager.default.fileExists(atPath: wantFile), "Start writes the marker")
+c1.stopForQuit(byClick: false)
+check(FileManager.default.fileExists(atPath: wantFile), "a quit over the socket or a signal keeps the marker")
+let c2 = StephenControl(home: wantHome, log: { _ in })
+check(c2.wantListening && !c2.gaveUp, "Start, then socket quit or signal, then launch: the new helper wants a listener")
+c2.startIfWanted()
+check(c2.gaveUp, "a start that cannot launch gives up, so the 2 s rule does not loop")
+check(FileManager.default.fileExists(atPath: wantFile), "a give-up keeps the marker")
+c2.stopForQuit(byClick: true)
+check(!FileManager.default.fileExists(atPath: wantFile), "the menu Quit click removes the marker")
+check(!StephenControl(home: wantHome, log: { _ in }).wantListening, "Start, then menu Quit, then launch: no start")
+c1 = StephenControl(home: wantHome, log: { _ in })
+c1.start { _ in }
+c1.stop { _ in }
+check(!FileManager.default.fileExists(atPath: wantFile), "Stop removes the marker")
+try? FileManager.default.removeItem(atPath: wantHome)
+
 if failed > 0 { exit(1) }
 print("ok")

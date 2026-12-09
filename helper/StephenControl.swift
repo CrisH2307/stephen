@@ -207,6 +207,14 @@ func menuLook(state: UIState, listener: ListenerStatus, stopPressed: Bool, gaveU
   }
 }
 
+/**
+ * #656, the 2 s rule (docs/design/listener-stop-notice.md, option 2): the person wants a listener, none answers, and
+ * nothing of ours is on the way. The start is a new child, so its exits go through afterListenerExit. Pure.
+ */
+func autoStart(wanted: Bool, answers: Bool, childRunning: Bool, restartWaiting: Bool, gaveUp: Bool) -> Bool {
+  return wanted && !answers && !childRunning && !restartWaiting && !gaveUp
+}
+
 /** #656: Stop is forgotten once a listener other than the stopped one answers. The stopped one answers while it ends. */
 func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped == answering ? stopped : nil }
 
@@ -226,6 +234,8 @@ func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped ==
  *    signals go only if that pid's command line is still `<node> <…/dist/cli.js> listen` (REVIEW-9 R9-8: a pid
  *    reused in between is left alone).
  *  - Restart (#591): any exit of our child that Stop or Quit did not ask for restarts it, by afterListenerExit.
+ *  - Want (#656): Start writes <home>/run/want-listening. Only a click on Stop or Quit removes it, so after an update,
+ *    a signal, a logout or a crash the next helper starts a listener again (startIfWanted, autoStart).
  */
 final class StephenControl: ObservableObject {
   @Published private(set) var listener: ListenerStatus = .stopped
@@ -236,6 +246,7 @@ final class StephenControl: ObservableObject {
 
   let home: String
   private let log: (String) -> Void
+  /** Our listener, until its exit is handled (childExited). A child that ended but is not handled yet still counts. */
   private var child: Process? = nil
   private var childStarted = Date()
   private var stopAsked = false
@@ -264,6 +275,8 @@ final class StephenControl: ObservableObject {
   var launchInfoPath: String { return home + "/run/launch.json" }
   var pidPath: String { return home + "/run/listen.pid" }
   var logPath: String { return home + "/logs/listen.log" }
+  var wantPath: String { return home + "/run/want-listening" }
+  var wantListening: Bool { return FileManager.default.fileExists(atPath: wantPath) }
 
   private func recordedPid() -> pid_t? {
     guard let s = try? String(contentsOfFile: pidPath, encoding: .utf8) else { return nil }
@@ -322,6 +335,7 @@ final class StephenControl: ObservableObject {
   func start(_ done: (String?) -> Void) {
     refresh()
     if case .running = listener { return done("Stephen is already running.") }
+    _ = FileManager.default.createFile(atPath: wantPath, contents: nil, attributes: [.posixPermissions: 0o600])
     if listener == .starting { return done(nil) }
     quickExits = 0
     gaveUp = false
@@ -386,6 +400,7 @@ final class StephenControl: ObservableObject {
   }
 
   private func childExited() {
+    child = nil
     let ran = Date().timeIntervalSince(childStarted)
     let (next, q) = afterListenerExit(
       asked: stopAsked, otherAnswers: appSocketPeerPid(appSocketPath) != nil, ranSeconds: ran, quickExits: quickExits)
@@ -419,8 +434,24 @@ final class StephenControl: ObservableObject {
     }
   }
 
-  /** Stop the listener this helper started. `done(nil)` when asked to stop, else why not. */
+  /** The 2 s rule: start a listener the person wants and nothing else will start. A failed launch gives up, no loop. */
+  func startIfWanted() {
+    guard wantListening, child == nil else { return }  // cheap checks first: app.sock is a blocking connect each tick
+    guard autoStart(wanted: wantListening, answers: appSocketPeerPid(appSocketPath) != nil,
+      childRunning: child != nil, restartWaiting: pendingRestart != nil, gaveUp: gaveUp)
+    else { return }
+    log("want-listening: no listener answers; starting one")
+    quickExits = 0
+    if let why = launch() {
+      log("start failed: \(why)")
+      gaveUp = true
+      refresh()
+    }
+  }
+
+  /** Stop the listener this helper started (a click only). `done(nil)` when asked to stop, else why not. */
   func stop(_ done: (String?) -> Void) {
+    try? FileManager.default.removeItem(atPath: wantPath)
     if let work = pendingRestart {
       work.cancel()
       pendingRestart = nil
@@ -451,8 +482,12 @@ final class StephenControl: ObservableObject {
     done(nil)
   }
 
-  /** #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. */
-  func stopForQuit() {
+  /**
+   * #592, Quit: stop the listener this helper started and wait for it, so it doesn't outlive the helper. `byClick`: the
+   * person chose Quit, so stay off. A socket quit (install-helper, update) or a signal keeps the marker (#656).
+   */
+  func stopForQuit(byClick: Bool) {
+    if byClick { try? FileManager.default.removeItem(atPath: wantPath) }
     pendingRestart?.cancel()
     pendingRestart = nil
     guard let pid = ownListener().pid else { return }
