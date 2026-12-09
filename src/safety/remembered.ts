@@ -110,8 +110,8 @@ function isSendKey(key: string | undefined): boolean {
 }
 
 /**
- * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads. The window writer runs it too, on its own,
- * before writing an allow row; it never trusts a `rememberable` field from the gate.
+ * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads.
+ * The window writer runs it too, on its own, before writing an allow row; it never trusts the gate's `rememberable`.
  */
 export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
