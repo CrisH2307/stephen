@@ -629,7 +629,7 @@ MainActor.assumeIsolated {
   let model = sharedAppModel()
   model.opened("askbox")
   stephenControl.onStart = { [weak model] in model?.resetRetry() }
-  let box = AskBoxController(model: model)
+  let box = AskBoxController(model: model, control: stephenControl)
   box.anchor = { statusMenu?.button }
   box.openWindow = { page in showStephenWindow(page: page) }
   box.quit = { shutdownAndExit(0, byClick: true) }
