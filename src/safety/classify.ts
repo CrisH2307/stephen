@@ -61,60 +61,88 @@ export function isSecretField(el: ElementInfo): boolean {
  * actions that are destructive or create persistence (filters, spam, block, mute, empty trash).
  * Matched as whole words with Unicode-aware boundaries: "Send now" matches, "Sender name",
  * "Sent", "Postal code" and "Deleted items" do not.
+ *
+ * Split in two for Always allow (#547, docs/design/ALWAYS-ALLOW.md): only the "can remember" words (sending or
+ * posting a message) may ever get a remembered Allow. Every other word is "never": a step whose label has one asks.
  */
-export const HIGH_RISK_WORDS: readonly string[] = [
+export const HIGH_RISK_CAN_REMEMBER: readonly string[] = [
+  'send', 'send now', 'resend', 'submit', 'post', 'repost', 'retweet', 'tweet', 'publish', 'comment', 'reply all',
+  'forward',
+  'envoyer', 'publier', 'répondre à tous',
+  'enviar', 'publicar', 'responder a todos', 'reenviar',
+  'encaminhar',
+  'invia', 'inviare', 'pubblica', 'inoltra',
+  'senden', 'absenden', 'versenden', 'veröffentlichen', 'posten', 'weiterleiten',
+  'verzenden', 'versturen', 'publiceren', 'doorsturen',
+  'отправить', 'опубликовать', 'переслать',
+];
+
+export const HIGH_RISK_NEVER: readonly string[] = [
   // English
-  'send', 'send now', 'resend', 'submit', 'pay', 'pay now', 'buy', 'buy now', 'purchase', 'order', 'place order',
+  'pay', 'pay now', 'buy', 'buy now', 'purchase', 'order', 'place order',
   'checkout', 'check out', 'confirm', 'delete', 'delete forever', 'delete permanently', 'remove', 'trash',
   'move to trash', 'empty trash', 'empty bin', 'empty recycle bin', 'discard', 'discard draft', 'discard drafts',
-  'archive all', 'unsubscribe', 'post', 'repost', 'retweet', 'tweet', 'publish', 'share', 'invite', 'transfer',
+  'archive all', 'unsubscribe', 'share', 'invite', 'transfer',
   'withdraw', 'deposit', 'authorize', 'authorise', 'allow', 'accept', 'approve', 'grant', 'sign', 'sign in',
-  'sign up', 'subscribe', 'reply all', 'forward', 'save payment', 'donate', 'comment', 'merge', 'revoke', 'erase',
+  'sign up', 'subscribe', 'save payment', 'donate', 'merge', 'revoke', 'erase',
   'wipe', 'deactivate', 'uninstall', 'create filter', 'mark as spam', 'report spam', 'report phishing',
   'block', 'mute',
   // French
-  'envoyer', 'supprimer', 'effacer', 'payer', 'acheter', 'commander', 'publier', 'partager', 'transférer',
+  'supprimer', 'effacer', 'payer', 'acheter', 'commander', 'partager', 'transférer',
   'confirmer', 'valider', 'signaler comme spam', 'bloquer', 'vider la corbeille', 'autoriser', 'accepter',
-  'transférer', 'répondre à tous',
   // Spanish
-  'enviar', 'eliminar', 'borrar', 'pagar', 'comprar', 'publicar', 'compartir', 'transferir', 'confirmar',
-  'marcar como spam', 'bloquear', 'vaciar papelera', 'autorizar', 'aceptar', 'responder a todos', 'reenviar',
+  'eliminar', 'borrar', 'pagar', 'comprar', 'compartir', 'transferir', 'confirmar',
+  'marcar como spam', 'bloquear', 'vaciar papelera', 'autorizar', 'aceptar',
   // Portuguese
-  'excluir', 'apagar', 'compartilhar', 'partilhar', 'confirmar', 'denunciar spam', 'esvaziar lixeira',
-  'encaminhar',
+  'excluir', 'apagar', 'compartilhar', 'partilhar', 'denunciar spam', 'esvaziar lixeira',
   // Italian
-  'invia', 'inviare', 'elimina', 'eliminare', 'cancella', 'paga', 'pagare', 'acquista', 'compra', 'ordina',
-  'pubblica', 'condividi', 'trasferisci', 'conferma', 'segnala come spam', 'blocca', 'svuota cestino', 'inoltra',
+  'elimina', 'eliminare', 'cancella', 'paga', 'pagare', 'acquista', 'compra', 'ordina',
+  'condividi', 'trasferisci', 'conferma', 'segnala come spam', 'blocca', 'svuota cestino',
   'autorizza', 'accetta',
   // German
-  'senden', 'absenden', 'versenden', 'löschen', 'entfernen', 'bezahlen', 'zahlen', 'kaufen', 'jetzt kaufen',
-  'bestellen', 'zahlungspflichtig bestellen', 'veröffentlichen', 'teilen', 'posten', 'überweisen', 'bestätigen',
-  'als spam melden', 'blockieren', 'papierkorb leeren', 'weiterleiten', 'autorisieren', 'akzeptieren', 'zulassen',
+  'löschen', 'entfernen', 'bezahlen', 'zahlen', 'kaufen', 'jetzt kaufen',
+  'bestellen', 'zahlungspflichtig bestellen', 'teilen', 'überweisen', 'bestätigen',
+  'als spam melden', 'blockieren', 'papierkorb leeren', 'autorisieren', 'akzeptieren', 'zulassen',
   // Dutch
-  'verzenden', 'versturen', 'verwijderen', 'betalen', 'kopen', 'bestellen', 'delen', 'publiceren', 'bevestigen',
-  'doorsturen',
+  'verwijderen', 'betalen', 'kopen', 'delen', 'bevestigen',
   // Russian
-  'отправить', 'удалить', 'оплатить', 'купить', 'опубликовать', 'поделиться', 'подтвердить', 'переслать',
+  'удалить', 'оплатить', 'купить', 'поделиться', 'подтвердить',
 ];
 
-/** CJK verbs are matched as substrings (no word spaces): send, delete, pay, purchase, publish. */
-export const HIGH_RISK_CJK: readonly string[] = [
-  '送信', '削除', '購入', '支払', '注文', '投稿', '公開', '共有', '转发', '发送', '删除', '支付', '购买', '发布', '分享',
-  '傳送', '刪除', '購買', '전송', '보내기', '삭제', '결제', '구매', '게시', '공유',
+export const HIGH_RISK_WORDS: readonly string[] = [...HIGH_RISK_CAN_REMEMBER, ...HIGH_RISK_NEVER];
+
+/** CJK verbs are matched as substrings (no word spaces): send, post, publish, forward. */
+export const HIGH_RISK_CJK_CAN_REMEMBER: readonly string[] = [
+  '送信', '投稿', '公開', '转发', '发送', '发布', '傳送', '전송', '보내기', '게시',
 ];
+/** CJK verbs for delete, pay, purchase, order, share. */
+export const HIGH_RISK_CJK_NEVER: readonly string[] = [
+  '削除', '購入', '支払', '注文', '共有', '删除', '支付', '购买', '分享', '刪除', '購買', '삭제', '결제', '구매', '공유',
+];
+export const HIGH_RISK_CJK: readonly string[] = [...HIGH_RISK_CJK_CAN_REMEMBER, ...HIGH_RISK_CJK_NEVER];
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export const HIGH_RISK_TEXT_RE = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${[...new Set(HIGH_RISK_WORDS)]
-    .sort((a, b) => b.length - a.length)
-    .map((w) => escapeRe(w).replace(/ /g, '\\s+'))
-    .join('|')})(?![\\p{L}\\p{N}])`,
-  'iu',
-);
-const HIGH_RISK_CJK_RE = new RegExp(HIGH_RISK_CJK.map(escapeRe).join('|'), 'u');
+/** Whole-word, case-blind match of any of `words` (spaces match any run of white space). */
+export function wordsRe(words: readonly string[]): RegExp {
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])(?:${[...new Set(words)]
+      .sort((a, b) => b.length - a.length)
+      .map((w) => escapeRe(w).replace(/ /g, '\\s+'))
+      .join('|')})(?![\\p{L}\\p{N}])`,
+    'iu',
+  );
+}
+
+/** Substring match of any of `words` (CJK has no word spaces). */
+export function substringRe(words: readonly string[]): RegExp {
+  return new RegExp(words.map(escapeRe).join('|'), 'u');
+}
+
+export const HIGH_RISK_TEXT_RE = wordsRe(HIGH_RISK_WORDS);
+const HIGH_RISK_CJK_RE = substringRe(HIGH_RISK_CJK);
 
 /** Matched high-risk word (for prompts/tests), or null. */
 export function highRiskReason(el: ElementInfo): string | null {

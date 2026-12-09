@@ -1,0 +1,149 @@
+/**
+ * Always allow (#547, docs/design/ALWAYS-ALLOW.md): the remembered choices in `<home>/permissions.json` and the pure
+ * matcher that says whether a `confirm` step is allowed, blocked or asked. Only reads here: the window path in
+ * `stephen listen` is the only writer, and it must run `canRemember` itself before it writes an allow row.
+ */
+import type { ActionRequest, ElementInfo, PolicyDecision } from '../types.js';
+import { readPrivateJsonFile } from '../lib/fs.js';
+import { textLooksSecret } from '../lib/secret-fields.js';
+import {
+  HIGH_RISK_CJK_NEVER,
+  HIGH_RISK_NEVER,
+  isEnterKey,
+  isMultilineEditor,
+  isPaymentFrame,
+  parseKey,
+  secretFieldReason,
+  substringRe,
+  wordsRe,
+} from './classify.js';
+import { normalizeHost, parseUrl } from './domains.js';
+import { isPrivateUrl, type PolicyLists } from './policy.js';
+import { stripUnsafe } from './text.js';
+
+export const PERMISSIONS_FILE = 'permissions.json';
+export const MAX_PERMISSION_ROWS = 200;
+/** 200 rows of about 120 bytes each fit with room to spare. */
+export const MAX_PERMISSIONS_BYTES = 64 * 1024;
+
+export type RememberedChoice = 'allow' | 'block';
+
+export interface RememberedRow {
+  host: string;
+  rule: string;
+  choice: RememberedChoice;
+  /** YYYY-MM-DD, shown in Settings. */
+  since: string;
+}
+
+export type RememberedVerdict = 'allow' | 'block' | 'ask';
+
+/** Owner answer 2026-12-06: Enter in a message editor only at first; `high-risk-click` may join later. */
+export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key']);
+
+/** Money words missing from HIGH_RISK_WORDS. Only the never check uses them, so what asks today does not change. */
+export const MONEY_WORDS: readonly string[] = [
+  'money', 'send money', 'wire', 'wire transfer', 'payment', 'payments',
+  'argent', 'virement', 'paiement', "envoyer de l'argent",
+  'dinero', 'transferencia', 'pago', 'enviar dinero',
+  'dinheiro', 'transferência', 'pagamento', 'enviar dinheiro',
+  'denaro', 'soldi', 'bonifico', 'invia denaro',
+  'geld', 'überweisung', 'zahlung', 'geld senden',
+  'overschrijving', 'betaling', 'geld sturen', 'geld overmaken',
+  'деньги', 'перевод', 'платёж', 'платеж', 'оплата', 'отправить деньги',
+];
+export const MONEY_CJK: readonly string[] = ['送金', '振込', '汇款', '转账', '付款', '匯款', '轉帳', '송금', '이체'];
+
+const NEVER_RE = wordsRe([...HIGH_RISK_NEVER, ...MONEY_WORDS]);
+const NEVER_CJK_RE = substringRe([...HIGH_RISK_CJK_NEVER, ...MONEY_CJK]);
+
+/** True when any label field holds a never word anywhere ("Send money" has "money"), or reads like a secret. */
+export function hasNeverWord(el: ElementInfo): boolean {
+  for (const v of [el.name, el.text, el.ariaLabel, el.labelText, el.placeholder]) {
+    if (!v) continue;
+    const flat = stripUnsafe(v);
+    if (NEVER_RE.test(flat) || NEVER_CJK_RE.test(flat) || textLooksSecret(flat)) return true;
+  }
+  return false;
+}
+
+/**
+ * The exact host a row for this step is keyed on, or null when the step has none: not a web page, or an element in
+ * a frame from another host (that frame's page chose the labels, so it is never rememberable).
+ */
+export function rowHost(req: ActionRequest): string | null {
+  const page = parseUrl(req.pageUrl);
+  if (!page?.isWeb || !page.host) return null;
+  if (req.element) {
+    const frame = parseUrl(req.element.frameUrl);
+    if (!frame?.isWeb || frame.host !== page.host) return null;
+  }
+  return page.host;
+}
+
+/** Enter or Cmd/Ctrl+Enter, nothing else held. */
+function isSendKey(key: string | undefined): boolean {
+  if (!key) return false;
+  const p = parseKey(key);
+  return isEnterKey(p.key) && [...p.modifiers].every((m) => m === 'meta' || m === 'control');
+}
+
+/**
+ * The never check: may an Allow row for `rule` apply to this step? Pure. The window writer runs it too, on its own,
+ * before writing an allow row; it never trusts a `rememberable` field from the gate.
+ */
+export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists): boolean {
+  if (!REMEMBERABLE_RULES.has(rule)) return false;
+  if (rowHost(req) === null || isPrivateUrl(req.pageUrl, lists)) return false;
+  const el = req.element;
+  if (!el || isPaymentFrame(req.pageUrl) || isPaymentFrame(el.frameUrl)) return false;
+  if (req.kind === 'press' ? req.focus !== 'element' : req.kind !== 'type') return false;
+  if (!isSendKey(req.key)) return false;
+  // Stephen sees the focused field, not the button Enter presses: in a form that button may say "Delete".
+  if (!isMultilineEditor(el) || el.inForm || el.isSubmit) return false;
+  return secretFieldReason(el) === null && !hasNeverWord(el);
+}
+
+/**
+ * Allow, block or ask for a policy decision. Only a `confirm` changes: a block row on any fired rule refuses it;
+ * an allow row on every fired rule, each passing the never check, skips the ask. Anything else asks as today.
+ */
+export function rememberedVerdict(
+  req: ActionRequest,
+  decision: PolicyDecision,
+  rows: readonly RememberedRow[],
+  lists: PolicyLists,
+): RememberedVerdict {
+  if (decision.verdict !== 'confirm' || decision.rules.length === 0) return 'ask';
+  const host = rowHost(req);
+  if (host === null) return 'ask';
+  const has = (rule: string, choice: RememberedChoice) => rows.some((r) => r.host === host && r.rule === rule && r.choice === choice);
+  if (decision.rules.some((rule) => has(rule, 'block'))) return 'block';
+  return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists)) ? 'allow' : 'ask';
+}
+
+const ROW_KEYS = 'choice,host,rule,since';
+
+function isRow(v: unknown): v is RememberedRow {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).sort().join() !== ROW_KEYS) return false;
+  const { host, rule, choice, since } = o;
+  if (typeof host !== 'string' || typeof rule !== 'string' || typeof since !== 'string') return false;
+  if (host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || normalizeHost(host) !== host) return false;
+  if (!/^[a-z][a-z-]{0,39}$/.test(rule)) return false;
+  if (choice !== 'allow' && choice !== 'block') return false;
+  return /^\d{4}-\d{2}-\d{2}$/.test(since);
+}
+
+/**
+ * Strict reader: the whole file or nothing. Missing, too large, not 0600, a link, bad JSON, an unknown key, a
+ * wrong type or more than MAX_PERMISSION_ROWS rows all read as no rows, so Stephen asks.
+ */
+export function readPermissions(path: string): RememberedRow[] {
+  const r = readPrivateJsonFile(path, MAX_PERMISSIONS_BYTES);
+  if (!('state' in r)) return [];
+  const rows = r.state;
+  if (!Array.isArray(rows) || rows.length > MAX_PERMISSION_ROWS || !rows.every(isRow)) return [];
+  return rows;
+}
