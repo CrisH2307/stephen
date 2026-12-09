@@ -1483,7 +1483,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).not.toContain('Review memory');
     // Offline never claims more than the box knows; every state is a word.
     const word = box.match(/func askBoxStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    for (const w of ['Offline', 'Connecting', 'Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    for (const w of ['Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    expect(word).toContain('return listenerWord(');
   });
 
   it('L1 ([DEV REVIEW]): a refused step shows "See what Stephen may do", outside the folded chain; it only navigates', () => {
