@@ -5,7 +5,7 @@
  */
 import type { ActionRequest, ElementInfo, PolicyDecision } from '../types.js';
 import { readPrivateJsonFile } from '../lib/fs.js';
-import { textLooksSecret } from '../lib/secret-fields.js';
+import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
   HIGH_RISK_CJK_NEVER,
   HIGH_RISK_NEVER,
@@ -17,8 +17,9 @@ import {
   substringRe,
   wordsRe,
 } from './classify.js';
-import { normalizeHost, parseUrl } from './domains.js';
-import { isPrivateUrl, type PolicyLists } from './policy.js';
+import { hostMatches, normalizeHost, parseUrl, type ParsedUrl } from './domains.js';
+import { taintFromOtherHosts } from './egress.js';
+import { isPrivateUrl, type PolicyLists, type PrivateRead } from './policy.js';
 import { stripUnsafe } from './text.js';
 
 export const PERMISSIONS_FILE = 'permissions.json';
@@ -41,6 +42,12 @@ export type RememberedVerdict = 'allow' | 'block' | 'ask';
 /** Owner answer 2026-12-06: Enter in a message editor only at first; `high-risk-click` may join later. */
 export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key']);
 
+/**
+ * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.
+ * The chat already lives with that provider, so a prompt sent there reaches no third person.
+ */
+export const AI_CHAT_HOSTS: ReadonlySet<string> = new Set(['gemini.google.com', 'chatgpt.com', 'chat.openai.com', 'claude.ai']);
+
 /** Money words missing from HIGH_RISK_WORDS. Only the never check uses them, so what asks today does not change. */
 export const MONEY_WORDS: readonly string[] = [
   'money', 'send money', 'wire', 'wire transfer', 'payment', 'payments',
@@ -59,7 +66,7 @@ const NEVER_CJK_RE = substringRe([...HIGH_RISK_CJK_NEVER, ...MONEY_CJK]);
 
 /** True when any label field holds a never word anywhere ("Send money" has "money"), or reads like a secret. */
 export function hasNeverWord(el: ElementInfo): boolean {
-  for (const v of [el.name, el.text, el.ariaLabel, el.labelText, el.placeholder]) {
+  for (const v of [el.name, el.text, el.ariaLabel, el.labelText, el.placeholder, wordsOf(el.nameAttr), wordsOf(el.idAttr)]) {
     if (!v) continue;
     const flat = stripUnsafe(v);
     if (NEVER_RE.test(flat) || NEVER_CJK_RE.test(flat) || textLooksSecret(flat)) return true;
@@ -67,18 +74,32 @@ export function hasNeverWord(el: ElementInfo): boolean {
   return false;
 }
 
+const isHttpsDefaultPort = (u: ParsedUrl | null): u is ParsedUrl => u?.protocol === 'https:' && u.port === '' && u.host !== '';
+
 /**
- * The exact host a row for this step is keyed on, or null when the step has none: not a web page, or an element in
- * a frame from another host (that frame's page chose the labels, so it is never rememberable).
+ * The exact host a row for this step is keyed on, or null when the step has none: not https on the default port
+ * (parseUrl drops scheme and port, so http and :8443 would share the https row), or an element in a frame from
+ * another host (that frame's page chose the labels, so it is never rememberable).
  */
 export function rowHost(req: ActionRequest): string | null {
   const page = parseUrl(req.pageUrl);
-  if (!page?.isWeb || !page.host) return null;
+  if (!isHttpsDefaultPort(page)) return null;
   if (req.element) {
     const frame = parseUrl(req.element.frameUrl);
-    if (!frame?.isWeb || frame.host !== page.host) return null;
+    if (!isHttpsDefaultPort(frame) || frame.host !== page.host) return null;
   }
   return page.host;
+}
+
+/**
+ * Private hosts are never rememberable, except an AI chat host that no sensitive list names and whose session has
+ * read no private source on another host (reads carry their host; scope would split two chats on one site).
+ */
+function isNeverHost(req: ActionRequest, host: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
+  if (!isPrivateUrl(req.pageUrl, lists)) return false;
+  if (!AI_CHAT_HOSTS.has(host)) return true;
+  if (lists.sensitive.some((p) => hostMatches(host, p))) return true;
+  return taintFromOtherHosts(reads, host).length > 0;
 }
 
 /** Enter or Cmd/Ctrl+Enter, nothing else held. */
@@ -89,12 +110,13 @@ function isSendKey(key: string | undefined): boolean {
 }
 
 /**
- * The never check: may an Allow row for `rule` apply to this step? Pure. The window writer runs it too, on its own,
+ * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads. The window writer runs it too, on its own,
  * before writing an allow row; it never trusts a `rememberable` field from the gate.
  */
-export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists): boolean {
+export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
-  if (rowHost(req) === null || isPrivateUrl(req.pageUrl, lists)) return false;
+  const host = rowHost(req);
+  if (host === null || isNeverHost(req, host, lists, reads)) return false;
   const el = req.element;
   if (!el || isPaymentFrame(req.pageUrl) || isPaymentFrame(el.frameUrl)) return false;
   if (req.kind === 'press' ? req.focus !== 'element' : req.kind !== 'type') return false;
@@ -113,13 +135,14 @@ export function rememberedVerdict(
   decision: PolicyDecision,
   rows: readonly RememberedRow[],
   lists: PolicyLists,
+  reads: readonly PrivateRead[],
 ): RememberedVerdict {
   if (decision.verdict !== 'confirm' || decision.rules.length === 0) return 'ask';
   const host = rowHost(req);
   if (host === null) return 'ask';
   const has = (rule: string, choice: RememberedChoice) => rows.some((r) => r.host === host && r.rule === rule && r.choice === choice);
   if (decision.rules.some((rule) => has(rule, 'block'))) return 'block';
-  return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists)) ? 'allow' : 'ask';
+  return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists, reads)) ? 'allow' : 'ask';
 }
 
 const ROW_KEYS = 'choice,host,rule,since';
