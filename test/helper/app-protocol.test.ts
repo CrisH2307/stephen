@@ -672,11 +672,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(offline).toMatch(/DisclosureGroup \{[\s\S]*?model\.offlineReason|offlineReason[\s\S]*?DisclosureGroup/);
     // Settings keeps Appearance while offline.
     expect(window).toMatch(/if model\.connection != \.online \{\s*if nav\.page == \.settings \{[\s\S]*?AppearanceSettings\(\)/);
-    // The Ask box: the same Start, wired to StephenControl.start in main.swift.
+    // The Ask box: the same Start, StephenControl.start.
     const box = read('AskBox.swift');
     expect(box).toContain('PrimaryButton("Start") { box.startProblem = nil; actions.start { box.startProblem = $0 } }');
-    expect(box).toContain('start: { [weak self] done in self?.start(done) }');
-    expect(read('main.swift')).toContain('box.start = { done in stephenControl.start(done) }');
+    expect(box).toContain('start: { [weak self] done in self?.control.start(done) }');
   });
 
   it('#138: a waiting question shows a banner on every page that only opens the card, and a badge on Home', () => {
@@ -1483,7 +1482,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).not.toContain('Review memory');
     // Offline never claims more than the box knows; every state is a word.
     const word = box.match(/func askBoxStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    for (const w of ['Offline', 'Connecting', 'Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    for (const w of ['Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    expect(word).toContain('return listenerWord(');
   });
 
   it('L1 ([DEV REVIEW]): a refused step shows "See what Stephen may do", outside the folded chain; it only navigates', () => {

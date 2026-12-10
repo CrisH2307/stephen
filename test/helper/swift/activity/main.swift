@@ -338,7 +338,7 @@ check(model.conversationName(groupConversations([line(#"{"id":"h8","said":"  "}"
 
 // #545: Stop ends the box's own press the F5 key-up way (sends) and cancels listening started elsewhere like Esc.
 MainActor.assumeIsolated {
-  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }))
+  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }), control: StephenControl(home: "/nonexistent", log: { _ in }))
   var calls: [String] = []
   ask.ptt = { calls.append("ptt \($0)") }
   ask.cancelTalk = { calls.append("esc") }
@@ -364,6 +364,28 @@ check(look(.working, .stopped) == "hourglass | Working | -", "a listener that ta
 check(stopStands(stopped: 42, answering: 42) == 42, "the stopped listener still answering keeps Stop")
 check(stopStands(stopped: 42, answering: 43) == nil, "another listener forgets Stop")
 check(stopStands(stopped: 0, answering: 43) == nil, "Stop of a waiting restart is forgotten too")
+
+// #656 step 3: the Ask box word. Off the link it is the sidebar's word; on it, the box's own finer words.
+func boxWord(_ c: AppConnectionState, _ l: ListenerStatus, state: String = "idle", listening: Bool = true, working: Bool = false) -> String {
+  let w = askBoxStateWord(connection: c, state: state, listening: listening, working: working, listener: l)
+  return "\(w.word) \(w.kind)"
+}
+check(boxWord(.offline, .stopped) == "Not listening idle", "no listener: Not listening, not Offline: \(boxWord(.offline, .stopped))")
+check(boxWord(.connecting, .stopped) == "Not listening idle", "no listener while the link retries: Not listening")
+check(boxWord(.offline, .starting) == "Starting warn", "a listener on its way: Starting")
+check(boxWord(.offline, .running(fromApp: true)) == "Offline bad", "a listener runs but cannot be reached: Offline")
+check(boxWord(.connecting, .running(fromApp: false)) == "Connecting warn", "a listener runs, link coming up: Connecting")
+check(boxWord(.online, .stopped) == "Ready ok", "linked: the box's own word, whatever the last look said")
+check(boxWord(.online, .running(fromApp: true), state: "recording") == "Listening ok", "linked and recording: Listening")
+check(boxWord(.online, .running(fromApp: true), working: true) == "Working idle", "linked and working: Working")
+check(boxWord(.online, .running(fromApp: true), listening: false) == "Microphone off warn", "linked, mic off: Microphone off")
+for c in [AppConnectionState.offline, .connecting] {
+  for l in [ListenerStatus.stopped, .starting, .running(fromApp: true)] {
+    let side = listenerWord(connection: c, listening: true, listener: l)
+    let box = askBoxStateWord(connection: c, state: "idle", listening: true, working: false, listener: l)
+    check(side.word == box.word && side.kind == box.kind, "the box and the sidebar agree off the link: \(c) \(l)")
+  }
+}
 
 // #656 step 4: the 2 s rule. Every condition must hold for a start.
 check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "marker, silence, no child, no restart, not given up: start")

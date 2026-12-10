@@ -45,13 +45,11 @@ enum AskBoxMode: Equatable {
 }
 
 /// The Ask box strip's state word (S9): is Stephen ready, listening or busy, in words with a dot (never colour alone).
-/// The box can't tell a stopped listener from an unreachable one, so offline says only "Offline".
-func askBoxStateWord(connection: AppConnectionState, state: String, listening: Bool, working: Bool) -> (word: String, kind: StatusKind) {
-  switch connection {
-  case .offline: return ("Offline", .bad)
-  case .connecting: return ("Connecting", .warn)
-  case .online: break
-  }
+/// Off the link it is the sidebar's word (#656), so "Offline" means a listener runs but can't be reached.
+func askBoxStateWord(connection: AppConnectionState, state: String, listening: Bool, working: Bool, listener: ListenerStatus)
+  -> (word: String, kind: StatusKind)
+{
+  if connection != .online { return listenerWord(connection: connection, listening: listening, listener: listener) }
   if state == "recording" { return ("Listening", .ok) }
   if working { return ("Working", .idle) }
   if state == "speaking" { return ("Speaking", .idle) }
@@ -113,6 +111,7 @@ struct AskBoxView: View {
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @ObservedObject var model: AppModel
   @ObservedObject var box: AskBoxState
+  @ObservedObject var control: StephenControl
   let actions: AskBoxActions
   /// The card's shown height. It follows the content's own height with one ease, so the card opens and closes like a
   /// drawer; the content itself switches at once and is clipped to the card while it moves.
@@ -148,7 +147,9 @@ struct AskBoxView: View {
   /// its clicks (that was the "can't open the menu" bug). The state word sits next to ... (S9); the chat title is in
   /// the ... menu (R7).
   private var topStrip: some View {
-    let s = askBoxStateWord(connection: model.connection, state: model.state, listening: model.listening, working: model.isWorking)
+    let s = askBoxStateWord(
+      connection: model.connection, state: model.state, listening: model.listening, working: model.isWorking,
+      listener: control.listener)
     return HStack(spacing: Space.xs) {
       ZStack {
         DragStrip(onEnd: actions.dragEnded)
@@ -191,8 +192,9 @@ struct AskBoxView: View {
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
     case .offline:
-      // The box can't tell stopped from unreachable, so it says only what is true; Start explains if it is running.
-      Text(verbatim: "Can't reach Stephen.").font(TypeScale.body).foregroundColor(t.ink)
+      // The window's words for the same state (OfflineView.title); Start explains if a listener already runs.
+      Text(verbatim: control.listener == .stopped ? "\(WORD_NOT_LISTENING)." : control.listener == .starting ? "Stephen is starting…" : "Can't reach Stephen.")
+        .font(TypeScale.body).foregroundColor(t.ink)
       if let p = box.startProblem {
         Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
@@ -312,6 +314,7 @@ final class AskPanel: NSPanel {
 @MainActor
 final class AskBoxController: NSObject {
   let model: AppModel
+  let control: StephenControl
   let box = AskBoxState()
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
@@ -324,11 +327,10 @@ final class AskBoxController: NSObject {
   var ptt: (Bool) -> Void = { _ in }
   /** The Esc key's path in the helper (esc, then the press ends): Esc in the box cancels, never sends. */
   var cancelTalk: () -> Void = {}
-  /** Start the listener (main.swift wires StephenControl.start). */
-  var start: (@escaping (String?) -> Void) -> Void = { $0("Stephen Helper can't start Stephen from here.") }
 
-  init(model: AppModel) {
+  init(model: AppModel, control: StephenControl) {
     self.model = model
+    self.control = control
     super.init()
     // A question from the gate opens the box (focused, so Esc works, but no button is the default).
     confirmWatch = model.$confirms.receive(on: DispatchQueue.main).sink { [weak self] list in
@@ -433,8 +435,8 @@ final class AskBoxController: NSObject {
       quit: { [weak self] in self?.quit() },
       dragEnded: { [weak self] in self?.savePosition() },
       resetPosition: { [weak self] in self?.resetPosition() },
-      start: { [weak self] done in self?.start(done) })
-    let root = AskBoxView(model: model, box: box, actions: actions)
+      start: { [weak self] done in self?.control.start(done) })
+    let root = AskBoxView(model: model, box: box, control: control, actions: actions)
       .stephenThemedBySettings()
       .padding(Self.margin)
       .frame(width: Self.panelSize.width, height: Self.panelSize.height, alignment: .top)

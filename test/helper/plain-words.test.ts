@@ -75,6 +75,18 @@ describe('#659 one word list for the listener state', () => {
     expect(win).toContain('"Connecting to Stephen…"');
   });
 
+  it('the Ask box uses the sidebar word list off the link, fed the live listener status (#656 step 3)', () => {
+    const box = read('AskBox.swift');
+    const word = box.match(/func askBoxStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(word).toContain('if connection != .online { return listenerWord(connection: connection, listening: listening, listener: listener) }');
+    expect(word).not.toMatch(/"Offline"|"Connecting"/);
+    expect(box).toContain('listener: control.listener)');
+    expect(box).toMatch(/@ObservedObject var control: StephenControl/);
+    expect(read('main.swift')).toContain('AskBoxController(model: model, control: stephenControl)');
+    expect(box).toContain('control.listener == .stopped ? "\\(WORD_NOT_LISTENING)." : control.listener == .starting ? "Stephen is starting…" : "Can\'t reach Stephen."');
+    expect(box).not.toContain("can't tell stopped from unreachable");
+  });
+
   it('Idle, Stopped, Listening and "Stephen is not running" are gone from the three surfaces', () => {
     const shown = [labelFn, read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '', read('AppWindow.swift').match(/private var title: String \{([\s\S]*?)\n  \}/)?.[1] ?? ''].join('\n');
     expect(shown).not.toMatch(/"Idle"|"Stopped"|"Listening"|Stephen is not running/);
