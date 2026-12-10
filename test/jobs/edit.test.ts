@@ -22,7 +22,7 @@ import { NOW, TODAY, harness, tempRoot, type Harness } from './helpers.js';
 
 const root = tempRoot('jobs-edit');
 afterAll(root.cleanup);
-// Pinned: the random temp name once held "-v9" and tripped the -v<N> checks below (#693). Now every run has one.
+// The temp root name is random; the pin keeps the -v<N> checks below meaningful on every run (#693).
 const tmp = join(root.tmp, 'pin-v3');
 mkdirSync(tmp);
 const noTmp = (body: string): string => body.replaceAll(tmp, '<tmp>');
