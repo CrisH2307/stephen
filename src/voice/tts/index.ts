@@ -200,6 +200,7 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
       let cancelled = false;
       let cur: Job | null = null;
       let ahead: Job | null = null;
+      const started: Job['failed'][] = [];
       const done = (async () => {
         if (!parts.length) return;
         const { plan, key } = await getPlan();
@@ -230,6 +231,7 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
           };
           const handle = provider(name, key).speak(line, held);
           const failed = handle.done.then(() => null, (e: unknown) => e);
+          started.push(failed);
           return { handle, open, failed, ready: Promise.race([madeP.then(() => true), failed.then(() => false)]) };
         };
         let p = alive(0);
@@ -260,7 +262,7 @@ export function createTts(cfg: TtsConfig, deps: TtsDeps): TtsSpeaker {
       })().catch((e: unknown) => {
         ahead?.handle.cancel();
         logOnce(`bug:${(e as Error).message}`, `Voice output failed: ${(e as Error).message}`);
-      }).finally(() => ahead?.failed); // a cancelled prefetch still removes its temp folder; done waits for that
+      }).finally(() => Promise.all(started)); // a cancelled or dropped sentence still removes its temp folder
       return {
         done,
         cancel: () => {
