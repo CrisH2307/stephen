@@ -20,8 +20,12 @@ import { appJobs, jobVersions } from '../../src/voice/job-rows.js';
 import { TestClient } from '../app/helpers.js';
 import { NOW, TODAY, harness, tempRoot, type Harness } from './helpers.js';
 
-const { tmp, cleanup } = tempRoot('jobs-edit');
-afterAll(cleanup);
+const root = tempRoot('jobs-edit');
+afterAll(root.cleanup);
+// Pinned: the random temp name once held "-v9" and tripped the -v<N> checks below (#693). Now every run has one.
+const tmp = join(root.tmp, 'pin-v3');
+mkdirSync(tmp);
+const noTmp = (body: string): string => body.replaceAll(tmp, '<tmp>');
 
 /** Every path under `dir` (no follow) with its type, size, mode and content hash: "never written" means equal. */
 function snapshot(dir: string): string[] {
@@ -130,7 +134,7 @@ describe('Edit request: a NEW job, only after the owner approves the job dialog 
     expect(body).toContain('Task: ');
     expect(body).toContain('Earlier request (a record)');
     expect(body).toContain(`Folder: a new folder in ${h.root}, next to the old one. Its name is shown when the job starts.`);
-    expect(body).not.toMatch(/-v\d/);
+    expect(noTmp(body)).not.toMatch(/-v\d/);
     expect(body).not.toMatch(/version/i);
     expect(body).toContain(`Input files: a copy of the old job folder ${old.folder} (2 files, 0.0 MB; symlinks are skipped). The inbox is not used.`);
     expect(body).toMatch(/Budgets: up to 45 minutes, 150 turns, \$5\./);
@@ -197,7 +201,7 @@ describe('Edit request: a NEW job, only after the owner approves the job dialog 
     if ('refused' in r2) throw new Error(r2.refused);
     expect(r2.web).toBe(true);
     expect(d.shown[1]!.body).toMatch(/Web: ON\./);
-    expect(d.shown[1]!.body).not.toContain('-v3'); // the old id (a -v2 job) is named; the new version never is
+    expect(noTmp(d.shown[1]!.body)).not.toContain('-v3'); // the old id (a -v2 job) is named; the new version never is
   });
 
   it('an edit of an edit is version 3 with the same name; versions show as "Version N of M"', async () => {
@@ -255,7 +259,7 @@ describe('versions and ids: the family\'s top version + 1, claimed atomically; t
     // Neither dialog named a version, a -v<N> folder or a -v<N> branch: what they showed stays true after the retry.
     expect(shown).toHaveLength(2);
     for (const p of shown) {
-      expect(p.body).not.toMatch(/-v\d/);
+      expect(noTmp(p.body)).not.toMatch(/-v\d/);
       expect(p.body).not.toMatch(/version/i);
       expect(p.body).toContain(`Folder: a new folder in ${h.root}, next to the old one.`);
     }
@@ -405,7 +409,7 @@ describe('code jobs: a NEW worktree branch cut from the old job\'s branch; the o
     expect(git(repo, 'rev-parse', `refs/heads/${old.repo!.branch}`).trim()).toBe(oldHead);
     expect(snapshot(oldTree)).toEqual(oldSnap);
     expect(d.shown[0]!.body).toContain(`on a new branch, cut from the old job's branch ${old.repo!.branch}. Its name is shown when the job starts. The old worktree is not used. Nothing is pushed.`);
-    expect(d.shown[0]!.body).not.toMatch(/-v\d/);
+    expect(noTmp(d.shown[0]!.body)).not.toMatch(/-v\d/);
   });
 
   const repoAt = (dir: string) => {
