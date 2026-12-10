@@ -1,7 +1,7 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: proposed, revision 2 (after the safety review and code review on #645). Waits on Cris. No code until he
-says yes.
+Status: revision 3. Cris answered the questions on 2026-12-06 and 2026-12-09. PR 1 is merged (#688). Revision 3
+adds the AI chat host list and settles two points before PR 3.
 
 ## For Cris
 
@@ -11,10 +11,15 @@ says yes.
 - Payments, passwords, deleting, sending money, uploads, pasting, running page code and anything that would carry
   private data to another site always ask. So does every step on mail, bank and other private sites. The card does not
   offer "Always allow" for them.
+- One exception, your decision of 2026-12-09: on a short list of AI chat sites (gemini.google.com, chatgpt.com,
+  chat.openai.com, claude.ai), "press Enter to send" in the chat box can be remembered. Every other step there still asks. Once
+  Stephen has read your mail or another private site in the same conversation, Enter there asks again.
+- The risk that is left: injected text on a chat page can make Stephen send a prompt you did not ask for, and an AI
+  connected to your mail or files could act there. You can set that site back to Ask at any time.
 - Wake-word and phone commands, and the "never ask, always decline" mode, never use an Allow row. Push to talk
   (F5) and typed commands do.
 - Only the Stephen window can change the list. A page, a voice command or the model has no way to reach it.
-- You decide two things before code (section "Questions for Cris").
+- Your answers are under "Questions for Cris". All are answered.
 
 ## Requirement
 
@@ -64,7 +69,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 | Rule | Always allow offered | Why |
 |---|---|---|
 | `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form (below) | The Gemini case: sending a message you asked for |
-| `high-risk-click` | yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
+| `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Later: yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
 | `cross-site-typing`, `cross-site-navigate` | never | They stop private data leaving for another site |
@@ -74,6 +79,64 @@ Only `allow` needs a list. `block` is safe for any rule.
 Never hosts: no Allow row for any private source host (mail, private apps, sensitive sites, the user's
 `sensitiveDomains`; `privateSources` in `policy.ts`). Typing on the same mail site you just read does not fire the
 cross-site rules, so a remembered Enter on mail would let an injected email send your inbox out with no click.
+The one exception is the AI chat list below.
+
+### AI chat hosts (Cris, 2026-12-09)
+
+A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else changes.
+
+- The list: `AI_CHAT_HOSTS` in `src/safety/remembered.ts`: `gemini.google.com`, `chatgpt.com`,
+  `chat.openai.com`, `claude.ai`. Cris confirmed the names on 2026-12-09. Exact hosts only: no subdomain, no parent
+  domain, no `www.` form. `chat.openai.com` is kept because older links still open there.
+- More AI chat sites (DeepSeek and others) may be added later, one small `[DEV REVIEW]` PR each, only after a real
+  run shows the exact host and that its message box fits the rule (a message editor, not in a form). Agents never
+  sign in; if a check needs a signed-in page, Cris signs in.
+- What a list host may remember: only `high-risk-key`, only Enter or Cmd/Ctrl+Enter into a message editor that is
+  not in a form. Every other never check still applies: a frame from another host, a payment frame, a never word, a
+  secret-looking field, a submit control. Every other rule on a list host stays never. Every other private host stays
+  never.
+- The user's own lists win. If `sensitiveDomains` matches the host in any form (the host, a parent domain, a path),
+  the host is a never host again. The built-in sensitive list wins the same way (it matches none of the four today).
+  A host on `blockedDomains` is denied before any row is read.
+- No other private read: a remembered allow on a list host applies only when this conversation has read no private
+  source other than that same host. The exact comparison: the gate keeps `privateReads` keyed by scope, and each
+  read carries its `host`; the allow holds only when every read's `host` equals the row host
+  (`taintFromOtherHosts(reads, host)` is empty). Host, not scope, because two chats on the same AI site are the same
+  provider. Stephen's own Gmail, Canvas, Notion and calendar tools record a `<source>.private.stephen.invalid` host,
+  so they always count as another host. Otherwise the step asks. The matcher gets the private reads as a parameter (PR 1b), and the gate
+  passes its state (PR 3).
+- Who can change the list: code only, through a reviewed `[DEV REVIEW]` PR. No config key, no MCP tool, no voice
+  command and no page can change it. The model cannot change it.
+
+Why this is safe enough: mail is a never host because Enter there can send your data to another person with no
+click. On an AI chat, Enter sends a prompt to the same provider that already holds the chat; nothing goes to a third
+person. Private data from another site needs a click to be typed there (`cross-site-typing`), and after any other
+private read even the Enter asks. Only full-trust commands use rows (the window and F5, never the wake word or the
+phone). A row is per exact host, set by your click, listed in Settings and removable.
+
+The risk that is left: text on the chat page is still data the page controls. A shared chat, the AI's own answer
+quoting a web page, or a file the AI read can hold injected words that steer the model to type and send a prompt you
+did not ask for. If the AI has connected tools (Gemini reading Gmail or Drive, ChatGPT or Claude connectors), that
+prompt could ask the AI to act on your other accounts, and Stephen cannot see those tools. What limits the harm: the
+prompt shows in the chat, the provider's tools have their own confirmations, the no-other-private-read rule stops a
+remembered send once Stephen has read your private data elsewhere, and you can set the row to Ask or Block.
+Upgrade path if it matters: ask when the text typed since the last ask did not come from your own command.
+
+### Settled before PR 3
+
+- `rowHost` accepts https only. Today it uses `parseUrl(...).host`, which drops the scheme and the port, so
+  `http://chat.example.com` and `https://chat.example.com:8443` share a row with `https://chat.example.com`. From
+  PR 1b, `rowHost` gives a host only when the page and the element's frame are both `https:` on the default port.
+  Any other page has no row host, so no row applies and the step asks, as today. That holds for block rows too: on an
+  http page a block row does not apply and the step asks instead, which still needs a click. Local servers such as
+  `http://localhost:3000` always ask.
+- `hasNeverWord` also reads `nameAttr` and `idAttr`, split into words with `wordsOf` (camelCase, snake_case,
+  kebab-case), for never words and secret words. Why: a field named `paymentNote` or `wire-memo` is caught even
+  when its visible label is vague. The page controls these names as it controls labels, so they add a reason to ask,
+  never a reason to trust. False-positive risk: developer names reuse words such as `block` (`editor-block`),
+  `order`, `share`, `confirm` and `remove`. A false positive only makes the step ask, which is safe, but on a list
+  host it would quietly turn the feature off. So the PR 3 real Mac run records the chat box's name and id on each
+  list host; if one trips a never word, we look again.
 
 Never words: today `highRiskReason` (`classify.ts`) returns only the first word that matches, so "Send money" reads as
 "send". The new check scans every label field (`name`, `text`, `ariaLabel`) for every match. If any match is in the
@@ -141,31 +204,47 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
 - Inside a host the person allowed, the page still chooses its labels. A hostile page could label a Pay button
   "Send". The never words, the payment frame check, the form submit rule and the never hosts still ask, but a page
   that hides a payment behind a harmless word on a host you allowed would pass. That is why rows are per exact host
-  and never offered on private or sensitive sites. Upgrade path if it matters: remember (host, rule, element ref path) instead of (host, rule).
+  and never offered on private or sensitive sites, except Enter on the AI chat list. Upgrade path if it matters: remember (host, rule, element ref path) instead of (host, rule).
+- On an AI chat list host, injected text can still steer the model to send a prompt (section "AI chat hosts").
+- The gate keeps at most `MAX_PRIVATE_SCOPES` (256) private reads and drops the oldest, so in a very long
+  conversation an old read can be forgotten and the no-other-private-read rule no longer sees it.
 - Rows do not expire. Settings shows the date so old ones are easy to spot.
 
 ## Build order (each a small PR to qa, all `[DEV REVIEW]`)
 
 - Task A (Haiku, read-only): list every ask a person sees for "type into Gemini in Chrome and send", and say which
   come from Stephen and which from the browser. Output: a table in this note. No code.
-- PR 1 (Opus, safety code): a new `remembered` module in `src/safety`, a pure matcher (decision + rows to allow, block or ask), the
+- PR 1 (Opus, safety code, merged as #688): a new `remembered` module in `src/safety`, a pure matcher (decision + rows to allow, block or ask), the
   never list, the `HIGH_RISK_WORDS` split, strict reader for `permissions.json`, the money words, and the payment frame check. Tests for every row of the
   table, every never host kind, a label with two words ("Send money"), a form submit, Enter in a field inside a form whose
   submit button says "Delete" (asks), and a cross-host frame. Adds
   `permissions.json` to `docs/DATA-STORES.md` and the data CLI.
+- PR 1b (Opus, safety code): `AI_CHAT_HOSTS`, the no-other-private-read rule (a `privateReads` parameter on the
+  matcher), `rowHost` https only on the default port, and `nameAttr` and `idAttr` in `hasNeverWord`. Tests: each of the four
+  list host remembers only Enter into a message editor not in a form; a click, a form, a payment frame, a never word
+  and a `sensitiveDomains` entry on the same host all ask; a look-alike (`gemini.google.com.evil.example`), a
+  subdomain, http and a port are refused; a read of `gemini.google.com` alone keeps the allow, while a read of
+  `mail.google.com` or `docs.google.com`, or a Gmail tool read, makes it ask. Nothing is wired yet.
 - PR 2 (Opus): app.sock `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; protocol pair
   and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
   for a never rule or host writes nothing. This is a contract change: full local suite.
-- PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, the trust and confirm-mode limits, audit args.
+- PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, the trust and confirm-mode limits, audit args, and the
+  session's `privateReads` passed to the matcher. Its real Mac run records the chat box's name and id on each list
+  host.
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.
 
-Model rule for every brief: Opus for safety code and reviews, Sonnet for normal code, Haiku for read-only checks,
-free agents for drafts. Every brief names this requirement and how it is verified; UI work needs a real Mac run.
+Model rule for every brief: Fable for leads, plans, design and reviews; Opus for safety and helper code; Sonnet for
+normal code; Haiku and free models for read-only checks and drafts. The cheaper the model, the more precise the spec;
+the strong model reviews every result. Every brief names this requirement and how it is verified; UI work needs a real Mac run.
 
 ## Questions for Cris
 
 1. Should "Always allow" be offered for `high-risk-click` on Send and Post buttons, or only for Enter in a text box
    (`high-risk-key`) at first? Recommended: Enter only at first, clicks in a later PR once we see it used.
+   Answer (2026-12-06): Enter only at first.
 2. Is a row per exact host right, or do you want one row to cover a whole site (all of google.com)? Recommended:
-   exact host.
+   exact host. Answer (2026-12-06): exact host.
+3. AI chat sites (decided 2026-12-09: a short named list may remember Enter to send). Which names? Answer
+   (2026-12-09): all four, `gemini.google.com`, `chatgpt.com`, `chat.openai.com` and `claude.ai`; more may follow
+   one at a time after a real run (section "AI chat hosts").
