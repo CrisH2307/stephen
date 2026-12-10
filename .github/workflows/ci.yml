@@ -84,8 +84,10 @@ jobs:
         if: always()
         # matrix.os is a fixed value from this file, not PR text.
         run: '{ echo "### ${{ matrix.os }}"; node scripts/ci-report.mjs vitest.json; echo; } > report-${{ matrix.os }}.md'
+      # The report is a convenience: a network failure here must not fail a job whose tests passed. The report job copes with a missing file.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
+        continue-on-error: true
         with:
           name: report-${{ matrix.os }}
           path: report-${{ matrix.os }}.md
