@@ -157,7 +157,7 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
 }
 
 /** The result after a lock stopped the command: the model says this (owner, 2026-12-11). */
-export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked. Nothing else was done. Ask again if you still want it.';
+export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked.';
 
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
