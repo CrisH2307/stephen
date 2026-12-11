@@ -680,13 +680,14 @@ export class Hub {
   }
 
   /**
-   * The one lock check for page actions (#650): null when Stephen may act. A refusal also stops the rest of the
+   * The one lock check for page and desktop actions (#650): null when Stephen may act. A refusal also stops the rest of the
    * command, keyed on its id, so the model cannot wait for the unlock and carry on. No id (a plain MCP client): no latch.
+   * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
    */
-  async lockedNow(): Promise<LockRefusal | null> {
+  async lockedNow(read?: LockRefusal | null): Promise<LockRefusal | null> {
     const cmd = this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
     if (cmd && this.lockStopped.has(cmd)) return { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
-    const locked = await lockRefusal(hubDesktopDeps(this));
+    const locked = read === undefined ? await lockRefusal(hubDesktopDeps(this)) : read;
     if (locked && cmd) this.lockStopped.add(cmd);
     return locked;
   }

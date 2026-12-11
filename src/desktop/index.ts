@@ -208,10 +208,10 @@ export class Desktop {
     return this.hub.audit({ tab: DESKTOP_TAB, ...entry });
   }
 
-  /** Refuses (and audits) when the screen is locked or its state is unknown. Returns the status it read. */
+  /** Refuses (and audits) when the screen is locked, its state is unknown, or a lock stopped this command. Returns the status it read. */
   async assertUnlocked(tool: string, intent: string, args: Record<string, unknown>): Promise<DesktopStatus> {
     const s = await queryStatus(this.deps);
-    const no = refusalFor(s.locked);
+    const no = await this.hub.lockedNow(refusalFor(s.locked));
     if (!no) return s;
     await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
     throw new NoticeError(no.line);
