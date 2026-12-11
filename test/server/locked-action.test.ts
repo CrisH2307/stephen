@@ -15,7 +15,7 @@ import { Hub, LOCK_STOPPED_LINE } from '../../src/server/hub.js';
 import type { ServerDeps } from '../../src/server/index.js';
 import type { ActionKind } from '../../src/types.js';
 import { standardMac } from '../desktop/fakes.js';
-import { FakeAudit, FakeGate, FakeManager, FakePage, element, makeEngine, setup, textOf } from './fakes.js';
+import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf } from './fakes.js';
 
 const intent = 'reply to the message';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-locked-action-'));
@@ -187,6 +187,21 @@ describe('a command the lock stopped stays stopped (issue #650, owner: "follow y
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'ok' });
     expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('a lock met when tab_open reuses a tab stops the command too', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    const gm = h.manager.addPage('z2', new FakePage('https://mail.google.com/mail/u/0/#inbox', 'Inbox'));
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return allow();
+    };
+    expect(textOf(await h.call('tab_open', { url: 'https://mail.google.com/', intent }))).toBe(LOCKED_LINE);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', tab: 'z2', outcome: 'denied', error: 'screen locked' });
+    mac.status.locked = false;
+    h.gate.decide = () => allow();
+    expect(textOf(await h.call('tab_open', { url: 'https://mail.google.com/', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(gm.gotoCalls).toEqual([]);
   });
 
   it('without a command id there is no latch: unlocked, the next action works (a plain MCP client)', async () => {
