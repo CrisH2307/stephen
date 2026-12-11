@@ -111,7 +111,8 @@ function isSendKey(key: string | undefined): boolean {
 
 /**
  * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads.
- * The window writer runs it too, on its own, before writing an allow row; it never trusts the gate's `rememberable`.
+ * It runs on the live request at every use. The window writer has no request it can trust, so it runs
+ * canRememberHost instead.
  */
 export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
@@ -124,6 +125,17 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
   // Stephen sees the focused field, not the button Enter presses: in a form that button may say "Delete".
   if (!isMultilineEditor(el) || el.inForm || el.isSubmit) return false;
   return secretFieldReason(el) === null && !hasNeverWord(el);
+}
+
+/**
+ * The write-time floor for an allow row: the host and rule only. It takes no request facts, because the gate that
+ * sent them could lie. Stricter than isNeverHost: a sensitiveDomains entry with a path makes the whole host never.
+ * canRemember still runs on the live request at every use.
+ */
+export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
+  if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host)) return false;
+  if (!lists.privateSources.some((p) => hostMatches(host, p))) return true;
+  return AI_CHAT_HOSTS.has(host) && !lists.sensitive.some((p) => hostMatches(host, p));
 }
 
 /**
@@ -147,14 +159,21 @@ export function rememberedVerdict(
 
 const ROW_KEYS = 'choice,host,rule,since';
 
+/** An exact normalized host: no wildcard, path, port, scheme, trailing dot or upper case. */
+export function isRowHost(host: unknown): host is string {
+  return typeof host === 'string' && host.length <= 253 && /^[a-z0-9.-]+$/.test(host) && normalizeHost(host) === host;
+}
+
+export function isRowRule(rule: unknown): rule is string {
+  return typeof rule === 'string' && /^[a-z][a-z-]{0,39}$/.test(rule);
+}
+
 function isRow(v: unknown): v is RememberedRow {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
   if (Object.keys(o).sort().join() !== ROW_KEYS) return false;
   const { host, rule, choice, since } = o;
-  if (typeof host !== 'string' || typeof rule !== 'string' || typeof since !== 'string') return false;
-  if (host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || normalizeHost(host) !== host) return false;
-  if (!/^[a-z][a-z-]{0,39}$/.test(rule)) return false;
+  if (!isRowHost(host) || !isRowRule(rule) || typeof since !== 'string') return false;
   if (choice !== 'allow' && choice !== 'block') return false;
   return /^\d{4}-\d{2}-\d{2}$/.test(since);
 }
