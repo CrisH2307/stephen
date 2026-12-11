@@ -298,7 +298,8 @@ function asrModelConfig(id: AsrModelId, f: Record<string, string>): Record<strin
       return { whisper: { encoder: get(`${p}-encoder.int8.onnx`), decoder: get(`${p}-decoder.int8.onnx`), language: 'en', task: 'transcribe', tailPaddings: -1 }, tokens: get(`${p}-tokens.txt`) };
     }
     case 'parakeet-tdt-0.6b-v2':
-      // NVIDIA NeMo FastConformer-TDT transducer (offline, English-only). Greedy search; see docs/VOICE.md on hotwords.
+    case 'parakeet-tdt-0.6b-v3':
+      // NVIDIA NeMo FastConformer-TDT transducer (offline; v2 is English-only, v3 hears 25 European languages). Greedy search; see docs/VOICE.md on hotwords.
       return { transducer: { encoder: get('encoder.int8.onnx'), decoder: get('decoder.int8.onnx'), joiner: get('joiner.int8.onnx') }, tokens: get('tokens.txt'), modelType: 'nemo_transducer' };
     case 'moonshine-base-v2':
       return { moonshine: { encoder: get('encoder_model.ort'), mergedDecoder: get('decoder_model_merged.ort') }, tokens: get('tokens.txt') };

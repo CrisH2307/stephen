@@ -124,4 +124,16 @@ describe('resolveAsrModel (which speech-to-text model `stephen listen` uses)', (
     expect(await resolveAsrModel(root, null)).toEqual({ id: DEFAULT_ASR_MODEL, note: null });
     expect(await resolveAsrModel(root, 'whisper-tiny.en')).toEqual({ id: 'whisper-tiny.en', note: null });
   });
+
+  it('the multilingual model is pinned like the others and is never picked unless configured (issue #712)', async () => {
+    const v3 = ASR_ARCHIVES['parakeet-tdt-0.6b-v3'];
+    expect(v3.url).toBe('https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2');
+    expect(v3.sha256).toBe('1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9');
+    expect(Object.keys(modelPaths('/m', 'parakeet-tdt-0.6b-v3').asr.files)).toEqual(['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']);
+    expect(requiredArchives('parakeet-tdt-0.6b-v3').map((m) => m.id)).toEqual(['kws-gigaspeech-3.3M', 'silero-vad', 'parakeet-tdt-0.6b-v3']);
+    const root = mkdtempSync(join(tmp, 'multi-'));
+    fakeInstall(root, v3);
+    expect(await resolveAsrModel(root, null)).toEqual({ id: DEFAULT_ASR_MODEL, note: null });
+    expect(await resolveAsrModel(root, 'parakeet-tdt-0.6b-v3')).toEqual({ id: 'parakeet-tdt-0.6b-v3', note: null });
+  });
 });

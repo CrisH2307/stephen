@@ -8,7 +8,7 @@ import { DEFAULT_ASR_MODEL, FALLBACK_ASR_MODEL, type AsrModelId } from './config
 /**
  * Pinned model archives from github.com/k2-fsa/sherpa-onnx/releases. The sha256 values were computed when
  * these were pinned (2026-10-30; whisper-small.en, parakeet-tdt-0.6b-v2 and moonshine-base-v2 on
- * 2026-10-31); a download that doesn't match is deleted and refused.
+ * 2026-10-31; parakeet-tdt-0.6b-v3 on 2026-12-11); a download that doesn't match is deleted and refused.
  */
 export interface ModelArchive {
   id: string;
@@ -62,6 +62,16 @@ export const ASR_ARCHIVES: Record<AsrModelId, ModelArchive> = {
     bytes: 482_468_385,
     kind: 'tar.bz2',
     dir: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8',
+    keep: ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
+    license: 'CC-BY-4.0',
+  },
+  'parakeet-tdt-0.6b-v3': {
+    id: 'parakeet-tdt-0.6b-v3',
+    url: `${REL}/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2`,
+    sha256: '1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9',
+    bytes: 487_211_443,
+    kind: 'tar.bz2',
+    dir: 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8',
     keep: ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt'],
     license: 'CC-BY-4.0',
   },
