@@ -272,13 +272,17 @@ which is not scheduled.
   `find`, `read_text`, `screenshot`, `tabs_list`) still work. The check is `Hub.lockedNow` in `src/server/hub.ts`.
   Connecting a browser can start it or switch its profile, so it is refused too (#698): `browser_connect`, and
   `tabs_list` with a browser that is not connected yet. `browser_connect` reads the lock again after an approval.
+  So the reads need a browser that was connected before the lock: a command that starts with no browser connected
+  reaches no tab while the Mac is locked.
   An approval can come from away from the Mac, so a tool that asked reads the lock again before it acts.
   A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
   action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused,
   even after the unlock. The refusal that stops the command says exactly "I stopped because your Mac was locked."
   when a page, tab or desktop action of it already started (one that failed, timed out or was refused part way
   counts, because it may have partly happened; reads and the `play_media` search do not count). A click starts
-  with its wait for the page, and `tab_open` with connecting the browser. When the command did nothing yet, that
+  with its wait for the page, and `tab_open` with connecting the browser. `browser_connect` and a `tabs_list` that
+  connects a browser start when they connect; one that was refused or declined before that has not started.
+  When the command did nothing yet, that
   first refusal says "Your Mac is locked, so Stephen did nothing. Unlock it first." Every later refusal of the
   command says "I stopped because your Mac was locked."
   An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
