@@ -518,4 +518,30 @@ describe('connecting a browser on a locked Mac (issue #698)', () => {
     mac.status.locked = true;
     expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
   });
+
+  it('a refused browser_connect has not acted: the command hears the locked line, not the stopped line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    expect(textOf(await h.call('browser_connect', { browser: 'chrome', intent }))).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+
+  it('a declined profile switch has not acted: a lock met after it says the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A, REAL_CHROME);
+    agentChrome(h);
+    mac.status.locked = false;
+    h.confirmer.answer = 'declined';
+    expect((await h.call('browser_connect', { browser: 'chrome', mode: 'real', intent })).isError).toBe(true);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.manager.connectCalls).toEqual([]);
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('a refused tabs_list that would connect has not acted: the command hears the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    expect(textOf(await h.call('tabs_list', { browser: 'chrome' }))).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+  });
 });
