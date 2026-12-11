@@ -21,12 +21,16 @@ const LEAD_WORDS = new Set(['hey', 'hay', 'hi', 'yo', 'ok', 'okay', 'oh', 'a', '
 const GREETINGS = new Set(['hey', 'hay', 'hi', 'yo', 'ok', 'okay', 'a']);
 const NICKNAME = 'steve';
 
-/** Lower-case, digits/letters/apostrophes only, single spaces. "Hey Stephen, open YouTube!" → "hey stephen open youtube". */
-export function plainWords(text: string): string {
-  return text
+/**
+ * Lower-case, digits/letters/apostrophes only, single spaces. "Hey Stephen, open YouTube!" → "hey stephen open youtube".
+ * `anyLetters` keeps the letters and digits of every script ("météo", "погода") for a multilingual speech model;
+ * without it only a to z stay, so those words would be cut apart or dropped.
+ */
+export function plainWords(text: string, anyLetters = false): string {
+  return (anyLetters ? text.normalize('NFC') : text)
     .toLowerCase()
     .replace(/[’‘`]/g, "'")
-    .replace(/[^a-z0-9']+/g, ' ')
+    .replace(anyLetters ? /[^\p{L}\p{M}\p{N}']+/gu : /[^a-z0-9']+/g, ' ')
     .replace(/(^|\s)'+|'+(?=\s|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
@@ -148,11 +152,16 @@ export interface NormalizedTranscript {
  * "Hey Stephen, open YouTube." → { text: "open youtube", hadWake: true }.
  * Any of `wakePhrases` counts. Anything before the wake phrase (pre-roll from earlier speech) is dropped with
  * it, and a repeated wake phrase ("hey stephen hey stephen …") is stripped too. With `anchored`, the phrase must
- * open the transcript; with `strict`, sound-alike names don't count (see WakeSearch).
+ * open the transcript; with `strict`, sound-alike names don't count (see WakeSearch). With `anyLetters`, the command
+ * keeps letters outside a to z (see plainWords).
  */
-export function normalizeTranscript(raw: string, wakePhrases: string | readonly string[], o: Omit<WakeSearch, 'searchWords'> = {}): NormalizedTranscript {
+export function normalizeTranscript(
+  raw: string,
+  wakePhrases: string | readonly string[],
+  o: Omit<WakeSearch, 'searchWords'> & { anyLetters?: boolean } = {},
+): NormalizedTranscript {
   const phrases = typeof wakePhrases === 'string' ? [wakePhrases] : wakePhrases;
-  let words = plainWords(raw).split(' ').filter(Boolean);
+  let words = plainWords(raw, o.anyLetters).split(' ').filter(Boolean);
   let hadWake = false;
   for (let guard = 0; guard < 3; guard++) {
     // A repeated wake phrase must follow right away ("hey stephen hey stephen open…"), never a name later on.
