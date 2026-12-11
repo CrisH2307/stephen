@@ -328,10 +328,23 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   } else if (keepJobs && jobsRoot !== home) notDeleted.push(`${show(jobsRoot)}: your job output files.`);
   // Saved page text that is still there: its folder is outside the Stephen folder, or the Stephen folder is set in
   // config.json. Only Stephen's own files go, and the folder only when that leaves it empty.
-  const saved = filesOf(SAVED_PAGE_TEXT, d.places).filter((f) => !inJobs(f));
-  for (const f of saved) removePath(f);
-  if (saved.length) d.out(`Deleted ${saved.length} saved page text file${saved.length === 1 ? '' : 's'} in ${show(saveDir)}.`);
-  if (saveDir !== home && exists(saveDir) && !inJobs(saveDir)) {
+  const allSaved = filesOf(SAVED_PAGE_TEXT, d.places);
+  const saved = allSaved.filter((f) => !inJobs(f));
+  let savedGone = 0;
+  for (const f of saved) {
+    try {
+      unlinkSync(f); // a plain file when listed; never a folder
+      savedGone++;
+    } catch {
+      // kept, said below
+    }
+  }
+  const files = (k: number) => `${k} saved page text file${k === 1 ? '' : 's'} in ${show(saveDir)}`;
+  if (savedGone) d.out(`Deleted ${files(savedGone)}.`);
+  if (saved.length > savedGone) notDeleted.push(`${files(saved.length - savedGone)}: could not be deleted.`);
+  if (allSaved.length > saved.length) notDeleted.push(`${files(allSaved.length - saved.length)}: that folder is in the job folder you chose to keep.`);
+  const inKeptJobs = keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`));
+  if (saveDir !== home && exists(saveDir) && !inKeptJobs) {
     const inHome = saveDir.startsWith(`${home}/`);
     let gone = false;
     if (!unsafeToDelete(saveDir, d.userHome)) {
