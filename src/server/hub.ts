@@ -687,14 +687,14 @@ export class Hub {
     await this.refuseLockedAction(spec, urlBefore);
     const g = await timed('gate.check', () => this.safety().gate.check(this.request(spec, urlBefore)));
     if (!g.allowed) throw this.denied(g, urlBefore);
-    let approved = g.confirmation === 'approved';
+    let approvedBy = g.confirmation === 'approved' ? g : undefined;
     for (const extra of spec.extraChecks ?? []) {
       const x = await this.safety().gate.check(extra);
       if (!x.allowed) throw this.denied(x, extra.pageUrl);
-      if (x.confirmation === 'approved') approved = true;
+      if (x.confirmation === 'approved') approvedBy ??= x;
     }
     // An approval can come from the MCP client, away from the Mac, after the Mac locked: read the lock again.
-    if (approved) await this.refuseLockedAction(spec, urlBefore, g);
+    if (approvedBy) await this.refuseLockedAction(spec, urlBefore, approvedBy);
     return this.perform(spec, g, urlBefore);
   }
 
