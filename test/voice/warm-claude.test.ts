@@ -263,27 +263,40 @@ describe('WarmClaude against the fake stream-json claude', () => {
   });
 
   it('the stream tail counts from the last tool result only, not from text after an earlier tool', async () => {
-    const t = setup({ FAKE_CLAUDE_STEPS: '100', FAKE_CLAUDE_TOOL_ROUNDS: '2' });
-    const p = new WarmClaude(t.o, undefined);
-    await p.ready();
-    const a = await p.turn('open youtube and gmail');
-    if (a.kind !== 'ok') throw new Error('not ok');
-    const m = a.model!;
-    // After tool 1 the next message comes at once (a tail of about 0); after tool 2 the reply streams for 100 ms.
-    expect(m.tailMs).toBeGreaterThanOrEqual(90);
-    expect(JSON.stringify(a)).not.toContain('SECRET');
-    await p.kill();
+    const { s, turn, end } = await scriptedWarm();
+    const m = await turn(() => {
+      s.token();
+      s.toolCall('t1');
+      s.wait(100);
+      s.toolResult('t1');
+      s.token(); // text after tool 1
+      s.wait(7);
+      s.toolCall('t2'); // the next message 7 ms later: not the reply, so its tail is dropped
+      s.wait(100);
+      s.toolResult('t2');
+      s.wait(5);
+      s.token(); // the reply starts 5 ms after the last tool result
+      s.wait(100);
+      s.message(); // and streams for 100 ms
+    });
+    expect(m).toEqual({ modelMs: 112, toolMs: 200, firstTokenMs: 0, tailMs: 100 });
+    await end();
   });
 
   it('only a text delta starts the stream tail: thinking after the last tool gives no tail', async () => {
-    const t = setup({ FAKE_CLAUDE_STEPS: '20', FAKE_CLAUDE_REPLY_DELTA: 'thinking_delta' });
-    const p = new WarmClaude(t.o, undefined);
-    await p.ready();
-    const a = await p.turn('open youtube');
-    if (a.kind !== 'ok') throw new Error('not ok');
-    expect(a.model!.toolMs).toBeGreaterThan(0);
-    expect('tailMs' in a.model!).toBe(false);
-    await p.kill();
+    const { s, turn, end } = await scriptedWarm();
+    const m = await turn(() => {
+      s.wait(10);
+      s.token();
+      s.toolCall('t1');
+      s.wait(20);
+      s.toolResult('t1');
+      s.thinking();
+      s.wait(20);
+      s.message();
+    });
+    expect(m).toEqual({ modelMs: 30, toolMs: 20, firstTokenMs: 10 });
+    await end();
   });
 
   it('without tool lines or partial messages: all the time is model time, and there is no first token', async () => {
