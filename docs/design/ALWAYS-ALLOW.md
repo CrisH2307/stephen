@@ -1,6 +1,6 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: revision 3. Cris answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
+Status: revision 3. The owner answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
 (#700) are merged. Revision 3 adds the AI chat host list and settles two points before PR 3. PR 3 wires the gate:
 from then on a saved row changes what Stephen does. Until PR 4 adds the button, nothing in the app writes a row.
 
@@ -137,8 +137,8 @@ Upgrade path if it matters: ask when the text typed since the last ask did not c
   never a reason to trust. False-positive risk: developer names reuse words such as `block` (`editor-block`),
   `order`, `share`, `confirm` and `remove`. A false positive only makes the step ask, which is safe, but on a list
   host it would quietly turn the feature off. So the real Mac run records the chat box's name and id on each
-  list host; if one trips a never word, we look again. Cris, 2026-12-11: one real Mac run covers PR 3 and PR 4,
-  done together with PR 4's click check.
+  list host; if one trips a never word, we look again. Owner decision, 2026-12-11: one real Mac run covers PR 3 and
+  PR 4, done together with PR 4's click check.
 
 Never words: today `highRiskReason` (`classify.ts`) returns only the first word that matches, so "Send money" reads as
 "send". The new check scans every label field (`name`, `text`, `ariaLabel`) for every match. If any match is in the
@@ -222,8 +222,16 @@ be the owner's own window, so it never remembers.
 - Before asking, the gate reads the list (small file, read per decision, no cache, so a change in Settings applies to
   the next step). Missing, unreadable or malformed file: treat it as empty, so Stephen asks. Fail closed toward asking.
 - Allow rows apply only to commands with full trust (typed in the window or a chat client). Wake-word and phone
-  commands (`serve --trust wake`) always ask. With `safety.confirm = "deny"` Stephen never acts on a confirm step, so
-  Allow rows do not apply; Block rows still refuse.
+  commands (`serve --trust wake`) never use an Allow row. With `safety.confirm = "deny"` Stephen never acts on a
+  confirm step, so Allow rows do not apply. Block rows refuse in both cases.
+- The offer is never wider than what the window can save: a pair goes into `rememberable` only when it also passes
+  `canRememberHost`, the window's own floor. The gate does not call that floor itself; it calls `offerablePairs` in
+  `src/safety/remembered.ts`, which runs the never check and the floor. So a public page of a site with a private
+  part (x.com) and a host the list cannot hold (an underscore, an IP address) get the plain question with two buttons.
+- A site that is not a private source, after a private read elsewhere: the first step there asks as today
+  (`first-interaction`), and that question cannot be remembered. Once the owner clicks Allow, the site is trusted for
+  the session and a saved Allow for Enter is used again. Only the four AI chat hosts ask on every Enter after another
+  private read. Typing private text from another site there has its own question (`cross-site-typing`).
 - A remembered allow writes the audit line a click writes, `confirmation: "approved"`, with `remembered: true` in its
   args. `ConfirmOutcome` does not change, so nothing that reads it changes. A remembered block audits as `declined`.
 - The text the model gets back for a block is the existing "declined" text, word for word, so the model cannot tell a
@@ -233,7 +241,8 @@ be the owner's own window, so it never remembers.
 
 Permissions page: one row per remembered choice: host, plain rule name, a three-way control (Ask, Allow, Block), a
 Remove button and the date it was set. An empty list says "Nothing remembered yet." A "Remove all" button behind
-one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always allow" and says the list is full.
+one confirm click. Cap: 200 rows; past that a new choice is not saved and the window shows "The saved list is
+full." The button stays (owner decision, 2026-12-11).
 
 ## Known limits
 
@@ -269,7 +278,7 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   change: full local suite.
 - PR 3 (Opus): gate wiring, the gate filling `rememberable` on `confirm.ask`, the trust and confirm-mode limits,
   audit args, and the session's `privateReads` passed to the matcher. The real Mac run that records the chat box's
-  name and id on each list host is done together with PR 4's click check (Cris, 2026-12-11).
+  name and id on each list host is done together with PR 4's click check (owner decision, 2026-12-11).
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.
 
