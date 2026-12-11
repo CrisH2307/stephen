@@ -32,6 +32,7 @@ import { MemoryStore } from '../memory/store.js';
 import { ProposalStore } from '../memory/proposals.js';
 import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
+import { PERMISSIONS_FILE } from '../safety/remembered.js';
 import { DialogConfirmer } from '../safety/confirm.js';
 import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
 import { endLeftoverServes } from './leftover-serves.js';
@@ -272,6 +273,9 @@ interface LoadedVoice {
   lists: PolicyLists;
 }
 
+const safetyLists = (c: ReturnType<NonNullable<ListenEnv['loadConfig']>>): PolicyLists =>
+  compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] });
+
 function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null {
   try {
     const c = (env.loadConfig ?? loadConfig)();
@@ -286,7 +290,7 @@ function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null
       accounts: c.accounts ?? {},
       defaultBrowser: c.defaultBrowser ?? 'zen',
       auditLogPath: c.auditLogPath ?? null,
-      lists: compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] }),
+      lists: safetyLists(c),
     };
   } catch (e) {
     const known = e instanceof VoiceConfigError || e instanceof MemoryConfigError || e instanceof HistoryConfigError || e instanceof AppConfigError || e instanceof JobsConfigError;
@@ -863,6 +867,8 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       history,
       audit,
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
+      // Always allow (#547): config.json is read again on every save, so a new sensitiveDomains entry counts at once.
+      permissions: { path: join(home, PERMISSIONS_FILE), lists: () => safetyLists((env.loadConfig ?? loadConfig)()) },
       settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
