@@ -640,9 +640,9 @@ export class Hub {
   }
 
   /**
-   * The current command is about to change something (#650). Call it right before a page, tab or desktop action runs,
-   * after every check that can still refuse it: an action that fails or times out may have partly happened. Not for
-   * reads or the play_media search.
+   * The current command is about to change something (#650). Call it right before the first step of a page, tab or
+   * desktop action that can change anything, after the checks that run before that step: an action that fails, times
+   * out or is refused later on may have partly happened. Not for reads or the play_media search.
    */
   markActed(): void {
     const cmd = this.commandId();

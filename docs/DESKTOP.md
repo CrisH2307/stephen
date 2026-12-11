@@ -274,8 +274,9 @@ which is not scheduled.
   A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
   action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused,
   even after the unlock. The refusal that stops the command says exactly "I stopped because your Mac was locked."
-  when a page, tab or desktop action of it already started (one that failed or timed out counts, because it may
-  have partly happened; reads and the `play_media` search do not count). When the command did nothing yet, that
+  when a page, tab or desktop action of it already started (one that failed, timed out or was refused part way
+  counts, because it may have partly happened; reads and the `play_media` search do not count). A click starts
+  with its wait for the page, and `tab_open` with connecting the browser. When the command did nothing yet, that
   first refusal says "Your Mac is locked, so Stephen did nothing. Unlock it first." Every later refusal of the
   command says "I stopped because your Mac was locked."
   An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
