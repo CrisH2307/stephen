@@ -4,10 +4,11 @@
 |---|---|---|
 | `main` | Production: what runs on the owner's Mac day to day. Only tested work lands here, through a release PR. | The owner, by merging the release PR |
 | `qa` | Working (integration) branch: `main` plus every merged PR of the current batch. It is ahead of `main` on purpose. The owner builds this on the Mac and runs `docs/MAC-TEST-PLAN.md`. | The owner, by merging feature PRs |
-| `NEEDS_CRIS_REVIEW/<short-topic>` | One feature or fix each, one PR each, cut from `origin/qa` in its own worktree (or from the PR below it when stacked). | The agent |
+| `<type>/<short-topic>`, or `NEEDS_CRIS_REVIEW/<short-topic>` when Cris must review, click, merge or decide | One feature or fix each, one PR each, cut from `origin/qa` in its own worktree (or from the PR below it when stacked). | The agent |
 
 ## Flow
-1. Work happens on a feature branch cut from `origin/qa` in its own worktree, named `NEEDS_CRIS_REVIEW/<short-topic>`.
+1. Work happens on a feature branch cut from `origin/qa` in its own worktree, named `<type>/<short-topic>`, or
+   `NEEDS_CRIS_REVIEW/<short-topic>` when the PR needs Cris to review, click, merge or decide.
    Its PR targets **`qa`** (or its parent branch when stacked). A feature PR never targets `main`, so the Merge button
    cannot put untested work on `main`.
 2. The agent runs the checks from `AGENTS.md` ("Checks before a PR") and the Swift compile on the branch and shows
