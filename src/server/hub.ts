@@ -722,7 +722,7 @@ export class Hub {
     throw new NoticeError(locked.line);
   }
 
-  /** Every page action, not only clicks: nobody can see the screen, and the page may change before the unlock. */
+  /** Nobody can see the screen, and the page may change before the unlock. */
   private async refuseLockedAction(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
     const { tool, tab, intent, element, auditArgs } = spec;
     await this.refuseLocked(
