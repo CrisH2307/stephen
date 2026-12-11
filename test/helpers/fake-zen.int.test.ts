@@ -5,7 +5,7 @@
  * caller's CI flags are kept (minus their headless flag here), so the case checks the guard there too.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -31,10 +31,38 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-/** Starts the fake zen on a fresh profile and resolves with its BiDi url. */
-function start(profile: string, extras: string[]): Promise<{ proc: ChildProcess; url: string }> {
+/** The main Chrome process on `profile` in the process list, if it is there (child processes carry --type=). */
+function chromeLine(profile: string): string | undefined {
+  return execFileSync('ps', ['-eo', 'args='])
+    .toString()
+    .split('\n')
+    .find((l) => l.includes(`--user-data-dir=${profile}`) && !l.includes('--type='));
+}
+
+/** The port file as the fake zen reads it: it waits for both lines, the port and the path. */
+function portFile(profile: string): 'written' | 'incomplete' | 'missing' {
+  try {
+    const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/);
+    return port && path ? 'written' : 'incomplete';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** How far Chrome got on `profile`, for a start that printed no url: the next such failure names its cause (#109). */
+function startTrace(profile: string): string {
+  return `Chrome process: ${chromeLine(profile) ? 'alive' : 'not found'}. DevToolsActivePort: ${portFile(profile)}.`;
+}
+
+/** Starts a fake zen on a fresh profile and resolves with its BiDi url. */
+function start(
+  profile: string,
+  extras: string[],
+  zen = fakeZen,
+  waitMs = 45_000,
+): Promise<{ proc: ChildProcess; url: string }> {
   mkdirSync(profile);
-  const proc = spawn(fakeZen, ['--profile', profile, ...extras], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(zen, ['--profile', profile, ...extras], { stdio: ['ignore', 'ignore', 'pipe'] });
   return new Promise((done, fail) => {
     let err = '';
     proc.stderr!.on('data', (c: Buffer) => {
@@ -43,7 +71,11 @@ function start(profile: string, extras: string[]): Promise<{ proc: ChildProcess;
       if (m?.[1]) done({ proc, url: m[1] });
     });
     proc.on('exit', (code) => fail(new Error(`fake zen exited ${code}: ${err}`)));
-    setTimeout(() => fail(new Error(`fake zen: no BiDi url after 45 s. Chrome said:\n${err.slice(-4000)}`)), 45_000).unref();
+    setTimeout(() => {
+      const said = `${startTrace(profile)} Chrome said:\n${err.slice(-4000)}`;
+      fail(new Error(`fake zen: no BiDi url after ${waitMs / 1000} s. ${said}`));
+      proc.kill('SIGTERM');
+    }, waitMs).unref();
   });
 }
 
@@ -57,13 +89,9 @@ async function userAgent(url: string): Promise<string> {
   }
 }
 
-/** The --headless flags on the main Chrome process for `profile` (child processes carry --type=). */
+/** The --headless flags on the main Chrome process for `profile`. */
 function headlessFlags(profile: string): string[] {
-  const line = execFileSync('ps', ['-eo', 'args='])
-    .toString()
-    .split('\n')
-    .find((l) => l.includes(`--user-data-dir=${profile}`) && !l.includes('--type='));
-  return (line ?? '').split(/\s+/).filter((a) => a.startsWith('--headless'));
+  return (chromeLine(profile) ?? '').split(/\s+/).filter((a) => a.startsWith('--headless'));
 }
 
 describe('fake zen: Chrome always headless', () => {
