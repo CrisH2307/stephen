@@ -47,7 +47,7 @@ describe('canRememberHost (the write-time floor)', () => {
     }
   });
 
-  it('accepts a look-alike as an ordinary host (its row never matches the real one)', () => {
+  it('accepts a look-alike as an ordinary host', () => {
     expect(canRememberHost('gemini.google.com.evil.example', 'high-risk-key', lists)).toBe(true);
   });
 
