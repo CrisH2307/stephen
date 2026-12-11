@@ -4,14 +4,15 @@
 |---|---|---|
 | `main` | Production: what runs on the owner's Mac day to day. Only tested work lands here, through a release PR. | The owner, by merging the release PR |
 | `qa` | Working (integration) branch: `main` plus every merged PR of the current batch. It is ahead of `main` on purpose. The owner builds this on the Mac and runs `docs/MAC-TEST-PLAN.md`. | The owner, by merging feature PRs |
-| `feat/…`, `p1/…`, `ui/…`, `fix/…`, `docs/…` | One feature or fix each, one PR each, cut from `main` (or from the PR below it when stacked). | The agent |
+| `NEEDS_CRIS_REVIEW/<short-topic>` | One feature or fix each, one PR each, cut from `origin/qa` in its own worktree (or from the PR below it when stacked). | The agent |
 
 ## Flow
-1. Work happens on a feature branch cut from `main`. Its PR targets **`qa`** (or its parent branch when stacked). A
-   feature PR never targets `main`, so the Merge button cannot put untested work on `main`.
+1. Work happens on a feature branch cut from `origin/qa` in its own worktree, named `NEEDS_CRIS_REVIEW/<short-topic>`.
+   Its PR targets **`qa`** (or its parent branch when stacked). A feature PR never targets `main`, so the Merge button
+   cannot put untested work on `main`.
 2. The agent runs the checks from `AGENTS.md` ("Checks before a PR") and the Swift compile on the branch and shows
-   the result. The agent asks before a commit and does not push or merge; the owner pushes the branch and merges the
-   PR into `qa`.
+   the result. The agent commits as Cris, pushes its own branch and opens the PR into `qa` (AGENTS.md, "Build, commit
+   and PR"). The agent never merges; Cris merges the PR into `qa`.
 3. The owner tests `qa` on the Mac: `git checkout qa && git pull && npm install && npm run build && node dist/cli.js
    install-helper`, then the batch's MAC-TEST-PLAN section.
 4. A failed check is fixed on its own feature branch (never on `qa` directly), with its own PR to `qa`, then retested.
@@ -27,8 +28,8 @@
 - Never push straight to `main`.
 - Commit small: one small change per commit (a few files, one function or one fix), many small commits rather than one big one, a clear message on each. Still one branch and one PR per task.
 - CI (both lanes): the session that opens a PR binds it in the Claude app (`bind_pr`) and turns Auto-fix on at once.
-  When CI fails, that session investigates and prepares the fix, but asks Cris before a commit; Cris (or the app's
-  commit button) pushes. Auto-fix never means auto-merge. The session stays bound until the PR is merged or closed. A
+  When CI fails, the session fixes the cause with new commits on its own branch. Auto-fix never merges, and a re-run
+  of a job that ran and failed needs Cris's yes. The session stays bound until the PR is merged or closed. A
   hand-over brief names the bound PRs, and the new session binds them again. (`docs/CI-CD-PROPOSAL.md` section 3.)
 - **Sibling cases (H1, #202).** A fix covers the reported case and its siblings. Before the fix PR, list the cases
   next to the reported one (other phrasings, the typed path and the voice path, the other browser, the other trust
