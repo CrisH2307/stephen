@@ -305,7 +305,7 @@ Optional file: `~/.stephen/config.json` (all keys optional; an unknown key under
 | `safety.confirmTimeoutSec` | `120` | Unanswered approval prompts count as Deny after this many seconds. |
 | `output.maxSnapshotChars` | `20000` | Size cap for a page snapshot sent to Claude. |
 | `output.maxTextChars` | `20000` | Size cap for `read_text`. |
-| `output.saveDir` | `~/.stephen/output` | Where `save_to_file` writes large outputs (files are mode 0600). |
+| `output.saveDir` | `~/.stephen/output` | Where `save_to_file` writes large outputs (files are mode 0600, deleted after 30 days). |
 | `auditLogPath` | `~/.stephen/audit.log` | Audit log location. |
 | `stateDir` | `~/.stephen/state` | Internal state (e.g. `zen.json`: the Stephen-ready Zen to attach to). |
 
