@@ -32,6 +32,7 @@ is in `docs/DATA-STORES.md`. The main points:
 | Timers and reminders | Until done or cancelled | "Cancel the timer" |
 | F5 recordings (only if you turn them on) | 30 days, at most 100 clips | The recordings switch in Settings (Privacy and permissions), or `stephen replay delete --all` |
 | Speed numbers and crash records | 30 days. They hold times, versions and code words only: never your words, pages or names | Deleted after 30 days, or delete the folder |
+| Saved page text | 30 days. When a page is too long to read in one go, Stephen can save its text to a file in `~/.stephen/output`, or in the folder you set in config.json | Deleted after 30 days, or `stephen data delete --all` |
 | Safety log of actions | Until it rotates (about 20 MB in all). It holds each action's short purpose and arguments (cut to a few hundred characters); typed text shows only as a length | Delete `~/.stephen/audit.log` and its `.1` to `.3` files |
 | Background jobs | Their logs 30 days after they end; the job folders until you delete them | Finder |
 | Settings | Until you change them | Edit or delete `~/.stephen/config.json` |
