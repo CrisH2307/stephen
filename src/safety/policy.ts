@@ -18,6 +18,8 @@
  *   rate-limit           deny     ≥ maxActionsPerMinute actions (mutating, hover, scroll) allowed in the last 60 s
  *   evaluate             confirm  evaluate while allowed (full code shown to the human)
  *   sensitive-domain     confirm  navigate/tab_open/link to a sensitive site; any mutation on a sensitive page
+ *   local-address        confirm  navigate/tab_open/link/form to this Mac or a device on the local network; any
+ *                                 mutation on such a page (#713)
  *   high-risk-click      confirm  click (or Enter/Space on a focused control) whose label matches the
  *                                 multilingual high-risk words, or a submit control
  *   high-risk-key        confirm  Meta/Ctrl+Enter anywhere; Enter (press, or type with key 'Enter' = submit) in a
@@ -70,6 +72,8 @@ import {
   type DomainPattern,
   findMatch,
   hostOf,
+  type LocalAddressKind,
+  localAddressKind,
   OPEN_ENDPOINT_DOMAINS,
   type ParsedUrl,
   parseUrl,
@@ -158,7 +162,7 @@ function isErrorPage(raw: string): boolean {
 export function landingVerdict(url: string, lists: PolicyLists): LandingVerdict {
   if (isErrorPage(url)) return 'ok';
   if (blockedPageReason(url, lists) !== null) return 'blocked';
-  return sensitiveHost(url, lists) ? 'sensitive' : 'ok';
+  return sensitiveHost(url, lists) || localAddress(url) ? 'sensitive' : 'ok';
 }
 
 // ───────────────────────────── first-interaction (review #2 finding 6) ─────────────────────────────
@@ -228,6 +232,18 @@ function sensitiveHost(url: string, lists: PolicyLists): string | null {
   const u = parseUrl(url);
   if (!u || !u.isWeb) return null;
   return findMatch(u, lists.sensitive) ? u.host : null;
+}
+
+/** Plain words for the Allow box: the owner may not know what 192.168.1.1 is. */
+const LOCAL_WHAT: Record<LocalAddressKind, string> = {
+  'this-mac': 'this Mac itself (a local server or app running on it)',
+  'local-network': 'a device on your home or office network',
+};
+
+function localAddress(url: string | null | undefined): { host: string; what: string } | null {
+  const u = url ? parseUrl(url) : null;
+  const kind = u?.isWeb ? localAddressKind(u.host) : null;
+  return u && kind ? { host: u.host, what: `${LOCAL_WHAT[kind]}, not a public website` } : null;
 }
 
 // ───────────────────────────── helpers ─────────────────────────────
@@ -466,6 +482,21 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
   }
   if (webLink && findMatch(webLink, lists.sensitive)) {
     fire('sensitive-domain', 'confirm', 'medium', `The link leads to ${webLink.host}, which ${SENSITIVE_WHAT}.`);
+  }
+
+  // ── local-address (confirm): a web page must not reach this Mac or the local network through Stephen (#713)
+  if (isNav) {
+    const local = localAddress(target);
+    if (local) fire('local-address', 'confirm', 'medium', `${local.host} is ${local.what}.`);
+  } else {
+    if (isMutating(kind) && kind !== 'tab_close') {
+      const local = localAddress(req.pageUrl) ?? localAddress(frameUrl);
+      if (local) fire('local-address', 'confirm', 'high', `${local.host} is ${local.what}; every change there needs your OK.`);
+    }
+    for (const c of outboundCandidates(req)) {
+      const local = localAddress(c.url);
+      if (local) fire('local-address', 'confirm', 'medium', `The ${c.what} leads to ${local.host}, which is ${local.what}.`);
+    }
   }
 
   // ── high-risk-click (confirm) — a click, or Enter/Space on a focused control
