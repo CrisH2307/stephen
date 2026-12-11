@@ -369,6 +369,12 @@ describe.skipIf(!kws.ok)('stephen listen: speech-to-text model selection (needs 
     expect((await listenWith(both, { asrModel: 'whisper-tiny.en' })).used).toBe('whisper-tiny.en');
   });
 
+  it('the multilingual model is used only when the config names it (issue #712)', async () => {
+    const root = modelsRoot('whisper-small.en', 'parakeet-tdt-0.6b-v3');
+    expect((await listenWith(root)).used).toBe('whisper-small.en');
+    expect((await listenWith(root, { asrModel: 'parakeet-tdt-0.6b-v3' })).used).toBe('parakeet-tdt-0.6b-v3');
+  });
+
   it('voice-setup downloads the new default even when whisper-tiny is there', async () => {
     const root = modelsRoot('whisper-tiny.en');
     const urls: string[] = [];

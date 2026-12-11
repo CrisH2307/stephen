@@ -13,8 +13,11 @@ export const ASR_MODELS = [
   'whisper-base.en',
   'moonshine-tiny',
   'moonshine-base',
+  'parakeet-tdt-0.6b-v3',
 ] as const;
 export type AsrModelId = (typeof ASR_MODELS)[number];
+/** The models that hear more than English (issue #712, an experiment): never a default, used only when `voice.asrModel` names one. */
+export const MULTILINGUAL_ASR_MODELS: readonly AsrModelId[] = ['parakeet-tdt-0.6b-v3'];
 /** Used when `voice.asrModel` is not set (see docs/VOICE.md "Speech-to-text models" for the benchmark). */
 export const DEFAULT_ASR_MODEL: AsrModelId = 'whisper-small.en';
 /** The previous default: used (with a hint to run `stephen voice-setup`) when the new default isn't downloaded yet. */

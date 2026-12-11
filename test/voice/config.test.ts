@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BARE_WAKE_THRESHOLD_DEFAULT, DEFAULT_WAKE_PHRASES, parseVoiceConfig, VoiceConfigError } from '../../src/voice/config.js';
+import { ASR_MODELS, BARE_WAKE_THRESHOLD_DEFAULT, DEFAULT_ASR_MODEL, DEFAULT_WAKE_PHRASES, FALLBACK_ASR_MODEL, MULTILINGUAL_ASR_MODELS, parseVoiceConfig, VoiceConfigError } from '../../src/voice/config.js';
 import { parseListenArgs } from '../../src/voice/args.js';
 
 describe('parseVoiceConfig', () => {
@@ -48,6 +48,15 @@ describe('parseVoiceConfig', () => {
     expect(parseVoiceConfig({ asrModel: 'parakeet-tdt-0.6b-v2' }).asrModel).toBe('parakeet-tdt-0.6b-v2');
     expect(parseVoiceConfig({ asrModel: 'moonshine-base-v2' }).asrModel).toBe('moonshine-base-v2');
     expect(parseVoiceConfig({ asrModel: 'whisper-tiny.en' }).asrModel).toBe('whisper-tiny.en');
+  });
+
+  it('the multilingual speech model is used only when asrModel names it (issue #712)', () => {
+    expect(parseVoiceConfig({}).asrModel).toBeNull();
+    expect(parseVoiceConfig({ asrModel: 'parakeet-tdt-0.6b-v3' }).asrModel).toBe('parakeet-tdt-0.6b-v3');
+    expect(MULTILINGUAL_ASR_MODELS).toEqual(['parakeet-tdt-0.6b-v3']);
+    for (const m of MULTILINGUAL_ASR_MODELS) expect(ASR_MODELS).toContain(m);
+    expect(MULTILINGUAL_ASR_MODELS).not.toContain(DEFAULT_ASR_MODEL);
+    expect(MULTILINGUAL_ASR_MODELS).not.toContain(FALLBACK_ASR_MODEL);
   });
 
   it('accepts and normalizes valid values; null means default', () => {

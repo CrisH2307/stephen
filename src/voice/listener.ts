@@ -76,6 +76,8 @@ export interface ListenerOptions {
   pttMaxHoldMs?: number;
   /** Output volume (0 to 100) while Stephen listens over playing sound. Default DEFAULT_DUCK_VOLUME. */
   duckVolume?: number;
+  /** The speech model is multilingual: the command keeps letters outside a to z (see plainWords). Default false. */
+  anyLetters?: boolean;
 }
 
 export interface ListenerDeps {
@@ -824,10 +826,11 @@ export class Listener {
     const ms = Date.now() - t0;
     lat?.mark(id, 'asrDone');
     lat?.note(id, { asr: this.d.transcriber.id });
-    const norm = normalizeTranscript(raw, this.o.wakePhrases ?? [this.o.wakePhrase], wake);
+    const anyLetters = this.o.anyLetters ?? false;
+    const norm = normalizeTranscript(raw, this.o.wakePhrases ?? [this.o.wakePhrase], { ...wake, anyLetters });
     // A continuation carries no wake word (the first part was checked); a repeated "hey stephen" is still stripped.
     const hadWake = prefix !== null || norm.hadWake;
-    const heard = prefix !== null ? [prefix, norm.hadWake ? norm.text : plainWords(raw)].filter(Boolean).join(' ') : norm.text;
+    const heard = prefix !== null ? [prefix, norm.hadWake ? norm.text : plainWords(raw, anyLetters)].filter(Boolean).join(' ') : norm.text;
     const text = this.d.names ? correctNames(heard, this.d.names()) : heard;
     this.d.onTranscript?.(raw, text, ms);
     if (token.cancelled) {

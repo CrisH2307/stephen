@@ -483,7 +483,7 @@ start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4 
 | `bareWakeThreshold` | `0.35` | Keyword-spotter threshold for one-word wake phrases (bare "Stephen"); see [Wake phrases](#wake-phrases-phase-16) |
 | `stopPhrase` | `"stephen stop"` | Cancels the running command or the reply |
 | `device` | system input | Index or part of the name (`--list-devices`) |
-| `asrModel` | `"whisper-small.en"` | Also `parakeet-tdt-0.6b-v2` (3× faster, a little less accurate, 482 MB), `moonshine-base-v2` (fast, 111 MB), and the older `whisper-tiny.en`, `whisper-base.en`, `moonshine-base`, `moonshine-tiny`. See [Speech-to-text models](#speech-to-text-models-phase-16). Unset = the default, but whisper-tiny.en until `voice-setup` has downloaded it |
+| `asrModel` | `"whisper-small.en"` | Also `parakeet-tdt-0.6b-v2` (3× faster, a little less accurate, 482 MB), `moonshine-base-v2` (fast, 111 MB), and the older `whisper-tiny.en`, `whisper-base.en`, `moonshine-base`, `moonshine-tiny`. All of these are English models. `parakeet-tdt-0.6b-v3` is a multilingual model for an experiment (487 MB, never picked unless you set it; see [A second language](#a-second-language-experiment-issue-712)). See [Speech-to-text models](#speech-to-text-models-phase-16). Unset = the default, but whisper-tiny.en until `voice-setup` has downloaded it |
 | `keywordsThreshold` | `0.3` | Higher = fewer false wakes, more misses (see below). Used for the stop phrase and the multi-word wake phrases |
 | `keywordsScore` | `1.0` | Boost for the keywords. Raising it makes false wakes much more likely |
 | `verifyWake` | `true` | Drop the command if the transcript doesn't contain a wake phrase |
@@ -589,7 +589,7 @@ said) count as right. "Cmds" = clips where every word after the wake word is rig
 | Model | Download | Native clean | Accented clean | Noisy | All but foreign (cmds) | Foreign | s per 4 s here | est. Mac |
 |---|---|---|---|---|---|---|---|---|
 | **whisper-small.en** (default) | 636 MB | 97.3 % | **77.4 %** | **82.9 %** | **84.7 %** (106/176) | 31 % | 1.50 | 0.3 to 0.5 s |
-| parakeet-tdt-0.6b-v3 (not added: multilingual) | 487 MB | 96.3 % | 75.4 % | 77.7 % | 81.3 % (92/176) | 31 % | 0.51 | 0.1 to 0.2 s |
+| parakeet-tdt-0.6b-v3 (multilingual, only when you set it) | 487 MB | 96.3 % | 75.4 % | 77.7 % | 81.3 % (92/176) | 31 % | 0.51 | 0.1 to 0.2 s |
 | parakeet-tdt-0.6b-v2 | 482 MB | 97.3 % | 73.2 % | 77.5 % | 80.8 % (81/176) | 21 % | 0.48 | 0.1 to 0.2 s |
 | zipformer-gigaspeech (not added) | 311 MB | 91.5 % | 69.2 % | 76.7 % | 78.0 % (67/176) | 27 % | 0.14 | < 0.1 s |
 | whisper-base.en | 209 MB | 94.9 % | 70.3 % | 72.7 % | 77.1 % (79/176) | 24 % | 0.53 | 0.1 to 0.2 s |
@@ -611,7 +611,8 @@ budget for a 4 s command. Whisper decodes word by word, so a long command takes 
 it knows names: it wrote "Charlie Puth", "Ed Sheeran" and "Dua Lipa" where Parakeet wrote what it heard
 ("Charlie Pooth", "Dua Lieper"). Parakeet TDT is 3× faster and nearly as good: pick `parakeet-tdt-0.6b-v2` if
 the Mac feels slow. v3 scored a little higher but is multilingual: on accented English it sometimes answered in
-German ("Steffen blieb…"), so only the English-only v2 is offered. Moonshine base v2 is the best on clean native
+German ("Steffen blieb…"), so for English only the English-only v2 is recommended. v3 can be set for the
+second-language experiment below. Moonshine base v2 is the best on clean native
 speech and tiny to download, but weaker with accents. Whisper-small.en can't be biased (see below) and, like
 every Whisper model, can repeat itself on very short push-to-talk clips; the transcript clean-up handles that.
 
@@ -633,6 +634,46 @@ exactly one name; 2 or 3 words are joined only when they spell a name exactly ("
 command is never blocked or questioned over a name (review 9, R9-1). No contacts (Stephen has no access), and Canvas course names
 are not used (nothing caches them; fetching at listen time would be a network call). The list only changes spelling;
 it is never sent as instructions.
+
+### A second language (experiment, issue #712)
+
+Every model above hears English only, except `parakeet-tdt-0.6b-v3`. NVIDIA trained it on 25 European languages:
+Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian,
+Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and
+Ukrainian. It does not hear any other language (no Vietnamese, Chinese, Japanese, Korean, Hindi or Arabic).
+
+To try it, set the model and download it once (487 MB, about 670 MB on disk):
+
+```json
+{ "voice": { "asrModel": "parakeet-tdt-0.6b-v3" } }
+```
+
+```
+stephen voice-setup
+stephen listen
+```
+
+Remove the `asrModel` line to go back to the default. Nothing changes for anyone who does not set it.
+
+What changes while it is set:
+
+- The command keeps letters outside a to z ("météo", "погода"). With the English models those letters are cut,
+  because an English model only writes them by mistake.
+- The model does not say which language it heard, and it can answer in the wrong one. On accented English it
+  sometimes wrote German in the test above. English accuracy is a little lower than with `parakeet-tdt-0.6b-v2`.
+
+What stays English in this experiment:
+
+- The wake phrases and the stop phrase. Say "Hey Stephen" in English, then the command in the other language.
+- The check that the wake phrase is in the transcript (`verifyWake`). If the model writes the name another way
+  ("Steffen"), the command is dropped. Push-to-talk (F5) skips that check.
+- The rules that answer without the model ("remember", timers, "pause", volume). A command in another language goes
+  to the model.
+- The spoken reply. Kokoro and `say` use English voices.
+
+**Not measured yet.** The model was added on 2026-12-11 and only its download and install were checked, on Linux.
+It was not run here. The test for the issue is 20 commands in the second language and the same 20 in English,
+through this model and the default, on a Mac: names heard right and time to transcript for each.
 
 ## Wake phrases (phase 1.6)
 
@@ -813,13 +854,13 @@ copy of a repeated phrase, so both voices give "open youtube".
 - Every command starts a new `claude -p` process, which adds a few seconds of start-up (a follow-up resumes the
   conversation, but still starts a new process and server). A long-lived Agent SDK session with one long-lived
   Stephen server is phase 3.
-- English only. Wake phrases must be plain English words.
+- English only, except the opt-in model in "A second language". Wake phrases must be plain English words.
 
 - With `"warm": false` (or when the stream check fails) every command starts a new `claude -p` process, which adds
   start-up time (see "Where the time goes"). The warm runner (default) uses Claude Code's stream-json control
   protocol (`initialize`, `mcp_status`), which is only partly documented: a Claude Code update could change it, and
   then the start-up check falls back to one `claude -p` per command.
-- English only. The wake phrase must be plain English words.
+- English only, except the opt-in model in "A second language". The wake phrase must be plain English words.
 - The keyword spotter has no published false-alarm rate, and the test numbers come from synthetic speech.
   Expect to tune `keywordsThreshold` for your room.
 - Spoken replies are capped at about 300 characters, with markdown stripped.
