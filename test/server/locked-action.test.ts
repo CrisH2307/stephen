@@ -384,6 +384,7 @@ const STARTED_ACTIONS: Array<[string, (h: Harness) => Promise<CallToolResult>, b
     false,
   ],
   ['fill_form', (h) => h.call('fill_form', { fields: [{ target: 'z1:e5', value: 'hello' }], intent }), false],
+  ['browser_connect', (h) => h.call('browser_connect', { browser: 'chrome', intent }), false],
 ];
 const TEXTBOX = { role: 'textbox', name: 'Subject', tag: 'input', inputType: 'text', isEditable: true };
 
@@ -418,5 +419,72 @@ describe('each page, tab and form action counts once it starts (issue #650)', ()
     };
     expect(textOf(await h.call('tab_open', { browser: 'chrome', url: GMAIL_INBOX, intent }))).toBe(LOCK_STOPPED_LINE);
     expect(h.manager.connectCalls).toEqual([['chrome', undefined]]);
+  });
+});
+
+describe('connecting a browser on a locked Mac (issue #698)', () => {
+  const REAL_CHROME = { overrides: { chrome: { mode: 'real' as const } } };
+  const agentChrome = (h: Harness) => {
+    h.manager.connected.chrome = true;
+    h.manager.modes.chrome = 'agent';
+  };
+
+  it('browser_connect is refused with the locked line before anyone is asked, and connects nothing', async () => {
+    const { mac, h } = await lockedSetup(undefined, REAL_CHROME);
+    agentChrome(h);
+    mac.status.locked = true;
+    for (const args of [{ browser: 'zen' }, { browser: 'chrome', mode: 'agent' }, { browser: 'chrome', mode: 'real' }]) {
+      const r = await h.call('browser_connect', { ...args, intent });
+      expect(r.isError, JSON.stringify(args)).toBe(true);
+      expect(textOf(r), JSON.stringify(args)).toBe(LOCKED_LINE);
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'browser_connect', browser: args.browser, outcome: 'denied', error: 'screen locked' });
+    }
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.gate.checks).toEqual([]);
+    expect(h.confirmer.prompts).toEqual([]);
+  });
+
+  it('an unknown lock state refuses browser_connect too (fails closed)', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.osascriptFails = true;
+    mac.ioreg = null;
+    expect(textOf(await h.call('browser_connect', { browser: 'chrome', intent }))).toBe(LOCK_UNKNOWN_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+
+  it('the Mac locks while the profile switch question is open: the approved switch does not happen', async () => {
+    const { mac, h } = await lockedSetup(undefined, REAL_CHROME);
+    agentChrome(h);
+    mac.status.locked = false;
+    h.confirmer.confirm = async (prompt) => {
+      h.confirmer.prompts.push(prompt);
+      mac.status.locked = true;
+      return 'approved';
+    };
+    expect(textOf(await h.call('browser_connect', { browser: 'chrome', mode: 'real', intent }))).toBe(LOCKED_LINE);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.manager.modes.chrome).toBe('agent');
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'browser_connect', confirmation: 'approved', outcome: 'denied', error: 'screen locked' });
+  });
+
+  it('browser_connect reads the lock again after an approval from the gate', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return { ...allow(), confirmation: 'approved' };
+    };
+    expect(textOf(await h.call('browser_connect', { browser: 'chrome', intent }))).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'browser_connect', confirmation: 'approved', outcome: 'denied', error: 'screen locked' });
+  });
+
+  it('unlocked, browser_connect connects as before', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    const r = await h.call('browser_connect', { browser: 'chrome', intent });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    expect(h.manager.connectCalls).toEqual([['chrome', 'real']]);
   });
 });
