@@ -379,6 +379,49 @@ describe('local-address (#713)', () => {
     expect(evaluate(req({ kind: 'navigate', targetUrl: 'http://nas.local/' }), s).rules).toEqual(['sensitive-domain', 'local-address']);
   });
 
+  describe('an address the owner said in this command', () => {
+    const said = ['localhost:3000'];
+
+    it('opens without the question, and a change on that page does not ask because it is local', () => {
+      for (const kind of ['navigate', 'tab_open'] as const) {
+        const d = evaluate(req({ kind, targetUrl: 'http://localhost:3000/admin' }), state({ ownerAddresses: said }));
+        expect(d.verdict, kind).toBe('allow');
+      }
+      const page = 'http://localhost:3000/admin';
+      const typed = evaluate(req({ kind: 'type', pageUrl: page, element: el({ frameUrl: page }), text: 'hello' }), state({ ownerAddresses: said }));
+      expect(typed.rules).not.toContain('local-address');
+      const link = evaluate(req({ kind: 'click', pageUrl: page, element: el({ role: 'link', tag: 'a', isEditable: false, href: 'http://localhost:3000/next', frameUrl: page }) }), state({ ownerAddresses: said }));
+      expect(link.rules).not.toContain('local-address');
+    });
+
+    it('any other local address still asks: another port, another host, another name for the same machine', () => {
+      for (const targetUrl of ['http://localhost:3001/', 'http://localhost/', 'http://127.0.0.1:3000/', 'http://192.168.1.1/', 'http://[::1]:3000/']) {
+        const d = evaluate(req({ kind: 'navigate', targetUrl }), state({ ownerAddresses: said }));
+        expect(d.rules, targetUrl).toContain('local-address');
+        expect(d.verdict, targetUrl).toBe('confirm');
+      }
+      const page = 'http://localhost:3000/';
+      const out = evaluate(req({ kind: 'click', pageUrl: page, element: el({ role: 'link', tag: 'a', isEditable: false, href: 'http://192.168.1.1/reboot', frameUrl: page }) }), state({ ownerAddresses: said }));
+      expect(out.rules).toContain('local-address');
+      const frame = evaluate(req({ kind: 'type', pageUrl: page, element: el({ frameUrl: 'http://192.168.1.1/' }), text: 'x' }), state({ ownerAddresses: said }));
+      expect(frame.rules).toContain('local-address');
+    });
+
+    it('skips this one question only: the other rules still fire on a said address', () => {
+      const page = 'http://localhost:3000/';
+      const send = evaluate(req({ kind: 'click', pageUrl: page, element: button('Delete account', { frameUrl: page }) }), state({ ownerAddresses: said }));
+      expect(send.verdict).toBe('confirm');
+      expect(send.rules).toContain('high-risk-click');
+      expect(send.rules).not.toContain('local-address');
+      const blocked = evaluate(req({ kind: 'navigate', targetUrl: 'http://localhost:3000/' }), state({ safety: safetyCfg({ blockedDomains: ['localhost'] }), ownerAddresses: said }));
+      expect(blocked.verdict).toBe('deny');
+      const lists = compileLists(safetyCfg());
+      const read = privateReadOf(page, lists, NOW)!;
+      const typed = evaluate(req({ kind: 'type', element: el(), text: 'hello' }), state({ privateReads: [read], ownerAddresses: said }));
+      expect(typed.rules).toContain('cross-site-typing');
+    });
+  });
+
   it('a local page counts as a private read: later typing and data links elsewhere ask', () => {
     const lists = compileLists(safetyCfg());
     for (const [url, host] of [

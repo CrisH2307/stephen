@@ -88,6 +88,7 @@ import {
   taintFromOtherScopes,
   taintScope,
 } from './egress.js';
+import { saidByOwner } from './said-address.js';
 import { clean } from './text.js';
 
 export const RATE_WINDOW_MS = 60_000;
@@ -129,6 +130,8 @@ export interface PolicyState {
   privateReads: readonly PrivateRead[];
   /** Hosts the user allowed Stephen to interact with after a private read (first-interaction rule). */
   trustedHosts?: readonly string[];
+  /** Local addresses the owner said in this command (said-address.ts): local-address does not ask about them (#713). */
+  ownerAddresses?: readonly string[];
 }
 
 /** If `url` is a private origin, the taint record to store; else null. */
@@ -240,10 +243,12 @@ const LOCAL_WHAT: Record<LocalAddressKind, string> = {
   'local-network': 'a device on your home or office network',
 };
 
-function localAddress(url: string | null | undefined): { host: string; what: string } | null {
+/** The local address behind `url`, else null. `said`: addresses the owner named in this command are not asked about. */
+function localAddress(url: string | null | undefined, said: readonly string[] = []): { host: string; what: string } | null {
   const u = url ? parseUrl(url) : null;
   const kind = u?.isWeb ? localAddressKind(u.host) : null;
-  return u && kind ? { host: u.host, what: `${LOCAL_WHAT[kind]}, not a public website` } : null;
+  if (!u || !kind || saidByOwner(u, said)) return null;
+  return { host: u.host, what: `${LOCAL_WHAT[kind]}, not a public website` };
 }
 
 // ───────────────────────────── helpers ─────────────────────────────
@@ -485,16 +490,18 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
   }
 
   // ── local-address (confirm): a web page must not reach this Mac or the local network through Stephen (#713)
+  // An address the owner said in this command is not asked about. Every other rule still applies to it.
+  const said = state.ownerAddresses ?? [];
   if (isNav) {
-    const local = localAddress(target);
+    const local = localAddress(target, said);
     if (local) fire('local-address', 'confirm', 'medium', `${local.host} is ${local.what}.`);
   } else {
     if (isMutating(kind) && kind !== 'tab_close') {
-      const local = localAddress(req.pageUrl) ?? localAddress(frameUrl);
+      const local = localAddress(req.pageUrl, said) ?? localAddress(frameUrl, said);
       if (local) fire('local-address', 'confirm', 'high', `${local.host} is ${local.what}; every change there needs your OK.`);
     }
     for (const c of outboundCandidates(req)) {
-      const local = localAddress(c.url);
+      const local = localAddress(c.url, said);
       if (local) fire('local-address', 'confirm', 'medium', `The ${c.what} leads to ${local.host}, which is ${local.what}.`);
     }
   }
