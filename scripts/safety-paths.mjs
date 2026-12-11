@@ -15,8 +15,19 @@ export const SAFETY_PATHS = [
   'src/server/',
   'src/serve-args.ts',
   'src/desktop/index.ts',
-  'src/accounts/index.ts',
   'src/voice/announce.ts',
+  // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
+  'src/accounts/',
+  // Secrets and private sockets: Keychain reads, the same-user socket, the one "secret field" rule, and sign-in with its Keychain writes.
+  'src/lib/keychain.ts',
+  'src/lib/private-socket.ts',
+  'src/lib/secret-fields.ts',
+  'src/connect/',
+  // The config file: its schema and defaults (the safety settings are in it) and the one writer.
+  'src/config.ts',
+  'src/config-write.ts',
+  // The helper's socket server.
+  'helper/Core.swift',
   // Allow and Deny: the confirm dialog, and the ask box and chat thread (their Allow delay, Esc as Deny).
   'helper/AppConfirm.swift',
   'helper/AskBox.swift',
