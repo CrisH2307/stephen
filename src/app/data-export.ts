@@ -4,7 +4,7 @@
  *
  * Privacy: the export is personal data. The folder is new and 0700, every file 0600. Keychain items and `.env` are
  * never read here, and a config.json with a secret-looking key is refused, not copied. Memory suggestions, logs,
- * telemetry, incidents, jobs and recordings are not included.
+ * telemetry, incidents, jobs, recordings and saved page text are not included.
  * Safety: import only runs while Stephen is stopped, never follows a link (O_NOFOLLOW, lstat), parses every file with
  * the store's own parser and refuses the whole import if any file or item does not read cleanly, so nothing changes.
  * It writes the parsed values with the stores' atomic 0600 writer, never a byte copy.
@@ -27,6 +27,8 @@ export const WHAT_IS_INSIDE =
   'Your Stephen settings (config.json), what you asked Stephen to remember (memory.json), your timers and reminders ' +
   '(timers.json), and, if you chose it, your conversation history (history/). No passwords, keys or tokens: those stay ' +
   'in the macOS Keychain. Keep this folder private, like your diary.';
+
+export const LEFT_OUT = 'Left out, they stay on this Mac: saved page text, memory suggestions, logs, speed and crash records, jobs and recordings.';
 
 export interface MoveDeps {
   /** The Stephen home folder (cfg.home). */
@@ -220,6 +222,7 @@ export async function exportData(dest: string, o: { history: boolean }, d: MoveD
   for (const line of summary(read.parts)) d.out(`  ${line}`);
   if (!summary(read.parts).length) d.out('  nothing yet (no settings, memory or timers saved)');
   d.out(WHAT_IS_INSIDE);
+  d.out(LEFT_OUT);
   return 0;
 }
 
