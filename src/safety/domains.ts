@@ -90,8 +90,8 @@ function ipv6Kind(host: string): LocalAddressKind | null {
 /**
  * Whether a host is this Mac or a device on the local network, else null. Pure, by name only: nothing is looked
  * up. Number forms of one address (2130706433, 0x7f.1, 127.1) are covered because normalizeHost folds them first.
- * ponytail: a public name that an outside DNS server points at a local address is not seen here. Upgrade path:
- * compare the address the browser connected to after the page loads.
+ * ponytail: the address is judged as written. Upgrade path: also check the address the browser connected to
+ * after the page loads.
  */
 export function localAddressKind(host: string): LocalAddressKind | null {
   const h = normalizeHost(host);
