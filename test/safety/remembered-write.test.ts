@@ -2,9 +2,21 @@
  * Always allow (#547) PR 2: the write side of src/safety/remembered.ts. The window path in `stephen listen` is the
  * only caller (test/memory/boundary.test.ts pins that).
  */
-import { describe, expect, it } from 'vitest';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { compileLists } from '../../src/safety/policy.js';
-import { AI_CHAT_HOSTS, canRememberHost } from '../../src/safety/remembered.js';
+import {
+  AI_CHAT_HOSTS,
+  canRememberHost,
+  MAX_PERMISSION_ROWS,
+  MAX_PERMISSIONS_BYTES,
+  readPermissions,
+  readPermissionsForWrite,
+  writePermissions,
+  type RememberedRow,
+} from '../../src/safety/remembered.js';
 import { safetyCfg } from './fixtures.js';
 
 const lists = compileLists(safetyCfg());
@@ -43,5 +55,88 @@ describe('canRememberHost (the write-time floor)', () => {
     for (const host of ['Gemini.Google.com', 'gemini.google.com.', 'gemini.google.com:443', 'http://gemini.google.com', 'gemini.google.com/app', 'gëmini.com', '*.example.com', '', 'x'.repeat(254)]) {
       expect(canRememberHost(host, 'high-risk-key', lists), host).toBe(false);
     }
+  });
+});
+
+describe('readPermissionsForWrite and writePermissions', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stephen-permw-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const path = () => join(dir, `p${n++}.json`);
+  const file = (body: string, mode = 0o600): string => {
+    const p = path();
+    writeFileSync(p, body);
+    chmodSync(p, mode);
+    return p;
+  };
+  const row = (host: string, rule = 'high-risk-key', choice: 'allow' | 'block' = 'allow'): RememberedRow => ({ host, rule, choice, since: '2026-12-11' });
+  const good = [row('gemini.google.com'), row('mail.google.com', 'upload', 'block')];
+  /** The longest row isRow allows: a 253-character host and a 40-character rule. */
+  const longRow = (i: number): RememberedRow => {
+    const head = `h${String(i).padStart(3, '0')}`;
+    const host = [head + 'a'.repeat(63 - head.length), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(61)].join('.');
+    return row(host, 'a'.repeat(40));
+  };
+
+  it('reads a missing file as an empty list and a valid file as its rows', () => {
+    expect(readPermissionsForWrite(join(dir, 'nope.json'))).toEqual({ rows: [] });
+    expect(readPermissionsForWrite(file(JSON.stringify(good)))).toEqual({ rows: good });
+  });
+
+  it.each([
+    ['bad JSON', () => file('[{"host":')],
+    ['not a list', () => file(JSON.stringify({ rows: good }))],
+    ['an unknown key', () => file(JSON.stringify([{ ...good[0], note: 'x' }]))],
+    ['a file others can read', () => file(JSON.stringify(good), 0o644)],
+    ['too many rows', () => file(JSON.stringify(Array.from({ length: MAX_PERMISSION_ROWS + 1 }, (_, i) => row(`h${i}.example.com`))))],
+    ['a too large file', () => file(`[${' '.repeat(MAX_PERMISSIONS_BYTES)}]`)],
+    ['a symlink', () => {
+      const p = path();
+      symlinkSync(file(JSON.stringify(good)), p);
+      return p;
+    }],
+  ])('refuses %s, so a save never overwrites it', (_what, make) => {
+    expect(readPermissionsForWrite(make())).toEqual({ error: expect.any(String) });
+  });
+
+  it('writes 0600, and the strict reader reads back the same rows', () => {
+    const p = path();
+    expect(writePermissions(p, good)).toBe('saved');
+    expect(statSync(p).mode & 0o777).toBe(0o600);
+    expect(readPermissions(p)).toEqual(good);
+    expect(writePermissions(p, [])).toBe('saved');
+    expect(readPermissions(p)).toEqual([]);
+  });
+
+  it('refuses a row the reader would refuse, and writes nothing', () => {
+    const p = file(JSON.stringify(good));
+    const before = readFileSync(p);
+    for (const bad of [{ ...good[0], host: 'Gemini.Google.com' }, { ...good[0], rule: 'BAD' }, { ...good[0], choice: 'ask' }, { ...good[0], note: 'x' }]) {
+      expect(writePermissions(p, [bad as RememberedRow]), JSON.stringify(bad)).toBe('bad-row');
+    }
+    expect(readFileSync(p)).toEqual(before);
+  });
+
+  it('refuses more than MAX_PERMISSION_ROWS rows', () => {
+    const rows = Array.from({ length: MAX_PERMISSION_ROWS }, (_, i) => row(`h${i}.example.com`));
+    const p = path();
+    expect(writePermissions(p, rows)).toBe('saved');
+    const before = readFileSync(p);
+    expect(writePermissions(p, [...rows, row('one-more.example.com')])).toBe('full');
+    expect(readFileSync(p)).toEqual(before);
+    expect(readPermissions(p)).toHaveLength(MAX_PERMISSION_ROWS);
+  });
+
+  it('refuses a list whose bytes on disk would pass MAX_PERMISSIONS_BYTES, below the row cap', () => {
+    let fit = 0;
+    while (Buffer.byteLength(`${JSON.stringify(Array.from({ length: fit + 1 }, (_, i) => longRow(i)))}\n`) <= MAX_PERMISSIONS_BYTES) fit++;
+    expect(fit).toBeLessThan(MAX_PERMISSION_ROWS);
+    const rows = Array.from({ length: fit }, (_, i) => longRow(i));
+    const p = path();
+    expect(writePermissions(p, rows)).toBe('saved');
+    const before = readFileSync(p);
+    expect(writePermissions(p, [...rows, longRow(fit)])).toBe('full');
+    expect(readFileSync(p)).toEqual(before);
+    expect(readPermissions(p)).toHaveLength(fit);
   });
 });

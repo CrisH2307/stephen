@@ -1,10 +1,10 @@
 /**
  * Always allow (#547, docs/design/ALWAYS-ALLOW.md): the remembered choices in `<home>/permissions.json` and the pure
- * matcher that says whether a `confirm` step is allowed, blocked or asked. Only reads here: the window path in
- * `stephen listen` is the only writer, and it must run `canRemember` itself before it writes an allow row.
+ * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
+ * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
 import type { ActionRequest, ElementInfo, PolicyDecision } from '../types.js';
-import { readPrivateJsonFile } from '../lib/fs.js';
+import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
   HIGH_RISK_CJK_NEVER,
@@ -188,4 +188,33 @@ export function readPermissions(path: string): RememberedRow[] {
   const rows = r.state;
   if (!Array.isArray(rows) || rows.length > MAX_PERMISSION_ROWS || !rows.every(isRow)) return [];
   return rows;
+}
+
+export type PermissionsRead = { rows: RememberedRow[] } | { error: string };
+
+/**
+ * The writer's reader. A missing file is an empty list. Anything readPermissions reads as no rows is an error, so a
+ * damaged file, and the Block rows in it, is never overwritten by a save.
+ */
+export function readPermissionsForWrite(path: string): PermissionsRead {
+  const r = readPrivateJsonFile(path, MAX_PERMISSIONS_BYTES);
+  if ('missing' in r) return { rows: [] };
+  if ('error' in r) return { error: r.error };
+  const rows = r.state;
+  if (!Array.isArray(rows) || rows.length > MAX_PERMISSION_ROWS || !rows.every(isRow)) return { error: 'is not a valid list' };
+  return { rows };
+}
+
+export type PermissionsWrite = 'saved' | 'full' | 'bad-row';
+
+/**
+ * Writes only a list readPermissions reads back whole: valid rows, at most MAX_PERMISSION_ROWS, and at most
+ * MAX_PERMISSIONS_BYTES as written (a bigger file would read as no rows). Throws when the write itself fails.
+ */
+export function writePermissions(path: string, rows: readonly RememberedRow[]): PermissionsWrite {
+  if (!rows.every(isRow)) return 'bad-row';
+  if (rows.length > MAX_PERMISSION_ROWS) return 'full';
+  if (Buffer.byteLength(`${JSON.stringify(rows)}\n`) > MAX_PERMISSIONS_BYTES) return 'full';
+  writePrivateJsonFileSync(path, rows);
+  return 'saved';
 }
