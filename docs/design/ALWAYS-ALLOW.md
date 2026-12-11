@@ -1,7 +1,8 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: revision 3. Cris answered the questions on 2026-12-06 and 2026-12-09. PR 1 is merged (#688). Revision 3
-adds the AI chat host list and settles two points before PR 3.
+Status: revision 3. Cris answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
+(#700) are merged. Revision 3 adds the AI chat host list and settles two points before PR 3. PR 3 wires the gate:
+from then on a saved row changes what Stephen does. Until PR 4 adds the button, nothing in the app writes a row.
 
 ## For Cris
 
@@ -135,8 +136,9 @@ Upgrade path if it matters: ask when the text typed since the last ask did not c
   when its visible label is vague. The page controls these names as it controls labels, so they add a reason to ask,
   never a reason to trust. False-positive risk: developer names reuse words such as `block` (`editor-block`),
   `order`, `share`, `confirm` and `remove`. A false positive only makes the step ask, which is safe, but on a list
-  host it would quietly turn the feature off. So the PR 3 real Mac run records the chat box's name and id on each
-  list host; if one trips a never word, we look again.
+  host it would quietly turn the feature off. So the real Mac run records the chat box's name and id on each
+  list host; if one trips a never word, we look again. Cris, 2026-12-11: one real Mac run covers PR 3 and PR 4,
+  done together with PR 4's click check.
 
 Never words: today `highRiskReason` (`classify.ts`) returns only the first word that matches, so "Send money" reads as
 "send". The new check scans every label field (`name`, `text`, `ariaLabel`) for every match. If any match is in the
@@ -266,8 +268,8 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   nothing. Nothing visible changes: no gate fills `rememberable` and no window sends `always`. This is a contract
   change: full local suite.
 - PR 3 (Opus): gate wiring, the gate filling `rememberable` on `confirm.ask`, the trust and confirm-mode limits,
-  audit args, and the session's `privateReads` passed to the matcher. Its real Mac run records the chat box's name and id on each list
-  host.
+  audit args, and the session's `privateReads` passed to the matcher. The real Mac run that records the chat box's
+  name and id on each list host is done together with PR 4's click check (Cris, 2026-12-11).
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.
 
