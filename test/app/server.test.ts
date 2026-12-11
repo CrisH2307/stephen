@@ -1133,6 +1133,7 @@ describe('Always allow: confirm.answer always, permissions.list and permissions.
     expect(denied.outcome).toBe('declined');
     for (const none of [undefined, []]) {
       const r = await t.answer(none);
+      expect(r.q).not.toHaveProperty('rememberable');
       expect(r.reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
       expect(r.outcome).toBe('approved');
     }
