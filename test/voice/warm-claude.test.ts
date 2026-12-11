@@ -225,11 +225,13 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.wait(50);
       s.message(); // 30 + 50 ms more of model after the tool result; the tail is the 50 ms since the reply's first text
     });
-    expect(first).toEqual({ modelMs: 140, toolMs: 80, firstTokenMs: 60, tailMs: 50 });
+    expect(first).toStrictEqual({ modelMs: 140, toolMs: 80, firstTokenMs: 60, tailMs: 50 });
     // The next command on the same process starts from zero.
     const second = await turn(() => {
       s.wait(7);
       s.token();
+      s.message(); // one model message as two lines: the wait for the tool starts at the first
+      s.wait(4);
       s.toolCall('t2');
       s.wait(11);
       s.toolResult('t2');
@@ -237,7 +239,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.wait(13);
       s.message();
     });
-    expect(second).toEqual({ modelMs: 20, toolMs: 11, firstTokenMs: 7, tailMs: 13 });
+    expect(second).toStrictEqual({ modelMs: 20, toolMs: 15, firstTokenMs: 7, tailMs: 13 });
     await end();
   });
 
@@ -253,7 +255,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.wait(80);
       s.message();
     });
-    expect(m).toEqual({ modelMs: 220, toolMs: 0, firstTokenMs: 60, tailMs: 80 });
+    expect(m).toStrictEqual({ modelMs: 220, toolMs: 0, firstTokenMs: 60, tailMs: 80 });
     await end();
   });
 
@@ -274,7 +276,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.wait(100);
       s.message();
     });
-    expect(m).toEqual({ modelMs: 112, toolMs: 200, firstTokenMs: 0, tailMs: 100 });
+    expect(m).toStrictEqual({ modelMs: 112, toolMs: 200, firstTokenMs: 0, tailMs: 100 });
     await end();
   });
 
@@ -290,7 +292,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.wait(20);
       s.message();
     });
-    expect(m).toEqual({ modelMs: 30, toolMs: 20, firstTokenMs: 10 });
+    expect(m).toStrictEqual({ modelMs: 30, toolMs: 20, firstTokenMs: 10 });
     await end();
   });
 
