@@ -18,7 +18,7 @@
  * that time gets the next command's id. The id is a label for joining logs, so that is a wrong label, nothing more.
  */
 import { readCommandSteps, type ChatStep } from '../app/steps.js';
-import type { HistoryStore } from '../history/store.js';
+import { historyDayFullLogLine, type HistoryStore } from '../history/store.js';
 import type { AuditEntry } from '../types.js';
 import { clearCommandFile, validCommandId, writeCommandFile } from '../lib/command-id.js';
 import { readToolLog, resetToolLog, type ToolCallRecord } from '../server/tool-log.js';
@@ -109,16 +109,17 @@ export interface HistoryExtra {
  * A tool's `cmd` is left out: the entry has the id itself, and history lines stay as they were before plan A2.
  * `calls`: the command's tools captured when it ended (the runner's list moves on with the next command); without
  * them `tools()` is read now. `ts`: when the command ended (before the audit read), so lines keep their order and
- * their time; default now.
+ * their time; default now. A full day file (#711) is logged once, with its code word, until a line is saved again.
  */
 export function historyRecorder(
   store: HistoryStore,
   tools: (() => ToolCallRecord[]) | null,
   log: (line: string) => void,
 ): (r: CommandReport, extra?: HistoryExtra) => void {
+  let dayFullLogged = false;
   return (r, { steps, calls, ts } = {}) => {
     try {
-      store.append({
+      const saved = store.append({
         id: r.id,
         ...(ts ? { ts: ts.toISOString() } : {}),
         source: r.source,
@@ -133,6 +134,11 @@ export function historyRecorder(
         ...(steps ? { steps } : {}),
         ...(r.editOf ? { editOf: { conv: r.editOf.conv, id: r.editOf.id, ts: r.editOf.ts } } : {}),
       });
+      if (saved) dayFullLogged = false;
+      else if (store.enabled && !dayFullLogged) {
+        dayFullLogged = true;
+        log(historyDayFullLogLine());
+      }
     } catch (e) {
       log(`Note: could not write the command history (${(e as Error).message}).`);
     }

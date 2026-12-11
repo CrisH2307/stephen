@@ -514,6 +514,13 @@ export async function doctor(network = false, json = false): Promise<number> {
 
     add({ ok: true, info: true, label: 'Audit log', detail: cfg.auditLogPath });
     add({ ok: true, info: true, label: 'Saved output', detail: cfg.output.saveDir });
+    try {
+      const [{ parseHistoryConfig }, { historyDayFullCheck }] = await Promise.all([import('./history/config.js'), import('./history/store.js')]);
+      const full = parseHistoryConfig((cfg as Partial<HubConfig>).history).retentionDays > 0 ? historyDayFullCheck(cfg.home) : null;
+      if (full) add(full);
+    } catch {
+      // A history section that does not parse: no row here.
+    }
     for (const c of await voiceOutputChecks({ home: cfg.home, rawVoice: (cfg as Partial<HubConfig>).voice ?? {}, network })) add(c);
 
     try {
