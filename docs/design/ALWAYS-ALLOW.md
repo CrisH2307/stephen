@@ -197,6 +197,9 @@ Residual risk:
   other than the four AI chat hosts, and at every use `canRemember` still needs the live page on that exact host.
   PR 4 shows the host from `rememberable` on the button, so the owner sees which host is saved. A local process can
   already write files in `~/.stephen`, so this is the same trust line as `config.json`.
+- Any local process that says hello with `confirms` and never asks counts as the window, so it can call
+  `permissions.set` with no click. This is the same trust line as writing `~/.stephen`: "a click only" holds against
+  the model, a page and voice, not against a local process.
 - Two answers can race for one `confirmId`. The first settles and removes it; the second gets "That question is no
   longer waiting."
 - `personal.summary` already has a `permissions` table (levels per action). The new `permissions` reply is other
