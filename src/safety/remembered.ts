@@ -111,8 +111,8 @@ function isSendKey(key: string | undefined): boolean {
 
 /**
  * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads.
- * It runs on the live request at every use. The window writer has no request it can trust, so it runs
- * canRememberHost instead.
+ * The gate will run it on the live request at every use (#547 PR 3). The window writer has no request it can trust,
+ * so it runs canRememberHost instead.
  */
 export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
@@ -130,7 +130,7 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
 /**
  * The write-time floor for an allow row: the host and rule only. It takes no request facts, because the gate that
  * sent them could lie. Stricter than isNeverHost: a sensitiveDomains entry with a path makes the whole host never.
- * canRemember still runs on the live request at every use.
+ * It does not replace canRemember, which the gate will run on the live request at every use (#547 PR 3).
  */
 export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
   if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host)) return false;
