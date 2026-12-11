@@ -379,6 +379,29 @@ describe('local-address (#713)', () => {
     expect(evaluate(req({ kind: 'navigate', targetUrl: 'http://nas.local/' }), s).rules).toEqual(['sensitive-domain', 'local-address']);
   });
 
+  it('a local page counts as a private read: later typing and data links elsewhere ask', () => {
+    const lists = compileLists(safetyCfg());
+    for (const [url, host] of [
+      ['http://localhost:3000/users', 'localhost'],
+      ['http://127.0.0.1/', '127.0.0.1'],
+      ['http://2130706433/', '127.0.0.1'],
+      ['http://192.168.1.1/status', '192.168.1.1'],
+      ['http://[::1]:8080/', '[::1]'],
+      ['http://printer.local/', 'printer.local'],
+    ] as const) {
+      expect(privateReadOf(url, lists, NOW), url).toEqual({ host, scope: host, at: NOW });
+    }
+    expect(privateReadOf('https://example.com/', lists, NOW)).toBeNull();
+    expect(privateReadOf('https://example.com/?u=http://localhost/', lists, NOW)).toBeNull();
+
+    const read = privateReadOf('http://192.168.1.1/status', lists, NOW)!;
+    const typed = evaluate(req({ kind: 'type', element: el(), text: 'hello' }), state({ privateReads: [read] }));
+    expect(typed.rules).toContain('cross-site-typing');
+    expect(typed.reason).toMatch(/192\.168\.1\.1/);
+    const sent = evaluate(req({ kind: 'navigate', pageUrl: 'http://192.168.1.1/status', targetUrl: 'https://example.org/?q=abc' }), state({ privateReads: [read] }));
+    expect(sent.rules).toContain('cross-site-navigate');
+  });
+
   it('landing on a local address counts like landing on a sensitive site', () => {
     const lists = compileLists(safetyCfg());
     expect(landingVerdict('http://192.168.1.1/', lists)).toBe('sensitive');

@@ -49,6 +49,7 @@ import {
   findMatch,
   hostMatches,
   isIpHost,
+  localAddressKind,
   type ParsedUrl,
   parseUrl,
   registrableDomain,
@@ -313,10 +314,13 @@ function scopeOf(u: ParsedUrl): string {
   return key ? `${u.host}/${key}` : u.host;
 }
 
-/** The read record for a private origin, else null. */
+/**
+ * The read record for a private origin, else null. A local page counts as private (#713): a router page or a
+ * server on this Mac shows what no outside website may learn.
+ */
 export function privateReadOf(raw: string, privateSources: readonly DomainPattern[], at: number): PrivateRead | null {
   const u = parseUrl(raw);
-  if (!u || !u.isWeb || !findMatch(u, privateSources)) return null;
+  if (!u || !u.isWeb || (!findMatch(u, privateSources) && !localAddressKind(u.host))) return null;
   return { host: u.host, scope: scopeOf(u), at };
 }
 

@@ -171,6 +171,18 @@ describe('rate limiting through the gate', () => {
 describe('cross-site typing through the gate', () => {
   const typeEvil = req({ kind: 'type', pageUrl: 'https://evil.example/', element: el({ frameUrl: 'https://evil.example/' }), text: 'otp 123456' });
 
+  it('reading a local page arms the rule like a private site (#713)', async () => {
+    const { gate, confirmer } = setup();
+    expect(gate.isPrivate('http://localhost:3000/')).toBe(true);
+    expect(gate.wasRead('http://localhost:3000/')).toBe(false);
+    gate.noteRead('http://localhost:3000/users');
+    expect(gate.wasRead('http://localhost:3000/')).toBe(true);
+    expect(gate.taintedHosts()).toEqual(['localhost']);
+    const r = await gate.check(req({ kind: 'type', element: el(), text: 'hello' }));
+    expect(r.decision.rules).toContain('cross-site-typing');
+    expect(confirmer.prompts).toHaveLength(1);
+  });
+
   it('noteRead(mail) arms the rule and it never expires within the session', async () => {
     const { gate, clock, confirmer } = setup('declined');
     expect(gate.evaluate(typeEvil).verdict).toBe('allow');
