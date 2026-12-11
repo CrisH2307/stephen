@@ -69,7 +69,7 @@ does its bookkeeping. Deny always beats confirm, and a deny never shows a prompt
 Rules in `src/safety/policy.ts` (`evaluate`, line 325):
 - **Deny:** blocked-url, missing-element, secret-field, focus-unknown, control-in-text, rate-limit, `evaluate-disabled`
   (`allowEvaluate` is off), and `evaluate-too-long` (over 2000 characters, `policy.ts:429`).
-- **Confirm:** `evaluate` (otherwise), sensitive-domain, high-risk-click, high-risk-key, destructive-shortcut, paste,
+- **Confirm:** `evaluate` (otherwise), sensitive-domain, local-address (#713, [LOCAL-ADDRESSES.md](LOCAL-ADDRESSES.md)), high-risk-click, high-risk-key, destructive-shortcut, paste,
   upload, dialog-accept, cross-site-typing, first-interaction, first-destination, cross-site-navigate.
 
 Confirmer chain (`src/safety/confirm.ts:457-480`). The first answer that is not `unavailable` wins. A decline in the

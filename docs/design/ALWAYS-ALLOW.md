@@ -72,6 +72,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 | `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Later: yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
+| `local-address` | never | This Mac and devices on the local network (#713) |
 | `cross-site-typing`, `cross-site-navigate` | never | They stop private data leaving for another site |
 | `upload`, `paste`, `evaluate`, `dialog-accept`, `destructive-shortcut` | never | Files, clipboard (may hold a password), page code, deleting |
 | every `deny` rule (`secret-field`, `blocked-url`, `rate-limit` and the rest) | never | They are refusals, not asks |
