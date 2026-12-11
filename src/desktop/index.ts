@@ -29,7 +29,7 @@ import { appVerdict, hardBlockCategory, type AppVerdict, type ResolvedApp } from
 import { BROWSER_LABEL, browserAppCandidates, findBrowserApp } from './browsers.js';
 import { parseDesktopConfig, type DesktopConfig } from './config.js';
 import { readBundleId, resolveApp } from './resolve.js';
-import { BIN, defaultDesktopDeps, DESKTOP_TAB, execErrorText, hubDesktopDeps, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
+import { BIN, defaultDesktopDeps, execErrorText, hubDesktopDeps, queryStatus, refusalFor, verifyCodeSignature, type DesktopDeps, type DesktopStatus } from './system.js';
 import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type RedirectSignal } from './url.js';
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
@@ -52,6 +52,8 @@ export const MAX_RUNNING_APPS = 40;
 /** How long open_url / play_media wait to attach to a running "Zen for Stephen" before using `open -a`. */
 export const ATTACH_TIMEOUT_MS = 6000;
 const OPEN_TIMEOUT_MS = 15_000;
+/** The pseudo tab id desktop actions use in gate requests and audit entries. */
+export const DESKTOP_TAB = 'desktop';
 
 const ACT: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 const LOCAL_READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };

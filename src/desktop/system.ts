@@ -294,9 +294,6 @@ export async function queryStatus(deps: DesktopDeps): Promise<DesktopStatus> {
   return { ...base, lockSource };
 }
 
-/** The pseudo tab id desktop actions use in gate requests and audit entries. */
-export const DESKTOP_TAB = 'desktop';
-
 export const LOCKED_LINE = 'Your Mac is locked, so Stephen did nothing. Unlock it first.';
 export const LOCK_UNKNOWN_LINE = 'Stephen could not tell whether your Mac is locked, so it did nothing.';
 
