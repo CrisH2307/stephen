@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
-import { hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
+import { DESKTOP_TAB, hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
 import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
@@ -156,8 +156,15 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
   return IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
 }
 
-/** The result after a lock stopped the command: the model says this (owner, 2026-12-11). */
+/** The result after a lock stopped a command that already acted: the model says this (owner, 2026-12-10). */
 export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked.';
+const LOCK_STOPPED: LockRefusal = { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
+
+/** An ok audit entry that changed something: a page or tab action, or a desktop tool. Reads and the play_media search do not. */
+function isAct(e: Omit<AuditEntry, 'ts'>): boolean {
+  if (e.outcome !== 'ok' || (e.args && 'fetch' in e.args)) return false;
+  return e.kind !== undefined ? e.kind !== 'read' : e.tab === DESKTOP_TAB || e.tool === 'media_control';
+}
 
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
@@ -168,8 +175,10 @@ export class Hub {
   private elicitSupported: boolean | undefined;
   /** deps.engine with page-layer errors marked (see tagPageErrors). */
   readonly engine: PageEngine;
-  /** Command ids a lock stopped (#650): their later page actions stay refused after unlock. */
+  /** Command ids a lock stopped (#650): their later page and desktop actions stay refused after unlock. */
   private readonly lockStopped = new Set<string>();
+  /** Command ids that already acted, so a lock met later stops them with LOCK_STOPPED_LINE. */
+  private readonly acted = new Set<string>();
 
   constructor(
     readonly deps: ServerDeps,
@@ -625,11 +634,19 @@ export class Hub {
   }
 
   async audit(entry: Omit<AuditEntry, 'ts'>): Promise<void> {
+    if (isAct(entry)) {
+      const cmd = this.commandId();
+      if (cmd) this.acted.add(cmd);
+    }
     try {
       await this.safety().audit.append(entry);
     } catch (e) {
       log('audit append failed:', errorMessage(e));
     }
+  }
+
+  private commandId(): string | undefined {
+    return this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
   }
 
   auditBase(spec: Pick<ActionSpec, 'tool' | 'kind' | 'tab' | 'intent' | 'element' | 'auditArgs'>, g: GateResult, urlBefore: string) {
@@ -681,15 +698,19 @@ export class Hub {
 
   /**
    * The one lock check for page and desktop actions (#650): null when Stephen may act. A refusal also stops the rest of the
-   * command, keyed on its id, so the model cannot wait for the unlock and carry on. No id (a plain MCP client): no latch.
+   * command, keyed on its id, so the model cannot wait for the unlock and carry on. A command that already acted gets
+   * LOCK_STOPPED_LINE; one that did nothing yet keeps the plain locked line. No command id (a plain MCP client, voice
+   * --text, or history off, #697): no latch.
    * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
+   * A caller must pass a read it just made.
    */
   async lockedNow(read?: LockRefusal | null): Promise<LockRefusal | null> {
-    const cmd = this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
-    if (cmd && this.lockStopped.has(cmd)) return { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
+    const cmd = this.commandId();
+    if (cmd && this.lockStopped.has(cmd)) return LOCK_STOPPED;
     const locked = read === undefined ? await lockRefusal(hubDesktopDeps(this)) : read;
-    if (locked && cmd) this.lockStopped.add(cmd);
-    return locked;
+    if (!locked || !cmd) return locked;
+    this.lockStopped.add(cmd);
+    return this.acted.has(cmd) ? LOCK_STOPPED : locked;
   }
 
   async refuseLocked(entry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'>): Promise<void> {
