@@ -302,6 +302,8 @@ export class Desktop {
       throw new NoticeError(`Not opened ${id}: ${g.decision.reason}${named}`);
     }
 
+    if (confirmation === 'approved') await this.assertUnlocked(tool, intent, args);
+
     // Launch exactly the bundle that was checked. An absolute path can't be read as an option by `open`.
     const target = app.realPath;
     if (!target.startsWith('/')) {
@@ -514,6 +516,8 @@ export class Desktop {
     const req: ActionRequest = { kind: 'tab_open', tool, browser, tab: 'new', pageUrl: 'about:blank', targetUrl: href, intent };
     const g = await this.hub.safety().gate.check(req);
     if (!g.allowed) throw this.hub.denied(g, 'about:blank');
+    // An approval can come from away from the Mac, after it locked: read the lock again before opening.
+    if (confirmation === 'approved' || g.confirmation === 'approved') await this.assertUnlocked(tool, intent, { url: auditUrl });
 
     const label = BROWSER_LABEL[browser];
     const attached = await this.tryAttach(browser);
@@ -578,6 +582,7 @@ export class Desktop {
         );
       }
       confirmation = answer;
+      await this.assertUnlocked(tool, intent, { url: auditUrl });
     }
     try {
       // `-a <app path> <url>`: the URL is ONE argv element after the app; no shell, no user text as a flag.
