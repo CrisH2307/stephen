@@ -105,6 +105,8 @@ export interface SafetyGateOptions {
   onAuditError?: (e: unknown) => void;
   /** `serve --trust wake`: the trust tier written on private-read audit lines (absent = trusted). */
   trust?: 'wake';
+  /** Always allow (#547): `<home>/permissions.json`, read for every `confirm` decision. Absent = no saved rows. */
+  permissionsPath?: string;
 }
 
 /** 'button "Send"' — role + accessible name, never values. */

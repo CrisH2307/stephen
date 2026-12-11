@@ -312,10 +312,21 @@ export interface PolicyDecision {
   reason: string;
 }
 
+/** One saved-choice key: an exact https host and the id of the confirm rule that fired (#547). */
+export interface RememberablePair {
+  host: string;
+  rule: string;
+}
+
 export interface ConfirmPrompt {
   title: string; // e.g. 'mail.google.com: Stephen wants to click a button'
   /** Multi-line body built from LIVE page facts; secrets redacted. */
   body: string;
+  /**
+   * Always allow (#547): what the Ask box may offer to remember for this question. Absent when nothing may be
+   * remembered. Only the Ask box uses it; the dialog and an MCP client keep two buttons.
+   */
+  rememberable?: RememberablePair[];
 }
 
 export type ConfirmOutcome = 'approved' | 'declined' | 'unavailable';
