@@ -207,6 +207,7 @@ describe('protocol fixture (test/fixtures/app-protocol-v1.jsonl) against the rea
           return settingsFor();
         },
         openWindow: () => (++openCalls === 1 ? null : "Stephen Helper isn't connected to stephen listen"),
+        permissions: { path: join(home, PERMISSIONS_FILE), lists: () => compileLists(safetyCfg()) },
       },
       home,
     );
@@ -221,18 +222,33 @@ describe('protocol fixture (test/fixtures/app-protocol-v1.jsonl) against the rea
     // The fixture's client also sent confirm.ask (a gate), so the window's resume and edit requests go on a window connection
     // (opened only then: an earlier Ask box would take the fixture's confirm.ask).
     let win: TestClient | null = null;
-    for (const req of requests) {
-      const windowOnly = req.type.startsWith('chat.resume') || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set';
+    let gate: TestClient | null = null;
+    const pushes = new Map(lines.filter((l) => l.kind === 'push' && l.msg.type === 'confirm').map((l) => [l.msg.confirmId as string, l.msg]));
+    for (let req of requests) {
+      const always = req.type === 'confirm.answer' && req.always === true;
+      const windowOnly =
+        req.type.startsWith('chat.resume') || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set' || req.type.startsWith('permissions.') || always;
       if (windowOnly && !win) {
         win = await h.connect();
         await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
       }
+      // The fixture's question ids are made up, so a gate asks the same question again and the window answers the real id.
+      if (always) {
+        const { title, body, rememberable } = pushes.get(req.confirmId as string)!;
+        gate ??= await h.connect();
+        gate.send({ id: `g-${req.id}`, type: 'confirm.ask', title, body, timeoutMs: 60_000, rememberable });
+        const q = await win!.waitFor((m) => m.type === 'confirm' && m.title === title && !win!.messages.some((x) => x.type === 'confirm.end' && x.confirmId === m.confirmId));
+        req = { ...req, confirmId: q.confirmId };
+      }
       const got = await (windowOnly ? win! : h.client).request(req);
+      if (always) expect((await gate!.waitFor((m) => m.id === `g-${req.id}`)).outcome).toBe('approved');
       const want = expected.get(req.id!)!;
       expect({ id: got.id, type: got.type }, JSON.stringify(req)).toEqual({ id: want.id, type: want.type });
       if (want.type === 'error' && ['busy', MEMORY_MESSAGES.secret, MEMORY_GONE_MESSAGE].includes(want.message as string)) {
         expect(got.message).toBe(want.message);
       }
+      if (want.type === 'ok' && 'saved' in want) expect({ saved: got.saved, reason: got.reason }).toEqual({ saved: want.saved, reason: want.reason });
+      if (want.type === 'error' && want.message === PERMISSION_MESSAGES.cannotRemember) expect(got.message).toBe(want.message);
       if (want.type === 'memory') expect((got.items as { text: string }[]).map((i) => i.text)).toEqual((want.items as { text: string }[]).map((i) => i.text));
       // The fixture's flow: the first chat command keeps running while the next one is refused, then finishes.
       if (req.type === 'chat.send' && got.type === 'chat.accepted') continue;
