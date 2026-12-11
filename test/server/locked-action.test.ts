@@ -385,6 +385,7 @@ const STARTED_ACTIONS: Array<[string, (h: Harness) => Promise<CallToolResult>, b
   ],
   ['fill_form', (h) => h.call('fill_form', { fields: [{ target: 'z1:e5', value: 'hello' }], intent }), false],
   ['browser_connect', (h) => h.call('browser_connect', { browser: 'chrome', intent }), false],
+  ['tabs_list that connects a browser', (h) => h.call('tabs_list', { browser: 'chrome' }), false],
 ];
 const TEXTBOX = { role: 'textbox', name: 'Subject', tag: 'input', inputType: 'text', isEditable: true };
 
@@ -486,5 +487,35 @@ describe('connecting a browser on a locked Mac (issue #698)', () => {
     const r = await h.call('browser_connect', { browser: 'chrome', intent });
     expect(r.isError, textOf(r)).toBeFalsy();
     expect(h.manager.connectCalls).toEqual([['chrome', 'real']]);
+  });
+
+  it('tabs_list with a browser that is not connected is refused: connecting can start a browser', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = true;
+    const r = await h.call('tabs_list', { browser: 'chrome' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tabs_list', browser: 'chrome', outcome: 'denied', error: 'screen locked' });
+  });
+
+  it('tabs_list of a connected browser stays a read: it works locked and does not stop the command', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    for (const args of [{ browser: 'zen' }, {}]) {
+      const r = await h.call('tabs_list', args);
+      expect(r.isError, textOf(r)).toBeFalsy();
+    }
+    expect(h.audit.entries).toEqual([]);
+    mac.status.locked = false;
+    expect((await h.call('press_key', { tab: 'z1', key: 'Enter', intent })).isError).toBeFalsy();
+  });
+
+  it('tabs_list of a connected browser has not acted: a lock met after it says the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    expect((await h.call('tabs_list', { browser: 'zen' })).isError).toBeFalsy();
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
   });
 });
