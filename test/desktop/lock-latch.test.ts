@@ -100,6 +100,60 @@ describe('a desktop command that already acted says the stopped line (issue #650
   });
 });
 
+type Latched = Awaited<ReturnType<typeof latched>>;
+
+/** One row per desktop action that starts outside open_app: [name, what the Mac looks like, the tool, its arguments]. */
+const STARTED_DESKTOP_ACTIONS: Array<[string, (mac: Latched['mac']) => void, string, Record<string, unknown>]> = [
+  ['volume', () => {}, 'volume', { action: 'up' }],
+  [
+    'media_control on a running player',
+    (mac) => {
+      mac.players.Spotify = { running: true, state: 'playing' };
+    },
+    'media_control',
+    { action: 'pause' },
+  ],
+  [
+    'media_control through the media key',
+    (mac) => {
+      mac.mediaKeyResult = { ok: true };
+    },
+    'media_control',
+    { action: 'pause' },
+  ],
+  ['open_url in the everyday browser', () => {}, 'open_url', { url: 'https://www.youtube.com' }],
+];
+
+describe('each desktop action counts once it starts (issue #650)', () => {
+  it.each(STARTED_DESKTOP_ACTIONS)('%s, then the Mac locks: open_app says the stopped line', async (_name, arrange, tool, args) => {
+    const { h, mac } = await latched();
+    arrange(mac);
+    const r = await h.call(tool, { ...args, intent });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    const opensBefore = mac.opens().length;
+    mac.status.locked = true;
+    expect(textOf(await h.call('open_app', { app: 'Music', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(mac.opens()).toHaveLength(opensBefore);
+  });
+
+  it('the rows above take three different paths: a player, the media key, and open -a', async () => {
+    const a = await latched();
+    a.mac.players.Spotify = { running: true, state: 'playing' };
+    await a.h.call('media_control', { action: 'pause', intent });
+    expect(a.h.audit.entries.at(-1)).toMatchObject({ tool: 'media_control', outcome: 'ok', args: { player: 'Spotify' } });
+    expect(a.mac.mediaKeys).toEqual([]);
+
+    const b = await latched();
+    b.mac.mediaKeyResult = { ok: true };
+    await b.h.call('media_control', { action: 'pause', intent });
+    expect(b.mac.mediaKeys).toEqual(['pause']);
+
+    const c = await latched();
+    await c.h.call('open_url', { url: 'https://www.youtube.com', intent });
+    expect(c.h.audit.entries.at(-1)).toMatchObject({ tool: 'open_url', outcome: 'ok', args: { via: 'open -a' } });
+  });
+});
+
 describe('desktop tools read the lock again after an approval (issue #650)', () => {
   it.each([
     ['open_app', { app: 'Steam' }],
