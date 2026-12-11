@@ -293,7 +293,7 @@ struct MemoryPage: View {
             p.addLine(to: b)
           }
         }
-        .stroke(t.ink2.opacity(0.5), lineWidth: 1)
+        .stroke(t.ink2, lineWidth: 1)
         Text(verbatim: "You").font(TypeScale.body.weight(.semibold)).foregroundColor(t.primaryText)
           .padding(.horizontal, Space.m).padding(.vertical, 6)
           .background(Capsule().fill(t.primary)).position(center).accessibilityHidden(true)
