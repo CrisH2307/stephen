@@ -54,7 +54,7 @@ Maps row were added and checked on 2026-12-11. The same list, with the code for 
 | Your calendar feed (the secret iCal address you set, usually Google Calendar) | One request for the feed. The address itself is the key | When you ask about your calendar or your day |
 | ElevenLabs | The reply text to be spoken | Only if you added an ElevenLabs key and chose that voice |
 | YouTube and YouTube Music (`www.youtube.com`, `music.youtube.com`) | The words of what you asked to play, as a search | When you ask Stephen to play something |
-| Google Maps (`www.google.com/maps`) | The places in the link Stephen opens. "From home" or "from my place" puts your home address from "About me" in that link | When you ask for directions, a route or a place nearby |
+| Google Maps (`www.google.com/maps`) | The places in the link Stephen opens. A place you name from "About me", like "from home" or "near my school", is filled in from it, so your home address, school or work can be in that link | When you ask for directions, a route or a place nearby |
 | Open-Meteo | The latitude and longitude of the place in your settings (Toronto when none is set) | When you ask for the weather or your day |
 | GitHub | Your IP address, when Stephen downloads a speech or voice model or you run `stephen update`. A crash report only after you type "y", posted with your own GitHub sign-in, so your GitHub name shows on it | First set-up, each update, each report you send |
 | The npm package registry | Your IP address and the package names Stephen needs | Each `stephen update` |
