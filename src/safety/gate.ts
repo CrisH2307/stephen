@@ -14,6 +14,7 @@ import type {
   IAuditLog,
   ISafetyGate,
   PolicyDecision,
+  RememberablePair,
   ResolvedConfig,
 } from '../types.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
@@ -33,6 +34,7 @@ import {
   untrustedDestinationHosts,
   untrustedInteractionHosts,
 } from './policy.js';
+import { canRemember, readPermissions, rememberedVerdict, rowHost } from './remembered.js';
 import { clean, digest, redactUrl } from './text.js';
 
 /** Distinct private scopes remembered per session; the oldest is dropped beyond this (others keep the taint armed). */
@@ -103,7 +105,10 @@ export interface SafetyGateOptions {
   now?: () => number;
   /** Where audit-write failures are reported (never stdout: that is the MCP channel). */
   onAuditError?: (e: unknown) => void;
-  /** `serve --trust wake`: the trust tier written on private-read audit lines (absent = trusted). */
+  /**
+   * `serve --trust wake`: the trust tier written on private-read audit lines (absent = trusted). A wake gate never
+   * uses a saved Allow and never offers to remember (#547).
+   */
   trust?: 'wake';
   /** Always allow (#547): `<home>/permissions.json`, read for every `confirm` decision. Absent = no saved rows. */
   permissionsPath?: string;
@@ -143,6 +148,7 @@ export class SafetyGate implements ISafetyGate {
   private readonly now: () => number;
   private readonly onAuditError: (e: unknown) => void;
   private readonly trust: 'wake' | 'trusted';
+  private readonly permissionsPath: string | undefined;
   private mutationTimes: number[] = [];
   private readonly privateReads = new Map<string, PrivateRead>();
   private readonly trustedHosts = new Set<string>();
@@ -156,6 +162,7 @@ export class SafetyGate implements ISafetyGate {
     this.audit = opts.audit;
     this.now = opts.now ?? Date.now;
     this.trust = opts.trust ?? 'trusted';
+    this.permissionsPath = opts.permissionsPath;
     this.onAuditError =
       opts.onAuditError ??
       ((e) => {
@@ -314,12 +321,17 @@ export class SafetyGate implements ISafetyGate {
     const what = describeAction(req);
 
     let trustHosts: string[] = [];
+    let remembered = false;
     if (decision.verdict === 'deny') {
       message = `Blocked by Stephen's safety policy — did not ${what}. ${decision.reason}`;
     } else if (decision.verdict === 'confirm') {
+      const reads = [...this.privateReads.values()];
+      // Always allow (#547): the saved list is read for every question, so a change in Settings applies at once.
+      const rows = this.permissionsPath ? readPermissions(this.permissionsPath) : [];
+      const saved = rememberedVerdict(req, decision, rows, this.lists, reads);
+      const fullTrust = this.trust === 'trusted';
       const ctx: PromptContext = {};
       if (decision.rules.includes('first-interaction') || decision.rules.includes('first-destination')) {
-        const reads = [...this.privateReads.values()];
         const trusted = [...this.trustedHosts];
         trustHosts = [
           ...new Set([
@@ -330,11 +342,22 @@ export class SafetyGate implements ISafetyGate {
         ctx.trustHosts = trustHosts;
         ctx.readSources = describeSources(reads);
       }
-      const prompt = buildPrompt(req, decision, ctx);
-      try {
-        confirmation = await this.confirmer.confirm(prompt);
-      } catch {
-        confirmation = 'unavailable';
+      if (saved === 'block') {
+        // A saved Block answers like a Deny click, at every trust level and in every confirm mode.
+        confirmation = 'declined';
+        remembered = true;
+      } else if (saved === 'allow' && fullTrust && this.confirmer.kind !== 'deny') {
+        confirmation = 'approved';
+        remembered = true;
+      } else {
+        const prompt = buildPrompt(req, decision, ctx);
+        const offer = fullTrust ? this.rememberable(req, decision, reads) : [];
+        if (offer.length > 0) prompt.rememberable = offer;
+        try {
+          confirmation = await this.confirmer.confirm(prompt);
+        } catch {
+          confirmation = 'unavailable';
+        }
       }
       allowed = confirmation === 'approved';
       if (confirmation === 'declined') {
@@ -376,7 +399,12 @@ export class SafetyGate implements ISafetyGate {
         confirmation,
         outcome: allowed ? 'ok' : 'denied',
         intent: clean(req.intent, 200),
-        args: { ...redactedArgs(req), rules: decision.rules, ...(allowed && trustHosts.length > 0 ? { trustedHosts: trustHosts } : {}) },
+        args: {
+          ...redactedArgs(req),
+          rules: decision.rules,
+          ...(allowed && trustHosts.length > 0 ? { trustedHosts: trustHosts } : {}),
+          ...(remembered ? { remembered: true } : {}),
+        },
       };
       if (req.element) entry.element = elementSummary(req.element);
       if (!allowed) entry.error = message;
@@ -388,6 +416,17 @@ export class SafetyGate implements ISafetyGate {
     }
 
     return { allowed, decision, confirmation, message };
+  }
+
+  /**
+   * What the Ask box may offer to remember for this question (#547): one pair per fired rule, and only when every
+   * fired rule passes the never check on this live request. Anything else offers nothing.
+   */
+  private rememberable(req: ActionRequest, decision: PolicyDecision, reads: readonly PrivateRead[]): RememberablePair[] {
+    const host = rowHost(req);
+    if (host === null || decision.rules.length === 0) return [];
+    if (!decision.rules.every((rule) => canRemember(req, rule, this.lists, reads))) return [];
+    return decision.rules.map((rule) => ({ host, rule }));
   }
 
   private prune(now: number): void {
