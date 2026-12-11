@@ -21,7 +21,7 @@ What Stephen does. Each line names where it lives.
 | # | Requirement | Where |
 |---|---|---|
 | F1 | **Start a command three ways:** say the wake word ("Hey Stephen"), hold a key (push to talk, F5 or Fn+Option), or type in the Ask box in the menu bar. | `src/voice/`, `helper/` |
-| F2 | **Turn speech into text on the Mac.** Audio never leaves the machine. | `src/voice/` |
+| F2 | **Turn speech into text on the Mac.** Audio never leaves the machine. English by default. One multilingual model can be set for an experiment (issue #712); the wake word and replies stay English. | `src/voice/` |
 | F3 | **Answer simple commands without the model.** "Remember...", "forget...", timers and reminders, job status and "stop" are handled by local rules. They are fast and free. | `src/memory/`, `src/timers/`, `src/jobs/`, `src/voice/grammar/` |
 | F4 | **Hand everything else to Claude**, which can call Stephen's tools. | `src/voice/claude.ts`, `src/voice/warm-claude.ts` |
 | F5 | **Drive the browser** (Zen or Chrome): list tabs, open, read, find, click, type, fill forms, scroll, upload. 23 browser tools by default (24 if the owner turns on `evaluate`). | `src/server/tools.ts`, `src/drivers/` |
