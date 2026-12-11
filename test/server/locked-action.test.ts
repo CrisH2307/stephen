@@ -113,6 +113,20 @@ describe('page actions on a locked Mac (issue #650)', () => {
     expect(gate.checks).toEqual([]);
   });
 
+  it('tab_open reads the lock again after an approval: no tab opens', async () => {
+    const { mac, h } = await lockedSetup();
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return { ...allow(), confirmation: 'approved' };
+    };
+    for (const args of [{ url: 'https://bank.example.com', new_tab: true }, {}]) {
+      mac.status.locked = false;
+      expect(textOf(await h.call('tab_open', { ...args, intent }))).toBe(LOCKED_LINE);
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: 'screen locked' });
+    }
+    expect(h.manager.opened.size).toBe(0);
+  });
+
   it('unlocked, page actions work as before', async () => {
     const { mac, h } = await lockedSetup();
     mac.status.locked = false;
