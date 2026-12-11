@@ -1,0 +1,73 @@
+/**
+ * Issue #650: a command the lock stopped stays stopped after the unlock, desktop tools included. The latch is the
+ * Hub's (src/server/hub.ts lockedNow), so a lock met by a browser tool also stops the desktop tools, and the other way.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { LOCKED_LINE } from '../../src/desktop/system.js';
+import { writeCommandFile } from '../../src/lib/command-id.js';
+import { LOCK_STOPPED_LINE } from '../../src/server/hub.js';
+import { setupDesktop, standardMac, textOf } from './fakes.js';
+
+const intent = 'the user asked for it';
+const tmp = mkdtempSync(join(tmpdir(), 'stephen-lock-latch-'));
+afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+let n = 0;
+const ID_A = 'h_00000000000000aa';
+const ID_B = 'h_00000000000000bb';
+
+async function latched() {
+  const cmd = join(tmp, `command-${++n}.json`);
+  writeCommandFile(cmd, ID_A);
+  const mac = standardMac();
+  const h = await setupDesktop({ mac, commandFile: cmd });
+  return { h, mac, cmd };
+}
+
+const DESKTOP_ACTIONS: Array<[string, Record<string, unknown>]> = [
+  ['open_app', { app: 'Music' }],
+  ['open_url', { url: 'https://www.youtube.com' }],
+  ['play_media', { query: 'lofi hip hop' }],
+  ['media_control', { action: 'pause' }],
+  ['volume', { action: 'up' }],
+];
+
+describe('desktop tools and the lock latch (issue #650)', () => {
+  it('a lock met by open_app stops the command: after the unlock every desktop tool and tab_open is refused', async () => {
+    const { h, mac } = await latched();
+    mac.status.locked = true;
+    expect(textOf(await h.call('open_app', { app: 'Music', intent }))).toBe(LOCKED_LINE);
+    mac.status.locked = false;
+    for (const [tool, args] of DESKTOP_ACTIONS) {
+      const r = await h.call(tool, { ...args, intent });
+      expect(r.isError, tool).toBe(true);
+      expect(textOf(r), tool).toBe(LOCK_STOPPED_LINE);
+      expect(h.audit.entries.at(-1), tool).toMatchObject({ tool, tab: 'desktop', outcome: 'denied', error: 'stopped: screen was locked' });
+    }
+    expect(textOf(await h.call('tab_open', { url: 'https://example.com', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(mac.opens()).toEqual([]);
+    expect(h.confirmer.prompts).toEqual([]);
+  });
+
+  it('a lock met by a browser tool stops the desktop tools of the same command too', async () => {
+    const { h, mac } = await latched();
+    mac.status.locked = true;
+    expect(textOf(await h.call('tab_open', { url: 'https://example.com', intent }))).toBe(LOCKED_LINE);
+    mac.status.locked = false;
+    expect(textOf(await h.call('open_app', { app: 'Music', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(mac.opens()).toEqual([]);
+  });
+
+  it('a new command after the unlock acts normally', async () => {
+    const { h, mac, cmd } = await latched();
+    mac.status.locked = true;
+    await h.call('open_app', { app: 'Music', intent });
+    mac.status.locked = false;
+    writeCommandFile(cmd, ID_B);
+    const r = await h.call('open_app', { app: 'Music', intent });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    expect(mac.opens()).toEqual([['-a', '/System/Applications/Music.app']]);
+  });
+});
