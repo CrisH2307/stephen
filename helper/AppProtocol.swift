@@ -214,7 +214,6 @@ struct AppRequest: Encodable {
   static func browserSet(_ id: String, browser: String) -> AppRequest {
     return AppRequest(id: id, type: "browser.set", browser: browser)
   }
-  /** #547: no button sends these yet (the Always allow button and the Permissions page come later). */
   static func confirmAlwaysAllow(_ id: String, confirmId: String) -> AppRequest {
     return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)
   }
