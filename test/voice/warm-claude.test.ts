@@ -4,6 +4,8 @@
  * exit mid-turn, malformed output, MCP not connected), per-command differences of the cumulative cost / api time,
  * and kill() taking the whole process group.
  */
+import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -54,6 +56,76 @@ function setup(env: Record<string, string> = {}, over: Partial<WarmClaudeOptions
 }
 
 const SETTINGS: ClaudeSettings = { claudePath: 'claude', maxTurns: 25, model: 'sonnet', mcpConfigPath: '/h/voice/mcp-config.json', followUps: true, personaFile: '/h/voice/persona.txt' };
+
+/**
+ * A claude that lives in this test process, for the model times. The test hands WarmClaude each stdout line itself and
+ * owns the clock, so every time is exact. With a real process the gap between the arrivals of two lines has no lower
+ * bound (#109): a late read of the first line makes the gap shorter than the wait the other side really had.
+ * It answers initialize and mcp_status like the fake; it has no pid, so nothing is ever signalled.
+ */
+function scripted() {
+  let clock = 1_000_000;
+  const session_id = 'sess-scripted';
+  const pipe = () => {
+    const e = new EventEmitter();
+    return Object.assign(e, { setEncoding: () => e });
+  };
+  const stdout = pipe();
+  const line = (o: Record<string, unknown>) => void stdout.emit('data', JSON.stringify({ ...o, session_id }) + '\n');
+  let gotCommand: (() => void) | null = null;
+  const stdin = Object.assign(new EventEmitter(), {
+    write: (l: string) => {
+      const msg = JSON.parse(l) as { type: string; request_id?: string; request?: { subtype?: string } };
+      if (msg.type === 'control_request') {
+        const response = msg.request?.subtype === 'mcp_status' ? { mcpServers: [{ name: 'stephen', status: 'connected' }] } : {};
+        queueMicrotask(() => line({ type: 'control_response', response: { subtype: 'success', request_id: msg.request_id, response } }));
+      } else gotCommand?.();
+      return true;
+    },
+  });
+  const child = Object.assign(new EventEmitter(), { stdout, stderr: pipe(), stdin });
+  const delta = (type: string) => line({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type, text: 'SECRET-DELTA' } } });
+  return {
+    spawn: () => child as unknown as ChildProcess,
+    now: () => clock,
+    /** Resolves when the next command reaches stdin: from then on the turn's clock runs. */
+    command: () => new Promise<void>((r) => (gotCommand = r)),
+    /** The clock moves on; nothing arrives. */
+    wait: (ms: number) => void (clock += ms),
+    token: () => delta('text_delta'),
+    thinking: () => delta('thinking_delta'),
+    toolCall: (id: string) => line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'mcp__stephen__open_url', input: {} }] } }),
+    toolResult: (id: string) => line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'SECRET-TOOL-RESULT' }] } }),
+    message: () => line({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'SECRET-MESSAGE' }] } }),
+    result: () => line({ type: 'result', subtype: 'success', is_error: false, result: 'Done', num_turns: 2, duration_ms: 0, duration_api_ms: 0, total_cost_usd: 0.01 }),
+    exit: () => void child.emit('close', 0, null),
+  };
+}
+
+/** A WarmClaude on a scripted stream, ready for commands. */
+async function scriptedWarm() {
+  const s = scripted();
+  const p = new WarmClaude({ ...setup().o, spawn: s.spawn, now: s.now }, undefined);
+  await p.ready();
+  /** Send one command and play its stream; resolves with the model times of the outcome. */
+  const turn = async (play: () => void) => {
+    const sent = s.command();
+    const outcome = p.turn('open youtube');
+    await sent;
+    play();
+    s.result();
+    const out = await outcome;
+    if (out.kind !== 'ok') throw new Error('not ok');
+    expect(JSON.stringify(out)).not.toContain('SECRET');
+    return out.model!;
+  };
+  const end = async () => {
+    s.exit();
+    await p.kill();
+    expect(p.exited).toBe(true);
+  };
+  return { s, turn, end };
+}
 
 describe('buildWarmArgs', () => {
   it('stream-json in and out, the same lock-down as the one-shot argv, no prompt, no --resume', () => {
@@ -122,7 +194,7 @@ describe('WarmClaude against the fake stream-json claude', () => {
     await p.kill();
   });
 
-  it('model times come from when the stream lines arrive: model wait, tool wait, first token, stream tail; never their text', async () => {
+  it('a real stream gives every model time, and never the text', async () => {
     const t = setup({ FAKE_CLAUDE_DURATION_MS: '60', FAKE_CLAUDE_STEPS: '80' });
     const p = new WarmClaude(t.o, undefined);
     await p.ready();
@@ -132,20 +204,62 @@ describe('WarmClaude against the fake stream-json claude', () => {
       if (out.kind !== 'ok') throw new Error('not ok');
       const m = out.model!;
       expect(Object.keys(m).sort()).toEqual(['firstTokenMs', 'modelMs', 'tailMs', 'toolMs']);
-      // 60 ms to the first model message, 80 ms of tool, 80 ms to the final message (timers are never early by much).
-      expect(m.toolMs).toBeGreaterThanOrEqual(70);
-      expect(m.toolMs).toBeLessThan(400);
-      expect(m.modelMs).toBeGreaterThanOrEqual(125);
-      expect(m.modelMs).toBeLessThan(900);
+      // Only what holds on any machine. The first token counts from this process's own stamp at the send, and the fake
+      // waits 60 ms before its first line. The gaps between two lines are checked on the scripted stream below (#109).
       expect(m.firstTokenMs).toBeGreaterThanOrEqual(50);
-      expect(m.firstTokenMs!).toBeLessThanOrEqual(m.modelMs);
-      // The reply text starts right after the tool result, and its message ends 80 ms later.
-      expect(typeof m.tailMs).toBe('number');
-      expect(m.tailMs).toBeGreaterThanOrEqual(70);
+      expect(m.modelMs).toBeGreaterThanOrEqual(m.firstTokenMs!);
+      expect(m.toolMs).toBeGreaterThanOrEqual(0);
+      expect(m.tailMs).toBeGreaterThanOrEqual(0);
       expect(m.tailMs!).toBeLessThanOrEqual(m.modelMs);
       expect(JSON.stringify(out)).not.toContain('SECRET');
     }
     await p.kill();
+  });
+
+  it('model times come from when the stream lines arrive: model wait, tool wait, first token, stream tail', async () => {
+    const { s, turn, end } = await scriptedWarm();
+    const first = await turn(() => {
+      s.wait(60);
+      s.token(); // the first token, 60 ms after the command went out
+      s.toolCall('t1'); // the model's first message: 60 ms of model
+      s.wait(80);
+      s.toolResult('t1'); // 80 ms of tool
+      s.thinking();
+      s.wait(30);
+      s.token(); // the reply text starts 30 ms after the tool result
+      s.wait(50);
+      s.message(); // and its message ends 50 ms later: 80 ms more of model, a tail of 50
+    });
+    expect(first).toEqual({ modelMs: 140, toolMs: 80, firstTokenMs: 60, tailMs: 50 });
+    // The next command on the same process starts from zero.
+    const second = await turn(() => {
+      s.wait(7);
+      s.token();
+      s.toolCall('t2');
+      s.wait(11);
+      s.toolResult('t2');
+      s.token();
+      s.wait(13);
+      s.message();
+    });
+    expect(second).toEqual({ modelMs: 20, toolMs: 11, firstTokenMs: 7, tailMs: 13 });
+    await end();
+  });
+
+  it('times are gaps between arrivals, not the waits of the other side: a tool call read late, with its result, is 0 ms of tool', async () => {
+    const { s, turn, end } = await scriptedWarm();
+    const m = await turn(() => {
+      s.wait(60);
+      s.token();
+      s.wait(80); // this process was busy for the whole tool wait, so the call and its result arrive together
+      s.toolCall('t1');
+      s.toolResult('t1');
+      s.token();
+      s.wait(80);
+      s.message();
+    });
+    expect(m).toEqual({ modelMs: 220, toolMs: 0, firstTokenMs: 60, tailMs: 80 });
+    await end();
   });
 
   it('the stream tail counts from the last tool result only, not from text after an earlier tool', async () => {
