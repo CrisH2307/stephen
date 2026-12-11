@@ -14,7 +14,6 @@ import type {
   IAuditLog,
   ISafetyGate,
   PolicyDecision,
-  RememberablePair,
   ResolvedConfig,
 } from '../types.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
@@ -34,7 +33,7 @@ import {
   untrustedDestinationHosts,
   untrustedInteractionHosts,
 } from './policy.js';
-import { canRemember, readPermissions, rememberedVerdict, rowHost } from './remembered.js';
+import { offerablePairs, readPermissions, rememberedVerdict } from './remembered.js';
 import { clean, digest, redactUrl } from './text.js';
 
 /** Distinct private scopes remembered per session; the oldest is dropped beyond this (others keep the taint armed). */
@@ -351,7 +350,7 @@ export class SafetyGate implements ISafetyGate {
         remembered = true;
       } else {
         const prompt = buildPrompt(req, decision, ctx);
-        const offer = fullTrust ? this.rememberable(req, decision, reads) : [];
+        const offer = fullTrust ? offerablePairs(req, decision, this.lists, reads) : [];
         if (offer.length > 0) prompt.rememberable = offer;
         try {
           confirmation = await this.confirmer.confirm(prompt);
@@ -416,17 +415,6 @@ export class SafetyGate implements ISafetyGate {
     }
 
     return { allowed, decision, confirmation, message };
-  }
-
-  /**
-   * What the Ask box may offer to remember for this question (#547): one pair per fired rule, and only when every
-   * fired rule passes the never check on this live request. Anything else offers nothing.
-   */
-  private rememberable(req: ActionRequest, decision: PolicyDecision, reads: readonly PrivateRead[]): RememberablePair[] {
-    const host = rowHost(req);
-    if (host === null || decision.rules.length === 0) return [];
-    if (!decision.rules.every((rule) => canRemember(req, rule, this.lists, reads))) return [];
-    return decision.rules.map((rule) => ({ host, rule }));
   }
 
   private prune(now: number): void {
