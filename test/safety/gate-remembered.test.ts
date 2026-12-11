@@ -59,7 +59,7 @@ const OFFER = [{ host: HOST, rule: 'high-risk-key' }];
 
 interface SetupOptions {
   rows?: RememberedRow[];
-  answer?: ConfirmOutcome;
+  answer?: ConfirmOutcome | (() => Promise<ConfirmOutcome>);
   kind?: string;
   trust?: 'wake';
   safety?: SafetySettings;
@@ -151,6 +151,38 @@ describe('a saved Allow (#547)', () => {
     expect(third.decision.rules).toContain('rate-limit');
     expect(third.allowed).toBe(false);
     expect(t.confirmer.prompts).toHaveLength(0);
+  });
+
+  it.each([
+    ['in upper case', 'https://CHAT.EXAMPLE.COM/c/1'],
+    ['with :443', `https://${HOST}:443/c/1`],
+    ['with a trailing dot', `https://${HOST}./c/1`],
+  ])('a page address %s is the same host: the saved Allow is used, and with no row the plain host is offered', async (_what, pageUrl) => {
+    const saved = setup({ rows: [row('allow')] });
+    expect((await saved.gate.check(enterInEditor({ pageUrl }))).confirmation).toBe('approved');
+    expect(saved.confirmer.prompts).toHaveLength(0);
+    const asked = setup();
+    await asked.gate.check(enterInEditor({ pageUrl }));
+    expect(asked.confirmer.prompts[0]!.rememberable).toEqual(OFFER);
+  });
+
+  it('a question that cannot be shown is not an Allow, also with a saved Allow (wake word)', async () => {
+    const t = setup({ rows: [row('allow')], trust: 'wake', answer: () => Promise.reject(new Error('no window')) });
+    const r = await t.gate.check(enterInEditor());
+    expect(r).toMatchObject({ allowed: false, confirmation: 'unavailable' });
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('on an ordinary site a private read elsewhere asks once; after that Allow click the saved Allow is used again', async () => {
+    const t = setup({ rows: [row('allow')] });
+    t.gate.noteRead(MAIL);
+    await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    const r = await t.gate.check(enterInEditor());
+    expect(r.decision.rules).toEqual(['high-risk-key']);
+    expect(r.confirmation).toBe('approved');
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.audit.entries[1]!.args).toMatchObject({ remembered: true });
   });
 
   it('for another host, a parent domain or another rule changes nothing: it asks', async () => {
