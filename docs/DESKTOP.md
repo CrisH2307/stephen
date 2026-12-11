@@ -270,6 +270,7 @@ which is not scheduled.
   `play_media` and `media_control`), typing, `fill_form`, key presses, `select_option`, `upload_file`, `hover`,
   `scroll`, `navigate`, `history`, `handle_dialog`, `tab_close`, `tab_focus` and `evaluate`. Reads (`snapshot`,
   `find`, `read_text`, `screenshot`, `tabs_list`) still work. The check is `Hub.lockedNow` in `src/server/hub.ts`.
+  An approval can come from away from the Mac, so a tool that asked reads the lock again before it acts.
   A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
   action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused
   with exactly "I stopped because your Mac was locked.", even after the unlock. An unknown lock state stops the
