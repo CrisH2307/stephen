@@ -164,7 +164,8 @@ export class FakeManager implements IBrowserManager {
       detail: '',
     }));
   }
-  async listTabs(browser?: BrowserName): Promise<TabInfo[]> {
+  async listTabs(browser?: BrowserName, connectIfNeeded = false): Promise<TabInfo[]> {
+    if (browser && connectIfNeeded && !this.connected[browser]) await this.connect(browser);
     const out: TabInfo[] = [];
     for (const [id, p] of this.pages) {
       const b = browserOfTab(id);
