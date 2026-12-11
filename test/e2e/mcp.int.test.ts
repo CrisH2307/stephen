@@ -40,6 +40,8 @@ const UNSAVED = `<!doctype html><html><head><title>Draft</title></head><body>
 </body></html>`;
 const VAULT = '<!doctype html><title>SECRET VAULT 212 items</title><p>vault</p>';
 const BLOCKED_HOST = 'blocked.test';
+// The pages stand for a public site. Their real address is local, and Stephen asks before a local address (#713).
+const SITE_HOST = 'site.test';
 
 type ToolResult = { isError?: boolean; content: Array<{ type: string; text?: string; data?: string; mimeType?: string }> };
 
@@ -74,7 +76,7 @@ describe.skipIf(REAL_MAC_LOCKED)('Stephen end-to-end over stdio (Chrome agent mo
         chrome: {
           mode: 'agent',
           executablePath: await chromiumPath(),
-          extraArgs: [...chromiumArgs(), `--host-resolver-rules=MAP ${BLOCKED_HOST} 127.0.0.1`],
+          extraArgs: [...chromiumArgs(), `--host-resolver-rules=MAP ${BLOCKED_HOST} 127.0.0.1, MAP ${SITE_HOST} 127.0.0.1`],
         },
         safety: { confirm: 'elicit', blockedDomains: [BLOCKED_HOST] },
       }),
@@ -90,7 +92,7 @@ describe.skipIf(REAL_MAC_LOCKED)('Stephen end-to-end over stdio (Chrome agent mo
     await new Promise<void>((r) => http.listen(0, '0.0.0.0', r));
     const addr = http.address();
     port = typeof addr === 'object' && addr ? addr.port : 0;
-    url = `http://127.0.0.1:${port}/`;
+    url = `http://${SITE_HOST}:${port}/`;
 
     // Behaves like Claude Code: advertises elicitation and shows the server's confirmation to a "human".
     client = new Client({ name: 'e2e', version: '1.0.0' }, { capabilities: { elicitation: {} } });
@@ -238,7 +240,7 @@ describe.skipIf(REAL_MAC_LOCKED)('Stephen end-to-end over stdio (Chrome agent mo
     expect(r.isError, text(r)).toBeFalsy();
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain('«Send»');
-    expect(prompts[0]).toContain('127.0.0.1');
+    expect(prompts[0]).toContain(SITE_HOST);
     expect(prompts[0]).toContain('send the weekly update');
     expect(text(await call('tabs_list', { browser: 'chrome' }))).toContain('SENT');
   });
