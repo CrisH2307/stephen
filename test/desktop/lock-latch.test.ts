@@ -81,6 +81,23 @@ describe('a desktop command that already acted says the stopped line (issue #650
     expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(LOCK_STOPPED_LINE);
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'volume', tab: 'desktop', outcome: 'denied', error: 'stopped: screen was locked' });
   });
+
+  it('open_app whose open failed may have partly happened: after the lock, volume says the stopped line', async () => {
+    const { h, mac } = await latched();
+    mac.openFails = 'LSOpenURLsWithRole() failed';
+    expect((await h.call('open_app', { app: 'Music', intent })).isError).toBe(true);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_app', outcome: 'error' });
+    mac.status.locked = true;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('open_app refused before open ran did nothing: after the lock, volume keeps the locked line', async () => {
+    const { h, mac } = await latched();
+    expect((await h.call('open_app', { app: 'No Such App', intent })).isError).toBe(true);
+    expect(mac.opens()).toEqual([]);
+    mac.status.locked = true;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(LOCKED_LINE);
+  });
 });
 
 describe('desktop tools read the lock again after an approval (issue #650)', () => {

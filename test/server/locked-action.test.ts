@@ -16,7 +16,7 @@ import { Hub, LOCK_STOPPED_LINE } from '../../src/server/hub.js';
 import type { ServerDeps } from '../../src/server/index.js';
 import type { ActionKind } from '../../src/types.js';
 import { standardMac } from '../desktop/fakes.js';
-import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf } from './fakes.js';
+import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf, type SetupOptions } from './fakes.js';
 
 const intent = 'reply to the message';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-locked-action-'));
@@ -25,11 +25,11 @@ let n = 0;
 const ID_A = 'h_00000000000000aa';
 const ID_B = 'h_00000000000000bb';
 
-async function lockedSetup(commandId?: string) {
+async function lockedSetup(commandId?: string, opts: SetupOptions = {}) {
   const mac = standardMac();
   const cmd = join(tmp, `command-${++n}.json`);
   if (commandId) writeCommandFile(cmd, commandId);
-  const h = await setup({ extraDeps: { desktop: mac.deps(), ...(commandId ? { commandFile: cmd } : {}) } });
+  const h = await setup({ ...opts, extraDeps: { desktop: mac.deps(), ...(commandId ? { commandFile: cmd } : {}) } });
   h.engine.settle = vi.fn(async () => {});
   return { mac, h, cmd };
 }
@@ -289,5 +289,48 @@ describe('a command the lock stopped stays stopped (issue #650, owner: "follow y
     await h.call('click', { target: 'z1:e1', intent });
     mac.status.locked = false;
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+  });
+});
+
+describe('a command has acted once one of its actions started (issue #650)', () => {
+  it('tab_focus, then the Mac locks: the next action says the stopped line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    expect((await h.call('tab_focus', { tab: 'z1' })).isError).toBeFalsy();
+    mac.status.locked = true;
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('a click that timed out may have partly happened: after the lock the next action says the stopped line', async () => {
+    const { mac, h } = await lockedSetup(ID_A, { actionTimeoutMs: 30 });
+    mac.status.locked = false;
+    h.engine.click.mockImplementation(() => new Promise<void>((done) => setTimeout(done, 120)));
+    const timedOut = await h.call('click', { target: 'z1:e1', intent });
+    expect(textOf(timedOut)).toContain('It may have partly happened');
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'error' });
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('a click refused by its re-check never ran: after the lock the next action keeps the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    h.engine.describe.mockResolvedValueOnce(element('z1:e1')).mockResolvedValueOnce(element('z1:e1', { name: 'Delete account' }));
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBe(true);
+    expect(h.engine.click).not.toHaveBeenCalled();
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('an action that meets the lock while another action of the command still runs says the stopped line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    let second = '';
+    h.engine.click.mockImplementation(async () => {
+      mac.status.locked = true;
+      second = textOf(await h.call('volume', { action: 'up', intent }));
+    });
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+    expect(second).toBe(LOCK_STOPPED_LINE);
   });
 });
