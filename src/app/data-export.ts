@@ -151,7 +151,7 @@ async function readParts(src: { config: string; dir: string }, history: boolean,
       }
       entries += lines.length;
       const out = lines.length ? `${lines.join('\n')}\n` : '';
-      // Lines from an older version gain fields when rewritten: over the limit the store would read the day as empty.
+      // A line the store did not write can grow when rewritten: over the limit the store would read the day as empty.
       if (Buffer.byteLength(out) > MAX_DAY_FILE_BYTES) return bad(`history/${n}`, 'is too large once its lines are rewritten');
       parts.push({ name: `history/${n}`, text: out, what: '' });
     }
