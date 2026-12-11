@@ -28,8 +28,8 @@ export interface PermissionRow {
 /** How the command started: F5 is trusted, the wake word and the phone are not (src/voice/assistant.ts trustOf). */
 export const PERMISSION_COLUMNS = ['F5', 'Hey Stephen', 'Phone'];
 
-const ALLOWED_PAGES = 'Allowed. Sensitive sites and data-carrying links after a private read ask first (policy: sensitive-domain, cross-site-navigate); blocked sites never open (blocked-url).';
-const ALLOWED_INPUT = 'Allowed. Buttons like Send or Delete, sensitive pages and a new site after private data ask first (policy: high-risk-click, sensitive-domain, first-interaction, cross-site-typing); never into password fields (secret-field).';
+const ALLOWED_PAGES = 'Allowed. Sensitive sites, addresses on this Mac or your local network, and data-carrying links after a private read ask first (policy: sensitive-domain, local-address, cross-site-navigate); blocked sites never open (blocked-url).';
+const ALLOWED_INPUT = 'Allowed. Buttons like Send or Delete, sensitive pages, local pages and a new site after private data ask first (policy: high-risk-click, sensitive-domain, local-address, first-interaction, cross-site-typing); never into password fields (secret-field).';
 const ASKS_SEND = 'Always asks you in the Ask box or a dialog; a spoken yes never counts (policy: high-risk-click, high-risk-key).';
 const PHONE_DECLINES = 'nobody is at the Mac to answer, so anything that would ask is declined (serve --confirm deny, src/voice/claude.ts).';
 
