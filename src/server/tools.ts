@@ -377,7 +377,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'tab_close',
     'action',
     'Close a tab',
-    'Closes a tab. Tabs you opened (tab_open) close without asking; closing one of the user\'s own tabs asks the user first. If the page has unsaved changes it shows a "leave page?" dialog — answer it with handle_dialog (accept closes the tab). Never quits the browser. Refused while the Mac is locked.',
+    'Closes a tab. Tabs you opened (tab_open) close without asking; closing one of the user\'s own tabs asks the user first. If the page has unsaved changes it shows a "leave page?" dialog: answer it with handle_dialog (accept closes the tab). Never quits the browser. Refused while the Mac is locked.',
     { tab: tabArg, intent: intentArg },
     DESTRUCTIVE,
     async ({ tab, intent }) =>
@@ -453,7 +453,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'navigate',
     'action',
     'Navigate',
-    'Loads a URL in an existing tab (https:// is added if missing) and waits for the DOM to load. Returns the resulting title and URL. All earlier refs for this tab become stale — take a new snapshot (or pass include_snapshot). Sensitive sites may ask the user first; blocked sites are refused. Refused while the Mac is locked.',
+    'Loads a URL in an existing tab (https:// is added if missing) and waits for the DOM to load. Returns the resulting title and URL. All earlier refs for this tab become stale: take a new snapshot (or pass include_snapshot). Sensitive sites may ask the user first; blocked sites are refused. Refused while the Mac is locked.',
     { tab: tabArg, url: z.string().min(1).describe('Destination URL.'), intent: intentArg, include_snapshot: includeSnapshotArg },
     ACT,
     async ({ tab, url, intent, include_snapshot }) =>
@@ -719,7 +719,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'type',
     'action',
     'Type text',
-    `Types text into an editable element (input, textarea, contenteditable). clear=true replaces existing content. submit=true presses Enter afterwards, which may send/submit — the text and the Enter are checked together and may ask the user once. ${TEXT_RULES} Typing into another site after reading mail or a sensitive site may ask the user first. ${SECRET_NOTE} Refused while the Mac is locked.`,
+    `Types text into an editable element (input, textarea, contenteditable). clear=true replaces existing content. submit=true presses Enter afterwards, which may send/submit: the text and the Enter are checked together and may ask the user once. ${TEXT_RULES} Typing into another site after reading mail or a sensitive site may ask the user first. ${SECRET_NOTE} Refused while the Mac is locked.`,
     {
       target: refArg,
       text: z.string().max(MAX_TYPE_CHARS).describe(`Text to type (≤ ${MAX_TYPE_CHARS} chars; \\n only in multi-line fields).`),
@@ -763,7 +763,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'fill_form',
     'action',
     'Fill form fields',
-    `Fills up to ${MAX_FORM_FIELDS} fields of one tab in one call: each {target, value}. Text fields are cleared then typed; <select> fields pick the option by value or label. Every field is checked first — if any field is refused (e.g. a password/card field) nothing is typed. ${TEXT_RULES} Checkboxes/radios: use click. Does not submit — click the submit button afterwards. ${SECRET_NOTE} Refused while the Mac is locked.`,
+    `Fills up to ${MAX_FORM_FIELDS} fields of one tab in one call: each {target, value}. Text fields are cleared then typed; <select> fields pick the option by value or label. Every field is checked first: if any field is refused (e.g. a password/card field) nothing is typed. ${TEXT_RULES} Checkboxes/radios: use click. Does not submit: click the submit button afterwards. ${SECRET_NOTE} Refused while the Mac is locked.`,
     {
       fields: z
         .array(z.object({ target: refArg, value: z.string().max(MAX_TYPE_CHARS) }))
