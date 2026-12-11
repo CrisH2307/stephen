@@ -109,3 +109,12 @@ describe('#656 the helper looks by itself', () => {
     expect(main).toContain('gaveUpItem.isHidden = !control.gaveUp || header.title.hasSuffix(LISTEN_GAVE_UP)');
   });
 });
+
+describe('#148 the Memory inspector reads the same in Graph and List', () => {
+  const inspector = read('MemoryPage.swift').match(/private var inspector: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
+
+  it('with nothing selected it asks for an item, and never names the graph', () => {
+    expect(inspector).toContain('Text(verbatim: "Choose an item to see where it came from.")');
+    expect(inspector).not.toMatch(/"[^"\n]*\bgraph\b[^"\n]*"/i);
+  });
+});

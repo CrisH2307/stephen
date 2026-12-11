@@ -455,7 +455,7 @@ struct MemoryPage: View {
         .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.surface))
         .overlay(RoundedRectangle(cornerRadius: Corner.list).stroke(t.line, lineWidth: 1))
       } else {
-        Text(verbatim: "Choose an item in the graph to see where it came from.").font(TypeScale.secondary).foregroundColor(t.ink2)
+        Text(verbatim: "Choose an item to see where it came from.").font(TypeScale.secondary).foregroundColor(t.ink2)
       }
     }
   }
