@@ -168,6 +168,72 @@ describe('rate limiting through the gate', () => {
   });
 });
 
+describe('local addresses the owner said (#713)', () => {
+  const open = (targetUrl: string) => req({ kind: 'navigate', tool: 'navigate', targetUrl });
+  const gateWith = (ownerAddresses: () => unknown, trust?: 'wake') => {
+    const confirmer = new FakeConfirmer('declined');
+    const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit: new MemAudit(), ownerAddresses, ...(trust ? { trust } : {}) });
+    return { gate, confirmer };
+  };
+
+  it('with no list the gate asks before a local address', async () => {
+    const { gate, confirmer } = setup('declined');
+    const r = await gate.check(open('http://localhost:3000/'));
+    expect(r.allowed).toBe(false);
+    expect(r.decision.rules).toEqual(['local-address']);
+    expect(confirmer.prompts).toHaveLength(1);
+  });
+
+  it('a said address opens without the question, and the list is read again on every check', async () => {
+    let said: unknown = ['localhost:3000'];
+    const { gate, confirmer } = gateWith(() => said);
+    expect((await gate.check(open('http://localhost:3000/'))).allowed).toBe(true);
+    expect(confirmer.prompts).toHaveLength(0);
+    expect((await gate.check(open('http://localhost:3001/'))).allowed).toBe(false);
+    said = []; // the next command did not say it
+    expect((await gate.check(open('http://localhost:3000/'))).allowed).toBe(false);
+    expect(confirmer.prompts).toHaveLength(2);
+  });
+
+  it('a wake-word conversation never skips the question', async () => {
+    const { gate, confirmer } = gateWith(() => ['localhost:3000'], 'wake');
+    const r = await gate.check(open('http://localhost:3000/'));
+    expect(r.allowed).toBe(false);
+    expect(r.decision.rules).toEqual(['local-address']);
+    expect(confirmer.prompts).toHaveLength(1);
+  });
+
+  it.each([
+    ['a throwing read', (): unknown => { throw new Error('gone'); }],
+    ['not a list', (): unknown => 'localhost:3000'],
+    ['a list with one bad entry', (): unknown => ['localhost:3000', 'http://localhost:3000']],
+    ['a public host in the list', (): unknown => ['localhost:3000', 'example.com']],
+    ['too many entries', (): unknown => ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4', '10.0.0.5', 'localhost:3000']],
+  ] as const)('fails closed on %s: the gate asks', async (_name, read) => {
+    const { gate, confirmer } = gateWith(read);
+    expect((await gate.check(open('http://localhost:3000/'))).allowed).toBe(false);
+    expect(confirmer.prompts).toHaveLength(1);
+  });
+
+  it('a said local page is still a private read', async () => {
+    const { gate } = gateWith(() => ['localhost:3000']);
+    gate.noteRead('http://localhost:3000/users');
+    const r = await gate.check(req({ kind: 'type', element: el(), text: 'hello' }));
+    expect(r.decision.rules).toContain('cross-site-typing');
+  });
+
+  it('createSafety passes the list to the gate', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'bh-said-'));
+    try {
+      const { gate } = createSafety(resolvedConfig(home, { confirm: 'deny' }), { ownerAddresses: () => ['192.168.1.1'] });
+      expect((await gate.check(open('http://192.168.1.1/'))).allowed).toBe(true);
+      expect((await gate.check(open('http://192.168.1.2/'))).allowed).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('cross-site typing through the gate', () => {
   const typeEvil = req({ kind: 'type', pageUrl: 'https://evil.example/', element: el({ frameUrl: 'https://evil.example/' }), text: 'otp 123456' });
 
