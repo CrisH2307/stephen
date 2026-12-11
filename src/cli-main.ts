@@ -31,6 +31,7 @@ import {
 } from './config.js';
 import { createBrowserManager } from './drivers/index.js';
 import { securePrivateDirs } from './drivers/util.js';
+import { purgeSavedOutput } from './lib/saved-output.js';
 import {
   findZenExecutable,
   getBrowserVersion,
@@ -199,6 +200,7 @@ async function serve(argv: string[] = []): Promise<void> {
   } catch (e) {
     console.error(`[stephen] could not secure ${cfg.home}: ${errorMessage(e)}`);
   }
+  purgeSavedOutput(cfg.output.saveDir);
   const manager = createBrowserManager(cfg);
   // --session-state: the gate's memory follows the voice conversation (imported now if present, saved on change).
   const withState = opts.sessionState ? withSessionState(createSafety, opts.sessionState) : createSafety;
