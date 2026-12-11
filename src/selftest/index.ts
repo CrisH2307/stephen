@@ -70,7 +70,8 @@ export interface SelftestDeps {
   /** Create <home>/selftest/<browser>-<random> (0700). */
   createRunDir(cfg: ResolvedConfig, browser: BrowserName): Promise<string>;
   removeRunDir(dir: string, cfg: ResolvedConfig): Promise<void>;
-  openSession(cfg: ResolvedConfig, browser: BrowserName): Promise<SelftestSession>;
+  /** `pages`: the two test page addresses (`host:port`) the session's gate does not ask about. */
+  openSession(cfg: ResolvedConfig, browser: BrowserName, pages: readonly string[]): Promise<SelftestSession>;
   runChecks(env: CheckEnv): Promise<CheckResult[]>;
   /** Text-mode live output (one call per line). */
   out(line: string): void;
@@ -280,12 +281,12 @@ export function defaultSelftestDeps(sessionOpts: SessionOptions = {}): SelftestD
     startFixtures: startFixtureServer,
     createRunDir: defaultCreateRunDir,
     removeRunDir: defaultRemoveRunDir,
-    openSession: async (cfg, browser) => {
+    openSession: async (cfg, browser, pages) => {
       if (browser === 'zen') {
         await mkdir(cfg.zen.agentProfileDir, { recursive: true, mode: 0o700 });
         await writeFile(join(cfg.zen.agentProfileDir, 'user.js'), ZEN_SELFTEST_USER_JS, { mode: 0o600 });
       }
-      return openSelftestSession(cfg, browser, sessionOpts);
+      return openSelftestSession(cfg, browser, { ...sessionOpts, ownPages: pages });
     },
     runChecks,
     out: (line) => console.log(line),
@@ -471,7 +472,7 @@ export async function runSelftest(opts: SelftestOptions, deps: SelftestDeps = de
     let version: string | null = null;
     let failure: string | undefined;
     try {
-      session = await deps.openSession(cfg, browser);
+      session = await deps.openSession(cfg, browser, [new URL(fixtures.a).host, new URL(fixtures.b).host]);
       checks = await deps.runChecks({
         browser,
         call: session.call,

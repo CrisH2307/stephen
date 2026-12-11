@@ -95,6 +95,11 @@ function lastLines(text: string, n: number): string {
 export interface SessionOptions {
   /** Zen: how long to wait for "WebDriver BiDi listening on" (default: the driver's 60 s). Tests shorten it. */
   zenListenTimeoutMs?: number;
+  /**
+   * The selftest's own test pages, as `host:port`. They are local addresses, so the gate would ask before each
+   * one (#713) and "deny" would stop every check. The gate does not treat these two as local.
+   */
+  ownPages?: readonly string[];
 }
 
 export async function openSelftestSession(cfg: ResolvedConfig, browser: BrowserName, opts: SessionOptions = {}): Promise<SelftestSession> {
@@ -126,7 +131,8 @@ export async function openSelftestSession(cfg: ResolvedConfig, browser: BrowserN
   const zen = new ZenDriver(cfg, { spawn, ...(opts.zenListenTimeoutMs !== undefined ? { listenTimeoutMs: opts.zenListenTimeoutMs } : {}) });
   const driver = browser === 'chrome' ? chrome : zen;
   const manager = createBrowserManager(cfg, { chrome, zen });
-  const mcp = buildServer({ cfg, manager, engine: pageEngine, safetyFactory: createSafety });
+  const selfPages = [...(opts.ownPages ?? [])];
+  const mcp = buildServer({ cfg, manager, engine: pageEngine, safetyFactory: (c, d) => createSafety(c, { ...d, selfPages }) });
   // No elicitation capability: with confirm "deny" nothing can ever ask a human.
   const client = new Client({ name: 'stephen-selftest', version: packageVersion() }, { capabilities: {} });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
