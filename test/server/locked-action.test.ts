@@ -84,6 +84,7 @@ describe('page actions on a locked Mac (issue #650)', () => {
     mac.status.locked = true;
     for (const [tool, args] of [
       ['snapshot', { tab: 'z1' }],
+      ['screenshot', { tab: 'z1' }],
       ['read_text', { tab: 'z1' }],
       ['find', { tab: 'z1', query: 'Send' }],
       ['tabs_list', {}],
