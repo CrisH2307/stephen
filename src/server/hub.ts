@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
-import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
+import { hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
+import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
 import { buildConfirmer } from '../safety/confirm.js';
@@ -155,6 +156,9 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
   return IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
 }
 
+/** The result after a lock stopped the command: the model says this (owner, 2026-12-11). */
+export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked. Nothing else was done. Ask again if you still want it.';
+
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
   readonly dialogs = new DialogTracker();
@@ -164,6 +168,8 @@ export class Hub {
   private elicitSupported: boolean | undefined;
   /** deps.engine with page-layer errors marked (see tagPageErrors). */
   readonly engine: PageEngine;
+  /** Command ids a lock stopped (#650): their later page actions stay refused after unlock. */
+  private readonly lockStopped = new Set<string>();
 
   constructor(
     readonly deps: ServerDeps,
@@ -661,7 +667,7 @@ export class Hub {
   /** gate.check (+ extra checks) → re-check → act (raced against dialogs, with timeout) → audit → result. */
   async action(spec: ActionSpec): Promise<CallToolResult> {
     const urlBefore = safeUrl(spec.page);
-    await this.refuseLockedClick(spec, urlBefore);
+    await this.refuseLockedAction(spec, urlBefore);
     const g = await timed('gate.check', () => this.safety().gate.check(this.request(spec, urlBefore)));
     if (!g.allowed) throw this.denied(g, urlBefore);
     for (const extra of spec.extraChecks ?? []) {
@@ -669,30 +675,47 @@ export class Hub {
       if (!x.allowed) throw this.denied(x, extra.pageUrl);
     }
     // An approval can come from the MCP client, away from the Mac, after the Mac locked: read the lock again.
-    if (g.confirmation === 'approved') await this.refuseLockedClick(spec, urlBefore, g);
+    if (g.confirmation === 'approved') await this.refuseLockedAction(spec, urlBefore, g);
     return this.perform(spec, g, urlBefore);
   }
 
-  /** A click can bring a background tab to the front or open a popup (#650): none on a locked Mac, and no question. */
-  private async refuseLockedClick(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
-    if (spec.kind !== 'click') return;
+  /**
+   * The one lock check for page actions (#650): null when Stephen may act. A refusal also stops the rest of the
+   * command, keyed on its id, so the model cannot wait for the unlock and carry on. No id (a plain MCP client): no latch.
+   */
+  async lockedNow(): Promise<LockRefusal | null> {
+    const cmd = this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+    if (cmd && this.lockStopped.has(cmd)) return { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
     const locked = await lockRefusal(hubDesktopDeps(this));
+    if (locked && cmd) this.lockStopped.add(cmd);
+    return locked;
+  }
+
+  /** Audit `entry` as denied and throw the line when lockedNow() refuses. */
+  async refuseLocked(entry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'>): Promise<void> {
+    const locked = await this.lockedNow();
     if (!locked) return;
-    const { tool, tab, intent, element, auditArgs } = spec;
-    const base = g
-      ? this.auditBase(spec, g, urlBefore)
-      : {
-          tool,
-          browser: this.manager.browserOf(tab),
-          tab,
-          kind: spec.kind,
-          urlBefore,
-          ...(element ? { element: elementLabel(element) } : {}),
-          ...(auditArgs ? { args: auditArgs } : {}),
-          intent,
-        };
-    await this.audit({ ...base, outcome: 'denied', error: locked.error });
+    await this.audit({ ...entry, outcome: 'denied', error: locked.error });
     throw new NoticeError(locked.line);
+  }
+
+  /** Every page action, not only clicks: nobody can see the screen, and the page may change before the unlock. */
+  private async refuseLockedAction(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
+    const { tool, tab, intent, element, auditArgs } = spec;
+    await this.refuseLocked(
+      g
+        ? this.auditBase(spec, g, urlBefore)
+        : {
+            tool,
+            browser: this.manager.browserOf(tab),
+            tab,
+            kind: spec.kind,
+            urlBefore,
+            ...(element ? { element: elementLabel(element) } : {}),
+            ...(auditArgs ? { args: auditArgs } : {}),
+            intent,
+          },
+    );
   }
 
   /** Perform an already-approved action (used by action(), tab_open and handle_dialog). */
