@@ -14,6 +14,8 @@ import {
   AppServer,
   MEMORY_GONE_MESSAGE,
   MEMORY_OFF_MESSAGE,
+  ONLY_WINDOW_PERMISSIONS_MESSAGE,
+  PERMISSION_MESSAGES,
   PROPOSAL_GONE_MESSAGE,
   appSocketPath,
   type AppCommandQueue,
@@ -24,7 +26,7 @@ import type { AppControl } from '../../src/app/control.js';
 import { accountsStatus } from '../../src/app/accounts-status.js';
 import { personalSummary } from '../../src/app/personal.js';
 import { parseHistoryConfig } from '../../src/history/config.js';
-import { HistoryStore } from '../../src/history/store.js';
+import { HistoryStore, localDate } from '../../src/history/store.js';
 import { parseMemoryConfig } from '../../src/memory/config.js';
 import { MEMORY_MESSAGES, MemoryStore } from '../../src/memory/store.js';
 import { ProposalStore } from '../../src/memory/proposals.js';
@@ -37,6 +39,9 @@ import { writeDefaultBrowser } from '../../src/app/browser.js';
 import { loadConfig } from '../../src/config.js';
 import { AppConfirmer } from '../../src/safety/app-confirm.js';
 import { buildConfirmer } from '../../src/safety/confirm.js';
+import { compileLists, type PolicyLists } from '../../src/safety/policy.js';
+import { MAX_PERMISSION_ROWS, MAX_PERMISSIONS_BYTES, PERMISSIONS_FILE, readPermissions, type RememberedRow } from '../../src/safety/remembered.js';
+import { safetyCfg } from '../safety/fixtures.js';
 import { TestClient, sleep, type Msg } from './helpers.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-app-'));
@@ -1029,5 +1034,217 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
   it('the gate and the listener agree on the socket path', async () => {
     const { appSocketFor } = await import('../../src/safety/app-confirm.js');
     expect(appSocketFor('/Users/cris/.stephen')).toBe(appSocketPath('/Users/cris/.stephen'));
+  });
+});
+
+/**
+ * Always allow (#547) PR 2, [DEV REVIEW]: only the window writes `<home>/permissions.json`, through confirm.answer
+ * always or permissions.set. The listener trusts no fact from the gate: it runs canRememberHost on the host and rule.
+ */
+describe('Always allow: confirm.answer always, permissions.list and permissions.set (#547)', () => {
+  const ASK = { type: 'confirm.ask', title: 'gemini.google.com: press Enter to send', body: 'Site: https://gemini.google.com/app', timeoutMs: 60_000 };
+  const GEMINI = { host: 'gemini.google.com', rule: 'high-risk-key' };
+  const today = () => localDate(new Date());
+  const row = (host: string, rule: string, choice: 'allow' | 'block', since = today()): RememberedRow => ({ host, rule, choice, since });
+
+  async function withWindow(o: { lists?: () => PolicyLists; path?: string } = {}) {
+    const home = mkdtempSync(join(tmp, 'perm-'));
+    const path = o.path ?? join(home, PERMISSIONS_FILE);
+    const h = await harness({ permissions: { path, lists: o.lists ?? (() => compileLists(safetyCfg())) } }, home);
+    const win = h.client;
+    await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
+    const gate = await h.connect();
+    let n = 0;
+    /** The gate asks; the window answers; returns the window's reply and the gate's outcome. */
+    const answer = async (rememberable: unknown, a: { approve?: boolean; always?: boolean } = {}, by = win) => {
+      const gid = `g${++n}`;
+      gate.send({ id: gid, ...ASK, ...(rememberable === undefined ? {} : { rememberable }) });
+      const q = await by.waitFor((m) => m.type === 'confirm' && !by.messages.some((x) => x.type === 'confirm.end' && x.confirmId === m.confirmId));
+      const reply = await by.request({ id: `a${n}`, type: 'confirm.answer', confirmId: q.confirmId, approve: a.approve ?? true, ...(a.always === false ? {} : { always: true }) });
+      const outcome = (await gate.waitFor((m) => m.id === gid)).outcome;
+      await by.waitFor((m) => m.type === 'confirm.end' && m.confirmId === q.confirmId);
+      return { q, reply, outcome };
+    };
+    const set = (host: string, rule: string, choice: string, by = win) => by.request({ id: `s${++n}`, type: 'permissions.set', host, rule, choice });
+    const list = (by = win) => by.request({ id: `l${++n}`, type: 'permissions.list' });
+    return { h, home, path, win, gate, answer, set, list };
+  }
+
+  it('1: the window\'s Always allow saves one allow row (0600) before the gate hears approved', async () => {
+    const t = await withWindow();
+    const server = t.h.server as unknown as { settle: (...a: unknown[]) => void };
+    const settle = server.settle.bind(server);
+    const fileAtSettle: boolean[] = [];
+    server.settle = (...a: unknown[]) => {
+      fileAtSettle.push(existsSync(t.path));
+      settle(...a);
+    };
+    const r = await t.answer([GEMINI]);
+    expect(r.q).toMatchObject({ type: 'confirm', rememberable: [GEMINI] });
+    expect(r.reply).toEqual({ id: 'a1', type: 'ok', saved: true });
+    expect(r.outcome).toBe('approved');
+    expect(fileAtSettle).toEqual([true]);
+    expect(statSync(t.path).mode & 0o777).toBe(0o600);
+    expect(readPermissions(t.path)).toEqual([row('gemini.google.com', 'high-risk-key', 'allow')]);
+    // The same pair again changes nothing; the list has one row.
+    expect((await t.answer([GEMINI, GEMINI])).reply).toMatchObject({ saved: true });
+    expect(readPermissions(t.path)).toHaveLength(1);
+  });
+
+  it('2: a never host, a never rule, the user\'s sensitiveDomains (also a path entry) or one bad pair saves nothing; the gate still gets approved', async () => {
+    for (const [rememberable, sensitiveDomains] of [
+      [[{ host: 'mail.google.com', rule: 'high-risk-key' }], []],
+      [[{ host: 'gemini.google.com', rule: 'upload' }], []],
+      [[GEMINI], ['gemini.google.com']],
+      [[GEMINI], ['gemini.google.com/settings']],
+      [[{ host: 'intranet.example.org', rule: 'high-risk-key' }], ['intranet.example.org/hr']],
+      [[GEMINI, { host: 'mail.google.com', rule: 'high-risk-key' }], []],
+    ] as [unknown[], string[]][]) {
+      const t = await withWindow({ lists: () => compileLists(safetyCfg({ sensitiveDomains })) });
+      const r = await t.answer(rememberable);
+      expect(r.reply, JSON.stringify(rememberable)).toEqual({ id: 'a1', type: 'ok', saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+      expect(r.outcome).toBe('approved');
+      expect(existsSync(t.path)).toBe(false);
+    }
+  });
+
+  it('3: always with Deny, or with nothing to remember, saves nothing; a bad rememberable makes the ask a protocol error', async () => {
+    const t = await withWindow();
+    const denied = await t.answer([GEMINI], { approve: false });
+    expect(denied.reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+    expect(denied.outcome).toBe('declined');
+    for (const none of [undefined, []]) {
+      const r = await t.answer(none);
+      expect(r.reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+      expect(r.outcome).toBe('approved');
+    }
+    // Without always the reply is the plain ok, as before.
+    expect((await t.answer([GEMINI], { always: false })).reply).toEqual({ id: expect.any(String), type: 'ok' });
+    expect(existsSync(t.path)).toBe(false);
+    const nine = Array.from({ length: 9 }, (_, i) => ({ host: `h${i}.example.com`, rule: 'high-risk-key' }));
+    for (const bad of [nine, [{ host: 'Gemini.Google.com', rule: 'high-risk-key' }]]) {
+      expect(await t.gate.request({ id: 'bad', ...ASK, rememberable: bad })).toMatchObject({ id: 'bad', type: 'error' });
+      t.gate.messages.length = 0;
+    }
+    expect(t.win.messages.filter((m) => m.type === 'confirm')).toHaveLength(4);
+  });
+
+  it('4: a connection that is both a gate and an Ask box, or a plain client, cannot write', async () => {
+    const t = await withWindow();
+    t.win.close();
+    await sleep(20);
+    const both = await t.h.connect();
+    await both.request({ id: 'b0', type: 'hello', version: '1', confirms: true });
+    expect(await both.request({ id: 'b1', ...ASK })).toMatchObject({ type: 'confirm.result', outcome: 'unavailable' }); // now also a gate
+    const r = await t.answer([GEMINI], {}, both);
+    expect(r.reply).toEqual({ id: expect.any(String), type: 'ok', saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+    expect(r.outcome).toBe('approved');
+    const plain = await t.h.connect();
+    await plain.request({ id: 'p0', type: 'hello', version: '1' });
+    for (const c of [both, plain, t.gate]) {
+      expect(await t.list(c)).toMatchObject({ type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE });
+      expect(await t.set('chat.example.com', 'high-risk-key', 'allow', c)).toMatchObject({ type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE });
+      expect(await t.set('chat.example.com', 'upload', 'block', c)).toMatchObject({ type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE });
+    }
+    expect(existsSync(t.path)).toBe(false);
+  });
+
+  it('5: permissions.set: allow passes the floor, block takes any pair, ask removes; the list says each', async () => {
+    const t = await withWindow();
+    expect(await t.list()).toEqual({ id: expect.any(String), type: 'permissions', rows: [] });
+    for (const [host, rule] of [['mail.google.com', 'high-risk-key'], ['chat.example.com', 'upload'], ['paypal.com', 'high-risk-key']]) {
+      expect(await t.set(host!, rule!, 'allow')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.cannotRemember });
+    }
+    expect(existsSync(t.path)).toBe(false);
+    expect(await t.set('mail.google.com', 'upload', 'block')).toMatchObject({ type: 'permissions', rows: [row('mail.google.com', 'upload', 'block')] });
+    expect(await t.set('gemini.google.com', 'high-risk-key', 'allow')).toMatchObject({ rows: [row('mail.google.com', 'upload', 'block'), row('gemini.google.com', 'high-risk-key', 'allow')] });
+    // A pair has one row: block replaces the allow in place.
+    expect(await t.set('gemini.google.com', 'high-risk-key', 'block')).toMatchObject({ rows: [row('mail.google.com', 'upload', 'block'), row('gemini.google.com', 'high-risk-key', 'block')] });
+    expect(await t.set('mail.google.com', 'upload', 'ask')).toMatchObject({ rows: [row('gemini.google.com', 'high-risk-key', 'block')] });
+    expect(await t.list()).toMatchObject({ rows: [row('gemini.google.com', 'high-risk-key', 'block')] });
+    expect(readPermissions(t.path)).toEqual([row('gemini.google.com', 'high-risk-key', 'block')]);
+  });
+
+  it('6: a damaged, 0644 or 201-row file is never overwritten: every write is refused and the bytes stay', async () => {
+    const tooMany = JSON.stringify(Array.from({ length: MAX_PERMISSION_ROWS + 1 }, (_, i) => row(`h${i}.example.com`, 'upload', 'block')));
+    for (const [body, mode] of [['[{"host":', 0o600], [JSON.stringify([row('mail.google.com', 'upload', 'block')]), 0o644], [tooMany, 0o600]] as [string, number][]) {
+      const t = await withWindow();
+      writeFileSync(t.path, body);
+      chmodSync(t.path, mode);
+      const before = readFileSync(t.path);
+      expect(await t.list()).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.unreadable });
+      for (const choice of ['allow', 'block', 'ask']) expect(await t.set('gemini.google.com', 'high-risk-key', choice)).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.unreadable });
+      const r = await t.answer([GEMINI]);
+      expect(r.reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.unreadable });
+      expect(r.outcome).toBe('approved');
+      expect(readFileSync(t.path)).toEqual(before);
+      expect(statSync(t.path).mode & 0o777).toBe(mode);
+    }
+  });
+
+  it('7: a new row past 200 rows, or past the byte cap, is refused; changing a row that is there is fine', async () => {
+    const t = await withWindow();
+    writeFileSync(t.path, JSON.stringify(Array.from({ length: MAX_PERMISSION_ROWS }, (_, i) => row(`h${i}.example.com`, 'upload', 'block'))), { mode: 0o600 });
+    let before = readFileSync(t.path);
+    expect(await t.set('new.example.com', 'upload', 'block')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.full });
+    expect((await t.answer([GEMINI])).reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.full });
+    expect(readFileSync(t.path)).toEqual(before);
+    expect(await t.set('h7.example.com', 'upload', 'ask')).toMatchObject({ type: 'permissions' });
+    expect(readPermissions(t.path)).toHaveLength(MAX_PERMISSION_ROWS - 1);
+
+    const long = (i: number) => {
+      const head = `h${String(i).padStart(3, '0')}`;
+      return [head + 'a'.repeat(63 - head.length), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(61)].join('.');
+    };
+    const rule = 'a'.repeat(40);
+    let fit = 0;
+    while (Buffer.byteLength(`${JSON.stringify(Array.from({ length: fit + 1 }, (_, i) => row(long(i), rule, 'block')))}\n`) <= MAX_PERMISSIONS_BYTES) fit++;
+    expect(fit).toBeLessThan(MAX_PERMISSION_ROWS);
+    writeFileSync(t.path, JSON.stringify(Array.from({ length: fit }, (_, i) => row(long(i), rule, 'block'))), { mode: 0o600 });
+    before = readFileSync(t.path);
+    expect(await t.set(long(fit), rule, 'block')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.full });
+    expect(readFileSync(t.path)).toEqual(before);
+    expect(readPermissions(t.path)).toHaveLength(fit);
+  });
+
+  it('8: the safety lists are read on every write, so a sensitiveDomains entry added after start refuses at once', async () => {
+    let sensitiveDomains: string[] = [];
+    let broken = false;
+    const t = await withWindow({
+      lists: () => {
+        if (broken) throw new Error('config.json is not valid JSON');
+        return compileLists(safetyCfg({ sensitiveDomains }));
+      },
+    });
+    expect(await t.set('intranet.example.org', 'high-risk-key', 'allow')).toMatchObject({ type: 'permissions', rows: [row('intranet.example.org', 'high-risk-key', 'allow')] });
+    expect(await t.set('intranet.example.org', 'high-risk-key', 'ask')).toMatchObject({ rows: [] });
+    sensitiveDomains = ['intranet.example.org'];
+    expect(await t.set('intranet.example.org', 'high-risk-key', 'allow')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.cannotRemember });
+    expect((await t.answer([{ host: 'intranet.example.org', rule: 'high-risk-key' }])).reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+    broken = true;
+    const before = readFileSync(t.path);
+    expect(await t.set('chat.example.com', 'high-risk-key', 'allow')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.noLists });
+    const r = await t.answer([{ host: 'chat.example.com', rule: 'high-risk-key' }]);
+    expect(r.reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.noLists });
+    expect(r.outcome).toBe('approved');
+    expect(readFileSync(t.path)).toEqual(before);
+    // A block needs no safety list.
+    expect(await t.set('chat.example.com', 'upload', 'block')).toMatchObject({ type: 'permissions' });
+  });
+
+  it('a write that fails saves nothing and says so; without the option nothing is available', async () => {
+    const home = mkdtempSync(join(tmp, 'perm-nodir-'));
+    const t = await withWindow({ path: join(home, 'gone', PERMISSIONS_FILE) });
+    expect(await t.set('chat.example.com', 'upload', 'block')).toMatchObject({ type: 'error', message: PERMISSION_MESSAGES.unsaved });
+    expect((await t.answer([GEMINI])).reply).toMatchObject({ saved: false, reason: PERMISSION_MESSAGES.unsaved });
+
+    const h = await harness();
+    await h.client.request({ id: 'w', type: 'hello', version: '1', confirms: true });
+    expect(await h.client.request({ id: 'l', type: 'permissions.list' })).toEqual({ id: 'l', type: 'error', message: 'not available in this listener' });
+    const gate = await h.connect();
+    gate.send({ id: 'g', ...ASK, rememberable: [GEMINI] });
+    const q = await h.client.waitFor((m) => m.type === 'confirm');
+    expect(await h.client.request({ id: 'a', type: 'confirm.answer', confirmId: q.confirmId, approve: true, always: true })).toEqual({ id: 'a', type: 'ok', saved: false, reason: 'not available in this listener' });
+    expect(await gate.waitFor((m) => m.id === 'g')).toMatchObject({ outcome: 'approved' });
   });
 });
