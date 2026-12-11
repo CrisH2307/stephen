@@ -1114,7 +1114,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           if (!g.allowed) throw hub.denied(g, d.url);
           if (g.confirmation === 'approved') await hub.refuseLocked(lockEntry);
         } else {
-          // Dismissing is always the safe direction; never block it. This allow is the tool's gate decision.
+          // A dismiss is the safe direction: never blocked while unlocked (refuseLocked above refuses it while locked).
+          // This allow is the tool's gate decision.
           noteGateCheck('dialog');
           g = {
             allowed: true,

@@ -692,7 +692,6 @@ export class Hub {
     return locked;
   }
 
-  /** Audit `entry` as denied and throw the line when lockedNow() refuses. */
   async refuseLocked(entry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'>): Promise<void> {
     const locked = await this.lockedNow();
     if (!locked) return;
