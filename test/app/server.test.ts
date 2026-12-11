@@ -1107,12 +1107,14 @@ describe('Always allow: confirm.answer always, permissions.list and permissions.
     expect(readPermissions(t.path)).toHaveLength(1);
   });
 
-  it('2: a never host, a never rule, the user\'s sensitiveDomains (also a path entry) or one bad pair saves nothing; the gate still gets approved', async () => {
+  it('2: a never host, a never rule, the user\'s sensitiveDomains (also a parent domain or a path entry) or one bad pair saves nothing; the gate still gets approved', async () => {
     for (const [rememberable, sensitiveDomains] of [
       [[{ host: 'mail.google.com', rule: 'high-risk-key' }], []],
       [[{ host: 'gemini.google.com', rule: 'upload' }], []],
       [[GEMINI], ['gemini.google.com']],
+      [[GEMINI], ['google.com']],
       [[GEMINI], ['gemini.google.com/settings']],
+      [[{ host: 'intranet.example.org', rule: 'high-risk-key' }], ['example.org']],
       [[{ host: 'intranet.example.org', rule: 'high-risk-key' }], ['intranet.example.org/hr']],
       [[GEMINI, { host: 'mail.google.com', rule: 'high-risk-key' }], []],
     ] as [unknown[], string[]][]) {
