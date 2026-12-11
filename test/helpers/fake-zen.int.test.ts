@@ -5,11 +5,11 @@
  * caller's CI flags are kept (minus their headless flag here), so the case checks the guard there too.
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { chromiumArgs, chromiumPath } from './chromium.js';
 import { writeFakeZen } from './fake-zen.js';
 
@@ -31,19 +31,56 @@ afterAll(() => {
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-/** Starts the fake zen on a fresh profile and resolves with its BiDi url. */
-function start(profile: string, extras: string[]): Promise<{ proc: ChildProcess; url: string }> {
+/** The main Chrome process on `profile` in the process list, if it is there (child processes carry --type=). */
+function chromeLine(profile: string): string | undefined {
+  return execFileSync('ps', ['-eo', 'args='])
+    .toString()
+    .split('\n')
+    .find((l) => l.includes(`--user-data-dir=${profile}`) && !l.includes('--type='));
+}
+
+/** The port file as the fake zen reads it: it waits for both lines, the port and the path. */
+function portFile(profile: string): 'written' | 'incomplete' | 'missing' {
+  try {
+    const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/);
+    return port && path ? 'written' : 'incomplete';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** How far Chrome got on `profile`, for a start that printed no url: the next such failure names its cause (#109). */
+function startTrace(profile: string): string {
+  return `Chrome process: ${chromeLine(profile) ? 'alive' : 'not found'}. DevToolsActivePort: ${portFile(profile)}.`;
+}
+
+/** Starts a fake zen on a fresh profile and resolves with its BiDi url. */
+function start(
+  profile: string,
+  extras: string[],
+  zen = fakeZen,
+  waitMs = 45_000,
+): Promise<{ proc: ChildProcess; url: string }> {
   mkdirSync(profile);
-  const proc = spawn(fakeZen, ['--profile', profile, ...extras], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const proc = spawn(zen, ['--profile', profile, ...extras], { stdio: ['ignore', 'ignore', 'pipe'] });
   return new Promise((done, fail) => {
     let err = '';
+    const wait = setTimeout(() => {
+      const said = `${startTrace(profile)} Chrome said:\n${err.slice(-4000)}`;
+      fail(new Error(`fake zen: no BiDi url after ${waitMs / 1000} s. ${said}`));
+      proc.kill('SIGTERM');
+    }, waitMs).unref();
     proc.stderr!.on('data', (c: Buffer) => {
       err += c.toString();
       const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(err);
-      if (m?.[1]) done({ proc, url: m[1] });
+      if (!m?.[1]) return;
+      clearTimeout(wait);
+      done({ proc, url: m[1] });
     });
-    proc.on('exit', (code) => fail(new Error(`fake zen exited ${code}: ${err}`)));
-    setTimeout(() => fail(new Error(`fake zen: no BiDi url after 45 s. Chrome said:\n${err.slice(-4000)}`)), 45_000).unref();
+    proc.on('exit', (code) => {
+      clearTimeout(wait);
+      fail(new Error(`fake zen exited ${code}: ${err}`));
+    });
   });
 }
 
@@ -57,13 +94,24 @@ async function userAgent(url: string): Promise<string> {
   }
 }
 
-/** The --headless flags on the main Chrome process for `profile` (child processes carry --type=). */
+/** The --headless flags on the main Chrome process for `profile`. */
 function headlessFlags(profile: string): string[] {
-  const line = execFileSync('ps', ['-eo', 'args='])
-    .toString()
-    .split('\n')
-    .find((l) => l.includes(`--user-data-dir=${profile}`) && !l.includes('--type='));
-  return (line ?? '').split(/\s+/).filter((a) => a.startsWith('--headless'));
+  return (chromeLine(profile) ?? '').split(/\s+/).filter((a) => a.startsWith('--headless'));
+}
+
+/** A fake zen whose "Chrome" is a node script that stays alive and opens no debug port; `port` is its port file, if any. */
+async function stalledZen(name: string, port?: string): Promise<string> {
+  const dir = join(home, name);
+  mkdirSync(dir);
+  const chrome = join(dir, 'chrome');
+  const write =
+    port === undefined
+      ? ''
+      : `const dir = process.argv.find((a) => a.startsWith('--user-data-dir=')).slice(16);
+require('node:fs').writeFileSync(dir + '/DevToolsActivePort', ${JSON.stringify(port)});`;
+  writeFileSync(chrome, `#!${process.execPath}\n${write}\nsetInterval(() => {}, 1000);\n`);
+  chmodSync(chrome, 0o755);
+  return writeFakeZen(dir, chrome);
 }
 
 describe('fake zen: Chrome always headless', () => {
@@ -89,4 +137,58 @@ describe('fake zen: Chrome always headless', () => {
       proc.kill('SIGTERM');
     }
   }, 60_000);
+});
+
+describe('fake zen: a start that prints no url says how far Chrome got (#109)', () => {
+  /** Runs `zen` on a fresh profile until the trace reads `want`; a slow machine only makes this take longer. */
+  async function traceBecomes(zen: string, profile: string, want: string): Promise<void> {
+    mkdirSync(profile);
+    const proc = spawn(zen, ['--profile', profile], { stdio: 'ignore' });
+    try {
+      await expect.poll(() => startTrace(profile), { timeout: 30_000, interval: 50 }).toBe(want);
+    } finally {
+      proc.kill('SIGTERM');
+    }
+  }
+
+  it('Chrome is alive and wrote no port file', async () => {
+    const zen = await stalledZen('stalled');
+    await traceBecomes(zen, join(home, 'stalled-profile'), 'Chrome process: alive. DevToolsActivePort: missing.');
+  });
+
+  it('Chrome is alive and its port file has the port but not the path yet', async () => {
+    const zen = await stalledZen('half', '9222\n');
+    await traceBecomes(zen, join(home, 'half-profile'), 'Chrome process: alive. DevToolsActivePort: incomplete.');
+  });
+
+  it('Chrome is alive and its port file is whole', async () => {
+    const zen = await stalledZen('whole', '9222\n/devtools/browser/x\n');
+    await traceBecomes(zen, join(home, 'whole-profile'), 'Chrome process: alive. DevToolsActivePort: written.');
+  });
+
+  it('Chrome never started', () => {
+    expect(startTrace(join(home, 'never-started'))).toBe('Chrome process: not found. DevToolsActivePort: missing.');
+  });
+
+  it('the failure carries the trace, before what Chrome said', async () => {
+    // Either trace is right here: the wait can end before or after the stand-in Chrome shows in the process list.
+    await expect(start(join(home, 'no-url-profile'), [], await stalledZen('no-url'), 300)).rejects.toThrow(
+      /^fake zen: no BiDi url after 0\.3 s\. Chrome process: (alive|not found)\. DevToolsActivePort: missing\. Chrome said:\n/,
+    );
+  });
+});
+
+describe('fake zen: the wait stops only a start that printed no url', () => {
+  it('a start that printed its url is still running after the wait', async () => {
+    const zen = await stalledZen('late', '9222\n/devtools/browser/x\n');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { proc } = await start(join(home, 'late-profile'), [], zen);
+      vi.advanceTimersByTime(45_000);
+      expect(proc.killed).toBe(false);
+      proc.kill('SIGTERM');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
