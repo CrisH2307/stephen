@@ -300,6 +300,19 @@ describe('AI chat hosts (owner decision 2026-12-09)', () => {
     expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
   });
 
+  it('a private read elsewhere keeps the saved Allow off, also once an Allow click has trusted the chat site', async () => {
+    const t = setup({ rows: [row('allow', 'gemini.google.com')] });
+    t.gate.noteRead(MAIL);
+    // The first Enter asks for the read too; the click on Allow trusts the chat site for this session.
+    expect((await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }))).confirmation).toBe('approved');
+    const second = await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
+    // Now only the Enter rule fires, and the row matches it. The mail read still makes Stephen ask.
+    expect(second.decision.rules).toEqual(['high-risk-key']);
+    expect(t.confirmer.prompts).toHaveLength(2);
+    expect(t.confirmer.prompts[1]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries.map((e) => (e.args as Record<string, unknown>).remembered)).toEqual([undefined, undefined]);
+  });
+
   it('with no read and no row it offers the pair', async () => {
     const t = setup();
     await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
