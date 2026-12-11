@@ -1,6 +1,5 @@
 import { stat } from 'node:fs/promises';
 import { registerDesktopTools } from '../desktop/index.js';
-import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
 import { registerAccountTools } from '../accounts/index.js';
 import { registerAnnounceTool } from '../voice/announce.js';
 import { homedir } from 'node:os';
@@ -312,11 +311,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       const browser: BrowserName = b ?? cfg.defaultBrowser;
       const target = url ? normalizeUrl(url) : undefined;
       // A new page can autoplay while nobody is there (issue #651): no tab opens on a locked Mac, jobs included.
-      const locked = await lockRefusal(hubDesktopDeps(hub));
-      if (locked) {
-        await hub.audit({ tool: 'tab_open', browser, args: target ? { url: target } : undefined, outcome: 'denied', error: locked.error, intent });
-        throw new NoticeError(locked.line);
-      }
+      await hub.refuseLocked({ tool: 'tab_open', browser, args: target ? { url: target } : undefined, intent });
       const req: ActionRequest = {
         kind: 'tab_open',
         tool: 'tab_open',
@@ -365,11 +360,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     ACT,
     async ({ tab }) =>
       hub.withTab(tab, 'write', async () => {
-        const locked = await lockRefusal(hubDesktopDeps(hub));
-        if (locked) {
-          await hub.audit({ tool: 'tab_focus', tab, outcome: 'denied', error: locked.error });
-          throw new NoticeError(locked.line);
-        }
+        await hub.refuseLocked({ tool: 'tab_focus', tab });
         const urlBefore = safeUrl(await hub.page(tab));
         const g = await gate().check(hub.baseRequest('tab_focus', 'tab_focus', tab, urlBefore, ''));
         if (!g.allowed) throw hub.denied(g, urlBefore);
@@ -396,6 +387,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const urlBefore = safeUrl(page);
         const title = await safeTitle(page);
         const userTab = !hub.openedByHub(tab);
+        const lockEntry = { tool: 'tab_close', browser: manager.browserOf(tab), tab, kind: 'tab_close' as const, urlBefore, intent };
+        await hub.refuseLocked(lockEntry);
         // `userTab` is not (yet) part of ActionRequest: the gate may read it; the server asks the human
         // itself below when the gate did not (review #2 finding 11).
         const req: ActionRequest & { userTab?: boolean } = {
@@ -416,6 +409,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
             );
           }
         }
+        if (confirmation === 'approved') await hub.refuseLocked(lockEntry);
         const base = hub.auditBase(
           { tool: 'tab_close', kind: 'tab_close', tab, intent, ...(userTab ? { auditArgs: { userTab: true } } : {}) },
           { ...g, confirmation },
@@ -789,6 +783,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const page = await hub.page(tab);
         hub.assertNoDialog(tab);
         const urlBefore = safeUrl(page);
+        const lockEntry = { tool: 'fill_form', browser: manager.browserOf(tab), tab, kind: 'type' as const, urlBefore, intent };
+        await hub.refuseLocked(lockEntry);
 
         // 1. Describe every field against the live DOM.
         const plan: { target: string; value: string; el: ElementInfo; kind: ActionKind }[] = [];
@@ -816,6 +812,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           }
           approvals.push(g);
         }
+        if (approvals.some((g) => g.confirmation === 'approved')) await hub.refuseLocked(lockEntry);
 
         // 3. Fill — re-checking each field right before it is filled (approval may have taken a while,
         //    and earlier fields can change the form).
@@ -1086,6 +1083,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     async ({ tab, accept, prompt_text, intent }) =>
       hub.withTab(tab, 'dialog', async () => {
         const page = await hub.page(tab);
+        const lockEntry = { tool: 'handle_dialog', browser: manager.browserOf(tab), tab, kind: 'dialog' as const, urlBefore: safeUrl(page), intent };
+        await hub.refuseLocked(lockEntry);
         const d = hub.dialogs.get(tab);
         if (!d) throw new HubError('NO_DIALOG', `No dialog is open on ${tab}.`);
         if (prompt_text !== undefined) assertTypeable(prompt_text, 'prompt_text');
@@ -1111,6 +1110,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
             ...(prompt_text !== undefined ? { text: prompt_text } : {}),
           });
           if (!g.allowed) throw hub.denied(g, d.url);
+          if (g.confirmation === 'approved') await hub.refuseLocked(lockEntry);
         } else {
           // Dismissing is always the safe direction; never block it. This allow is the tool's gate decision.
           noteGateCheck('dialog');
