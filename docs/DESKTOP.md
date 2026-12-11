@@ -270,9 +270,11 @@ which is not scheduled.
   `play_media` and `media_control`), typing, `fill_form`, key presses, `select_option`, `upload_file`, `hover`,
   `scroll`, `navigate`, `history`, `handle_dialog`, `tab_close`, `tab_focus` and `evaluate`. Reads (`snapshot`,
   `find`, `read_text`, `screenshot`, `tabs_list`) still work. The check is `Hub.lockedNow` in `src/server/hub.ts`.
-  A command the lock stopped stays stopped: the action already running finishes, and every later page action of
-  that command id is refused with "I stopped because your Mac was locked", even after the unlock. A new command
-  starts clean. Without a command id (a plain MCP client, not the listener) there is no latch, only the lock check.
+  A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
+  action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused
+  with exactly "I stopped because your Mac was locked.", even after the unlock. An unknown lock state stops the
+  command the same way (fail closed). A new command starts clean. Without a command id (a plain MCP client, not the
+  listener) there is no latch, only the lock check.
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision
