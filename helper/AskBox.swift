@@ -319,6 +319,8 @@ final class AskBoxController: NSObject {
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
   private var confirmWatch: AnyCancellable? = nil
+  private var stateWatch: AnyCancellable? = nil
+  private var pressRecorded = false
   /** The menu bar button the box hangs under. */
   var anchor: () -> NSStatusBarButton? = { nil }
   var openWindow: (Page?) -> Void = { _ in }
@@ -337,6 +339,16 @@ final class AskBoxController: NSObject {
       guard !list.isEmpty else { return }
       MainActor.assumeIsolated { self?.show(focus: true, selectField: false) }
     }
+    stateWatch = model.$state.receive(on: DispatchQueue.main).sink { [weak self] s in
+      MainActor.assumeIsolated { self?.listenerState(s) }
+    }
+  }
+
+  /// The listener can end the box's press itself (the length cap, "stephen stop"). A press that reached "recording"
+  /// ends when the state leaves it; one still on its way there is kept (#623).
+  func listenerState(_ s: String) {
+    guard box.micHeld else { return }
+    if s == "recording" { pressRecorded = true } else if pressRecorded { box.micHeld = false }
   }
 
   var isShown: Bool { return panel?.isVisible ?? false }
@@ -379,6 +391,7 @@ final class AskBoxController: NSObject {
 
   private func micDown() {
     box.micHeld = true
+    pressRecorded = false
     ptt(true)
   }
 

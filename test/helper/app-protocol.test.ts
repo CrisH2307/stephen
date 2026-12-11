@@ -808,6 +808,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
     expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
     expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
+    // #623: every state push reaches listenerState, which activity/main.swift runs.
+    expect(box).toContain('model.$state.receive(on: DispatchQueue.main).sink { [weak self] s in\n      MainActor.assumeIsolated { self?.listenerState(s) }');
   });
 
   it('#587, #190: Conversations, Jobs and Memory draw their rows with the one shared list row', () => {

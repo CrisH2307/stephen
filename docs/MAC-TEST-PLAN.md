@@ -361,6 +361,8 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
   See: the box shows the question. Deny and Allow are greyed for under a second. Esc denies. No macOS dialog. After you quit the helper, the macOS dialog shows instead.
 - [ ] `[hands]` **11.5.4** Do: open the ⋯ menu. Give a first command to see the chat context bar. Look at the memory bar.
   See: the chat context bar (after a first command) and the memory bar are there. They turn amber with "almost full" from 80%.
+- [ ] `[hands]` **11.5.5** Do: click the mic in the Ask box and say "stephen stop".
+  See: the box goes back to "Ask Stephen" with the mic, without a click (#623).
 
 ### 11.6 Main window
 - [ ] `[hands]` **11.6.1** Do: press ⌘1 to ⌘6. Press ⌘\. Restart Stephen. Look at the status row.
