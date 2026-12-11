@@ -787,6 +787,9 @@ export class AppServer {
         if (req.type === 'doctor.run') return { id, type: 'doctor', ...(await c.doctor()) };
         return { id, type: 'phone', ...(await (req.type === 'phone.on' ? c.phoneOn() : c.phoneOff())) };
       }
+      case 'permissions.list':
+      case 'permissions.set':
+        return { id, type: 'error', message: 'not available in this listener' };
       case 'latency.get': {
         if (!this.o.latency) return { id, type: 'error', message: 'not available in this listener' };
         const days = req.days ?? 7;
