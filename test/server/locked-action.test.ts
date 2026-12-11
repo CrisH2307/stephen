@@ -2,6 +2,7 @@
  * Issue #650, owner 2026-12-10: "stephen only work when unlock". On a locked Mac every page action is refused before
  * anyone is asked; reads still work. A command the lock stopped stays stopped after unlock ("follow your advice"):
  * the action already running finishes, later page actions of that command are refused, a new command acts.
+ * A command that already acted says LOCK_STOPPED_LINE; one that did nothing yet keeps LOCKED_LINE.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -168,13 +169,29 @@ describe('a command the lock stopped stays stopped (issue #650, owner: "follow y
     expect(LOCK_STOPPED_LINE).toBe('I stopped because your Mac was locked.');
   });
 
-  it('(a) lock after action 1: action 2 is refused with the locked line', async () => {
+  it('(a) lock after action 1: action 2 is refused with the stopped line', async () => {
     const { mac, h } = await lockedSetup(ID_A);
     mac.status.locked = false;
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
     mac.status.locked = true;
-    expect(textOf(await h.call('type', { target: 'z1:e1', text: 'hi', intent }))).toBe(LOCKED_LINE);
+    expect(textOf(await h.call('type', { target: 'z1:e1', text: 'hi', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'type', outcome: 'denied', error: 'stopped: screen was locked' });
     expect(h.engine.type).not.toHaveBeenCalled();
+  });
+
+  it('(a) the first action of a command, refused while locked, keeps the locked line: nothing was done', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'denied', error: 'screen locked' });
+  });
+
+  it('(a) a read before the lock is not an action: the next action keeps the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    expect((await h.call('snapshot', { tab: 'z1' })).isError).toBeFalsy();
+    mac.status.locked = true;
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
   });
 
   it('(b) after unlock, the same command is refused with the stopped line: nothing done, nobody asked', async () => {
@@ -228,7 +245,7 @@ describe('a command the lock stopped stays stopped (issue #650, owner: "follow y
     });
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'ok' });
-    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCK_STOPPED_LINE);
   });
 
   it('a lock met when tab_open reuses a tab stops the command too', async () => {

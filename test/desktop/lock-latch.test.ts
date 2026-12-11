@@ -72,6 +72,17 @@ describe('desktop tools and the lock latch (issue #650)', () => {
   });
 });
 
+describe('a desktop command that already acted says the stopped line (issue #650)', () => {
+  it('open_app works, the Mac locks, then volume is refused with the stopped line', async () => {
+    const { h, mac } = await latched();
+    const r = await h.call('open_app', { app: 'Music', intent });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    mac.status.locked = true;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'volume', tab: 'desktop', outcome: 'denied', error: 'stopped: screen was locked' });
+  });
+});
+
 describe('desktop tools read the lock again after an approval (issue #650)', () => {
   it.each([
     ['open_app', { app: 'Steam' }],
