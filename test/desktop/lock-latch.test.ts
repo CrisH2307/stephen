@@ -103,4 +103,21 @@ describe('desktop tools read the lock again after an approval (issue #650)', () 
     expect(h.audit.entries.at(-1)).toMatchObject({ tool, tab: 'desktop', outcome: 'denied', error: 'screen locked' });
     expect(mac.opens()).toEqual([]);
   });
+
+  it('play_media: the user approves the search page while the Mac locks, nothing opens', async () => {
+    const { h, mac } = await latched();
+    h.gate.noteRead('https://mail.google.com/mail/u/0/#inbox');
+    h.confirmer.confirm = async (p) => {
+      h.confirmer.prompts.push(p);
+      mac.status.locked = true;
+      return 'approved';
+    };
+    const r = await h.call('play_media', { query: 'lofi hip hop', intent });
+    // The skipped search is not an action, so this command did nothing yet.
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'play_media', tab: 'desktop', outcome: 'denied', error: 'screen locked' });
+    expect(mac.opens()).toEqual([]);
+    expect(mac.yt.calls).toEqual([]);
+  });
 });
