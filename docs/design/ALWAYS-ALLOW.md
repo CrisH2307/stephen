@@ -169,7 +169,8 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
   It uses no fact from the gate's request at write time, because the gate may lie: each pair must pass
   `canRememberHost(host, rule, lists)` in `src/safety/remembered.ts` (host and rule only). That floor allows only
   `high-risk-key`, an exact host, and no host on the mail, private app or sensitive lists, except the four AI chat
-  hosts when not in the user's `sensitiveDomains`. The lists are read from `config.json` on every save, so a new
+  hosts. Those are refused too when any sensitive entry matches the host, built-in or the user's `sensitiveDomains`,
+  as a host, a parent domain or a path entry. The lists are read from `config.json` on every save, so a new
   `sensitiveDomains` entry counts at once. If any pair fails, nothing is written. The row is on disk before the gate
   hears `approved`. The window gets `{type: "ok", saved: true}`, or `saved: false` with a plain reason; the gate's
   answer does not change.
