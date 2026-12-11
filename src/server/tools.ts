@@ -285,12 +285,14 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     { browser: browserArg.optional().describe('Limit to one browser (connects it if needed, which is refused while the Mac is locked).') },
     READ,
     async ({ browser }) => {
-      if (browser && !manager.status().some((s) => s.name === browser && s.connected)) {
+      const mustConnect = browser !== undefined && !manager.status().some((s) => s.name === browser && s.connected);
+      if (mustConnect) {
         // Listing would connect, and connecting can start a browser: not on a locked Mac (#698).
         await hub.refuseLocked({ tool: 'tabs_list', browser });
         hub.markActed();
       }
-      const tabs = await manager.listTabs(browser, browser !== undefined);
+      // Connect only when the lock was read just above.
+      const tabs = await manager.listTabs(browser, mustConnect);
       if (!tabs.length) {
         return okResult(
           browser
