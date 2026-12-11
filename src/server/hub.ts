@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
-import { DESKTOP_TAB, hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
+import { hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
 import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
@@ -156,15 +156,9 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
   return IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
 }
 
-/** The result after a lock stopped a command that already acted: the model says this (owner, 2026-12-10). */
+/** What a command the lock stopped hears (owner, 2026-12-10). Hub.lockedNow says which refusals get it. */
 export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked.';
 const LOCK_STOPPED: LockRefusal = { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
-
-/** An ok audit entry that changed something: a page or tab action, or a desktop tool. Reads and the play_media search do not. */
-function isAct(e: Omit<AuditEntry, 'ts'>): boolean {
-  if (e.outcome !== 'ok' || (e.args && 'fetch' in e.args)) return false;
-  return e.kind !== undefined ? e.kind !== 'read' : e.tab === DESKTOP_TAB || e.tool === 'media_control';
-}
 
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
@@ -177,7 +171,7 @@ export class Hub {
   readonly engine: PageEngine;
   /** Command ids a lock stopped (#650): their later page and desktop actions stay refused after unlock. */
   private readonly lockStopped = new Set<string>();
-  /** Command ids that already acted, so a lock met later stops them with LOCK_STOPPED_LINE. */
+  /** Command ids with an action that started (markActed), so a lock met later stops them with LOCK_STOPPED_LINE. */
   private readonly acted = new Set<string>();
 
   constructor(
@@ -634,10 +628,6 @@ export class Hub {
   }
 
   async audit(entry: Omit<AuditEntry, 'ts'>): Promise<void> {
-    if (isAct(entry)) {
-      const cmd = this.commandId();
-      if (cmd) this.acted.add(cmd);
-    }
     try {
       await this.safety().audit.append(entry);
     } catch (e) {
@@ -647,6 +637,16 @@ export class Hub {
 
   private commandId(): string | undefined {
     return this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+  }
+
+  /**
+   * The current command is about to change something (#650). Call it right before a page, tab or desktop action runs,
+   * after every check that can still refuse it: an action that fails or times out may have partly happened. Not for
+   * reads or the play_media search.
+   */
+  markActed(): void {
+    const cmd = this.commandId();
+    if (cmd) this.acted.add(cmd);
   }
 
   auditBase(spec: Pick<ActionSpec, 'tool' | 'kind' | 'tab' | 'intent' | 'element' | 'auditArgs'>, g: GateResult, urlBefore: string) {
@@ -700,9 +700,10 @@ export class Hub {
 
   /**
    * The one lock check for page and desktop actions (#650): null when Stephen may act. A refusal also stops the rest of the
-   * command, keyed on its id, so the model cannot wait for the unlock and carry on. A command that already acted gets
-   * LOCK_STOPPED_LINE; one that did nothing yet keeps the plain locked line. No command id (a plain MCP client, voice
-   * --text, or history off, #697): no latch.
+   * command, keyed on its id, so the model cannot wait for the unlock and carry on. That first refusal says
+   * LOCK_STOPPED_LINE when an action of the command already started (markActed), and the plain locked line when it did
+   * nothing yet. Every later refusal of the command says LOCK_STOPPED_LINE, locked or not. No command id (a plain MCP
+   * client, voice --text, or history off, #697): no latch.
    * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
    * A caller must pass a read it just made.
    */
@@ -758,6 +759,7 @@ export class Hub {
       if (spec.kind !== 'dialog') this.assertNoDialog(tab);
       if (spec.verify) await spec.verify();
       else if (spec.ref && spec.element) await this.recheckElement(tab, page, spec.ref, spec.element);
+      this.markActed();
       r = await this.race(tab, spec.run, spec.timeoutMs ?? this.actionTimeoutMs, spec.tool);
     } catch (e) {
       await this.audit({ ...base, urlAfter: safeUrl(page), outcome: 'error', error: errorMessage(e) });

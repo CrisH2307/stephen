@@ -326,6 +326,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       if (!g.allowed) throw hub.denied(g, 'about:blank');
       if (g.confirmation === 'approved') await hub.refuseLocked(lockEntry);
       if (!target) {
+        hub.markActed();
         const { id, page } = await manager.openTab(browser);
         hub.dialogs.attach(page, id);
         return hub.withTab(id, 'write', async () => {
@@ -366,6 +367,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const urlBefore = safeUrl(await hub.page(tab));
         const g = await gate().check(hub.baseRequest('tab_focus', 'tab_focus', tab, urlBefore, ''));
         if (!g.allowed) throw hub.denied(g, urlBefore);
+        hub.markActed();
         await manager.focusTab(tab);
         const page = await hub.page(tab);
         const pending = hub.dialogs.get(tab);
@@ -420,6 +422,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const was = pageFacts(tab, hub.shownUrl(urlBefore), [`was: ${hub.tabLine(urlBefore, title)}`]);
         let r;
         try {
+          hub.markActed();
           // runBeforeUnload: a page with unsaved changes gets to ask (reported as a dialog below).
           r = await hub.race(tab, () => manager.closeTab(tab), CLOSE_TIMEOUT_MS, 'tab_close');
         } catch (e) {
@@ -834,6 +837,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           let r;
           try {
             await hub.recheckElement(tab, page, p.target, p.el);
+            hub.markActed();
             r = await hub.race(tab, op, hub.actionTimeoutMs, 'fill_form');
           } catch (e) {
             await hub.audit({ ...base, urlAfter: safeUrl(page), outcome: 'error', error: errorMessage(e) });

@@ -214,6 +214,7 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
     }
   }
   let tab: { id: TabId; page: Page };
+  hub.markActed();
   try {
     tab = await manager.openTab(browser);
   } catch (e) {
@@ -254,6 +255,7 @@ function reusedArgs(spec: OpenPageSpec, mode: 'focus' | 'navigate'): Record<stri
 }
 
 async function bringToFront(hub: Hub, id: TabId): Promise<void> {
+  hub.markActed();
   try {
     await hub.manager.focusTab(id);
   } catch {
