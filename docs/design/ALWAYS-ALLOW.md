@@ -162,15 +162,49 @@ The list lives in `~/.stephen/permissions.json`, apart from `config.json`. Only 
 on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same check as `browser.set` and
 `chat.edit`):
 
-- `confirm.answer` gets an optional `always: true`. The server honours it only when the answering socket is the
-  window. It does not trust the gate's `rememberable` field: it runs the same pure never check (from
-  a new `remembered` module in `src/safety` (PR 1); `src/app` may import safety code, never the other way) on the host and rules itself,
-  and writes nothing if any fails. Then it writes the rows and answers the gate `approved`.
-- A local process that fakes a `confirm.ask` can only make the window show a card; a row still needs the owner's
-  click and passes the never check. A local process can already write files in `~/.stephen`, so that is the same
-  trust line as `config.json`.
+- `confirm.ask` gets an optional `rememberable: [{host, rule}]` (at most 8 pairs, each an exact host and a rule id;
+  anything else is a protocol error), and the `confirm` push carries it to the window. PR 2 adds the field and the
+  listener side; the gate fills it in PR 3.
+- `confirm.answer` gets an optional `always: true`. The server honours it only with `approve: true` from the window.
+  It uses no fact from the gate's request at write time, because the gate may lie: each pair must pass
+  `canRememberHost(host, rule, lists)` in `src/safety/remembered.ts` (host and rule only). That floor allows only
+  `high-risk-key`, an exact host, and no host on the mail, private app or sensitive lists, except the four AI chat
+  hosts. Those are refused too when any sensitive entry matches the host, built-in or the user's `sensitiveDomains`,
+  as a host, a parent domain or a path entry. The lists are read from `config.json` on every save, so a new
+  `sensitiveDomains` entry counts at once. If any pair fails, nothing is written. The row is on disk before the gate
+  hears `approved`. The window gets `{type: "ok", saved: true}`, or `saved: false` with a plain reason; the gate's
+  answer does not change.
+- `canRemember` still runs on the live request at every use (PR 3): the exact host, a message editor not in a form,
+  Enter only, no never word, no payment frame and no other private read. The write-time floor is only a floor.
 - `permissions.list` and `permissions.set {host, rule, choice: "ask" | "allow" | "block"}` serve the Settings page.
-  Both are window only. `set` runs the same never check and refuses `allow` for a never rule or a never host.
+  Both are window only; any other client gets "Only the Stephen window can change permissions." `set allow` runs
+  the same floor; `block` takes any valid host and rule; `ask` removes the row. Both answer with the whole list.
+
+Writing the file is all or nothing:
+
+- The writer reads with `readPermissionsForWrite`, which has three states: a missing file is an empty list; a valid
+  file gives its rows; anything else (damaged JSON, an unknown key, a mode other than 0600, a link, too big, more
+  than 200 rows) is an error and the write is refused. So a damaged file is never overwritten and its Block rows are
+  never lost. The gate's reader (`readPermissions`) is unchanged: any fault reads as no rows, so Stephen asks.
+- Row cap: a new row past 200 is refused ("The saved list is full."); changing an existing row is fine.
+- Byte cap: a 253-character host and a 40-character rule are valid, so 200 long rows would pass 64 KiB and read as
+  no rows. `writePermissions` measures the exact bytes it will write (the JSON and its trailing newline) and refuses
+  past 64 KiB. Then it writes atomically with mode 0600.
+
+Residual risk:
+
+- A lying gate (any local process that speaks app.sock) can put another host in `rememberable` than the page it
+  shows. The owner's Always allow click then saves a row for that host. Limits: the floor refuses private hosts
+  other than the four AI chat hosts, and at every use `canRemember` still needs the live page on that exact host.
+  PR 4 shows the host from `rememberable` on the button, so the owner sees which host is saved. A local process can
+  already write files in `~/.stephen`, so this is the same trust line as `config.json`.
+- Any local process that says hello with `confirms` and never asks counts as the window, so it can call
+  `permissions.set` with no click. This is the same trust line as writing `~/.stephen`: "a click only" holds against
+  the model, a page and voice, not against a local process.
+- Two answers can race for one `confirmId`. The first settles and removes it; the second gets "That question is no
+  longer waiting."
+- `personal.summary` already has a `permissions` table (levels per action). The new `permissions` reply is other
+  data; the protocol fixture pins both, so the Swift side cannot mix them up.
 
 No MCP tool, voice command, CLI flag or config key writes the list. The gate process only reads it. The model has no
 file tools, so it cannot edit the file; a test pins that no tool registry entry and no voice intent touches it.
@@ -225,11 +259,14 @@ one confirm click. Cap: 200 rows; past that the Ask box stops offering "Always a
   and a `sensitiveDomains` entry on the same host all ask; a look-alike (`gemini.google.com.evil.example`), a
   subdomain, http and a port are refused; a read of `gemini.google.com` alone keeps the allow, while a read of
   `mail.google.com` or `docs.google.com`, or a Gmail tool read, makes it ask. Nothing is wired yet.
-- PR 2 (Opus): app.sock `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; protocol pair
-  and fixture; tests that a gate connection and a non-window client are refused, and that a faked `rememberable`
-  for a never rule or host writes nothing. This is a contract change: full local suite.
-- PR 3 (Opus): gate wiring, `rememberable` on `confirm.ask`, the trust and confirm-mode limits, audit args, and the
-  session's `privateReads` passed to the matcher. Its real Mac run records the chat box's name and id on each list
+- PR 2 (Opus): app.sock `rememberable` on `confirm.ask` and the `confirm` push (the protocol field and the listener
+  side), `confirm.answer.always`, `permissions.list`, `permissions.set`, window only; the write-time floor
+  `canRememberHost`, the three-state reader and the capped writer; protocol pair and fixture; tests that a gate
+  connection and a non-window client are refused, and that a faked `rememberable` for a never rule or host writes
+  nothing. Nothing visible changes: no gate fills `rememberable` and no window sends `always`. This is a contract
+  change: full local suite.
+- PR 3 (Opus): gate wiring, the gate filling `rememberable` on `confirm.ask`, the trust and confirm-mode limits,
+  audit args, and the session's `privateReads` passed to the matcher. Its real Mac run records the chat box's name and id on each list
   host.
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on Cris's click check.

@@ -16,6 +16,7 @@
  *  - Ask box confirmations (protocol.ts, confirm.*): the gate's question is relayed to clients that said
  *    `confirms: true` in hello, and only an answer naming that exact random confirmId, from another connection,
  *    settles it. No Ask box → "unavailable" (the gate shows the dialog); unanswered → "declined".
+ *  - Always allow (#547): only the window writes `<home>/permissions.json` (confirm.answer always, permissions.set).
  */
 import { randomUUID } from 'node:crypto';
 import { type Socket } from 'node:net';
@@ -23,11 +24,13 @@ import { join } from 'node:path';
 import { LineFramer } from '../helper/framing.js';
 import type { MediaKeyAction } from '../helper/protocol.js';
 import { listenPrivateSocket, type PrivateSocket } from '../lib/private-socket.js';
-import { MAX_REPLY_CHARS, MAX_SAID_CHARS, newHistoryId, type HistoryEntry, type HistoryStore } from '../history/store.js';
+import { MAX_REPLY_CHARS, MAX_SAID_CHARS, localDate, newHistoryId, type HistoryEntry, type HistoryStore } from '../history/store.js';
 import { VERSION_GONE_MESSAGE, branchView, deleteVersionRefusal, editContext, versionsOf, type EditContext } from '../history/branch.js';
 import { quotePrompt } from '../history/resume.js';
 import { MEMORY_MESSAGES, type MemoryResult, type MemoryStore } from '../memory/store.js';
 import type { ProposalStore } from '../memory/proposals.js';
+import type { PolicyLists } from '../safety/policy.js';
+import { canRememberHost, readPermissionsForWrite, writePermissions, type RememberedRow } from '../safety/remembered.js';
 import { memoryGraph } from './memory-graph.js';
 import type { ModelChanges } from './model.js';
 import { truncate } from '../safety/text.js';
@@ -47,6 +50,8 @@ import {
   type AppState,
   type ConfirmEndReason,
   type ConfirmResult,
+  type PermissionChoice,
+  type RememberPair,
 } from './protocol.js';
 import type { AppSettings } from './settings.js';
 import type { TalkState } from '../voice/talk.js';
@@ -71,6 +76,15 @@ export const PROPOSAL_GONE_MESSAGE = 'That suggestion is no longer waiting.';
 export const ONLY_WINDOW_EDITS_MESSAGE = 'Only the Stephen window can edit a message.';
 /** ADR-010 Edit request: only the window's own click reaches it (threat E4). */
 export const ONLY_WINDOW_JOB_EDITS_MESSAGE = 'Only the Stephen window can edit a job request.';
+export const ONLY_WINDOW_PERMISSIONS_MESSAGE = 'Only the Stephen window can change permissions.';
+/** Why a remembered choice was not saved (#547). Each one means nothing was written. */
+export const PERMISSION_MESSAGES = {
+  cannotRemember: 'This step cannot be remembered.',
+  full: 'The saved list is full.',
+  unreadable: 'The saved list cannot be read. Nothing was changed.',
+  noLists: 'The safety settings cannot be read. Nothing was changed.',
+  unsaved: 'The saved list could not be saved. Nothing was changed.',
+} as const;
 export { VERSION_GONE_MESSAGE };
 
 /** Where typed chat runs (Listener.submit + Assistant.command in `stephen listen`). */
@@ -145,6 +159,12 @@ export interface AppServerOptions {
    * the model: the owner's next chat.send carries it (listenerQueue).
    */
   resume?: { arm: (conv: string) => string | null; cancel: () => void; armed: () => boolean };
+  /**
+   * Always allow (#547): the remembered choices file, and the safety lists for the write-time floor. `lists` is read
+   * on every write, so a sensitiveDomains change applies at once; it throws when config.json cannot be read.
+   * Absent = not available in this listener.
+   */
+  permissions?: { path: string; lists: () => PolicyLists };
   /** media.key (issue #205): press a Mac media key through Stephen Helper; null when done, else why not. */
   mediaKey?: (action: MediaKeyAction) => Promise<string | null>;
   log?: (line: string) => void;
@@ -171,7 +191,7 @@ export class AppServer {
   /** Connections that sent confirm.ask: the gate in a serve process. They get no broadcasts (R9-7). */
   private readonly gates = new Set<Socket>();
   /** Waiting questions by confirmId: who asked, with which request id. */
-  private readonly confirms = new Map<string, { asker: Socket; id: string; timer: NodeJS.Timeout; push: AppMessage }>();
+  private readonly confirms = new Map<string, { asker: Socket; id: string; timer: NodeJS.Timeout; push: AppMessage; rememberable: RememberPair[] }>();
   private current: AppState = 'idle';
   /** The last `replay` push: the switch as config.json says (issue #208). */
   private replayOn = false;
@@ -351,7 +371,13 @@ export class AppServer {
         this.send(sock, { id: req.id, type: 'error', message: 'That question is no longer waiting.' });
         return;
       }
-      this.send(sock, { id: req.id, type: 'ok' });
+      if (req.always) {
+        // All synchronous: the row is on disk before the gate hears approved, and a failure still approves.
+        const r = req.approve && this.isWindow(sock) ? this.savePermissions(c.rememberable, 'allow') : { refused: PERMISSION_MESSAGES.cannotRemember };
+        this.send(sock, 'refused' in r ? { id: req.id, type: 'ok', saved: false, reason: r.refused } : { id: req.id, type: 'ok', saved: true });
+      } else {
+        this.send(sock, { id: req.id, type: 'ok' });
+      }
       this.settle(req.confirmId, req.approve ? 'approved' : 'declined', 'answered');
       return;
     }
@@ -369,6 +395,10 @@ export class AppServer {
     }
     if (req.type === 'browser.set') {
       this.send(sock, this.browserSet(sock, req));
+      return;
+    }
+    if (req.type === 'permissions.list' || req.type === 'permissions.set') {
+      this.send(sock, this.permissionsRequest(sock, req));
       return;
     }
     if (req.type === 'chat.resume' || req.type === 'chat.resume.cancel') {
@@ -513,6 +543,54 @@ export class AppServer {
     }
   }
 
+  /** permissions.list / permissions.set (#547), [DEV REVIEW]: only from the window, like browser.set. */
+  private permissionsRequest(sock: Socket, req: Extract<AppRequest, { type: 'permissions.list' | 'permissions.set' }>): AppMessage {
+    const { id } = req;
+    if (!this.o.permissions) return { id, type: 'error', message: 'not available in this listener' };
+    if (!this.isWindow(sock)) return { id, type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE };
+    const r = req.type === 'permissions.list' ? readPermissionsForWrite(this.o.permissions.path) : this.savePermissions([{ host: req.host, rule: req.rule }], req.choice);
+    if ('rows' in r) return { id, type: 'permissions', rows: r.rows };
+    return { id, type: 'error', message: 'refused' in r ? r.refused : PERMISSION_MESSAGES.unreadable };
+  }
+
+  /**
+   * Change the saved list, all or nothing. An allow trusts no fact from the gate: every pair must pass
+   * canRememberHost with the safety lists read now. A list that cannot be read is never overwritten.
+   */
+  private savePermissions(pairs: readonly RememberPair[], choice: PermissionChoice): { rows: RememberedRow[] } | { refused: string } {
+    const p = this.o.permissions;
+    if (!p) return { refused: 'not available in this listener' };
+    if (choice === 'allow') {
+      let lists: PolicyLists;
+      try {
+        lists = p.lists();
+      } catch {
+        return { refused: PERMISSION_MESSAGES.noLists };
+      }
+      if (pairs.length === 0 || !pairs.every((x) => canRememberHost(x.host, x.rule, lists))) return { refused: PERMISSION_MESSAGES.cannotRemember };
+    }
+    const read = readPermissionsForWrite(p.path);
+    if ('error' in read) return { refused: PERMISSION_MESSAGES.unreadable };
+    const same = (r: RememberPair, x: RememberPair) => r.host === x.host && r.rule === x.rule;
+    const changed = (r: RememberPair) => pairs.some((x) => same(r, x));
+    let rows: RememberedRow[];
+    if (choice === 'ask') {
+      rows = read.rows.filter((r) => !changed(r));
+    } else {
+      const since = localDate(new Date());
+      rows = read.rows.map((r) => (changed(r) ? { host: r.host, rule: r.rule, choice, since } : r));
+      for (const x of pairs) if (!rows.some((r) => same(r, x))) rows.push({ host: x.host, rule: x.rule, choice, since });
+    }
+    try {
+      const w = writePermissions(p.path, rows);
+      if (w === 'full') return { refused: PERMISSION_MESSAGES.full };
+      if (w === 'bad-row') return { refused: PERMISSION_MESSAGES.cannotRemember };
+    } catch {
+      return { refused: PERMISSION_MESSAGES.unsaved };
+    }
+    return { rows };
+  }
+
   /**
    * history.deleteVersion (ADR-010), [DEV REVIEW]: the window's "Delete this version" click, behind a confirm in the
    * helper. Checked here, not trusted from the page: only a version's own line of a message with two or more versions,
@@ -568,10 +646,11 @@ export class AppServer {
       return;
     }
     const confirmId = randomUUID();
-    const push: AppMessage = { type: 'confirm', confirmId, title: req.title, body: req.body };
+    const rememberable = req.rememberable ?? [];
+    const push: AppMessage = { type: 'confirm', confirmId, title: req.title, body: req.body, ...(rememberable.length > 0 ? { rememberable } : {}) };
     const timer = setTimeout(() => this.settle(confirmId, 'declined', 'timeout'), req.timeoutMs);
     timer.unref?.();
-    this.confirms.set(confirmId, { asker: sock, id: req.id, timer, push });
+    this.confirms.set(confirmId, { asker: sock, id: req.id, timer, push, rememberable });
     for (const b of boxes) this.send(b, push);
   }
 
@@ -636,7 +715,7 @@ export class AppServer {
   }
 
   private async answer(
-    req: Exclude<AppRequest, { type: 'chat.send' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' }>,
+    req: Exclude<AppRequest, { type: 'chat.send' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' | 'permissions.list' | 'permissions.set' }>,
   ): Promise<AppMessage> {
     const { id } = req;
     const mem = this.o.memory;

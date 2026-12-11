@@ -1,10 +1,10 @@
 /**
  * Always allow (#547, docs/design/ALWAYS-ALLOW.md): the remembered choices in `<home>/permissions.json` and the pure
- * matcher that says whether a `confirm` step is allowed, blocked or asked. Only reads here: the window path in
- * `stephen listen` is the only writer, and it must run `canRemember` itself before it writes an allow row.
+ * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
+ * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
 import type { ActionRequest, ElementInfo, PolicyDecision } from '../types.js';
-import { readPrivateJsonFile } from '../lib/fs.js';
+import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
   HIGH_RISK_CJK_NEVER,
@@ -111,7 +111,8 @@ function isSendKey(key: string | undefined): boolean {
 
 /**
  * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads.
- * The window writer runs it too, on its own, before writing an allow row; it never trusts the gate's `rememberable`.
+ * The gate will run it on the live request at every use (#547 PR 3). The window writer has no request it can trust,
+ * so it runs canRememberHost instead.
  */
 export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
@@ -124,6 +125,17 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
   // Stephen sees the focused field, not the button Enter presses: in a form that button may say "Delete".
   if (!isMultilineEditor(el) || el.inForm || el.isSubmit) return false;
   return secretFieldReason(el) === null && !hasNeverWord(el);
+}
+
+/**
+ * The write-time floor for an allow row: the host and rule only. It takes no request facts, because the gate that
+ * sent them could lie. Stricter than isNeverHost: a sensitiveDomains entry with a path makes the whole host never.
+ * It does not replace canRemember, which the gate will run on the live request at every use (#547 PR 3).
+ */
+export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
+  if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host)) return false;
+  if (!lists.privateSources.some((p) => hostMatches(host, p))) return true;
+  return AI_CHAT_HOSTS.has(host) && !lists.sensitive.some((p) => hostMatches(host, p));
 }
 
 /**
@@ -147,14 +159,21 @@ export function rememberedVerdict(
 
 const ROW_KEYS = 'choice,host,rule,since';
 
+/** An exact normalized host: no wildcard, path, port, scheme, trailing dot or upper case. */
+export function isRowHost(host: unknown): host is string {
+  return typeof host === 'string' && host.length <= 253 && /^[a-z0-9.-]+$/.test(host) && normalizeHost(host) === host;
+}
+
+export function isRowRule(rule: unknown): rule is string {
+  return typeof rule === 'string' && /^[a-z][a-z-]{0,39}$/.test(rule);
+}
+
 function isRow(v: unknown): v is RememberedRow {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
   const o = v as Record<string, unknown>;
   if (Object.keys(o).sort().join() !== ROW_KEYS) return false;
   const { host, rule, choice, since } = o;
-  if (typeof host !== 'string' || typeof rule !== 'string' || typeof since !== 'string') return false;
-  if (host.length > 253 || !/^[a-z0-9.-]+$/.test(host) || normalizeHost(host) !== host) return false;
-  if (!/^[a-z][a-z-]{0,39}$/.test(rule)) return false;
+  if (!isRowHost(host) || !isRowRule(rule) || typeof since !== 'string') return false;
   if (choice !== 'allow' && choice !== 'block') return false;
   return /^\d{4}-\d{2}-\d{2}$/.test(since);
 }
@@ -169,4 +188,33 @@ export function readPermissions(path: string): RememberedRow[] {
   const rows = r.state;
   if (!Array.isArray(rows) || rows.length > MAX_PERMISSION_ROWS || !rows.every(isRow)) return [];
   return rows;
+}
+
+export type PermissionsRead = { rows: RememberedRow[] } | { error: string };
+
+/**
+ * The writer's reader. A missing file is an empty list. Anything readPermissions reads as no rows is an error, so a
+ * damaged file, and the Block rows in it, is never overwritten by a save.
+ */
+export function readPermissionsForWrite(path: string): PermissionsRead {
+  const r = readPrivateJsonFile(path, MAX_PERMISSIONS_BYTES);
+  if ('missing' in r) return { rows: [] };
+  if ('error' in r) return { error: r.error };
+  const rows = r.state;
+  if (!Array.isArray(rows) || rows.length > MAX_PERMISSION_ROWS || !rows.every(isRow)) return { error: 'is not a valid list' };
+  return { rows };
+}
+
+export type PermissionsWrite = 'saved' | 'full' | 'bad-row';
+
+/**
+ * Writes only a list readPermissions reads back whole: valid rows, at most MAX_PERMISSION_ROWS, and at most
+ * MAX_PERMISSIONS_BYTES as written (a bigger file would read as no rows). Throws when the write itself fails.
+ */
+export function writePermissions(path: string, rows: readonly RememberedRow[]): PermissionsWrite {
+  if (!rows.every(isRow)) return 'bad-row';
+  if (rows.length > MAX_PERMISSION_ROWS) return 'full';
+  if (Buffer.byteLength(`${JSON.stringify(rows)}\n`) > MAX_PERMISSIONS_BYTES) return 'full';
+  writePrivateJsonFileSync(path, rows);
+  return 'saved';
 }
