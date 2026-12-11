@@ -15,6 +15,7 @@ import { LOCK_UNKNOWN_LINE, LOCKED_LINE } from '../../src/desktop/system.js';
 import { writeCommandFile } from '../../src/lib/command-id.js';
 import { Hub, LOCK_STOPPED_LINE } from '../../src/server/hub.js';
 import type { ServerDeps } from '../../src/server/index.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ActionKind } from '../../src/types.js';
 import { standardMac } from '../desktop/fakes.js';
 import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf, type SetupOptions } from './fakes.js';
@@ -335,5 +336,62 @@ describe('a command has acted once one of its actions started (issue #650)', () 
     });
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
     expect(second).toBe(LOCK_STOPPED_LINE);
+  });
+});
+
+type Harness = Awaited<ReturnType<typeof lockedSetup>>['h'];
+const GMAIL_INBOX = 'https://mail.google.com/mail/u/0/#inbox';
+
+/** One row per place that starts a page, tab or form action: [name, the action, does it end in an error]. */
+const STARTED_ACTIONS: Array<[string, (h: Harness) => Promise<CallToolResult>, boolean]> = [
+  ['type (the shared path of every page action)', (h) => h.call('type', { target: 'z1:e5', text: 'hi', intent }), false],
+  ['tab_open with no url (a blank tab)', (h) => h.call('tab_open', { intent }), false],
+  [
+    'tab_open that brings an open tab to the front',
+    (h) => {
+      h.manager.addPage('z2', new FakePage(GMAIL_INBOX, 'Inbox'));
+      return h.call('tab_open', { url: GMAIL_INBOX, intent });
+    },
+    false,
+  ],
+  [
+    'tab_open whose new tab could not be opened',
+    (h) => {
+      h.manager.openTab = async () => {
+        throw new Error('the browser window is gone');
+      };
+      return h.call('tab_open', { url: 'https://example.com', new_tab: true, intent });
+    },
+    true,
+  ],
+  [
+    'tab_close',
+    async (h) => {
+      const { id } = await h.manager.openTab('zen');
+      return h.call('tab_close', { tab: id, intent });
+    },
+    false,
+  ],
+  ['fill_form', (h) => h.call('fill_form', { fields: [{ target: 'z1:e5', value: 'hello' }], intent }), false],
+];
+const TEXTBOX = { role: 'textbox', name: 'Subject', tag: 'input', inputType: 'text', isEditable: true };
+
+describe('each page, tab and form action counts once it starts (issue #650)', () => {
+  it.each(STARTED_ACTIONS)('%s, then the Mac locks: the next action says the stopped line', async (_name, act, fails) => {
+    const { mac, h } = await lockedSetup(ID_A, { elements: { 'z1:e5': TEXTBOX } });
+    mac.status.locked = false;
+    const r = await act(h);
+    expect(r.isError === true, textOf(r)).toBe(fails);
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(h.engine.pressKey).not.toHaveBeenCalled();
+  });
+
+  it('tab_open that brings an open tab to the front loads nothing (the row above is the focus path)', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    const gm = h.manager.addPage('z2', new FakePage(GMAIL_INBOX, 'Inbox'));
+    expect((await h.call('tab_open', { url: GMAIL_INBOX, intent })).isError).toBeFalsy();
+    expect(gm.gotoCalls).toEqual([]);
   });
 });
