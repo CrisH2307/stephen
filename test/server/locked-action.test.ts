@@ -126,13 +126,15 @@ describe('page actions on a locked Mac (issue #650)', () => {
       mac.status.locked = true;
       return { ...allow(), confirmation: 'approved' };
     };
-    const deps = { cfg, manager, engine: makeEngine(), safetyFactory: () => ({ gate, audit: new FakeAudit() }), desktop: mac.deps() } as unknown as ServerDeps;
+    const audit = new FakeAudit();
+    const deps = { cfg, manager, engine: makeEngine(), safetyFactory: () => ({ gate, audit }), desktop: mac.deps() } as unknown as ServerDeps;
     const hub = new Hub(deps, new McpServer({ name: 't', version: '0' }));
     const run = vi.fn(async () => undefined);
     const extra = { kind: 'click' as const, tool: 'extra', browser: 'zen' as const, tab: 'z1', pageUrl: 'https://mail.example.com/inbox', intent };
     const act = hub.action({ tool: 'click', kind: 'click', tab: 'z1', page: page as never, intent, extraChecks: [extra], run, done: 'done', verify: async () => {} });
     await expect(act).rejects.toThrow(LOCKED_LINE);
     expect(run).not.toHaveBeenCalled();
+    expect(audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'denied', error: 'screen locked', confirmation: 'approved' });
   });
 
   it('tab_open reads the lock again after an approval: no tab opens', async () => {
