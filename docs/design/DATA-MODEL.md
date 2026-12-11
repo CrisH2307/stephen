@@ -252,6 +252,7 @@ Open safety items are in [INJECTION-COVERAGE.md](../INJECTION-COVERAGE.md).
 | Replay clips | 30 days, at most 100 clips, 50 MB of audio a day | Recorder start, every 6 hours, before each write | Yes |
 | Latency records | 30 days | Listener start | No |
 | Incidents | 30 days | Listener start, `stephen report` | No |
+| Saved page text | 30 days, counted from the time in the file name | `stephen serve` start | Yes |
 | Audit log | 5 MB per file, 3 old files | When a write fills a file | Partly |
 | Tool log | Until the next model run | Before each run | No |
 | Job state and meta | `keepDays`, default 30, after the job ends | Listener start, `stephen jobs` | Yes |
