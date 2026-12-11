@@ -316,14 +316,25 @@ describe('a command has acted once one of its actions started (issue #650)', () 
     expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCK_STOPPED_LINE);
   });
 
-  it('a click refused by its re-check never ran: after the lock the next action keeps the locked line', async () => {
+  it('a type refused by its re-check never ran: after the lock the next action keeps the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    h.engine.describe.mockResolvedValueOnce(element('z1:e1')).mockResolvedValueOnce(element('z1:e1', { name: 'Delete account' }));
+    expect((await h.call('type', { target: 'z1:e1', text: 'hi', intent })).isError).toBe(true);
+    expect(h.engine.type).not.toHaveBeenCalled();
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('a click refused by its re-check had already waited for the page, which can bring its tab to the front: the stopped line', async () => {
     const { mac, h } = await lockedSetup(ID_A);
     mac.status.locked = false;
     h.engine.describe.mockResolvedValueOnce(element('z1:e1')).mockResolvedValueOnce(element('z1:e1', { name: 'Delete account' }));
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBe(true);
+    expect(h.engine.settle).toHaveBeenCalledTimes(1);
     expect(h.engine.click).not.toHaveBeenCalled();
     mac.status.locked = true;
-    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCK_STOPPED_LINE);
   });
 
   it('an action that meets the lock while another action of the command still runs says the stopped line', async () => {
