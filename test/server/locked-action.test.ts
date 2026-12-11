@@ -405,4 +405,18 @@ describe('each page, tab and form action counts once it starts (issue #650)', ()
     expect((await h.call('tab_open', { url: GMAIL_INBOX, intent })).isError).toBeFalsy();
     expect(gm.gotoCalls).toEqual([]);
   });
+
+  it('tab_open that connects a browser first has acted: a lock met right after says the stopped line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    h.manager.addPage('c1', new FakePage(GMAIL_INBOX, 'Inbox'));
+    h.manager.connected.chrome = false;
+    const connect = h.manager.connect.bind(h.manager);
+    h.manager.connect = async (name, mode) => {
+      mac.status.locked = true;
+      return connect(name, mode);
+    };
+    expect(textOf(await h.call('tab_open', { browser: 'chrome', url: GMAIL_INBOX, intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(h.manager.connectCalls).toEqual([['chrome', undefined]]);
+  });
 });
