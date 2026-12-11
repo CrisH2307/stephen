@@ -3,7 +3,7 @@
  * older than 30 days go at server start, and `stephen data delete --all` removes it, also in a folder set in config.
  * Every test uses temp folders only.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -58,7 +58,7 @@ describe('saved page text: the file name (#705)', () => {
   });
 
   it('every tool that saves page text is one the name check knows', () => {
-    const tools = [...readFileSync(resolve('src/server/tools.ts'), 'utf8').matchAll(/savedOrInline\('([^']+)'/g)].map((m) => m[1]);
+    const tools = [...readFileSync(resolve(__dirname, '../../src/server/tools.ts'), 'utf8').matchAll(/savedOrInline\('([^']+)'/g)].map((m) => m[1]);
     expect(tools.length).toBeGreaterThan(0);
     expect([...new Set(tools)].sort()).toEqual([...SAVED_OUTPUT_TOOLS].sort());
   });
@@ -258,7 +258,7 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(await deleteAllData(w.deps)).toBe(0);
     expect(existsSync(join(w.saveDir, saved(1)))).toBe(true);
     expect(w.out.join('\n')).not.toMatch(/Deleted \d+ saved page text/);
-    expect(w.out.slice(w.out.indexOf('Not deleted:'))).toContain('  1 saved page text file in ~/Stephen Jobs/pages: that folder is in the job folder you chose to keep.');
+    expect(w.out.slice(w.out.indexOf('Not deleted:'))).toContain('  1 saved page text file in ~/Stephen Jobs/pages: that folder is inside your job folder, which was kept.');
   });
 
   it('the saved page text folder holds a job folder you keep: the saved files go, the folder stays, and it says so', async () => {
@@ -274,6 +274,78 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(existsSync(join(w.deps.places.jobsRoot, 'report.txt'))).toBe(true);
     expect(w.out).toContain('Deleted 1 saved page text file in ~/Work.');
     expect(w.out.some((l) => l.includes('~/Work: that folder is set in config.json (output.saveDir)'))).toBe(true);
+  });
+
+  it('the usual place is a link to another folder: the saved files behind the link go, and it says what stays', async () => {
+    const w = world({ defaultHome: true });
+    const outside = join(w.userHome, 'Outside');
+    mkdirSync(outside);
+    symlinkSync(outside, w.saveDir);
+    writeFileSync(join(outside, saved(1)), 'x');
+    writeFileSync(join(outside, 'own.txt'), 'own file');
+    const real = realpathSync(outside); // the temp folder is itself behind a link on a Mac
+    const shown = real.startsWith(`${w.userHome}/`) ? `~${real.slice(w.userHome.length)}` : real;
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(w.home)).toBe(false);
+    expect(readdirSync(outside)).toEqual(['own.txt']);
+    expect(w.out).toContain(`Deleted 1 saved page text file in ${shown}.`);
+    expect(w.out.slice(w.out.indexOf('Not deleted:'))).toContain(
+      `  ${shown}: your saved page text folder was a link to that folder. Stephen deleted only its own saved page text files there.`,
+    );
+  });
+
+  it('the usual place is a link into a job folder you keep: the files stay, and it says so', async () => {
+    const w = world({ defaultHome: true });
+    const pages = join(w.deps.places.jobsRoot, 'pages');
+    mkdirSync(pages, { recursive: true });
+    symlinkSync(pages, w.saveDir);
+    writeFileSync(join(pages, saved(1)), 'x');
+    const answers = ['y', 'n'];
+    w.deps.ask = async () => answers.shift() ?? 'n';
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(join(pages, saved(1)))).toBe(true);
+    expect(w.out.join('\n')).not.toMatch(/Deleted \d+ saved page text/);
+    expect(w.out.slice(w.out.indexOf('Not deleted:')).some((l) => l.includes('1 saved page text file in ') && l.endsWith(': that folder is inside your job folder, which was kept.'))).toBe(true);
+  });
+
+  it('a Stephen folder that is itself a link is not followed: saved files behind it are not touched', async () => {
+    const w = world({ defaultHome: true });
+    const elsewhere = join(w.userHome, 'Elsewhere');
+    mkdirSync(join(elsewhere, 'output'), { recursive: true });
+    writeFileSync(join(elsewhere, 'output', saved(1)), 'x');
+    rmSync(w.home, { recursive: true });
+    symlinkSync(elsewhere, w.home);
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(w.home)).toBe(false);
+    expect(existsSync(join(elsewhere, 'output', saved(1)))).toBe(true);
+    expect(w.out.join('\n')).not.toMatch(/saved page text file/);
+  });
+
+  it('a name with a date that does not exist is not saved page text: not listed, not deleted', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Documents') });
+    const name = '2026-02-30T12-00-00-000Z-c1-read_text.txt';
+    mkdirSync(w.saveDir);
+    writeFileSync(join(w.saveDir, name), 'own file');
+    expect(storeSize(store(), w.deps.places)).toBeNull();
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(readdirSync(w.saveDir)).toEqual([name]);
+    expect(w.out.join('\n')).not.toMatch(/Deleted \d+ saved page text/);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('a saved file that cannot be deleted is said once, without the line about the folder', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Locked') });
+    mkdirSync(w.saveDir);
+    writeFileSync(join(w.saveDir, saved(1)), 'x');
+    chmodSync(w.saveDir, 0o500);
+    try {
+      expect(await deleteAllData(w.deps)).toBe(0);
+    } finally {
+      chmodSync(w.saveDir, 0o700);
+    }
+    expect(existsSync(join(w.saveDir, saved(1)))).toBe(true);
+    const notDeleted = w.out.slice(w.out.indexOf('Not deleted:'));
+    expect(notDeleted).toContain('  1 saved page text file in ~/Locked: could not be deleted.');
+    expect(notDeleted.some((l) => l.includes('that folder is set in config.json (output.saveDir)'))).toBe(false);
   });
 
   it('answer no: nothing is deleted', async () => {
@@ -307,6 +379,7 @@ describe('saved page text: export and docs (#705)', () => {
     );
     expect(code).toBe(0);
     expect(LEFT_OUT).toMatch(/saved page text/);
+    expect(LEFT_OUT).toMatch(/remembered Always allow choices/);
     expect(lines).toContain(LEFT_OUT);
   });
 
