@@ -753,7 +753,11 @@ export class Hub {
       if (spec.kind === 'click' && spec.ref) {
         const { settle } = this.engine;
         const ref = spec.ref;
-        if (settle) await this.guarded(tab, () => settle(page, ref), 'settle').catch(() => undefined);
+        if (settle) {
+          // The wait can bring a background tab to the front, a tab switch like tab_focus: the command has acted.
+          this.markActed();
+          await this.guarded(tab, () => settle(page, ref), 'settle').catch(() => undefined);
+        }
       }
       // The gate may have waited a long time for a human: make sure we still act on what was approved.
       if (spec.kind !== 'dialog') this.assertNoDialog(tab);
