@@ -57,6 +57,9 @@ export class AppConfirmer implements Confirmer {
       sock.on('connect', () => {
         clearTimeout(connectTimer);
         // Both lines at once: an older listener answers hello without `confirms` and ignores confirm.ask.
+        // Always allow (#547): what may be remembered is added only when there is something; a listener from before
+        // that ignores the key.
+        const pairs = (prompt.rememberable ?? []).map((p) => ({ host: p.host, rule: p.rule }));
         sock.write(`${JSON.stringify({ id: 'g0', type: 'hello', version: '1' })}\n`);
         sock.write(
           `${JSON.stringify({
@@ -65,6 +68,7 @@ export class AppConfirmer implements Confirmer {
             title: truncate(prompt.title, APP_CONFIRM_TITLE_MAX),
             body: truncate(prompt.body, APP_CONFIRM_BODY_MAX),
             timeoutMs: this.timeoutMs,
+            ...(pairs.length > 0 ? { rememberable: pairs } : {}),
           })}\n`,
         );
       });
