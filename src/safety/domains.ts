@@ -39,6 +39,74 @@ export function isIpHost(host: string): boolean {
   return h.startsWith('[') || IPV4.test(h);
 }
 
+// ───────────────────────────── Local addresses (#713) ─────────────────────────────
+
+/** Where a local address points, for the plain words in the Allow box. */
+export type LocalAddressKind = 'this-mac' | 'local-network';
+
+/** Name endings that only resolve inside a home or office network (mDNS, RFC 6762, RFC 8375, ICANN private use). */
+const LOCAL_NAME_SUFFIXES: readonly string[] = ['local', 'lan', 'home', 'home.arpa', 'internal', 'intranet', 'corp', 'localdomain'];
+
+/** Public DNS names that answer with the local address written in the name (192.168.1.1.nip.io). Not complete. */
+const LOCAL_DNS_HELPERS: readonly string[] = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'vcap.me', 'lacolhost.com', 'traefik.me', 'local.gd'];
+
+const underSuffix = (h: string, suffixes: readonly string[]): boolean => suffixes.some((s) => h === s || h.endsWith(`.${s}`));
+
+function ipv4Kind(a: number, b: number): LocalAddressKind | null {
+  // 0.0.0.0 connects to this machine on macOS and Linux. The rest of 0/8 is never a public address.
+  if (a === 127 || a === 0) return 'this-mac';
+  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168)) return 'local-network';
+  // Link-local (169.254/16) and carrier or VPN shared space (100.64/10, where Tailscale devices live).
+  if ((a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127)) return 'local-network';
+  return null;
+}
+
+/** The eight 16-bit words of a canonical bracketed IPv6 host ("[fe80::1]"), or null. */
+function ipv6Words(host: string): number[] | null {
+  const body = host.slice(1, -1);
+  const halves = body.split('::');
+  if (halves.length > 2) return null;
+  const words = (s: string): number[] => (s === '' ? [] : s.split(':').map((w) => (/^[0-9a-f]{1,4}$/.test(w) ? parseInt(w, 16) : NaN)));
+  const head = words(halves[0]!);
+  const tail = halves.length === 2 ? words(halves[1]!) : [];
+  const gap = 8 - head.length - tail.length;
+  if (halves.length === 2 ? gap < 1 : gap !== 0) return null;
+  const all = [...head, ...new Array<number>(Math.max(0, gap)).fill(0), ...tail];
+  return all.some((w) => Number.isNaN(w)) ? null : all;
+}
+
+function ipv6Kind(host: string): LocalAddressKind | null {
+  const w = ipv6Words(host);
+  if (!w) return null;
+  const zeros = (n: number): boolean => w.slice(0, n).every((x) => x === 0);
+  if (zeros(7) && w[7]! <= 1) return 'this-mac'; // ::1 and ::
+  // IPv4 written inside IPv6 (::ffff:a.b.c.d and the old ::a.b.c.d): judged as that IPv4 address.
+  if (zeros(5) && (w[5] === 0xffff || w[5] === 0)) return ipv4Kind(w[6]! >> 8, w[6]! & 0xff);
+  // fe80::/10 link-local, the retired fec0::/10 site-local and fc00::/7 unique local.
+  if ((w[0]! & 0xff80) === 0xfe80 || (w[0]! & 0xfe00) === 0xfc00) return 'local-network';
+  return null;
+}
+
+/**
+ * Whether a host is this Mac or a device on the local network, else null. Pure, by name only: nothing is looked
+ * up. Number forms of one address (2130706433, 0x7f.1, 127.1) are covered because normalizeHost folds them first.
+ * ponytail: a public name that an outside DNS server points at a local address is not seen here. Upgrade path:
+ * compare the address the browser connected to after the page loads.
+ */
+export function localAddressKind(host: string): LocalAddressKind | null {
+  const h = normalizeHost(host);
+  if (h === '') return null;
+  if (h.startsWith('[')) return ipv6Kind(h);
+  if (IPV4.test(h)) {
+    const [a, b] = h.split('.').map(Number) as [number, number];
+    return ipv4Kind(a, b);
+  }
+  if (underSuffix(h, ['localhost'])) return 'this-mac';
+  // A name with no dot (http://router/) is resolved by the local network, never by public DNS.
+  if (!h.includes('.') || underSuffix(h, LOCAL_NAME_SUFFIXES) || underSuffix(h, LOCAL_DNS_HELPERS)) return 'local-network';
+  return null;
+}
+
 /**
  * Multi-label public suffixes we know about (a deliberately small subset of the PSL), plus
  * shared-hosting suffixes where each subdomain belongs to a different owner.

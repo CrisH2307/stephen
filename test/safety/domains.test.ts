@@ -5,6 +5,7 @@ import {
   compilePatterns,
   findMatch,
   hostMatches,
+  localAddressKind,
   normalizeHost,
   parsePattern,
   parseUrl,
@@ -186,5 +187,101 @@ describe('parseUrl', () => {
   it('unparsable → null', () => {
     expect(parseUrl('not a url')).toBeNull();
     expect(parseUrl('example.com')).toBeNull();
+  });
+});
+
+describe('localAddressKind (#713)', () => {
+  it.each([
+    // this Mac
+    ['localhost', 'this-mac'],
+    ['LOCALHOST.', 'this-mac'],
+    ['app.localhost', 'this-mac'],
+    ['127.0.0.1', 'this-mac'],
+    ['127.255.255.254', 'this-mac'],
+    ['0.0.0.0', 'this-mac'],
+    ['[::1]', 'this-mac'],
+    ['::1', 'this-mac'],
+    ['[::]', 'this-mac'],
+    ['[0:0:0:0:0:0:0:1]', 'this-mac'],
+    ['[::ffff:127.0.0.1]', 'this-mac'],
+    ['[::127.0.0.1]', 'this-mac'],
+    // number forms of 127.0.0.1
+    ['2130706433', 'this-mac'],
+    ['0x7f000001', 'this-mac'],
+    ['0x7f.1', 'this-mac'],
+    ['127.1', 'this-mac'],
+    ['0177.0.0.1', 'this-mac'],
+    ['１２７.０.０.１', 'this-mac'], // fullwidth digits
+    ['127。0。0。1', 'this-mac'], // ideographic full stops
+    // private ranges
+    ['10.0.0.1', 'local-network'],
+    ['10.255.255.255', 'local-network'],
+    ['172.16.0.1', 'local-network'],
+    ['172.31.255.255', 'local-network'],
+    ['192.168.1.1', 'local-network'],
+    ['3232235777', 'local-network'], // 192.168.1.1 as one number
+    ['0xc0a80101', 'local-network'],
+    ['192.168.257', 'local-network'], // 192.168.1.1 in three parts
+    ['[::ffff:192.168.1.1]', 'local-network'],
+    ['[::ffff:c0a8:101]', 'local-network'],
+    // link-local and shared space
+    ['169.254.169.254', 'local-network'],
+    ['100.64.0.1', 'local-network'],
+    ['100.127.255.255', 'local-network'],
+    ['[fe80::1]', 'local-network'],
+    ['fe80::1', 'local-network'],
+    ['[febf::1]', 'local-network'],
+    ['[fc00::1]', 'local-network'],
+    ['[fec0::1]', 'local-network'],
+    ['[fd12:3456:789a::1]', 'local-network'],
+    // names
+    ['printer.local', 'local-network'],
+    ['My-NAS.Local.', 'local-network'],
+    ['router.lan', 'local-network'],
+    ['nas.home', 'local-network'],
+    ['box.home.arpa', 'local-network'],
+    ['wiki.internal', 'local-network'],
+    ['build.corp', 'local-network'],
+    ['router', 'local-network'], // a name with no dot
+    ['192.168.1.1.nip.io', 'local-network'],
+    ['app.lvh.me', 'local-network'],
+  ])('%s is %s', (host, kind) => {
+    expect(localAddressKind(host)).toBe(kind);
+  });
+
+  it.each([
+    'example.com',
+    'localhost.example.com',
+    'local.example.com',
+    'notlocalhost.com',
+    'internal.example.org',
+    '8.8.8.8',
+    '1.1.1.1',
+    '11.0.0.1',
+    '126.255.255.255',
+    '128.0.0.1',
+    '172.15.255.255',
+    '172.32.0.1',
+    '192.167.1.1',
+    '192.169.1.1',
+    '169.253.1.1',
+    '100.63.255.255',
+    '100.128.0.1',
+    '[2001:4860:4860::8888]',
+    '[ff02::1]',
+    '[fe00::1]',
+    '[::ffff:8.8.8.8]',
+    '[2001:db8::1]',
+    '',
+    'bad host',
+  ])('%s is not local', (host) => {
+    expect(localAddressKind(host)).toBeNull();
+  });
+
+  it('reads the host of a URL through parseUrl, whatever the port, path or user name', () => {
+    for (const url of ['http://localhost:3000/a?b#c', 'https://user:pw@192.168.1.1:8443/', 'http://%31%32%37.0.0.1/', 'blob:http://127.0.0.1:5173/5e1f']) {
+      expect(localAddressKind(parseUrl(url)!.host), url).not.toBeNull();
+    }
+    expect(localAddressKind(parseUrl('https://example.com/?next=http://localhost/')!.host)).toBeNull();
   });
 });
