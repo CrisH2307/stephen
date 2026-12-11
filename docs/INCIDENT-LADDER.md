@@ -84,10 +84,9 @@ The trail shows `L1a draft` or `L1a none`, then `L1b ...`.
 - A named file on the safety list: go straight to L4, then always L5.
 - L4 not resolved, or a cap hit: L5.
 
-Safety list (`SAFETY_PATHS` in `src/telemetry/incident-ladder.ts`, with a test): `src/safety/` and these exact files:
-`helper/AppConfirm.swift`, `helper/AppProtocol.swift`, `src/app/protocol.ts`, `src/app/server.ts` (app.sock),
-`src/memory/store.ts`, `src/memory/proposals.ts`, `src/timers/store.ts`, `src/jobs/state.ts`, `src/jobs/manager.ts`
-(the memory, timer and job write paths), and `src/lib/fs.ts`, the atomic write helper they all share.
+Safety list: `SAFETY_PATHS` in `src/telemetry/incident-ladder.ts`, an exact copy of the list in
+`scripts/safety-paths.mjs` (a test fails if the two differ). The paths are not repeated here, so this page cannot
+go out of date. A path that ends in `/` covers every file under it.
 
 Caps: at most 2 ladder runs per issue per day, and at most 6 Claude runs (L2 to L4) per day in all. Both are counted
 from the comments on incident issues touched today, open or closed (the trail line and the marker, by an allowed author, on today's UTC date).
