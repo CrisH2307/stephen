@@ -17,6 +17,7 @@ sent to us.
 | F5 recordings and their labels (opt-in) | `<home>/replay/` (labels: `<id>.label.json`, a code and a time only) | `REPLAY_MAX_AGE_MS` = 30 days, at most `REPLAY_MAX_CLIPS` = 100 (`src/replay/recorder.ts`) | Turn off the switch in Settings > Privacy and choose delete, or `stephen replay delete --all` | Yes, audio and words of F5 commands |
 | Latency records | `<home>/telemetry/latency-YYYY-MM-DD.jsonl` | `LATENCY_RETENTION_DAYS` = 30 (`src/telemetry/latency.ts`) | Deleted after 30 days, or delete the folder | No: ids, times, code words and numbers (such as `costUsd`) only |
 | Incidents | `<home>/incidents/YYYY-MM-DD.jsonl` | `INCIDENT_RETENTION_DAYS` = 30 (`src/telemetry/incidents.ts`) | Deleted after 30 days, or delete the folder. Sent only by `stephen report` after you type y | No: ids, times, versions, code words and numbers only |
+| Saved page text | `<home>/output/<time>-<tab>-<tool>.txt`, or the folder set as `output.saveDir` | `SAVED_OUTPUT_RETENTION_DAYS` = 30, counted from the time in the file name; older files are deleted each time `stephen serve` starts (`purgeSavedOutput`, `src/lib/saved-output.ts`). Written only when the model asks a reading tool to save a long page to a file (`save_to_file`, `saveOutput` in `src/server/util.ts`) | Deleted after 30 days, or `stephen data delete --all`, or delete the files. In a folder you set yourself, Stephen deletes only files with its own kind of name, never your other files | Yes, the text of pages Stephen read, with anything of yours that was on them |
 | Safety audit log | `<home>/audit.log`, `.1` to `.3` | Rotates at `DEFAULT_MAX_BYTES` = 5 MB, keeps `DEFAULT_KEEP` = 3 (`src/safety/audit.ts`) | Delete the files | Yes, partly: the intent of each action (one short sentence, up to `AUDIT_INTENT_MAX` = 200 characters, web addresses cut to the site and path, with the part after `?` or `#` removed). Typed text shows as a length only; code and dialog text as a length and a sha256 hash |
 | Tool log | `<home>/voice/tool-log.jsonl` | Emptied before each model run (`resetToolLog`, `src/server/tool-log.ts`) | Delete the file | No: tool names, an error flag, times and the command id only, never arguments or results |
 | Job state and logs | `<home>/jobs/<id>.json` and `<home>/jobs/<id>/` | `keepDays` = 30 after the job ends (`src/jobs/config.ts`, `purgeJobs` in `src/jobs/state.ts`) | Deleted after `keepDays` | Yes, the task text |
@@ -34,9 +35,10 @@ sent to us.
 - `stephen data export <new folder>` copies your settings (`config.json`), memory and timers into a new folder that only
   you can open (folder 0700, files 0600). Add `--history` to include conversation history. A `manifest.json` in the
   folder says what is inside, the export format and the Stephen version.
-- Never in an export: Keychain items, `.env` files, memory suggestions, logs, telemetry, incidents, jobs and
-  recordings. A `config.json` with a key that looks like a secret stops the export (move the secret to the Keychain
-  first). Your `"home"` folder setting is left out, because it names a folder on this Mac.
+- Never in an export: Keychain items, `.env` files, memory suggestions, logs, telemetry, incidents, jobs,
+  recordings and saved page text (the export says so when it ends). A `config.json` with a key that looks like a
+  secret stops the export (move the secret to the Keychain first). Your `"home"` folder setting is left out, because
+  it names a folder on this Mac.
 - `stephen data import <folder>` replaces those stores on this Mac. It runs only while Stephen is stopped, never follows
   a link, and reads every file with the store's own reader. If any file or item does not read cleanly, nothing changes.
   It lists what it will replace and asks first (`--yes` for scripts). Settings come in only with `--config`, because
