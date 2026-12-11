@@ -58,10 +58,8 @@ function setup(env: Record<string, string> = {}, over: Partial<WarmClaudeOptions
 const SETTINGS: ClaudeSettings = { claudePath: 'claude', maxTurns: 25, model: 'sonnet', mcpConfigPath: '/h/voice/mcp-config.json', followUps: true, personaFile: '/h/voice/persona.txt' };
 
 /**
- * A claude that lives in this test process, for the model times. The test hands WarmClaude each stdout line itself and
- * owns the clock, so every time is exact. With a real process the gap between the arrivals of two lines has no lower
- * bound (#109): a late read of the first line makes the gap shorter than the wait the other side really had.
- * It answers initialize and mcp_status like the fake; it has no pid, so nothing is ever signalled.
+ * A claude inside this test process, on a test clock: between two lines of a real process the gap has no lower bound
+ * (#109), because a late read of the first line shortens it. No pid, so nothing is ever signalled.
  */
 function scripted() {
   let clock = 1_000_000;
@@ -90,7 +88,6 @@ function scripted() {
     now: () => clock,
     /** Resolves when the next command reaches stdin: from then on the turn's clock runs. */
     command: () => new Promise<void>((r) => (gotCommand = r)),
-    /** The clock moves on; nothing arrives. */
     wait: (ms: number) => void (clock += ms),
     token: () => delta('text_delta'),
     thinking: () => delta('thinking_delta'),
@@ -102,12 +99,10 @@ function scripted() {
   };
 }
 
-/** A WarmClaude on a scripted stream, ready for commands. */
 async function scriptedWarm() {
   const s = scripted();
   const p = new WarmClaude({ ...setup().o, spawn: s.spawn, now: s.now }, undefined);
   await p.ready();
-  /** Send one command and play its stream; resolves with the model times of the outcome. */
   const turn = async (play: () => void) => {
     const sent = s.command();
     const outcome = p.turn('open youtube');
@@ -220,15 +215,15 @@ describe('WarmClaude against the fake stream-json claude', () => {
     const { s, turn, end } = await scriptedWarm();
     const first = await turn(() => {
       s.wait(60);
-      s.token(); // the first token, 60 ms after the command went out
-      s.toolCall('t1'); // the model's first message: 60 ms of model
+      s.token();
+      s.toolCall('t1');
       s.wait(80);
-      s.toolResult('t1'); // 80 ms of tool
+      s.toolResult('t1');
       s.thinking();
       s.wait(30);
-      s.token(); // the reply text starts 30 ms after the tool result
+      s.token();
       s.wait(50);
-      s.message(); // and its message ends 50 ms later: 80 ms more of model, a tail of 50
+      s.message(); // 30 + 50 ms more of model after the tool result; the tail is the 50 ms since the reply's first text
     });
     expect(first).toEqual({ modelMs: 140, toolMs: 80, firstTokenMs: 60, tailMs: 50 });
     // The next command on the same process starts from zero.
@@ -269,15 +264,15 @@ describe('WarmClaude against the fake stream-json claude', () => {
       s.toolCall('t1');
       s.wait(100);
       s.toolResult('t1');
-      s.token(); // text after tool 1
+      s.token();
       s.wait(7);
       s.toolCall('t2'); // the next message 7 ms later: not the reply, so its tail is dropped
       s.wait(100);
       s.toolResult('t2');
       s.wait(5);
-      s.token(); // the reply starts 5 ms after the last tool result
+      s.token();
       s.wait(100);
-      s.message(); // and streams for 100 ms
+      s.message();
     });
     expect(m).toEqual({ modelMs: 112, toolMs: 200, firstTokenMs: 0, tailMs: 100 });
     await end();
