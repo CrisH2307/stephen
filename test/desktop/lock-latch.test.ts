@@ -71,3 +71,25 @@ describe('desktop tools and the lock latch (issue #650)', () => {
     expect(mac.opens()).toEqual([['-a', '/System/Applications/Music.app']]);
   });
 });
+
+describe('desktop tools read the lock again after an approval (issue #650)', () => {
+  it.each([
+    ['open_app', { app: 'Steam' }],
+    ['open_url', { url: 'http://neverssl.com' }],
+    ['open_url', { url: 'https://www.chase.com/' }],
+    ['open_url', { url: 'https://www.google.com/url?q=https://example.com/' }],
+  ])('%s %j: the user approves while the Mac locks, nothing opens', async (tool, args) => {
+    const mac = standardMac();
+    const h = await setupDesktop({ mac });
+    h.confirmer.confirm = async (p) => {
+      h.confirmer.prompts.push(p);
+      mac.status.locked = true;
+      return 'approved';
+    };
+    const r = await h.call(tool, { ...args, intent });
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool, tab: 'desktop', outcome: 'denied', error: 'screen locked' });
+    expect(mac.opens()).toEqual([]);
+  });
+});
