@@ -188,6 +188,8 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
   const manager = hub.manager;
   if (!spec.newTab && spec.reuse !== 'never') {
     if (manager.status().find((s) => s.name === browser)?.connected !== true) {
+      // Connecting can start a browser (agent mode): the command has acted, also when the start fails.
+      hub.markActed();
       try {
         await manager.connect(browser);
       } catch (e) {
