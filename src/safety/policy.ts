@@ -105,6 +105,11 @@ export interface PolicyLists {
   privateSources: DomainPattern[];
   /** Redirectors, shorteners, form/script endpoints, collectors, tunnels, pastebins. */
   openEndpoints: DomainPattern[];
+  /**
+   * Test pages this process serves itself (`stephen selftest`, the click eval), as `host:port`. They hold nothing
+   * private, so they are not local addresses for the gate (#713). Set in code only, never from config or a file.
+   */
+  selfPages?: readonly string[];
 }
 
 /** Built-in lists merged with the user's config lists. */
@@ -136,7 +141,7 @@ export interface PolicyState {
 
 /** If `url` is a private origin, the taint record to store; else null. */
 export function privateReadOf(url: string, lists: PolicyLists, at: number): PrivateRead | null {
-  return privateReadOfRaw(url, lists.privateSources, at);
+  return privateReadOfRaw(url, lists.privateSources, at, lists.selfPages);
 }
 
 /** True for a private origin (mail, private apps, sensitive + user sensitiveDomains): reading it arms the taint. */
@@ -165,7 +170,7 @@ function isErrorPage(raw: string): boolean {
 export function landingVerdict(url: string, lists: PolicyLists): LandingVerdict {
   if (isErrorPage(url)) return 'ok';
   if (blockedPageReason(url, lists) !== null) return 'blocked';
-  return sensitiveHost(url, lists) || localAddress(url) ? 'sensitive' : 'ok';
+  return sensitiveHost(url, lists) || localAddress(url, lists.selfPages) ? 'sensitive' : 'ok';
 }
 
 // ───────────────────────────── first-interaction (review #2 finding 6) ─────────────────────────────
@@ -491,7 +496,7 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
 
   // ── local-address (confirm): a web page must not reach this Mac or the local network through Stephen (#713)
   // An address the owner said in this command is not asked about. Every other rule still applies to it.
-  const said = state.ownerAddresses ?? [];
+  const said = [...(state.ownerAddresses ?? []), ...(state.lists.selfPages ?? [])];
   if (isNav) {
     const local = localAddress(target, said);
     if (local) fire('local-address', 'confirm', 'medium', `${local.host} is ${local.what}.`);

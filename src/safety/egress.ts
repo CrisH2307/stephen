@@ -54,6 +54,7 @@ import {
   parseUrl,
   registrableDomain,
 } from './domains.js';
+import { saidByOwner } from './said-address.js';
 
 /**
  * URL DATA BUDGET (review #2 finding 5). The characters an outbound URL can choose freely without a query
@@ -316,11 +317,13 @@ function scopeOf(u: ParsedUrl): string {
 
 /**
  * The read record for a private origin, else null. A local page counts as private (#713): a router page or a
- * server on this Mac shows what no outside website may learn.
+ * server on this Mac shows what no outside website may learn. `selfPages`: the selftest's own pages do not count.
  */
-export function privateReadOf(raw: string, privateSources: readonly DomainPattern[], at: number): PrivateRead | null {
+export function privateReadOf(raw: string, privateSources: readonly DomainPattern[], at: number, selfPages: readonly string[] = []): PrivateRead | null {
   const u = parseUrl(raw);
-  if (!u || !u.isWeb || (!findMatch(u, privateSources) && !localAddressKind(u.host))) return null;
+  if (!u || !u.isWeb) return null;
+  const local = localAddressKind(u.host) !== null && !saidByOwner(u, selfPages);
+  if (!findMatch(u, privateSources) && !local) return null;
   return { host: u.host, scope: scopeOf(u), at };
 }
 

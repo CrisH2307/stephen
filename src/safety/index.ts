@@ -29,13 +29,15 @@ export interface SafetyDeps {
    * the local-address question about them. It ignores them under `trust: 'wake'`.
    */
   ownerAddresses?: () => unknown;
+  /** Test pages the caller serves itself (selftest, click eval), as `host:port`: the gate does not treat them as local. */
+  selfPages?: readonly string[];
 }
 
 export function createSafety(cfg: ResolvedConfig, deps?: SafetyDeps): { gate: ISafetyGate; audit: IAuditLog } {
   const audit = new AuditLog({ path: cfg.auditLogPath, ...(deps?.commandId ? { commandId: deps.commandId } : {}) });
   const confirmer =
     deps?.confirmer ?? buildConfirmer(cfg.safety, { elicit: deps?.elicit, platform: deps?.platform, home: cfg.home });
-  const gate = new SafetyGate({ safety: cfg.safety, confirmer, audit, now: deps?.now, ...(deps?.trust ? { trust: deps.trust } : {}), ...(deps?.ownerAddresses ? { ownerAddresses: deps.ownerAddresses } : {}) });
+  const gate = new SafetyGate({ safety: cfg.safety, confirmer, audit, now: deps?.now, ...(deps?.trust ? { trust: deps.trust } : {}), ...(deps?.ownerAddresses ? { ownerAddresses: deps.ownerAddresses } : {}), ...(deps?.selfPages ? { selfPages: deps.selfPages } : {}) });
   return { gate, audit };
 }
 

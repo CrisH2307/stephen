@@ -234,6 +234,54 @@ describe('local addresses the owner said (#713)', () => {
   });
 });
 
+describe("the selftest's own pages (#713)", () => {
+  const open = (targetUrl: string) => req({ kind: 'navigate', tool: 'navigate', targetUrl });
+  const gateWith = (selfPages: readonly string[], trust?: 'wake') => {
+    const confirmer = new FakeConfirmer('declined');
+    const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit: new MemAudit(), selfPages, ...(trust ? { trust } : {}) });
+    return { gate, confirmer };
+  };
+
+  it('are not asked about, are not private reads and do not land as sensitive', async () => {
+    const { gate, confirmer } = gateWith(['127.0.0.1:4001', 'localhost:4002']);
+    expect((await gate.check(open('http://127.0.0.1:4001/form'))).allowed).toBe(true);
+    expect((await gate.check(req({ kind: 'click', pageUrl: 'http://localhost:4002/', element: el({ frameUrl: 'http://localhost:4002/' }) }))).allowed).toBe(true);
+    expect(gate.isPrivate('http://127.0.0.1:4001/form')).toBe(false);
+    expect(gate.landing('http://localhost:4002/')).toBe('ok');
+    gate.noteRead('http://127.0.0.1:4001/form');
+    expect(gate.taintedHosts()).toEqual([]);
+    expect(confirmer.prompts).toHaveLength(0);
+  });
+
+  it('every other local address keeps the rule: another port, the other name, a network device', async () => {
+    const { gate, confirmer } = gateWith(['127.0.0.1:4001', 'localhost:4002']);
+    for (const url of ['http://127.0.0.1:4002/', 'http://localhost:4001/', 'http://127.0.0.1/', 'http://192.168.1.1/']) {
+      const r = await gate.check(open(url));
+      expect(r.allowed, url).toBe(false);
+      expect(r.decision.rules, url).toEqual(['local-address']);
+      expect(gate.isPrivate(url), url).toBe(true);
+    }
+    expect(confirmer.prompts).toHaveLength(4);
+  });
+
+  it('a bad list gives no own pages: the gate asks', async () => {
+    const { gate, confirmer } = gateWith(['127.0.0.1:4001', 'example.com']);
+    expect((await gate.check(open('http://127.0.0.1:4001/'))).allowed).toBe(false);
+    expect(confirmer.prompts).toHaveLength(1);
+  });
+
+  it('createSafety passes the pages to the gate', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'bh-self-'));
+    try {
+      const { gate } = createSafety(resolvedConfig(home, { confirm: 'deny' }), { selfPages: ['127.0.0.1:4001'] });
+      expect((await gate.check(open('http://127.0.0.1:4001/'))).allowed).toBe(true);
+      expect((await gate.check(open('http://127.0.0.1:4003/'))).allowed).toBe(false);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('cross-site typing through the gate', () => {
   const typeEvil = req({ kind: 'type', pageUrl: 'https://evil.example/', element: el({ frameUrl: 'https://evil.example/' }), text: 'otp 123456' });
 

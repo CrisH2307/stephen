@@ -111,6 +111,8 @@ export interface SafetyGateOptions {
    * Ignored under `trust: 'wake'`: anyone in the room can say an address after the wake word.
    */
   ownerAddresses?: () => unknown;
+  /** Test pages this process serves itself (selftest, click eval), as `host:port`: not local addresses here. */
+  selfPages?: readonly string[];
 }
 
 /** 'button "Send"' — role + accessible name, never values. */
@@ -156,7 +158,7 @@ export class SafetyGate implements ISafetyGate {
 
   constructor(opts: SafetyGateOptions) {
     this.safety = opts.safety;
-    this.lists = compileLists(opts.safety);
+    this.lists = { ...compileLists(opts.safety), selfPages: validSaidAddresses(opts.selfPages ?? []) };
     this.confirmer = opts.confirmer;
     this.audit = opts.audit;
     this.now = opts.now ?? Date.now;
