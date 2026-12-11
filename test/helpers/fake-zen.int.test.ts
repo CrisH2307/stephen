@@ -9,7 +9,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { chromiumArgs, chromiumPath } from './chromium.js';
 import { writeFakeZen } from './fake-zen.js';
 
@@ -65,17 +65,22 @@ function start(
   const proc = spawn(zen, ['--profile', profile, ...extras], { stdio: ['ignore', 'ignore', 'pipe'] });
   return new Promise((done, fail) => {
     let err = '';
-    proc.stderr!.on('data', (c: Buffer) => {
-      err += c.toString();
-      const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(err);
-      if (m?.[1]) done({ proc, url: m[1] });
-    });
-    proc.on('exit', (code) => fail(new Error(`fake zen exited ${code}: ${err}`)));
-    setTimeout(() => {
+    const wait = setTimeout(() => {
       const said = `${startTrace(profile)} Chrome said:\n${err.slice(-4000)}`;
       fail(new Error(`fake zen: no BiDi url after ${waitMs / 1000} s. ${said}`));
       proc.kill('SIGTERM');
     }, waitMs).unref();
+    proc.stderr!.on('data', (c: Buffer) => {
+      err += c.toString();
+      const m = /WebDriver BiDi listening on (ws:\/\/\S+)/.exec(err);
+      if (!m?.[1]) return;
+      clearTimeout(wait);
+      done({ proc, url: m[1] });
+    });
+    proc.on('exit', (code) => {
+      clearTimeout(wait);
+      fail(new Error(`fake zen exited ${code}: ${err}`));
+    });
   });
 }
 
@@ -170,5 +175,20 @@ describe('fake zen: a start that prints no url says how far Chrome got (#109)', 
     await expect(start(join(home, 'no-url-profile'), [], await stalledZen('no-url'), 300)).rejects.toThrow(
       /^fake zen: no BiDi url after 0\.3 s\. Chrome process: (alive|not found)\. DevToolsActivePort: missing\. Chrome said:\n/,
     );
+  });
+});
+
+describe('fake zen: the wait stops only a start that printed no url', () => {
+  it('a start that printed its url is still running after the wait', async () => {
+    const zen = await stalledZen('late', '9222\n/devtools/browser/x\n');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { proc } = await start(join(home, 'late-profile'), [], zen);
+      vi.advanceTimersByTime(45_000);
+      expect(proc.killed).toBe(false);
+      proc.kill('SIGTERM');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
