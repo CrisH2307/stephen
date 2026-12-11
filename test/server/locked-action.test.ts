@@ -140,6 +140,10 @@ describe('page actions on a locked Mac (issue #650)', () => {
 });
 
 describe('a command the lock stopped stays stopped (issue #650, owner: "follow your advice")', () => {
+  it('the stopped line is the sentence the owner decided for #650', () => {
+    expect(LOCK_STOPPED_LINE).toBe('I stopped because your Mac was locked.');
+  });
+
   it('(a) lock after action 1: action 2 is refused with the locked line', async () => {
     const { mac, h } = await lockedSetup(ID_A);
     mac.status.locked = false;
