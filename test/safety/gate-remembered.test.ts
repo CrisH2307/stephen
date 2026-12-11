@@ -1,0 +1,367 @@
+/**
+ * Always allow (#547) PR 3, [DEV REVIEW]: the gate reads `<home>/permissions.json` for a `confirm` decision. A saved
+ * Allow skips the question only at full trust; a saved Block refuses like a Deny click everywhere; anything else asks,
+ * and the question says what may be remembered. docs/design/ALWAYS-ALLOW.md, "How the gate uses it".
+ */
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readPrivateJsonFile } from '../../src/lib/fs.js';
+import { SafetyGate } from '../../src/safety/gate.js';
+import { createSafety } from '../../src/safety/index.js';
+import type { SafetySettings } from '../../src/safety/policy.js';
+import { AI_CHAT_HOSTS, MAX_PERMISSION_ROWS, PERMISSIONS_FILE, REMEMBERABLE_RULES, writePermissions, type RememberedRow } from '../../src/safety/remembered.js';
+import type { ActionRequest, AuditEntry, ConfirmOutcome, IAuditLog } from '../../src/types.js';
+import { button, el, FakeConfirmer, req, resolvedConfig, safetyCfg } from './fixtures.js';
+
+// Counts reads of the saved list; the real reader still runs.
+vi.mock('../../src/lib/fs.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/lib/fs.js')>();
+  return { ...real, readPrivateJsonFile: vi.fn(real.readPrivateJsonFile) };
+});
+const reads = vi.mocked(readPrivateJsonFile);
+
+const HOST = 'chat.example.com';
+const PAGE = `https://${HOST}/c/1`;
+const MAIL = 'https://mail.google.com/mail/u/0/';
+const dir = mkdtempSync(join(tmpdir(), 'stephen-gate-perm-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+beforeEach(() => reads.mockClear());
+let n = 0;
+
+class MemAudit implements IAuditLog {
+  entries: AuditEntry[] = [];
+  async append(e: Omit<AuditEntry, 'ts'> & { ts?: string }): Promise<void> {
+    this.entries.push({ ...e, ts: e.ts ?? 'now' });
+  }
+  async recent(limit: number): Promise<AuditEntry[]> {
+    return this.entries.slice(-limit).reverse();
+  }
+}
+
+/** Enter in a chat box that is not in a form: the one step Always allow is for. */
+function enterInEditor(over: Partial<ActionRequest> = {}, elOver: Parameters<typeof el>[0] = {}): ActionRequest {
+  const pageUrl = over.pageUrl ?? PAGE;
+  return req({
+    kind: 'press',
+    tool: 'press_key',
+    key: 'Enter',
+    focus: 'element',
+    pageUrl,
+    element: el({ tag: 'div', role: 'textbox', inputType: null, isEditable: true, ariaLabel: 'Message', frameUrl: pageUrl, ...elOver }),
+    ...over,
+  });
+}
+
+const row = (choice: 'allow' | 'block', host = HOST, rule = 'high-risk-key'): RememberedRow => ({ host, rule, choice, since: '2026-12-11' });
+const OFFER = [{ host: HOST, rule: 'high-risk-key' }];
+
+interface SetupOptions {
+  rows?: RememberedRow[];
+  answer?: ConfirmOutcome;
+  kind?: string;
+  trust?: 'wake';
+  safety?: SafetySettings;
+  /** false: the gate is built with no list path at all. */
+  path?: false;
+}
+
+function setup(o: SetupOptions = {}) {
+  const path = join(dir, `permissions-${++n}.json`);
+  if (o.rows) expect(writePermissions(path, o.rows)).toBe('saved');
+  const audit = new MemAudit();
+  const confirmer = new FakeConfirmer(o.answer ?? 'approved', o.kind ?? 'fake');
+  const gate = new SafetyGate({
+    safety: o.safety ?? safetyCfg(),
+    confirmer,
+    audit,
+    now: () => 1_000_000,
+    ...(o.path === false ? {} : { permissionsPath: path }),
+    ...(o.trust ? { trust: o.trust } : {}),
+  });
+  return { gate, audit, confirmer, path };
+}
+
+/** The audit line without the one mark a saved choice adds. */
+function withoutMark(e: AuditEntry): AuditEntry {
+  const { remembered: _remembered, ...args } = (e.args ?? {}) as Record<string, unknown>;
+  return { ...e, args };
+}
+
+describe('a saved Allow (#547)', () => {
+  it('skips the question for Enter in a message editor and marks the audit line', async () => {
+    const asked = setup();
+    const clicked = await asked.gate.check(enterInEditor());
+    expect(clicked.decision).toMatchObject({ verdict: 'confirm', rules: ['high-risk-key'] });
+    expect(asked.confirmer.prompts).toHaveLength(1);
+
+    const saved = setup({ rows: [row('allow')] });
+    const r = await saved.gate.check(enterInEditor());
+    expect(saved.confirmer.prompts).toHaveLength(0);
+    // The same result as an Allow click.
+    expect(r).toEqual(clicked);
+    expect(r).toMatchObject({ allowed: true, confirmation: 'approved', message: '' });
+    expect(saved.audit.entries).toHaveLength(1);
+    expect(saved.audit.entries[0]).toMatchObject({ verdict: 'confirm', confirmation: 'approved', outcome: 'ok', args: { rules: ['high-risk-key'], remembered: true } });
+    expect(withoutMark(saved.audit.entries[0]!)).toEqual(asked.audit.entries[0]);
+    expect(asked.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('also covers Cmd+Enter and Enter sent by the type tool', async () => {
+    for (const over of [{ key: 'Meta+Enter' }, { kind: 'type', tool: 'type', text: 'hi', focus: undefined }] as Partial<ActionRequest>[]) {
+      const t = setup({ rows: [row('allow')] });
+      const r = await t.gate.check(enterInEditor(over));
+      expect(r.decision.rules, JSON.stringify(over)).toEqual(['high-risk-key']);
+      expect(r.confirmation).toBe('approved');
+      expect(t.confirmer.prompts).toHaveLength(0);
+    }
+  });
+
+  it('is not used for a wake word or phone command (--trust wake): it asks, and offers nothing to remember', async () => {
+    const t = setup({ rows: [row('allow')], trust: 'wake' });
+    const r = await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(r.confirmation).toBe('approved');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+    // With no row it offers nothing either.
+    const none = setup({ trust: 'wake' });
+    await none.gate.check(enterInEditor());
+    expect(none.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+  });
+
+  it('is not used when Stephen is set to decline (safety.confirm = "deny"): the same refusal as without the row', async () => {
+    const plain = setup({ answer: 'declined', kind: 'deny' });
+    const want = await plain.gate.check(enterInEditor());
+    expect(want.message).toContain('safety.confirm = "deny"');
+    const t = setup({ rows: [row('allow')], answer: 'declined', kind: 'deny' });
+    const r = await t.gate.check(enterInEditor());
+    expect(r).toEqual(want);
+    expect(r).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(t.audit.entries).toEqual(plain.audit.entries);
+  });
+
+  it('counts toward the rate limit like a click on Allow', async () => {
+    const t = setup({ rows: [row('allow')], safety: safetyCfg({ maxActionsPerMinute: 2 }) });
+    expect((await t.gate.check(enterInEditor())).allowed).toBe(true);
+    expect((await t.gate.check(enterInEditor())).allowed).toBe(true);
+    const third = await t.gate.check(enterInEditor());
+    expect(third.decision.verdict).toBe('deny');
+    expect(third.decision.rules).toContain('rate-limit');
+    expect(third.allowed).toBe(false);
+    expect(t.confirmer.prompts).toHaveLength(0);
+  });
+
+  it('for another host, a parent domain or another rule changes nothing: it asks', async () => {
+    for (const r of [row('allow', 'other.example.com'), row('allow', 'example.com'), row('allow', HOST, 'high-risk-click')]) {
+      const t = setup({ rows: [r] });
+      await t.gate.check(enterInEditor());
+      expect(t.confirmer.prompts, JSON.stringify(r)).toHaveLength(1);
+      expect(t.confirmer.prompts[0]!.rememberable).toEqual(OFFER);
+    }
+  });
+});
+
+describe('a saved Block (#547)', () => {
+  it.each([
+    ['at full trust', {}],
+    ['for a wake word or phone command', { trust: 'wake' as const }],
+  ])('refuses without asking, exactly like a Deny click: %s', async (_what, o) => {
+    const clicked = setup({ ...o, answer: 'declined' });
+    const want = await clicked.gate.check(enterInEditor());
+    expect(want.message).toMatch(/^The user declined: /);
+    const t = setup({ ...o, rows: [row('block')] });
+    const r = await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(r).toEqual(want);
+    expect(r).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(t.audit.entries[0]).toMatchObject({ confirmation: 'declined', outcome: 'denied', error: want.message, args: { remembered: true } });
+    expect(withoutMark(t.audit.entries[0]!)).toEqual(clicked.audit.entries[0]);
+  });
+
+  it('refuses with the decline text when Stephen is set to decline, as without the row', async () => {
+    const plain = setup({ answer: 'declined', kind: 'deny' });
+    const want = await plain.gate.check(enterInEditor());
+    const t = setup({ rows: [row('block')], answer: 'declined', kind: 'deny' });
+    const r = await t.gate.check(enterInEditor());
+    expect(r).toEqual(want);
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(t.audit.entries[0]).toMatchObject({ confirmation: 'declined', outcome: 'denied', args: { remembered: true } });
+  });
+
+  it('wins over an Allow row for the same step', async () => {
+    const t = setup({ rows: [row('allow'), row('block')] });
+    const r = await t.gate.check(enterInEditor());
+    expect(r).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(t.confirmer.prompts).toHaveLength(0);
+  });
+
+  it('applies on a private site and to a step that can never be allowed for good', async () => {
+    const mail = setup({ rows: [row('block', 'mail.google.com')] });
+    expect(await mail.gate.check(enterInEditor({ pageUrl: MAIL }))).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(mail.confirmer.prompts).toHaveLength(0);
+    const up = setup({ rows: [row('block', HOST, 'upload')] });
+    const upload = req({ kind: 'upload', tool: 'upload_file', pageUrl: PAGE, element: el({ inputType: 'file', frameUrl: PAGE }), files: ['/x'] });
+    expect(await up.gate.check(upload)).toMatchObject({ allowed: false, confirmation: 'declined', decision: { verdict: 'confirm' } });
+    expect(up.confirmer.prompts).toHaveLength(0);
+  });
+});
+
+describe('the question says what may be remembered (#547)', () => {
+  it('offers the exact host and rule for Enter in a message editor', async () => {
+    const t = setup();
+    await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts[0]!.rememberable).toEqual(OFFER);
+    // The offer needs no list file.
+    reads.mockClear();
+    const bare = setup({ path: false });
+    await bare.gate.check(enterInEditor());
+    expect(bare.confirmer.prompts[0]!.rememberable).toEqual(OFFER);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it('never offers more pairs than the Ask box message may carry (8)', () => {
+    expect(REMEMBERABLE_RULES.size).toBeLessThanOrEqual(8);
+  });
+
+  const upload = req({ kind: 'upload', tool: 'upload_file', pageUrl: PAGE, element: el({ inputType: 'file', frameUrl: PAGE }), files: ['/x'] });
+  it.each<[string, ActionRequest, Partial<SafetySettings>, string, string]>([
+    ['a click on Send', req({ kind: 'click', pageUrl: PAGE, element: button('Send', { frameUrl: PAGE }) }), {}, HOST, 'high-risk-click'],
+    ['Enter in a field inside a form', enterInEditor({}, { tag: 'textarea', inForm: true, formAction: `${PAGE}/delete` }), {}, HOST, 'high-risk-key'],
+    ['Enter in a single-line field', enterInEditor({}, { tag: 'input', inputType: 'text', inForm: true }), {}, HOST, 'high-risk-key'],
+    ['a never word on the field', enterInEditor({}, { ariaLabel: 'Send money' }), {}, HOST, 'high-risk-key'],
+    ['a payment frame', enterInEditor({ pageUrl: 'https://js.stripe.com/v3' }), {}, 'js.stripe.com', 'high-risk-key'],
+    ['an http page', enterInEditor({ pageUrl: `http://${HOST}/c/1` }), {}, HOST, 'high-risk-key'],
+    ['a page on another port', enterInEditor({ pageUrl: `https://${HOST}:8443/c/1` }), {}, HOST, 'high-risk-key'],
+    ['a frame from another host', enterInEditor({}, { frameUrl: 'https://widget.other.com/f' }), {}, HOST, 'high-risk-key'],
+    ['mail', enterInEditor({ pageUrl: MAIL }), {}, 'mail.google.com', 'high-risk-key'],
+    ["a host on the user's sensitiveDomains", enterInEditor(), { sensitiveDomains: [HOST] }, HOST, 'high-risk-key'],
+    ['an upload', upload, {}, HOST, 'upload'],
+  ])('asks and offers nothing for %s, even with an Allow row', async (_what, request, safety, host, rule) => {
+    const t = setup({ rows: [row('allow', host, rule), row('allow', 'widget.other.com')], safety: safetyCfg(safety) });
+    const r = await t.gate.check(request);
+    expect(r.decision.verdict).toBe('confirm');
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(r.confirmation).toBe('approved');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('asks and offers nothing when a second rule fired that has no saved Allow (Enter after a private read elsewhere)', async () => {
+    const t = setup({ rows: [row('allow')] });
+    t.gate.noteRead(MAIL);
+    const r = await t.gate.check(enterInEditor());
+    expect(r.decision.verdict).toBe('confirm');
+    expect(r.decision.rules).toContain('high-risk-key');
+    expect(r.decision.rules.length).toBeGreaterThan(1);
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    // The approval is the session trust as before, and it is not marked as remembered.
+    expect(t.gate.approvedHosts()).toEqual([HOST]);
+    expect(t.audit.entries[0]!.args).toMatchObject({ trustedHosts: [HOST] });
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('a desktop request has no page host: it asks and offers nothing', async () => {
+    const t = setup({ rows: [row('allow')] });
+    const r = await t.gate.check(enterInEditor({ pageUrl: 'about:blank' }));
+    expect(r.decision.verdict).toBe('confirm');
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+  });
+});
+
+describe('AI chat hosts (owner decision 2026-12-09)', () => {
+  const at = (host: string) => `https://${host}/app/1`;
+
+  it.each([...AI_CHAT_HOSTS])('%s: a saved Allow is used with no read and after a read of the same host', async (host) => {
+    const t = setup({ rows: [row('allow', host)] });
+    expect((await t.gate.check(enterInEditor({ pageUrl: at(host) }))).confirmation).toBe('approved');
+    t.gate.noteRead(at(host));
+    expect((await t.gate.check(enterInEditor({ pageUrl: at(host) }))).confirmation).toBe('approved');
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(t.audit.entries.map((e) => (e.args as Record<string, unknown>).remembered)).toEqual([true, true]);
+  });
+
+  it('after a mail page read it asks again and offers nothing', async () => {
+    const t = setup({ rows: [row('allow', 'gemini.google.com')] });
+    t.gate.noteRead(MAIL);
+    await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+  });
+
+  it("after a read by one of Stephen's own account tools (Gmail) it asks again and offers nothing", async () => {
+    const t = setup({ rows: [row('allow', 'gemini.google.com')] });
+    t.gate.notePrivateData('gmail');
+    await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+  });
+
+  it('with no read and no row it offers the pair', async () => {
+    const t = setup();
+    await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
+    expect(t.confirmer.prompts[0]!.rememberable).toEqual([{ host: 'gemini.google.com', rule: 'high-risk-key' }]);
+  });
+});
+
+describe('the saved list file (#547)', () => {
+  it('is read again on every check, so a change applies to the next step', async () => {
+    const t = setup();
+    await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(writePermissions(t.path, [row('allow')])).toBe('saved');
+    expect((await t.gate.check(enterInEditor())).confirmation).toBe('approved');
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(writePermissions(t.path, [])).toBe('saved');
+    await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(2);
+    expect(writePermissions(t.path, [row('block')])).toBe('saved');
+    expect((await t.gate.check(enterInEditor())).confirmation).toBe('declined');
+    expect(t.confirmer.prompts).toHaveLength(2);
+    expect(reads).toHaveBeenCalledTimes(4);
+  });
+
+  const good = JSON.stringify([row('allow')]);
+  it.each<[string, (p: string) => void]>([
+    ['bad JSON', (p) => writeFileSync(p, '[{"host":', { mode: 0o600 })],
+    ['an unknown key', (p) => writeFileSync(p, JSON.stringify([{ ...row('allow'), note: 'x' }]), { mode: 0o600 })],
+    ['a file others can read', (p) => {
+      writeFileSync(p, good);
+      chmodSync(p, 0o644);
+    }],
+    ['a symlink', (p) => {
+      writeFileSync(`${p}.real`, good, { mode: 0o600 });
+      symlinkSync(`${p}.real`, p);
+    }],
+    ['more than 200 rows', (p) => writeFileSync(p, JSON.stringify(Array.from({ length: MAX_PERMISSION_ROWS + 1 }, (_, i) => row('allow', i === 0 ? HOST : `h${i}.example.com`))), { mode: 0o600 })],
+  ])('%s reads as no rows, so the gate asks', async (_what, make) => {
+    const t = setup();
+    make(t.path);
+    await t.gate.check(enterInEditor());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('is not read for a step the policy refuses or allows outright, and no row changes that', async () => {
+    const t = setup({ rows: [row('allow', 'example.com', 'secret-field'), row('allow', 'example.com'), row('block', 'example.com')] });
+    const denied = await t.gate.check(req({ kind: 'type', element: el({ inputType: 'password', name: 'Password' }), text: 'hunter2' }));
+    expect(denied).toMatchObject({ allowed: false, confirmation: 'not-needed', decision: { verdict: 'deny' } });
+    const allowed = await t.gate.check(req({ kind: 'type', tool: 'type', element: el({ name: 'Subject' }), text: 'Numbers' }));
+    expect(allowed).toMatchObject({ allowed: true, confirmation: 'not-needed', decision: { verdict: 'allow' } });
+    expect(reads).not.toHaveBeenCalled();
+    expect(t.confirmer.prompts).toHaveLength(0);
+    for (const e of t.audit.entries) expect(e.args).not.toHaveProperty('remembered');
+  });
+
+  it('createSafety reads <home>/permissions.json', async () => {
+    const home = mkdtempSync(join(dir, 'home-'));
+    expect(writePermissions(join(home, PERMISSIONS_FILE), [row('allow')])).toBe('saved');
+    const confirmer = new FakeConfirmer('declined');
+    const { gate } = createSafety(resolvedConfig(home), { confirmer });
+    expect(await gate.check(enterInEditor())).toMatchObject({ allowed: true, confirmation: 'approved' });
+    expect(confirmer.prompts).toHaveLength(0);
+  });
+});
