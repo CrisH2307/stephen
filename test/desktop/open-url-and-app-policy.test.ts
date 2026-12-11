@@ -90,6 +90,16 @@ describe('finding 4: open_url with mode "agent" and nothing attached', () => {
 // ───────────── Finding 5: redirectors on the `open -a` path ─────────────
 
 describe('finding 5: redirectors on the unattached open -a path', () => {
+  it.each(['http://localhost:3000/', 'http://192.168.1.1/'])('a local address asks before open -a, like tab_open (#713): %s', async (url) => {
+    const h = await setupDesktop();
+    h.confirmer.answer = 'declined';
+    const r = await h.call('open_url', { url, intent });
+    expect(r.isError).toBe(true);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_url', outcome: 'denied', confirmation: 'declined' });
+    expect(h.mac.opens()).toEqual([]);
+  });
+
   it('a direct blocked domain is still refused without a prompt (gate)', async () => {
     const h = await setupDesktop();
     const r = await h.call('open_url', { url: 'https://vault.bitwarden.com/', intent });
