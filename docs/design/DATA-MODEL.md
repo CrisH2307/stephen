@@ -13,7 +13,9 @@ new record is one appended line). Account secrets sit in the macOS Keychain, the
 A database would add a process to run, a schema to migrate and a second copy of the data. Stephen does not need that:
 
 - Most stores have a cap. Memory holds 30 items (`src/memory/store.ts:31`). Timers hold 20 (`src/timers/store.ts:15`).
-  Each day's history file takes no more lines once it reaches 5 MB (`src/history/store.ts:98`). The audit log rotates
+  Each day's history file takes no more lines once it reaches 5 MB (`src/history/store.ts:98`): the listener then logs
+  the code word `history_day_full` once, `stephen doctor` shows a "Conversation history" row, and `stephen data export`
+  reads day files up to the same 5 MB. The audit log rotates
   at 5 MB and keeps 3 old files (`src/safety/audit.ts:11-12`). Uncapped: job state, Claude Code transcripts, config,
   Keychain secrets and job output folders.
 - Each file has a named set of writers, listed in 3.3. Most files have one writer. Some have several: `audit.log`
