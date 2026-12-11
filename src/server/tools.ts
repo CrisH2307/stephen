@@ -311,7 +311,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       const browser: BrowserName = b ?? cfg.defaultBrowser;
       const target = url ? normalizeUrl(url) : undefined;
       // A new page can autoplay while nobody is there (issue #651): no tab opens on a locked Mac, jobs included.
-      await hub.refuseLocked({ tool: 'tab_open', browser, args: target ? { url: target } : undefined, intent });
+      const lockEntry = { tool: 'tab_open', browser, args: target ? { url: target } : undefined, intent };
+      await hub.refuseLocked(lockEntry);
       const req: ActionRequest = {
         kind: 'tab_open',
         tool: 'tab_open',
@@ -323,6 +324,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       };
       const g = await gate().check(req);
       if (!g.allowed) throw hub.denied(g, 'about:blank');
+      if (g.confirmation === 'approved') await hub.refuseLocked(lockEntry);
       if (!target) {
         const { id, page } = await manager.openTab(browser);
         hub.dialogs.attach(page, id);
