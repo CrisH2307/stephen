@@ -9,7 +9,7 @@ import { basename, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { dataLines, deleteAllData, STORES, storeSize, type DataPlaces, type DeleteDeps } from '../../src/app/data-cli.js';
 import { exportData, LEFT_OUT } from '../../src/app/data-export.js';
-import { purgeSavedOutput, SAVED_OUTPUT_NAME, SAVED_OUTPUT_RETENTION_DAYS, savedOutputTime } from '../../src/lib/saved-output.js';
+import { purgeSavedOutput, SAVED_OUTPUT_NAME, SAVED_OUTPUT_RETENTION_DAYS, SAVED_OUTPUT_TOOLS, savedOutputTime } from '../../src/lib/saved-output.js';
 import { fileTimestamp, saveOutput } from '../../src/server/util.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-saved-'));
@@ -20,26 +20,47 @@ const fresh = (name: string) => join(tmp, `${name}${++n}`);
 const DAY = 86_400_000;
 const NOW = new Date('2026-12-11T12:00:00.000Z');
 /** The name `saveOutput` gives a file written `days` days before NOW. */
-const saved = (days: number, tab = 't1', tool = 'read_text') => `${fileTimestamp(new Date(NOW.getTime() - days * DAY))}-${tab}-${tool}.txt`;
+const saved = (days: number, tab = 'c1', tool = 'read_text') => `${fileTimestamp(new Date(NOW.getTime() - days * DAY))}-${tab}-${tool}.txt`;
 const store = () => STORES.find((s) => s.what === 'Saved page text')!;
 
 describe('saved page text: the file name (#705)', () => {
   it('saveOutput writes a name the store knows, with its time in it', async () => {
     const dir = fresh('out');
     const before = Date.now();
-    const path = await saveOutput(dir, 't3', 'snapshot', 'page text');
+    const path = await saveOutput(dir, 'z3', 'snapshot', 'page text');
     expect(SAVED_OUTPUT_NAME.test(basename(path))).toBe(true);
     const t = savedOutputTime(basename(path))!;
     expect(t).toBeGreaterThanOrEqual(before);
     expect(t).toBeLessThanOrEqual(Date.now());
   });
 
-  it('other names are not saved page text', () => {
-    for (const name of ['notes.txt', 'thesis.docx', '2026-12-11.txt', '2026-12-11T12-00-00-000Z-t1-read_text.md', 'x2026-12-11T12-00-00-000Z-t1-read_text.txt', '2026-12-11T12-00-00-000Z.txt']) {
+  it('other names are not saved page text, also ones that start with the same kind of time', () => {
+    const at = '2026-12-11T12-00-00-000Z';
+    for (const name of [
+      'notes.txt',
+      'thesis.docx',
+      '2026-12-11.txt',
+      `${at}.txt`,
+      `${at}-backup.txt`,
+      `${at}-c1-notes.txt`,
+      `${at}-t1-read_text.txt`,
+      `${at}-c0-read_text.txt`,
+      `${at}-c1-read_text.md`,
+      `x${at}-c1-read_text.txt`,
+      `${at}-c1-read_text.txt.bak`,
+    ]) {
       expect(savedOutputTime(name)).toBeNull();
     }
-    expect(savedOutputTime('2026-99-99T12-00-00-000Z-t1-read_text.txt')).toBeNull(); // not a real date
+    expect(savedOutputTime('2026-99-99T12-00-00-000Z-c1-read_text.txt')).toBeNull(); // not a real date
+    expect(savedOutputTime('2026-02-30T12-00-00-000Z-c1-read_text.txt')).toBeNull(); // would parse as 2 March
     expect(savedOutputTime(saved(0))).toBe(NOW.getTime());
+    expect(savedOutputTime(saved(0, 'z12', 'snapshot'))).toBe(NOW.getTime());
+  });
+
+  it('every tool that saves page text is one the name check knows', () => {
+    const tools = [...readFileSync(resolve('src/server/tools.ts'), 'utf8').matchAll(/savedOrInline\('([^']+)'/g)].map((m) => m[1]);
+    expect(tools.length).toBeGreaterThan(0);
+    expect([...new Set(tools)].sort()).toEqual([...SAVED_OUTPUT_TOOLS].sort());
   });
 });
 
@@ -47,7 +68,7 @@ describe('saved page text: 30 days (#705)', () => {
   it('a 31 day old file is deleted and a 29 day old file stays', () => {
     const dir = fresh('out');
     mkdirSync(dir);
-    for (const name of [saved(31), saved(29), saved(0), saved(400, 't2', 'snapshot')]) writeFileSync(join(dir, name), 'x');
+    for (const name of [saved(31), saved(29), saved(0), saved(400, 'z2', 'snapshot')]) writeFileSync(join(dir, name), 'x');
     expect(SAVED_OUTPUT_RETENTION_DAYS).toBe(30);
     expect(purgeSavedOutput(dir, NOW)).toBe(2);
     expect(readdirSync(dir).sort()).toEqual([saved(29), saved(0)].sort());
@@ -56,8 +77,8 @@ describe('saved page text: 30 days (#705)', () => {
   it('exactly 30 days old stays; one millisecond older goes', () => {
     const dir = fresh('out');
     mkdirSync(dir);
-    const edge = `${fileTimestamp(new Date(NOW.getTime() - 30 * DAY))}-t1-read_text.txt`;
-    const older = `${fileTimestamp(new Date(NOW.getTime() - 30 * DAY - 1))}-t1-read_text.txt`;
+    const edge = `${fileTimestamp(new Date(NOW.getTime() - 30 * DAY))}-c1-read_text.txt`;
+    const older = `${fileTimestamp(new Date(NOW.getTime() - 30 * DAY - 1))}-c1-read_text.txt`;
     writeFileSync(join(dir, edge), 'x');
     writeFileSync(join(dir, older), 'x');
     expect(purgeSavedOutput(dir, NOW)).toBe(1);
@@ -80,6 +101,28 @@ describe('saved page text: 30 days (#705)', () => {
     expect(readdirSync(dir).sort()).toEqual(['old-notes.txt', 'thesis.docx', saved(91), saved(92)].sort());
     expect(readFileSync(join(outside, 'keep.txt'), 'utf8')).toBe('outside');
     expect(existsSync(join(dir, saved(91), 'inside.txt'))).toBe(true);
+  });
+
+  it('an old file that another program named by its time stays', () => {
+    const dir = fresh('shared');
+    mkdirSync(dir);
+    const theirs = `${fileTimestamp(new Date(NOW.getTime() - 90 * DAY))}-backup.txt`;
+    writeFileSync(join(dir, theirs), 'own file');
+    writeFileSync(join(dir, saved(90)), 'x');
+    expect(purgeSavedOutput(dir, NOW)).toBe(1);
+    expect(readdirSync(dir)).toEqual([theirs]);
+  });
+
+  it('the folder is a link to another folder: old saved files there go, as that is where saving writes them', () => {
+    const real = fresh('real');
+    const link = fresh('link');
+    mkdirSync(real);
+    symlinkSync(real, link);
+    writeFileSync(join(real, saved(31)), 'x');
+    writeFileSync(join(real, 'own.txt'), 'own file');
+    expect(purgeSavedOutput(link, NOW)).toBe(1);
+    expect(readdirSync(real)).toEqual(['own.txt']);
+    expect(existsSync(link)).toBe(true);
   });
 
   it('a folder that is not there: nothing happens', () => {
@@ -204,6 +247,33 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(existsSync(join(w.userHome, 'own.txt'))).toBe(true);
     expect(existsSync(join(w.userHome, saved(1)))).toBe(false);
     expect(w.out.some((l) => l.includes('~: that folder is set in config.json (output.saveDir)'))).toBe(true);
+  });
+
+  it('the saved page text folder is inside a job folder you keep: the files stay, and it says so plainly', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Stephen Jobs', 'pages') });
+    mkdirSync(w.saveDir, { recursive: true });
+    writeFileSync(join(w.saveDir, saved(1)), 'x');
+    const answers = ['y', 'n'];
+    w.deps.ask = async () => answers.shift() ?? 'n';
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(join(w.saveDir, saved(1)))).toBe(true);
+    expect(w.out.join('\n')).not.toMatch(/Deleted \d+ saved page text/);
+    expect(w.out.slice(w.out.indexOf('Not deleted:'))).toContain('  1 saved page text file in ~/Stephen Jobs/pages: that folder is in the job folder you chose to keep.');
+  });
+
+  it('the saved page text folder holds a job folder you keep: the saved files go, the folder stays, and it says so', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Work') });
+    w.deps.places.jobsRoot = join(w.userHome, 'Work', 'Jobs');
+    mkdirSync(w.deps.places.jobsRoot, { recursive: true });
+    writeFileSync(join(w.deps.places.jobsRoot, 'report.txt'), 'job output');
+    writeFileSync(join(w.saveDir, saved(1)), 'x');
+    const answers = ['y', 'n'];
+    w.deps.ask = async () => answers.shift() ?? 'n';
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(readdirSync(w.saveDir)).toEqual(['Jobs']);
+    expect(existsSync(join(w.deps.places.jobsRoot, 'report.txt'))).toBe(true);
+    expect(w.out).toContain('Deleted 1 saved page text file in ~/Work.');
+    expect(w.out.some((l) => l.includes('~/Work: that folder is set in config.json (output.saveDir)'))).toBe(true);
   });
 
   it('answer no: nothing is deleted', async () => {
