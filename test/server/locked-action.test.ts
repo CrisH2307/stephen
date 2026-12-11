@@ -127,6 +127,29 @@ describe('page actions on a locked Mac (issue #650)', () => {
     expect(h.manager.opened.size).toBe(0);
   });
 
+  it('fill_form, tab_close and handle_dialog (accept) read the lock again after an approval', async () => {
+    const { mac, h } = await lockedSetup();
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return { ...allow(), confirmation: 'approved' };
+    };
+    const refusedAfterApproval = async (tool: string, args: Record<string, unknown>) => {
+      mac.status.locked = false;
+      expect(textOf(await h.call(tool, { ...args, intent })), tool).toBe(LOCKED_LINE);
+      expect(h.audit.entries.at(-1), tool).toMatchObject({ tool, outcome: 'denied', error: 'screen locked' });
+    };
+    h.engine.describe.mockResolvedValueOnce(element('z1:e1', { tag: 'input', role: 'textbox', inputType: 'text', isEditable: true }));
+    await refusedAfterApproval('fill_form', { fields: [{ target: 'z1:e1', value: 'hello' }] });
+    expect(h.engine.type).not.toHaveBeenCalled();
+    await refusedAfterApproval('tab_close', { tab: 'z1' });
+    expect(h.manager.closeCalls).toEqual([]);
+    await h.call('snapshot', { tab: 'z1' }); // attaches the dialog listener
+    const d = h.page.emitDialog('confirm', 'Delete everything?');
+    await refusedAfterApproval('handle_dialog', { tab: 'z1', accept: true });
+    expect(d.accepted).toBeNull();
+    expect(h.gate.checks.map((c) => c.tool)).toEqual(['fill_form', 'tab_close', 'snapshot', 'handle_dialog']);
+  });
+
   it('unlocked, page actions work as before', async () => {
     const { mac, h } = await lockedSetup();
     mac.status.locked = false;
