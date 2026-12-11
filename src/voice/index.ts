@@ -74,7 +74,7 @@ import { Conversation, ConversationRunner, WarmConversationRunner, memoryKey } f
 import { WarmClaude, probeWarmProtocol, type WarmClaudeOptions } from './warm-claude.js';
 import { ReplayRecorder } from '../replay/recorder.js';
 import { claudeTranscriptDir, purgeTranscripts, removeSessionTranscript } from './transcripts.js';
-import { DEFAULT_ASR_MODEL, VoiceConfigError, parseVoiceConfig, type AsrModelId, type VoiceConfig } from './config.js';
+import { DEFAULT_ASR_MODEL, MULTILINGUAL_ASR_MODELS, VoiceConfigError, parseVoiceConfig, type AsrModelId, type VoiceConfig } from './config.js';
 import { SherpaSpotter, SherpaTranscriber, SherpaVad, writeKeywordsFile, type Spotter, type Transcriber, type Vad } from './engine.js';
 import { soundControl, type SoundControl } from './media-command.js';
 import { HELPER_HINT, HelperBridge, PTT_NEEDS_HELPER, assistantHooks, loadHelperClient, type HelperLink } from './helper-link.js';
@@ -1010,9 +1010,11 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
 
     const root = env.modelsRoot ?? modelsDir(home);
     let engines: Engines;
+    let anyLetters = false;
     try {
       const asr = await resolveAsrModel(root, cfg.asrModel);
       if (asr.note) out(asr.note);
+      anyLetters = MULTILINGUAL_ASR_MODELS.includes(asr.id);
       const paths = await setupModels(root, cfg, asr.id, voiceDir, env, out);
       engines = await (env.engines ?? createEngines)(paths, cfg, voiceDir);
     } catch (e) {
@@ -1053,6 +1055,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         cooldownSec: cfg.cooldownSec,
         wakeWord,
         duckVolume: cfg.duckVolume,
+        anyLetters,
       },
       {
         source,

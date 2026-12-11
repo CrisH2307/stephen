@@ -43,6 +43,16 @@ describe('Listener: wake variants (phase 1.6)', () => {
     expect(t.runner.prompts).toEqual([want]);
   });
 
+  it('with a multilingual speech model the command keeps letters outside a to z (issue #712)', async () => {
+    const said = 'Hey Stephen, ¿qué tiempo hace en Málaga?';
+    const on = setup({ pattern: PAT, hits: { 65: 'WAKE' }, texts: [said], o: { ...ALL, anyLetters: true } });
+    await on.listener.run();
+    expect(on.runner.prompts).toEqual(['qué tiempo hace en málaga']);
+    const off = setup({ pattern: PAT, hits: { 65: 'WAKE' }, texts: [said], o: ALL });
+    await off.listener.run();
+    expect(off.runner.prompts).toEqual(['qu tiempo hace en m laga']);
+  });
+
   it('a bare "Stephen" must open the transcript and be the name itself', async () => {
     for (const text of ['Even Stephen agreed to open YouTube.', 'Stefan and Stella are coming over tonight.', 'Stephanie said open YouTube.']) {
       const t = setup({ pattern: PAT, hits: { 65: 'WAKE_BARE' }, texts: [text], o: ALL });
