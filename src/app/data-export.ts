@@ -12,7 +12,7 @@
 import { lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../config.js';
-import { parseHistoryEntry } from '../history/store.js';
+import { MAX_DAY_FILE_BYTES, parseHistoryEntry } from '../history/store.js';
 import { ensurePrivateDir, readPrivateRegularFile, writePrivateFileAtomicSync, writePrivateJsonFileSync } from '../lib/fs.js';
 import { MEMORY_FILE, parseMemoryFile } from '../memory/store.js';
 import { parseTimerItems, TIMERS_FILE } from '../timers/store.js';
@@ -136,7 +136,7 @@ async function readParts(src: { config: string; dir: string }, history: boolean,
     for (const n of names.sort()) {
       // The name is checked before it is ever printed: a file name can hold terminal escape codes (#388 review).
       if (!DAY_FILE_RE.test(n)) return bad('history/', 'has a file that is not a history day file (name not shown)');
-      const text = kindOf(join(dir, n)) === 'link' ? null : readPrivateRegularFile(join(dir, n), MAX_FILE_BYTES);
+      const text = kindOf(join(dir, n)) === 'link' ? null : readPrivateRegularFile(join(dir, n), MAX_DAY_FILE_BYTES);
       if (text === null) return bad(`history/${n}`, 'is a link, not a plain file, or too large');
       const lines: string[] = [];
       for (const line of text.split('\n').filter((l) => l.trim())) {
@@ -150,7 +150,10 @@ async function readParts(src: { config: string; dir: string }, history: boolean,
         lines.push(JSON.stringify(entry));
       }
       entries += lines.length;
-      parts.push({ name: `history/${n}`, text: lines.length ? `${lines.join('\n')}\n` : '', what: '' });
+      const out = lines.length ? `${lines.join('\n')}\n` : '';
+      // A line the store did not write can grow when rewritten: over the limit the store would read the day as empty.
+      if (Buffer.byteLength(out) > MAX_DAY_FILE_BYTES) return bad(`history/${n}`, 'is too large once its lines are rewritten');
+      parts.push({ name: `history/${n}`, text: out, what: '' });
     }
     if (names.length) parts.push({ name: '', text: '', what: `${entries} conversation history entr${entries === 1 ? 'y' : 'ies'}` });
   }
