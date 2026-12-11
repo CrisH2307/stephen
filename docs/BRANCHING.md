@@ -29,7 +29,7 @@
 - Commit small: one small change per commit (a few files, one function or one fix), many small commits rather than one big one, a clear message on each. Still one branch and one PR per task.
 - CI (both lanes): the session that opens a PR binds it in the Claude app (`bind_pr`) and turns Auto-fix on at once.
   When CI fails, the session fixes the cause with new commits on its own branch. Auto-fix never merges, and a re-run
-  of a job that ran and failed needs Cris's yes. The session stays bound until the PR is merged or closed. A
+  of a job that ran and failed needs Cris's yes. A job GitHub never started may be re-run. The session stays bound until the PR is merged or closed. A
   hand-over brief names the bound PRs, and the new session binds them again. (`docs/CI-CD-PROPOSAL.md` section 3.)
 - **Sibling cases (H1, #202).** A fix covers the reported case and its siblings. Before the fix PR, list the cases
   next to the reported one (other phrasings, the typed path and the voice path, the other browser, the other trust
