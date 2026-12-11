@@ -62,7 +62,7 @@ const TOOL_ORDER: string[] = [
 
 const SCHEMA_SHA256: Record<string, string> = {
   browser_status: 'ebd334c556a7fe1b0090ef01302f592c621735cd166ca4ceed5e2aed33f3195b',
-  browser_connect: 'c48974dd0b5be50eda9a487cb7d3e7403cc90287b1a7c9a5ee2024a274b182eb',
+  browser_connect: '05613628ffdfba7c44f3d887bcc47c94329e974f6960cd2700ea857eb966c281',
   tabs_list: '27ffc064d45d48cd90679dbdf19534f8b0b22d520d6d418fc6e3c764221ecd90',
   tab_open: 'daad35695f57ae8fd3a02cde86eb7e561f29d0e6829c417e1810a1233cc32a7d',
   tab_focus: 'bd949e9e7f6dc09243ff3dcb95c8ad28b42d09e761d70ec44b55c87d42e4ba0b',
