@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
-import { hubDesktopDeps, lockRefusal } from '../desktop/system.js';
+import { hubDesktopDeps, lockRefusal, type LockRefusal } from '../desktop/system.js';
 import { HubError, errorMessage, isHubError } from '../errors.js';
+import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
 import { buildConfirmer } from '../safety/confirm.js';
@@ -155,6 +156,10 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
   return IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
 }
 
+/** What a command the lock stopped hears (owner, 2026-12-10). Hub.lockedNow says which refusals get it. */
+export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked.';
+const LOCK_STOPPED: LockRefusal = { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
+
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
   readonly dialogs = new DialogTracker();
@@ -164,6 +169,10 @@ export class Hub {
   private elicitSupported: boolean | undefined;
   /** deps.engine with page-layer errors marked (see tagPageErrors). */
   readonly engine: PageEngine;
+  /** Command ids a lock stopped (#650): their later page and desktop actions stay refused after unlock. */
+  private readonly lockStopped = new Set<string>();
+  /** Command ids with an action that started (markActed), so a lock met later stops them with LOCK_STOPPED_LINE. */
+  private readonly acted = new Set<string>();
 
   constructor(
     readonly deps: ServerDeps,
@@ -626,6 +635,20 @@ export class Hub {
     }
   }
 
+  private commandId(): string | undefined {
+    return this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+  }
+
+  /**
+   * The current command is about to change something (#650). Call it right before the first step of a page, tab or
+   * desktop action that can change anything, after the checks that run before that step: an action that fails, times
+   * out or is refused later on may have partly happened. Not for reads or the play_media search.
+   */
+  markActed(): void {
+    const cmd = this.commandId();
+    if (cmd) this.acted.add(cmd);
+  }
+
   auditBase(spec: Pick<ActionSpec, 'tool' | 'kind' | 'tab' | 'intent' | 'element' | 'auditArgs'>, g: GateResult, urlBefore: string) {
     return {
       tool: spec.tool,
@@ -661,38 +684,62 @@ export class Hub {
   /** gate.check (+ extra checks) → re-check → act (raced against dialogs, with timeout) → audit → result. */
   async action(spec: ActionSpec): Promise<CallToolResult> {
     const urlBefore = safeUrl(spec.page);
-    await this.refuseLockedClick(spec, urlBefore);
+    await this.refuseLockedAction(spec, urlBefore);
     const g = await timed('gate.check', () => this.safety().gate.check(this.request(spec, urlBefore)));
     if (!g.allowed) throw this.denied(g, urlBefore);
+    let approvedBy = g.confirmation === 'approved' ? g : undefined;
     for (const extra of spec.extraChecks ?? []) {
       const x = await this.safety().gate.check(extra);
       if (!x.allowed) throw this.denied(x, extra.pageUrl);
+      if (x.confirmation === 'approved') approvedBy ??= x;
     }
     // An approval can come from the MCP client, away from the Mac, after the Mac locked: read the lock again.
-    if (g.confirmation === 'approved') await this.refuseLockedClick(spec, urlBefore, g);
+    if (approvedBy) await this.refuseLockedAction(spec, urlBefore, approvedBy);
     return this.perform(spec, g, urlBefore);
   }
 
-  /** A click can bring a background tab to the front or open a popup (#650): none on a locked Mac, and no question. */
-  private async refuseLockedClick(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
-    if (spec.kind !== 'click') return;
-    const locked = await lockRefusal(hubDesktopDeps(this));
+  /**
+   * The one lock check for page and desktop actions (#650): null when Stephen may act. A refusal also stops the rest of the
+   * command, keyed on its id, so the model cannot wait for the unlock and carry on. That first refusal says
+   * LOCK_STOPPED_LINE when an action of the command already started (markActed), and the plain locked line when it did
+   * nothing yet. Every later refusal of the command says LOCK_STOPPED_LINE, locked or not. No command id (a plain MCP
+   * client, voice --text, or history off, #697): no latch.
+   * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
+   * A caller must pass a read it just made.
+   */
+  async lockedNow(read?: LockRefusal | null): Promise<LockRefusal | null> {
+    const cmd = this.commandId();
+    if (cmd && this.lockStopped.has(cmd)) return LOCK_STOPPED;
+    const locked = read === undefined ? await lockRefusal(hubDesktopDeps(this)) : read;
+    if (!locked || !cmd) return locked;
+    this.lockStopped.add(cmd);
+    return this.acted.has(cmd) ? LOCK_STOPPED : locked;
+  }
+
+  async refuseLocked(entry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'>): Promise<void> {
+    const locked = await this.lockedNow();
     if (!locked) return;
-    const { tool, tab, intent, element, auditArgs } = spec;
-    const base = g
-      ? this.auditBase(spec, g, urlBefore)
-      : {
-          tool,
-          browser: this.manager.browserOf(tab),
-          tab,
-          kind: spec.kind,
-          urlBefore,
-          ...(element ? { element: elementLabel(element) } : {}),
-          ...(auditArgs ? { args: auditArgs } : {}),
-          intent,
-        };
-    await this.audit({ ...base, outcome: 'denied', error: locked.error });
+    await this.audit({ ...entry, outcome: 'denied', error: locked.error });
     throw new NoticeError(locked.line);
+  }
+
+  /** Nobody can see the screen, and the page may change before the unlock. */
+  private async refuseLockedAction(spec: ActionSpec, urlBefore: string, g?: GateResult): Promise<void> {
+    const { tool, tab, intent, element, auditArgs } = spec;
+    await this.refuseLocked(
+      g
+        ? this.auditBase(spec, g, urlBefore)
+        : {
+            tool,
+            browser: this.manager.browserOf(tab),
+            tab,
+            kind: spec.kind,
+            urlBefore,
+            ...(element ? { element: elementLabel(element) } : {}),
+            ...(auditArgs ? { args: auditArgs } : {}),
+            intent,
+          },
+    );
   }
 
   /** Perform an already-approved action (used by action(), tab_open and handle_dialog). */
@@ -706,12 +753,17 @@ export class Hub {
       if (spec.kind === 'click' && spec.ref) {
         const { settle } = this.engine;
         const ref = spec.ref;
-        if (settle) await this.guarded(tab, () => settle(page, ref), 'settle').catch(() => undefined);
+        if (settle) {
+          // The wait can bring a background tab to the front, a tab switch like tab_focus: the command has acted.
+          this.markActed();
+          await this.guarded(tab, () => settle(page, ref), 'settle').catch(() => undefined);
+        }
       }
       // The gate may have waited a long time for a human: make sure we still act on what was approved.
       if (spec.kind !== 'dialog') this.assertNoDialog(tab);
       if (spec.verify) await spec.verify();
       else if (spec.ref && spec.element) await this.recheckElement(tab, page, spec.ref, spec.element);
+      this.markActed();
       r = await this.race(tab, spec.run, spec.timeoutMs ?? this.actionTimeoutMs, spec.tool);
     } catch (e) {
       await this.audit({ ...base, urlAfter: safeUrl(page), outcome: 'error', error: errorMessage(e) });

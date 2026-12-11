@@ -208,10 +208,10 @@ export class Desktop {
     return this.hub.audit({ tab: DESKTOP_TAB, ...entry });
   }
 
-  /** Refuses (and audits) when the screen is locked or its state is unknown. Returns the status it read. */
+  /** Refuses (and audits) when the screen is locked, its state is unknown, or a lock stopped this command. Returns the status it read. */
   async assertUnlocked(tool: string, intent: string, args: Record<string, unknown>): Promise<DesktopStatus> {
     const s = await queryStatus(this.deps);
-    const no = refusalFor(s.locked);
+    const no = await this.hub.lockedNow(refusalFor(s.locked));
     if (!no) return s;
     await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
     throw new NoticeError(no.line);
@@ -302,6 +302,8 @@ export class Desktop {
       throw new NoticeError(`Not opened ${id}: ${g.decision.reason}${named}`);
     }
 
+    if (confirmation === 'approved') await this.assertUnlocked(tool, intent, args);
+
     // Launch exactly the bundle that was checked. An absolute path can't be read as an option by `open`.
     const target = app.realPath;
     if (!target.startsWith('/')) {
@@ -309,6 +311,7 @@ export class Desktop {
       throw new NoticeError(`Not opened ${id}: its path is not absolute, so Stephen will not pass it to open.${named}`);
     }
     const wasRunning = status.apps.some((a) => a.bundleId !== null && a.bundleId.toLowerCase() === id.toLowerCase());
+    this.hub.markActed();
     try {
       await this.deps.execFile(BIN.open, ['-a', target], { timeoutMs: OPEN_TIMEOUT_MS });
     } catch (e) {
@@ -340,6 +343,7 @@ export class Desktop {
     if (action === 'set' && level === undefined) throw new NoticeError('volume set needs a level from 0 to 100 (for example 30). Nothing was changed.');
     await this.assertUnlocked(tool, intent, args);
     await this.rateLimited(tool, intent, args);
+    this.hub.markActed();
     try {
       const st = await setVolume(this.deps, action, level);
       await this.audit({ tool, args: { ...args, result: st }, outcome: 'ok', intent: clean(intent, 200) });
@@ -394,6 +398,7 @@ export class Desktop {
       // Nothing Stephen can see: press the Mac media key; the app that plays sound reacts.
       await this.rateLimited(tool, intent, { ...args, via: 'media_key' });
       const press = this.deps.mediaKey ?? appMediaKey(appSocketFor(this.hub.cfg.home));
+      this.hub.markActed();
       const k = await press(action);
       if (k.ok) {
         await this.audit({ tool, args: { ...args, via: 'media_key' }, outcome: 'ok', intent: clean(intent, 200) });
@@ -414,6 +419,7 @@ export class Desktop {
       return okResult(`Nothing done: ${tabNote}, and ${which}.${pausedTab ? '' : ' To start new music, use play_media.'}`);
     }
     await this.rateLimited(tool, intent, { ...args, player: target });
+    this.hub.markActed();
     try {
       const state = await controlPlayer(this.deps, action, target);
       await this.audit({ tool, args: { ...args, player: target, state }, outcome: 'ok', intent: clean(intent, 200) });
@@ -514,6 +520,8 @@ export class Desktop {
     const req: ActionRequest = { kind: 'tab_open', tool, browser, tab: 'new', pageUrl: 'about:blank', targetUrl: href, intent };
     const g = await this.hub.safety().gate.check(req);
     if (!g.allowed) throw this.hub.denied(g, 'about:blank');
+    // An approval can come from away from the Mac, after it locked: read the lock again before opening.
+    if (confirmation === 'approved' || g.confirmation === 'approved') await this.assertUnlocked(tool, intent, { url: auditUrl });
 
     const label = BROWSER_LABEL[browser];
     const attached = await this.tryAttach(browser);
@@ -578,7 +586,9 @@ export class Desktop {
         );
       }
       confirmation = answer;
+      await this.assertUnlocked(tool, intent, { url: auditUrl });
     }
+    this.hub.markActed();
     try {
       // `-a <app path> <url>`: the URL is ONE argv element after the app; no shell, no user text as a flag.
       await this.deps.execFile(BIN.open, ['-a', appPath, href], { timeoutMs: OPEN_TIMEOUT_MS });

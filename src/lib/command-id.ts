@@ -3,7 +3,7 @@
  * command the listener is sending to Claude right now. `stephen serve --command-file` reads it per tool call and puts
  * the id on its tool-log records and audit entries as `cmd`, so one id joins history, latency, tool log and audit.
  *
- * The id is a label. Nothing reads it to decide anything: the safety gate never sees it.
+ * The safety gate never sees the id. The lock latch (Hub.lockedNow) reads it, only to refuse more, never to allow.
  * Reading never throws. A missing, unreadable, oversized, symlinked, foreign or malformed file gives no id, and the
  * record is written without `cmd`.
  */

@@ -257,6 +257,8 @@ export interface DesktopSetupOptions {
   /** UserConfig plus the raw "desktop" section (validated by src/desktop, not typed in UserConfig). */
   overrides?: UserConfig & { desktop?: Record<string, unknown> };
   mac?: FakeMac;
+  /** The command id file the server reads per tool call (the lock latch keys on its id). */
+  commandFile?: string;
 }
 
 /** The full MCP server (browser + desktop tools) with fakes, a REAL SafetyGate, and an MCP client. */
@@ -285,6 +287,7 @@ export async function setupDesktop(opts: DesktopSetupOptions = {}) {
     confirmerFactory: () => confirmer,
     orphanWaitMs: 500,
     desktop: mac.deps(),
+    ...(opts.commandFile ? { commandFile: opts.commandFile } : {}),
   };
   const server = buildServer(deps);
   const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });

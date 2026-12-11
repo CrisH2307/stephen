@@ -266,10 +266,21 @@ which is not scheduled.
 - **Locked screen.** `open_app`, `open_url` and `play_media` refuse with "Your Mac is locked". They also refuse when
   the lock state **cannot be determined**, because the check fails closed. The browser tool `tab_open` refuses the
   same way, so no new tab opens while the Mac is locked, scheduled jobs included (#651).
-  Every browser click (`click`, and the button clicks of `play_media` and `media_control`) refuses the same way
-  before anyone is asked, so no tab comes to the front and no popup opens while the Mac is locked (#650).
-  Only clicks are refused: typing can still click into a field (`type` and `fill_form` click to focus a field
-  inside a frame), and key presses, `select_option` and `upload_file` still act on a locked Mac.
+  Every page action refuses the same way before anyone is asked (#650): clicks (also the button clicks of
+  `play_media` and `media_control`), typing, `fill_form`, key presses, `select_option`, `upload_file`, `hover`,
+  `scroll`, `navigate`, `history`, `handle_dialog`, `tab_close`, `tab_focus` and `evaluate`. Reads (`snapshot`,
+  `find`, `read_text`, `screenshot`, `tabs_list`) still work. The check is `Hub.lockedNow` in `src/server/hub.ts`.
+  An approval can come from away from the Mac, so a tool that asked reads the lock again before it acts.
+  A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
+  action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused,
+  even after the unlock. The refusal that stops the command says exactly "I stopped because your Mac was locked."
+  when a page, tab or desktop action of it already started (one that failed, timed out or was refused part way
+  counts, because it may have partly happened; reads and the `play_media` search do not count). A click starts
+  with its wait for the page, and `tab_open` with connecting the browser. When the command did nothing yet, that
+  first refusal says "Your Mac is locked, so Stephen did nothing. Unlock it first." Every later refusal of the
+  command says "I stopped because your Mac was locked."
+  An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
+  id (a plain MCP client, voice `--text`, or history off, #697) there is no latch, only the lock check.
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision
