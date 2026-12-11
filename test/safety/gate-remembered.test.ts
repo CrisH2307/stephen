@@ -270,6 +270,19 @@ describe('the question says what may be remembered (#547)', () => {
     expect(t.confirmer.prompts).toHaveLength(1);
     expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
   });
+
+  // The window refuses to save these hosts, and a host it cannot read would break the whole question.
+  it.each([
+    ['a host with an underscore', 'https://my_chat.example.com/c/1'],
+    ['an IPv6 address', 'https://[2001:db8::1]/c/1'],
+    ['a public page of a site that has a private part', 'https://x.com/home'],
+  ])('asks and offers nothing for %s: the window could not save that host', async (_what, pageUrl) => {
+    const t = setup();
+    const r = await t.gate.check(enterInEditor({ pageUrl }));
+    expect(r.decision).toMatchObject({ verdict: 'confirm', rules: ['high-risk-key'] });
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+  });
 });
 
 describe('AI chat hosts (owner decision 2026-12-09)', () => {
