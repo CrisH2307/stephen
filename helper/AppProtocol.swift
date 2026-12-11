@@ -152,6 +152,12 @@ struct AppRequest: Encodable {
   var entryId: String? = nil
   /** browser.set (#576): "zen" or "chrome", the owner's pick in Settings or setup. */
   var browser: String? = nil
+  /** permissions.set (#547): an exact host, a rule id, and "ask", "allow" or "block". */
+  var host: String? = nil
+  var rule: String? = nil
+  var choice: String? = nil
+  /** confirm.answer (#547): Always allow. The listener saves a row only for the window, and checks the host itself. */
+  var always: Bool? = nil
 
   static func hello(_ id: String) -> AppRequest {
     return AppRequest(id: id, type: "hello", version: APP_PROTOCOL_VERSION, confirms: true)
@@ -207,6 +213,14 @@ struct AppRequest: Encodable {
   }
   static func browserSet(_ id: String, browser: String) -> AppRequest {
     return AppRequest(id: id, type: "browser.set", browser: browser)
+  }
+  /** #547: no button sends these yet (the Always allow button and the Permissions page come later). */
+  static func confirmAlwaysAllow(_ id: String, confirmId: String) -> AppRequest {
+    return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)
+  }
+  static func permissionsList(_ id: String) -> AppRequest { return AppRequest(id: id, type: "permissions.list") }
+  static func permissionsSet(_ id: String, host: String, rule: String, choice: String) -> AppRequest {
+    return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)
   }
   static func replayDelete(_ id: String) -> AppRequest { return AppRequest(id: id, type: "replay.delete") }
   static func auditRecent(_ id: String, limit: Int) -> AppRequest {
@@ -305,6 +319,16 @@ struct PersonalSummary: Decodable, Equatable {
   let about: About
   let routines: [Routine]
   let permissions: Permissions
+}
+
+/** One remembered choice of the `permissions` answer (#547, src/safety/remembered.ts). Not the personal table. */
+struct RememberedRow: Decodable, Equatable {
+  let host: String
+  let rule: String
+  /** "allow" | "block" */
+  let choice: String
+  /** YYYY-MM-DD */
+  let since: String
 }
 
 /** One bar of the `usage` answer (src/app/usage.ts): context has tokens/window, memory has bytes/budget. */
@@ -572,6 +596,10 @@ struct AppMessage: Decodable {
   var memory: UsageBar? = nil
   // personal (the whole answer)
   var personal: PersonalSummary? = nil
+  /** permissions (#547): the whole remembered list. */
+  var rememberedRows: [RememberedRow]? = nil
+  /** ok after an Always allow (#547): whether the row was saved; `reason` says why not. */
+  var saved: Bool? = nil
   // Memory page: suggestions / graph
   var suggestions: [MemoryProposal]? = nil
   var nodes: [GraphNode]? = nil
@@ -589,7 +617,7 @@ struct AppMessage: Decodable {
   enum CodingKeys: String, CodingKey {
     case id, type, version, listening, model, entryId, reply, outcome, tools, ms, steps, message, entries, items, config,
       configPath, state, text, source, accounts, note, jobs, job, on, lines, ok, checks, problems, blocking, context, memory,
-      confirmId, title, body, reason, suggestions, nodes, links, armed, expired
+      confirmId, title, body, reason, suggestions, nodes, links, armed, expired, rows, saved
   }
 
   init(localError: String, id: String?) {
@@ -642,6 +670,8 @@ struct AppMessage: Decodable {
       memory = try? c.decodeIfPresent(UsageBar.self, forKey: .memory)
     }
     if type == "personal" { personal = try? PersonalSummary(from: decoder) }
+    if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }
+    saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)
     state = try? c.decodeIfPresent(String.self, forKey: .state)
     text = try? c.decodeIfPresent(String.self, forKey: .text)
     source = try? c.decodeIfPresent(String.self, forKey: .source)

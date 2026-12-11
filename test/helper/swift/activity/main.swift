@@ -418,5 +418,20 @@ c1.stop { _ in }
 check(!FileManager.default.fileExists(atPath: wantFile), "Stop removes the marker")
 try? FileManager.default.removeItem(atPath: wantHome)
 
+// #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
+let remembered = zen(#"{"id":"a","type":"permissions","rows":[{"host":"gemini.google.com","rule":"high-risk-key","choice":"allow","since":"2026-12-11"}]}"#)
+check(remembered.rememberedRows == [RememberedRow(host: "gemini.google.com", rule: "high-risk-key", choice: "allow", since: "2026-12-11")], "permissions rows")
+check(remembered.personal == nil, "a permissions answer is not the personal table")
+let notSaved = zen(#"{"id":"a","type":"ok","saved":false,"reason":"The saved list is full."}"#)
+check(notSaved.saved == false && notSaved.reason == "The saved list is full.", "ok with saved false and a reason")
+check(zen(#"{"id":"a","type":"ok"}"#).saved == nil, "a plain ok has no saved")
+let permEncoder = JSONEncoder()
+permEncoder.outputFormatting = .sortedKeys
+func permWire(_ r: AppRequest) -> String { return String(data: try! permEncoder.encode(r), encoding: .utf8)! }
+check(permWire(.permissionsList("l")) == #"{"id":"l","type":"permissions.list"}"#, "permissions.list line")
+check(permWire(.permissionsSet("p", host: "gemini.google.com", rule: "high-risk-key", choice: "block")) == #"{"choice":"block","host":"gemini.google.com","id":"p","rule":"high-risk-key","type":"permissions.set"}"#, "permissions.set line")
+check(permWire(.confirmAlwaysAllow("a", confirmId: "c")) == #"{"always":true,"approve":true,"confirmId":"c","id":"a","type":"confirm.answer"}"#, "Always allow line")
+check(!permWire(.confirmAnswer("a", confirmId: "c", approve: true)).contains("always"), "Allow sends no always")
+
 if failed > 0 { exit(1) }
 print("ok")
