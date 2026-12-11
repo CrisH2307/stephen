@@ -1,0 +1,199 @@
+/**
+ * Issue #650, owner 2026-12-10: "stephen only work when unlock". On a locked Mac every page action is refused before
+ * anyone is asked; reads still work. A command the lock stopped stays stopped after unlock ("follow your advice"):
+ * the action already running finishes, later page actions of that command are refused, a new command acts.
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../../src/config.js';
+import { LOCK_UNKNOWN_LINE, LOCKED_LINE } from '../../src/desktop/system.js';
+import { writeCommandFile } from '../../src/lib/command-id.js';
+import { Hub, LOCK_STOPPED_LINE } from '../../src/server/hub.js';
+import type { ServerDeps } from '../../src/server/index.js';
+import type { ActionKind } from '../../src/types.js';
+import { standardMac } from '../desktop/fakes.js';
+import { FakeAudit, FakeGate, FakeManager, FakePage, element, makeEngine, setup, textOf } from './fakes.js';
+
+const intent = 'reply to the message';
+const tmp = mkdtempSync(join(tmpdir(), 'stephen-locked-action-'));
+afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+let n = 0;
+const ID_A = 'h_00000000000000aa';
+const ID_B = 'h_00000000000000bb';
+
+async function lockedSetup(commandId?: string) {
+  const mac = standardMac();
+  const cmd = join(tmp, `command-${++n}.json`);
+  if (commandId) writeCommandFile(cmd, commandId);
+  const h = await setup({ extraDeps: { desktop: mac.deps(), ...(commandId ? { commandFile: cmd } : {}) } });
+  h.engine.settle = vi.fn(async () => {});
+  return { mac, h, cmd };
+}
+
+/** Every page action tool, with arguments that pass its own checks. */
+const PAGE_ACTIONS: Array<[string, Record<string, unknown>]> = [
+  ['navigate', { tab: 'z1', url: 'https://example.com' }],
+  ['history', { tab: 'z1', action: 'reload' }],
+  ['click', { target: 'z1:e1' }],
+  ['hover', { target: 'z1:e1' }],
+  ['type', { target: 'z1:e1', text: 'hello' }],
+  ['fill_form', { fields: [{ target: 'z1:e1', value: 'hello' }] }],
+  ['select_option', { target: 'z1:e1', values: ['a'] }],
+  ['press_key', { tab: 'z1', key: 'Enter' }],
+  ['scroll', { tab: 'z1', direction: 'down' }],
+  ['handle_dialog', { tab: 'z1', accept: false }],
+  ['tab_close', { tab: 'z1' }],
+];
+
+function engineCalls(h: Awaited<ReturnType<typeof setup>>) {
+  const e = h.engine;
+  return [e.click, e.hover, e.type, e.selectOption, e.pressKey, e.scroll, e.uploadFile].reduce((s, f) => s + f.mock.calls.length, 0);
+}
+
+describe('page actions on a locked Mac (issue #650)', () => {
+  it('every page action tool is refused with the locked line, audited as denied, nothing asked or done', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = true;
+    for (const [tool, args] of PAGE_ACTIONS) {
+      const r = await h.call(tool, { ...args, intent });
+      expect(r.isError, tool).toBe(true);
+      expect(textOf(r), tool).toBe(LOCKED_LINE);
+      expect(h.audit.entries.at(-1), tool).toMatchObject({ tool, outcome: 'denied', error: 'screen locked' });
+    }
+    expect(engineCalls(h)).toBe(0);
+    expect(h.gate.checks).toEqual([]);
+    expect(h.confirmer.prompts).toEqual([]);
+  });
+
+  it('an unknown lock state refuses every page action too (fails closed)', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.osascriptFails = true;
+    mac.ioreg = null;
+    for (const [tool, args] of PAGE_ACTIONS) {
+      expect(textOf(await h.call(tool, { ...args, intent })), tool).toBe(LOCK_UNKNOWN_LINE);
+    }
+    expect(engineCalls(h)).toBe(0);
+    expect(h.gate.checks).toEqual([]);
+  });
+
+  it('reads still work on a locked Mac', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = true;
+    for (const [tool, args] of [
+      ['snapshot', { tab: 'z1' }],
+      ['read_text', { tab: 'z1' }],
+      ['find', { tab: 'z1', query: 'Send' }],
+      ['tabs_list', {}],
+    ] as const) {
+      const r = await h.call(tool, args);
+      expect(r.isError, `${tool}: ${textOf(r)}`).toBeFalsy();
+    }
+  });
+
+  it('every kind that goes through hub.action is refused there (upload and evaluate included)', async () => {
+    const mac = standardMac();
+    mac.status.locked = true;
+    const cfg = loadConfig({}, { HOME: '/tmp/stephen-unused', STEPHEN_HOME: '/tmp/stephen-unused/hub' });
+    const manager = new FakeManager();
+    const page = manager.addPage('z1', new FakePage('https://mail.example.com/inbox', 'Inbox'));
+    const gate = new FakeGate();
+    const audit = new FakeAudit();
+    const deps = { cfg, manager, engine: makeEngine(), safetyFactory: () => ({ gate, audit }), desktop: mac.deps() } as unknown as ServerDeps;
+    const hub = new Hub(deps, new McpServer({ name: 't', version: '0' }));
+    const run = vi.fn(async () => undefined);
+    const kinds: ActionKind[] = ['navigate', 'click', 'hover', 'type', 'select', 'press', 'scroll', 'upload', 'evaluate'];
+    for (const kind of kinds) {
+      const act = hub.action({ tool: kind, kind, tab: 'z1', page: page as never, intent, ref: 'z1:e1', element: element('z1:e1'), run, done: 'done' });
+      await expect(act, kind).rejects.toThrow(LOCKED_LINE);
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(gate.checks).toEqual([]);
+  });
+
+  it('unlocked, page actions work as before', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    for (const tool of ['click', 'type', 'press_key'] as const) {
+      const args = PAGE_ACTIONS.find(([t]) => t === tool)![1];
+      const r = await h.call(tool, { ...args, intent });
+      expect(r.isError, `${tool}: ${textOf(r)}`).toBeFalsy();
+    }
+    expect(h.audit.entries.filter((e) => e.outcome === 'denied')).toEqual([]);
+  });
+});
+
+describe('a command the lock stopped stays stopped (issue #650, owner: "follow your advice")', () => {
+  it('(a) lock after action 1: action 2 is refused with the locked line', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+    mac.status.locked = true;
+    expect(textOf(await h.call('type', { target: 'z1:e1', text: 'hi', intent }))).toBe(LOCKED_LINE);
+    expect(h.engine.type).not.toHaveBeenCalled();
+  });
+
+  it('(b) after unlock, the same command is refused with the stopped line: nothing done, nobody asked', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    for (const [tool, args] of PAGE_ACTIONS) {
+      const r = await h.call(tool, { ...args, intent });
+      expect(textOf(r), tool).toBe(LOCK_STOPPED_LINE);
+      expect(h.audit.entries.at(-1), tool).toMatchObject({ tool, outcome: 'denied', error: 'stopped: screen was locked' });
+    }
+    expect(engineCalls(h)).toBe(0);
+    expect(h.gate.checks).toEqual([]);
+    expect(h.confirmer.prompts).toEqual([]);
+  });
+
+  it('(b) the stopped line also refuses tab_open and tab_focus', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    expect(textOf(await h.call('tab_open', { url: 'https://example.com', intent }))).toBe(LOCK_STOPPED_LINE);
+    expect(textOf(await h.call('tab_focus', { tab: 'z1' }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('(c) a new command after the unlock acts normally', async () => {
+    const { mac, h, cmd } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    writeCommandFile(cmd, ID_B);
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+    expect(h.engine.click).toHaveBeenCalledTimes(1);
+  });
+
+  it('(d) a read between them still works', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    expect((await h.call('snapshot', { tab: 'z1' })).isError).toBeFalsy();
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('(e) the action already running when the Mac locks is not cut off', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    h.engine.click.mockImplementation(async () => {
+      mac.status.locked = true;
+    });
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'click', outcome: 'ok' });
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('without a command id there is no latch: unlocked, the next action works (a plain MCP client)', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
+  });
+});
