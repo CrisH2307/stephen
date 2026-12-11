@@ -65,7 +65,8 @@ describe('#711: a write to a full day file logs the code word', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(HISTORY_DAY_FULL);
     expect(HISTORY_DAY_FULL).toBe('history_day_full');
-    expect(lines[0]).toMatch(/history file is full \(5 MB\)/);
+    expect(HISTORY_DAY_HEADROOM_BYTES).toBe(64 * 1024);
+    expect(lines[0]).toMatch(/history file has no room for this conversation \(limit 5 MB\)/);
     expect(lines[0]).toMatch(/not saved/);
     // What was said never reaches the log line.
     expect(lines[0]).not.toMatch(/first|second|third/);
@@ -82,6 +83,27 @@ describe('#711: a write to a full day file logs the code word', () => {
     record(report('and again'));
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(HISTORY_DAY_FULL);
+  });
+
+  it('the same day: a long line that does not fit is logged, a short one is still saved, the next long one is logged again', () => {
+    const home = freshHome();
+    const now = new Date(2026, 10, 26, 12);
+    const store = new HistoryStore({ home, retentionDays: 7, now: () => now });
+    mkdirSync(join(home, 'history'), { recursive: true, mode: 0o700 });
+    // Room for a short line (about 250 bytes), not for one with a 1900 letter question.
+    writeFileSync(join(home, 'history', `${localDate(now)}.jsonl`), `${'x'.repeat(MAX_DAY_FILE_BYTES - 801)}\n`, { mode: 0o600 });
+    const lines: string[] = [];
+    const record = historyRecorder(store, null, (l) => lines.push(l));
+    const long = 'q'.repeat(1900);
+    record(report(long));
+    expect(lines).toHaveLength(1);
+    record(report('short'));
+    expect(lines).toHaveLength(1);
+    expect(store.list().map((e) => e.said)).toEqual(['short']);
+    record(report(long));
+    record(report(long));
+    expect(lines).toHaveLength(2);
+    expect(lines.every((l) => l.includes(HISTORY_DAY_FULL) && !l.includes('qqq'))).toBe(true);
   });
 
   it('a day file with room logs nothing', () => {
@@ -121,8 +143,8 @@ describe('#711: historyDayFullCheck (the doctor row)', () => {
     expect(row).toMatchObject({ ok: false, label: 'Conversation history' });
     expect(row).not.toHaveProperty('blocking');
     expect(row?.detail).toContain(HISTORY_DAY_FULL);
-    expect(row?.detail).toMatch(/Today's history file is full \(5 MB\)/);
-    expect(row?.detail).toMatch(/not saved until tomorrow/);
+    expect(row?.detail).toMatch(/Today's history file is full or almost full \(limit 5 MB\)/);
+    expect(row?.detail).toMatch(/may not be saved until tomorrow/);
     expect(row?.fix).toMatch(/stephen history clear/);
   });
 
@@ -143,7 +165,12 @@ describe('#711: historyDayFullCheck (the doctor row)', () => {
 });
 
 describe('#711: stephen doctor shows the full day', () => {
-  async function doctorChecks(home: string, config?: object): Promise<{ label: string; ok: boolean; info?: boolean; blocking?: boolean; detail?: string }[]> {
+  type Row = { label: string; ok: boolean; info?: boolean; blocking?: boolean; detail?: string };
+  /** doctor's rows for a home whose file for today has `bytes` bytes. null: midnight passed in between, so "today" moved. */
+  async function doctorChecks(bytes: number, config?: object): Promise<Row[] | null> {
+    const home = freshHome();
+    const day = new Date();
+    dayFile(home, day, bytes);
     process.env.STEPHEN_HOME = home;
     const cfgPath = join(home, 'config.json');
     writeFileSync(cfgPath, JSON.stringify(config ?? {}), { mode: 0o600 });
@@ -155,14 +182,15 @@ describe('#711: stephen doctor shows the full day', () => {
     } finally {
       spy.mockRestore();
     }
-    return (JSON.parse(printed.join('\n')) as { checks: { label: string; ok: boolean; info?: boolean; blocking?: boolean; detail?: string }[] }).checks;
+    if (localDate(new Date()) !== localDate(day)) return null;
+    return (JSON.parse(printed.join('\n')) as { checks: Row[] }).checks;
   }
   const rows = <T extends { label: string }>(checks: T[]) => checks.filter((c) => c.label === 'Conversation history');
 
   it('a full file for today: one row that is not ok, names the code word, and does not block', async () => {
-    const home = freshHome();
-    dayFile(home, new Date(), MAX_DAY_FILE_BYTES);
-    const found = rows(await doctorChecks(home));
+    const checks = await doctorChecks(MAX_DAY_FILE_BYTES);
+    if (!checks) return;
+    const found = rows(checks);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ ok: false });
     expect(found[0]?.blocking).toBeUndefined();
@@ -170,14 +198,12 @@ describe('#711: stephen doctor shows the full day', () => {
   }, 60_000);
 
   it('room left: no row', async () => {
-    const home = freshHome();
-    dayFile(home, new Date(), 1000);
-    expect(rows(await doctorChecks(home))).toEqual([]);
+    const checks = await doctorChecks(1000);
+    if (checks) expect(rows(checks)).toEqual([]);
   }, 60_000);
 
   it('history turned off: no row, also over a full file', async () => {
-    const home = freshHome();
-    dayFile(home, new Date(), MAX_DAY_FILE_BYTES);
-    expect(rows(await doctorChecks(home, { history: { retentionDays: 0 } }))).toEqual([]);
+    const checks = await doctorChecks(MAX_DAY_FILE_BYTES, { history: { retentionDays: 0 } });
+    if (checks) expect(rows(checks)).toEqual([]);
   }, 60_000);
 });

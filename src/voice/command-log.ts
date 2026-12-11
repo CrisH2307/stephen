@@ -109,7 +109,8 @@ export interface HistoryExtra {
  * A tool's `cmd` is left out: the entry has the id itself, and history lines stay as they were before plan A2.
  * `calls`: the command's tools captured when it ended (the runner's list moves on with the next command); without
  * them `tools()` is read now. `ts`: when the command ended (before the audit read), so lines keep their order and
- * their time; default now. A full day file (#711) is logged once, with its code word, until a line is saved again.
+ * their time; default now. A line that does not fit in today's file (#711) is logged with its code word, once until a
+ * line is saved again.
  */
 export function historyRecorder(
   store: HistoryStore,
