@@ -11,7 +11,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseAccountsConfig } from '../accounts/config.js';
 import { defaultEnvFiles, SECRET_SPECS } from '../accounts/secrets.js';
 import { expandPath, LEGACY_HOME_DIRNAME, loadConfig, STEPHEN_HOME_DIRNAME } from '../config.js';
-import { SAVED_OUTPUT_NAME } from '../lib/saved-output.js';
+import { savedOutputTime } from '../lib/saved-output.js';
 import { claudeTranscriptDir, purgeTranscripts } from '../voice/transcripts.js';
 import { KEYCHAIN_SERVICE as VOICE_KEY_SERVICE } from '../voice/tts/keys.js';
 
@@ -37,7 +37,7 @@ export interface Store {
   /** Shown instead of the paths when there is no plain file to measure. */
   where?: string;
   /** Only plain files with such a name count: the folder may also hold the person's own files. */
-  only?: RegExp;
+  only?: (name: string) => boolean;
   kept: string;
   remove: string;
 }
@@ -47,7 +47,7 @@ const h = (...parts: string[]) => (p: DataPlaces) => [join(p.home, ...parts)];
 const SAVED_PAGE_TEXT: Store = {
   what: 'Saved page text',
   paths: (p) => [join(saveDirOf(p), '*.txt')],
-  only: SAVED_OUTPUT_NAME,
+  only: (name) => savedOutputTime(name) !== null,
   kept: '30 days',
   remove: 'deleted after 30 days, or run stephen data delete --all',
 };
@@ -112,7 +112,7 @@ export function filesOf(s: Store, p: DataPlaces): string[] {
     for (const m of matches) {
       try {
         const st = lstatSync(m);
-        if (!s.only || (st.isFile() && s.only.test(basename(m)))) found.push(m);
+        if (!s.only || (st.isFile() && s.only(basename(m)))) found.push(m);
       } catch {
         // not created yet
       }
@@ -293,6 +293,13 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   const notDeleted: string[] = [];
   const keepJobs = !jobs && exists(jobsRoot);
   const inJobs = (p: string) => keepJobs && (p === jobsRoot || p.startsWith(`${jobsRoot}/`) || jobsRoot.startsWith(`${p}/`));
+  // Listed before anything goes: when the saved page text folder is a link inside the Stephen folder, the link goes
+  // with that folder, and the files behind it could not be found afterwards. A Stephen folder that is itself a link
+  // is never followed, so nothing behind it is touched.
+  const homeIsLink = exists(home) && lstatSync(home).isSymbolicLink();
+  const savedDir = homeIsLink ? saveDir : real(saveDir);
+  const realJobs = real(jobsRoot);
+  const allSaved = filesOf(SAVED_PAGE_TEXT, d.places).map((via) => ({ via, at: join(savedDir, basename(via)) }));
   if (!exists(home)) {
     // nothing to delete in the Stephen folder
   } else if (keepJobs && jobsRoot === home) {
@@ -326,23 +333,28 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
     removePath(jobsRoot);
     d.out(`Deleted ${show(jobsRoot)}.`);
   } else if (keepJobs && jobsRoot !== home) notDeleted.push(`${show(jobsRoot)}: your job output files.`);
-  // Saved page text that is still there: its folder is outside the Stephen folder, or the Stephen folder is set in
-  // config.json. Only Stephen's own files go, and the folder only when that leaves it empty.
-  const allSaved = filesOf(SAVED_PAGE_TEXT, d.places);
-  const saved = allSaved.filter((f) => !inJobs(f));
+  // Saved page text that is still there: its folder is outside the Stephen folder (or a link to outside it), or the
+  // Stephen folder is set in config.json. Only Stephen's own files go, and the folder only when that leaves it empty.
+  const withJobs = (f: { via: string; at: string }) => inJobs(f.via) || (keepJobs && f.at.startsWith(`${realJobs}/`));
+  const saved = allSaved.filter((f) => !withJobs(f) && exists(f.at));
+  const keptWithJobs = allSaved.filter(withJobs).length;
   let savedGone = 0;
   for (const f of saved) {
     try {
-      unlinkSync(f); // a plain file when listed; never a folder
+      unlinkSync(f.at); // a plain file when listed; never a folder
       savedGone++;
     } catch {
       // kept, said below
     }
   }
-  const files = (k: number) => `${k} saved page text file${k === 1 ? '' : 's'} in ${show(saveDir)}`;
+  const linkGone = !exists(saveDir) && exists(savedDir); // the link went with the Stephen folder: name the folder it led to
+  const files = (k: number) => `${k} saved page text file${k === 1 ? '' : 's'} in ${show(linkGone ? savedDir : saveDir)}`;
   if (savedGone) d.out(`Deleted ${files(savedGone)}.`);
   if (saved.length > savedGone) notDeleted.push(`${files(saved.length - savedGone)}: could not be deleted.`);
-  if (allSaved.length > saved.length) notDeleted.push(`${files(allSaved.length - saved.length)}: that folder is in the job folder you chose to keep.`);
+  if (keptWithJobs) notDeleted.push(`${files(keptWithJobs)}: that folder is inside your job folder, which was kept.`);
+  if (saved.length && linkGone) {
+    notDeleted.push(`${show(savedDir)}: your saved page text folder was a link to that folder. Stephen deleted only its own saved page text files there.`);
+  }
   const inKeptJobs = keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`));
   if (saveDir !== home && exists(saveDir) && !inKeptJobs) {
     const inHome = saveDir.startsWith(`${home}/`);
@@ -356,7 +368,9 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
       }
     }
     if (gone && !inHome) d.out(`Deleted ${show(saveDir)}.`);
-    if (!gone && !inHome) notDeleted.push(`${show(saveDir)}: that folder is set in config.json (output.saveDir), so Stephen deletes only its own saved page text files there.`);
+    if (!gone && !inHome && saved.length === savedGone) {
+      notDeleted.push(`${show(saveDir)}: that folder is set in config.json (output.saveDir), so Stephen deletes only its own saved page text files there.`);
+    }
   }
   for (const f of d.envFiles) {
     if (exists(f)) notDeleted.push(`${show(f)}: an old settings file that may still hold account keys. Delete it yourself if you no longer need it.`);
