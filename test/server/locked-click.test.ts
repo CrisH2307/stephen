@@ -123,8 +123,8 @@ describe('click on a locked Mac (issue #650)', () => {
     expect(gate.checks).toEqual([]);
     expect(audit.entries.at(-1)).toMatchObject({ tool: 'media_control', kind: 'click', outcome: 'denied', error: 'screen locked' });
 
-    // Other actions are not clicks: a key press still reaches the gate on a locked Mac.
-    await hub.action({ tool: 'press_key', kind: 'press', tab: 'z1', page: page as never, intent, key: 'k', run, done: 'Pressed k' });
-    expect(gate.checks.map((c) => c.kind)).toEqual(['press']);
+    // A key press goes through the same check (test/server/locked-action.test.ts covers every kind).
+    await expect(hub.action({ tool: 'press_key', kind: 'press', tab: 'z1', page: page as never, intent, key: 'k', run, done: 'Pressed k' })).rejects.toThrow(LOCKED_LINE);
+    expect(gate.checks).toEqual([]);
   });
 });
