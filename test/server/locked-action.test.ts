@@ -2,7 +2,8 @@
  * Issue #650, owner 2026-12-10: "stephen only work when unlock". On a locked Mac every page action is refused before
  * anyone is asked; reads still work. A command the lock stopped stays stopped after unlock ("follow your advice"):
  * the action already running finishes, later page actions of that command are refused, a new command acts.
- * A command that already acted says LOCK_STOPPED_LINE; one that did nothing yet keeps LOCKED_LINE.
+ * The refusal that stops a command says LOCK_STOPPED_LINE when one of its actions already started, and LOCKED_LINE
+ * when it did nothing yet. Every later refusal of that command says LOCK_STOPPED_LINE.
  */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mkdtempSync, rmSync } from 'node:fs';
