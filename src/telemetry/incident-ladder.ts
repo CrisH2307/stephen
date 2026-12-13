@@ -42,6 +42,8 @@ export const SAFETY_PATHS: readonly string[] = [
   'helper/AskBox.swift',
   'helper/Components/ChatThread.swift',
   'helper/AppProtocol.swift',
+  'helper/RememberedList.swift',
+  'helper/SettingsPage.swift',
   'src/memory/',
   'src/timers/',
   'src/jobs/',
