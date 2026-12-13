@@ -51,6 +51,12 @@ describe('canRememberHost (the write-time floor)', () => {
     expect(canRememberHost('gemini.google.com.evil.example', 'high-risk-key', lists)).toBe(true);
   });
 
+  it('refuses a host on this Mac or the local network, which the gate never uses a saved Allow on (#713)', () => {
+    for (const host of ['192.168.1.1', '127.0.0.1', '10.0.0.5', 'localhost', 'router', 'nas.local', '10.0.0.5.nip.io']) {
+      expect(canRememberHost(host, 'high-risk-key', lists), host).toBe(false);
+    }
+  });
+
   it('refuses anything that is not an exact normalized host', () => {
     for (const host of ['Gemini.Google.com', 'gemini.google.com.', 'gemini.google.com:443', 'http://gemini.google.com', 'gemini.google.com/app', 'gëmini.com', '*.example.com', '', 'x'.repeat(254)]) {
       expect(canRememberHost(host, 'high-risk-key', lists), host).toBe(false);

@@ -12,13 +12,14 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import { LOCK_UNKNOWN_LINE, LOCKED_LINE } from '../../src/desktop/system.js';
+import { SafetyGate } from '../../src/safety/gate.js';
 import { writeCommandFile } from '../../src/lib/command-id.js';
 import { Hub, LOCK_STOPPED_LINE } from '../../src/server/hub.js';
 import type { ServerDeps } from '../../src/server/index.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ActionKind } from '../../src/types.js';
 import { standardMac } from '../desktop/fakes.js';
-import { FakeAudit, FakeGate, FakeManager, FakePage, allow, element, makeEngine, setup, textOf, type SetupOptions } from './fakes.js';
+import { FakeAudit, FakeGate, FakeManager, FakePage, allow, deny, element, makeEngine, setup, textOf, type SetupOptions } from './fakes.js';
 
 const intent = 'reply to the message';
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-locked-action-'));
@@ -542,6 +543,60 @@ describe('connecting a browser on a locked Mac (issue #698)', () => {
     const { mac, h } = await lockedSetup(ID_A);
     mac.status.locked = true;
     expect(textOf(await h.call('tabs_list', { browser: 'chrome' }))).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+});
+
+describe('tabs_list that connects a browser passes the connect check (#720)', () => {
+  const connectChecks = (h: Awaited<ReturnType<typeof setup>>) => h.gate.checks.filter((c) => c.kind === 'connect');
+
+  it('unlocked, it asks the gate as browser_connect does, then connects', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    const r = await h.call('tabs_list', { browser: 'chrome' });
+    expect(r.isError, textOf(r)).toBeFalsy();
+    expect(connectChecks(h)).toEqual([expect.objectContaining({ kind: 'connect', tool: 'tabs_list', browser: 'chrome', tab: 'new', pageUrl: 'about:blank' })]);
+    expect(h.manager.connectCalls).toEqual([['chrome', undefined]]);
+  });
+
+  it('with the real gate, the connect writes its audit line', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    const real = new SafetyGate({ safety: h.cfg.safety, confirmer: h.confirmer, audit: h.audit });
+    h.gate.decide = (req) => real.check(req);
+    expect((await h.call('tabs_list', { browser: 'chrome' })).isError).toBeFalsy();
+    expect(h.audit.entries).toEqual([expect.objectContaining({ tool: 'tabs_list', browser: 'chrome', kind: 'connect', outcome: 'ok' })]);
+  });
+
+  it('a gate refusal connects nothing and has not acted', async () => {
+    const { mac, h } = await lockedSetup(ID_A);
+    mac.status.locked = false;
+    h.gate.decide = (req) => (req.kind === 'connect' ? deny('Stephen is paused.') : allow());
+    const r = await h.call('tabs_list', { browser: 'chrome' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toContain('Stephen is paused.');
+    expect(h.manager.connectCalls).toEqual([]);
+    mac.status.locked = true;
+    expect(textOf(await h.call('press_key', { tab: 'z1', key: 'Enter', intent }))).toBe(LOCKED_LINE);
+  });
+
+  it('reads the lock again after an approval from the gate', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return { ...allow(), confirmation: 'approved' };
+    };
+    expect(textOf(await h.call('tabs_list', { browser: 'chrome' }))).toBe(LOCKED_LINE);
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tabs_list', browser: 'chrome', confirmation: 'approved', outcome: 'denied', error: 'screen locked' });
+  });
+
+  it('listing a connected browser, or all connected browsers, asks the gate nothing', async () => {
+    const { mac, h } = await lockedSetup();
+    mac.status.locked = false;
+    for (const args of [{ browser: 'zen' }, {}]) expect((await h.call('tabs_list', args)).isError).toBeFalsy();
+    expect(connectChecks(h)).toEqual([]);
     expect(h.manager.connectCalls).toEqual([]);
   });
 });

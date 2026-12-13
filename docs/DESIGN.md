@@ -101,7 +101,7 @@ Let Claude Code drive **Zen** and **Chrome** on macOS for everyday productivity 
 - Name: `aria-labelledby` → `aria-label` → `<label for>`/wrapping label → `alt`/`title`/`placeholder` → text content (collapsed, ≤80 chars).
 - Visibility: skip `display:none`, `visibility:hidden`, `opacity:0`, zero-size, `aria-hidden="true"`, `hidden`, `inert`, clipped/off-document; count them as `hiddenOmitted`. Text with near-zero alpha or fontSize < 2px is dropped as likely injection carrier.
 - `filter: 'interactive'` (default): only interactive nodes + their landmark/heading ancestors as context. `'all'`: headings, text paragraphs (truncated), lists, tables too.
-- States: `checked`, `selected`, `expanded`, `disabled`, `required`, `value="…"` (≤60 chars; **always `value=[redacted]` for password/OTP/payment-like fields**).
+- States: `checked`, `selected`, `expanded`, `disabled`, `required`, `value="…"` (≤60 chars; **always `value=[redacted]` for password/OTP/payment-like fields**, and then no option of that dropdown says `selected`).
 - Output (text, indented two spaces per level):
   ```
   Page: Inbox (12) - Gmail
@@ -119,7 +119,7 @@ Let Claude Code drive **Zen** and **Chrome** on macOS for everyday productivity 
 - **click** is hit-tested: `elementFromPoint` at the click point (through open shadow roots, in the element's frame and every ancestor frame) must be the target or inside it, else `OBSCURED` and nothing is clicked (review #7); the covering element's role/name travels in `PageTextError.pageText`, which the server shows only inside `<untrusted_web_content>` (review #2 finding 8).
 - **type** *inserts* text. It is never replayed as key presses, so `\n`/`\t` can't submit a form or move focus (review #2). In textarea/contenteditable `\n`/`\t` become content; in a single-line input they are refused (`INVALID_ARG`, "use submit: true"). Text goes in chunks; between chunks the engine checks focus is still on the target and stops with `FOCUS_MOVED` or `TIMEOUT`. Nothing lands after either (review #11). `clear` selects-all + deletes. `submit` presses Enter only if focus is still on the field.
 - **describeFocused** returns null only when focus is on body/html/nothing, and **throws** when it can't tell (closed shadow root, unreadable frame). The server maps that to `focus:'unknown'`.
-- **screenshot** caps each side at 8000 px and total pixels at ~25 MP (clips and says so).
+- **screenshot** caps each side at 8000 px and total pixels at ~25 MP (clips and says so). While the picture is taken, filled secret fields (every filled field on a payment page) and payment iframes are hidden with `visibility: hidden`, then put back; the result says how many were hidden.
 - Secret-field and payment-frame rules come from `src/lib/secret-fields.ts`, shared with the gate (review #13).
 
 **readText:** article-ish extraction: prefer `main`/`article`/`[role=main]`, drop nav/aside/footer/script/style/hidden, collapse whitespace, keep headings as `#` lines and list items as `- `; cap at `max_chars` (default 20 000).

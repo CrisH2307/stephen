@@ -172,6 +172,12 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
   // ═════════════════════════════ session ═════════════════════════════
 
   const zenAttachOnly = isZenAttachOnly(cfg);
+  /** Connecting can start a browser: every tool that connects passes the same gate check, which writes the audit line (#720). */
+  const checkConnect = async (lockEntry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'> & { browser: BrowserName }, intent: string) => {
+    const g = await gate().check({ kind: 'connect', tool: lockEntry.tool, browser: lockEntry.browser, tab: 'new', pageUrl: 'about:blank', intent });
+    if (!g.allowed) throw hub.denied(g, 'about:blank');
+    if (g.confirmation === 'approved') await hub.refuseLocked({ ...lockEntry, confirmation: g.confirmation });
+  };
 
   tool(
     'browser_status',
@@ -242,9 +248,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         await hub.audit({ tool: 'browser_connect', browser, args: { mode: mode ?? null }, outcome: 'denied', error: 'real profile not configured', ...(intent ? { intent } : {}) });
         throw new HubError('DENIED', d.message);
       }
-      const g = await gate().check({ kind: 'connect', tool: 'browser_connect', browser, tab: 'new', pageUrl: 'about:blank', intent: intent ?? '' });
-      if (!g.allowed) throw hub.denied(g, 'about:blank');
-      if (g.confirmation === 'approved') await hub.refuseLocked({ ...lockEntry, confirmation: g.confirmation });
+      await checkConnect(lockEntry, intent ?? '');
       let confirmation: AuditEntry['confirmation'] = 'not-needed';
       if (d.verdict === 'confirm') {
         const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent));
@@ -288,7 +292,9 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       const mustConnect = browser !== undefined && !manager.status().some((s) => s.name === browser && s.connected);
       if (mustConnect) {
         // Listing would connect, and connecting can start a browser: not on a locked Mac (#698).
-        await hub.refuseLocked({ tool: 'tabs_list', browser });
+        const lockEntry = { tool: 'tabs_list', browser };
+        await hub.refuseLocked(lockEntry);
+        await checkConnect(lockEntry, '');
         hub.markActed();
       }
       // Connect only when the lock was read just above.
@@ -1033,7 +1039,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'upload_file',
     'action',
     'Upload files',
-    'Attaches local files to a file input (the ref of an <input type=file> or the button that opens the picker). Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
+    'Attaches local files to a file input: the ref of the <input type=file> (shown with type=file in the snapshot), not the button that opens the picker. Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
     {
       target: refArg,
       paths: z.array(z.string().min(1)).min(1).max(20).describe('Absolute file paths (or ~/…).'),
@@ -1061,6 +1067,11 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const { tab, page } = await hub.pageForRef(target);
         hub.assertNoDialog(tab);
         const el = await hub.describe(tab, page, target);
+        // Refused before the question, so the person is never asked about an upload that cannot happen.
+        if (el.tag !== 'input' || el.inputType !== 'file') {
+          throw new HubError('INVALID_ARG', `${target} is not a file input. Use the ref of the input[type=file] (shown as button … type=file in the snapshot).`);
+        }
+        if (el.isDisabled) throw new HubError('NOT_EDITABLE', `${target} is a disabled file input.`);
         return hub.action({
           tool: 'upload_file',
           kind: 'upload',

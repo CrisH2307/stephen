@@ -47,9 +47,10 @@ The gate asks (`src/safety/policy.ts`):
 | closing a tab | no |
 | reading a local page (snapshot, read_text, find, screenshot) | no, but it is recorded as a private read |
 
-A blocked site is still refused first. A saved "Always allow" is never used here, though a saved Block still
-refuses: a local host is a private source, and `local-address` is not a rule that can be remembered
-(`docs/design/ALWAYS-ALLOW.md`).
+A blocked site is still refused first. A saved "Always allow" is never used here and the window cannot save one
+for a local host: a local host is a private source, and `local-address` is not a rule that can be remembered
+(`docs/design/ALWAYS-ALLOW.md`). A saved Block still refuses, on an https page on the default port. On any other
+local page, such as `http://localhost:3000`, no saved row applies and the step asks.
 
 ## Answer 2: the address the owner said
 
@@ -81,7 +82,7 @@ file, so a said address asks like any other.
 `privateReadOf` (`src/safety/egress.ts`) returns a read record for a local page. From then on the cross-site rules
 treat it like mail or a private app. Two side effects, both the same as for other private sources: the titles of
 local tabs Stephen has not read are hidden in `tabs_list`, and no saved "Always allow" is used on a local page (a
-saved Block still refuses).
+saved Block still refuses on an https page on the default port).
 
 ## Stephen's own test pages
 

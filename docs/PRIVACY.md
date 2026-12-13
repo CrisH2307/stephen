@@ -33,6 +33,7 @@ is in `docs/DATA-STORES.md`. The main points:
 | F5 recordings (only if you turn them on) | 30 days, at most 100 clips | The recordings switch in Settings (Privacy and permissions), or `stephen replay delete --all` |
 | Speed numbers and crash records | 30 days. They hold times, versions and code words only: never your words, pages or names | Deleted after 30 days, or delete the folder |
 | Saved page text | 30 days. When a page is too long to read in one go, Stephen can save its text to a file in `~/.stephen/output`, or in the folder you set in config.json | Deleted after 30 days, or `stephen data delete --all` |
+| Browser profiles Stephen opens (cookies and sign-ins) | Until you delete them. Chrome and Zen sessions that Stephen starts itself keep their cookies in `~/.stephen/profiles`, or in the folders you set in config.json | Quit that browser, then `stephen data delete --all` or delete the folders. A folder you set outside `~/.stephen` is never deleted by Stephen |
 | Safety log of actions | Until it rotates (about 20 MB in all). It holds each action's short purpose and arguments (cut to a few hundred characters); typed text shows only as a length | Delete `~/.stephen/audit.log` and its `.1` to `.3` files |
 | Background jobs | Their logs 30 days after they end; the job folders until you delete them | Finder |
 | Settings | Until you change them | Edit or delete `~/.stephen/config.json` |
@@ -48,7 +49,7 @@ Maps row were added and checked on 2026-12-11. The same list, with the code for 
 
 | Goes to | What | When |
 |---|---|---|
-| Anthropic, under your own Claude account | Your command as text, your "About me" details (name, home address, school, work, notes: what you wrote under `voice.aboutMe` in your settings file; Settings shows it as "About you", without the home address), the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion) | Every command that needs the model |
+| Anthropic, under your own Claude account | Your command as text, your "About me" details (name, home address, school, work, notes: what you wrote under `voice.aboutMe` in your settings file; Settings shows it as "About you", without the home address), the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion). In page text and page screenshots, filled password, card and code fields and payment forms are hidden | Every command that needs the model |
 | Anthropic, background jobs | The job's task and what the job reads and writes in its folder | Each job you start |
 | Anthropic, phone link | The phone conversation, through Claude Code's Remote Control | Only while you have turned the phone link on |
 | Google (Gmail), Canvas, Notion | Read requests, with your own sign-in or token. Stephen only reads these accounts | When you ask about that account |

@@ -3,7 +3,7 @@
  * Allow skips the question only at full trust; a saved Block refuses like a Deny click everywhere; anything else asks,
  * and the question says what may be remembered. docs/design/ALWAYS-ALLOW.md, "How the gate uses it".
  */
-import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -68,6 +68,8 @@ interface SetupOptions {
   path?: false;
   /** Local addresses the owner said in the running command (#713). */
   said?: string[];
+  /** Stephen's own test pages (#713). */
+  selfPages?: string[];
 }
 
 function setup(o: SetupOptions = {}) {
@@ -83,6 +85,7 @@ function setup(o: SetupOptions = {}) {
     ...(o.path === false ? {} : { permissionsPath: path }),
     ...(o.trust ? { trust: o.trust } : {}),
     ...(o.said ? { ownerAddresses: () => o.said } : {}),
+    ...(o.selfPages ? { selfPages: o.selfPages } : {}),
   });
   return { gate, audit, confirmer, path };
 }
@@ -479,5 +482,28 @@ describe('a local address and a saved choice (#547, #713)', () => {
     expect(t.confirmer.prompts).toHaveLength(1);
     expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
     expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it("on one of Stephen's own test pages too: a local address never uses a saved Allow and offers nothing", async () => {
+    const SELF = '127.0.0.1';
+    const t = setup({ rows: [row('allow', SELF)], selfPages: [SELF] });
+    const r = await t.gate.check(enterInEditor({ pageUrl: `https://${SELF}/chat` }));
+    expect(r.decision.rules).toEqual(['high-risk-key']);
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+});
+
+describe('the gate only reads the saved list (#547)', () => {
+  it('the file is byte for byte the same after a saved Allow is used, a saved Block refuses and a step asks', async () => {
+    const BLOCKED = 'other.example.com';
+    const t = setup({ rows: [row('allow'), row('block', BLOCKED)] });
+    const before = readFileSync(t.path);
+    expect(await t.gate.check(enterInEditor())).toMatchObject({ allowed: true });
+    expect(await t.gate.check(enterInEditor({ pageUrl: `https://${BLOCKED}/c/1` }))).toMatchObject({ allowed: false, confirmation: 'declined' });
+    await t.gate.check(enterInEditor({ pageUrl: 'https://third.example.com/c/1' }));
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(readFileSync(t.path).equals(before)).toBe(true);
   });
 });

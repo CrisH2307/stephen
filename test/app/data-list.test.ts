@@ -84,6 +84,25 @@ describe('stephen data (B6)', () => {
     expect(filesOf(STORES.find((s) => s.what === 'Timers and reminders')!, p)).toEqual([]);
   });
 
+  it('lists Stephen\'s browser profiles with their size, also when config.json puts them elsewhere (#734)', () => {
+    const home = join(tmp, 'profiles-home');
+    mkdirSync(join(home, 'profiles', 'chrome', 'Default'), { recursive: true });
+    writeFileSync(join(home, 'profiles', 'chrome', 'Default', 'Cookies'), 'x'.repeat(2048));
+    const profiles = STORES.find((s) => s.what === 'Browser profiles (cookies and sign-ins)')!;
+    expect(storeSize(profiles, { home, jobsRoot: join(tmp, 'profiles-jobs') })).toBe(2048);
+    expect(dataLines({ home, jobsRoot: join(tmp, 'profiles-jobs') }, tmp).join('\n')).toContain(
+      'Browser profiles (cookies and sign-ins)\n  where:  ~/profiles-home/profiles/chrome/, ~/profiles-home/profiles/zen/\n  size:   2.0 KB',
+    );
+
+    const custom = join(tmp, 'my-agent-chrome');
+    mkdirSync(custom, { recursive: true });
+    writeFileSync(join(custom, 'Cookies'), 'x'.repeat(10));
+    const p: DataPlaces = { home, jobsRoot: join(tmp, 'profiles-jobs'), profileDirs: [custom, join(home, 'nope')] };
+    expect(filesOf(profiles, p)).toEqual([custom]);
+    expect(storeSize(profiles, p)).toBe(10);
+    expect(dataLines(p, tmp).join('\n')).toContain('  where:  ~/my-agent-chrome/, ~/profiles-home/nope/\n  size:   10 B');
+  });
+
   it('formats sizes for people', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(1536)).toBe('1.5 KB');
