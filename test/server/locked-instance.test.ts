@@ -59,7 +59,15 @@ describe('a serve without a command id latches on its instance (issue #697)', ()
     expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe(LOCK_STOPPED_LINE);
   });
 
-  it('a new command gets a new serve instance and acts normally after the unlock', async () => {
+  it('history off, a long-lived conversation: a follow-up command on the same serve stays stopped (fails closed)', async () => {
+    const { mac, h } = await serveSetup({ instance: INSTANCE_A });
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    expect(textOf(await h.call('navigate', { tab: 'z1', url: 'https://example.com', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
+  it('a new Claude process starts a new serve: its first command acts normally after the unlock', async () => {
     const first = await serveSetup({ instance: INSTANCE_A });
     first.mac.status.locked = true;
     await first.h.call('click', { target: 'z1:e1', intent });
