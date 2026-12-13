@@ -436,5 +436,22 @@ check(permWire(.permissionsSet("p", host: "gemini.google.com", rule: "high-risk-
 check(permWire(.confirmAlwaysAllow("a", confirmId: "c")) == #"{"always":true,"approve":true,"confirmId":"c","id":"a","type":"confirm.answer"}"#, "Always allow line")
 check(!permWire(.confirmAnswer("a", confirmId: "c", approve: true)).contains("always"), "Allow sends no always")
 
+// #547 PR 4a: the "Always allow" offer. The pairs decode all or nothing, and only on a confirm push.
+func alwaysPush(_ rememberable: String) -> AppMessage {
+  return zen(#"{"type":"confirm","confirmId":"c","title":"t","body":"b""# + rememberable + "}")
+}
+let alwaysOne = alwaysPush(#","rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]"#)
+check(alwaysOne.rememberable == [RememberPair(host: "gemini.google.com", rule: "high-risk-key")], "one pair decodes")
+check(alwaysPush("").rememberable == nil, "no rememberable field: nil")
+check(alwaysPush(#","rememberable":[]"#).rememberable == [], "an empty list decodes as empty")
+for broken in [
+  #","rememberable":[{"host":"gemini.google.com"}]"#, #","rememberable":[{"host":"gemini.google.com","rule":7}]"#,
+  #","rememberable":[{"host":"a.example","rule":"high-risk-key"},{"rule":"high-risk-key"}]"#, #","rememberable":"gemini.google.com""#,
+  #","rememberable":[["gemini.google.com","high-risk-key"]]"#, #","rememberable":{"host":"gemini.google.com","rule":"high-risk-key"}"#,
+] {
+  check(alwaysPush(broken).rememberable == nil, "a broken pair drops the whole list: \(broken)")
+}
+check(zen(#"{"id":"a","type":"ok","rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}"#).rememberable == nil, "only a confirm push carries pairs")
+
 if failed > 0 { exit(1) }
 print("ok")

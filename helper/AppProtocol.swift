@@ -320,6 +320,15 @@ struct PersonalSummary: Decodable, Equatable {
   let permissions: Permissions
 }
 
+/**
+ * One (site, rule) pair a `confirm` push offers to remember (#547). Structured data from the gate, never prompt text:
+ * the "Always allow" button and its lines are built from these in AppConfirm.swift.
+ */
+struct RememberPair: Decodable, Equatable {
+  let host: String
+  let rule: String
+}
+
 /** One remembered choice of the `permissions` answer (#547, src/safety/remembered.ts). Not the personal table. */
 struct RememberedRow: Decodable, Equatable {
   let host: String
@@ -612,11 +621,13 @@ struct AppMessage: Decodable {
   var title: String? = nil
   var body: String? = nil
   var reason: String? = nil
+  /** confirm push (#547): the pairs this step may be remembered for. nil when absent or when any pair is malformed. */
+  var rememberable: [RememberPair]? = nil
 
   enum CodingKeys: String, CodingKey {
     case id, type, version, listening, model, entryId, reply, outcome, tools, ms, steps, message, entries, items, config,
       configPath, state, text, source, accounts, note, jobs, job, on, lines, ok, checks, problems, blocking, context, memory,
-      confirmId, title, body, reason, suggestions, nodes, links, armed, expired, rows, saved
+      confirmId, title, body, reason, suggestions, nodes, links, armed, expired, rows, saved, rememberable
   }
 
   init(localError: String, id: String?) {
@@ -678,6 +689,8 @@ struct AppMessage: Decodable {
     title = try? c.decodeIfPresent(String.self, forKey: .title)
     body = try? c.decodeIfPresent(String.self, forKey: .body)
     reason = try? c.decodeIfPresent(String.self, forKey: .reason)
+    // All or nothing: one pair with a missing or non-text field drops the whole list, so no button shows.
+    if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }
   }
 }
 
