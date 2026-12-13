@@ -366,6 +366,22 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(w.out.some((l) => l.includes('deleted only its own saved page text files there'))).toBe(false);
   });
 
+  it('a folder set in config that is a link into a job folder you keep: one line, about the job folder', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Pages') });
+    const pages = join(w.deps.places.jobsRoot, 'pages');
+    mkdirSync(pages, { recursive: true });
+    symlinkSync(pages, w.saveDir);
+    writeFileSync(join(pages, saved(1)), 'x');
+    const answers = ['y', 'n'];
+    w.deps.ask = async () => answers.shift() ?? 'n';
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(join(pages, saved(1)))).toBe(true);
+    expect(existsSync(w.saveDir)).toBe(true);
+    const notDeleted = w.out.slice(w.out.indexOf('Not deleted:'));
+    expect(notDeleted.some((l) => l.includes('1 saved page text file in ') && l.endsWith(': that folder is inside your job folder, which was kept.'))).toBe(true);
+    expect(notDeleted.some((l) => l.includes('that folder is set in config.json (output.saveDir)'))).toBe(false);
+  });
+
   it('answer no: nothing is deleted', async () => {
     const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Stephen Pages') });
     mkdirSync(w.saveDir);

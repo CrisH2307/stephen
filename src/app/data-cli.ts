@@ -355,7 +355,9 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   if (savedGone && linkGone) {
     notDeleted.push(`${show(savedDir)}: your saved page text folder was a link to that folder. Stephen deleted only its own saved page text files there.`);
   }
-  const inKeptJobs = keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`));
+  const realSave = real(saveDir); // a link into the kept job folder is inside it too
+  const inKeptJobs =
+    keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`) || realSave === realJobs || realSave.startsWith(`${realJobs}/`));
   if (saveDir !== home && exists(saveDir) && !inKeptJobs) {
     const inHome = saveDir.startsWith(`${home}/`);
     let gone = false;
