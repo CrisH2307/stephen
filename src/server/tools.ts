@@ -1061,6 +1061,11 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const { tab, page } = await hub.pageForRef(target);
         hub.assertNoDialog(tab);
         const el = await hub.describe(tab, page, target);
+        // Refused before the question, so the person is never asked about an upload that cannot happen.
+        if (el.tag !== 'input' || el.inputType !== 'file') {
+          throw new HubError('INVALID_ARG', `${target} is not a file input. Use the ref of the input[type=file] (shown as button … type=file in the snapshot).`);
+        }
+        if (el.isDisabled) throw new HubError('NOT_EDITABLE', `${target} is a disabled file input.`);
         return hub.action({
           tool: 'upload_file',
           kind: 'upload',
