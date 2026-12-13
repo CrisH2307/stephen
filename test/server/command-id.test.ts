@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -549,11 +549,14 @@ describe('stephen serve --command-file (dist/cli.js over stdio)', () => {
       await client.close();
       const cfg = loadConfig({}, { HOME: tmp, STEPHEN_HOME: h.home });
       const entries = (await new AuditLog({ path: cfg.auditLogPath }).recent(10)).map(({ ts: _ts, ...e }) => e);
-      return { res, entries, state: JSON.parse(readFileSync(state, 'utf8')) as { privateReads: unknown[] }, tools: readToolLog(h.log) };
+      // Each run has its own home folder, and the refusal names the config file in it (#709).
+      const text = JSON.stringify(res).replaceAll(basename(h.home), 'home');
+      return { res: JSON.parse(text) as CallToolResult, entries, state: JSON.parse(readFileSync(state, 'utf8')) as { privateReads: unknown[] }, tools: readToolLog(h.log) };
     };
     const without = await run(false);
     const withFile = await run(true);
     expect(withFile.res).toEqual(without.res);
+    expect(JSON.stringify(without.res)).toContain('in ~/home/config.json themselves');
     expect(withFile.res.isError).toBe(true);
     expect(without.entries).toHaveLength(1);
     expect(without.entries[0]).not.toHaveProperty('cmd');
