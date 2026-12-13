@@ -81,7 +81,7 @@ const SCHEMA_SHA256: Record<string, string> = {
   press_key: '86c168d7bb29695d9ac6147f423b55dff090405cee8ac60fceca2e3f1436814b',
   scroll: '3e7a1ff66ae68c3d67f5d66accdc0f2de3d5c5d51359ffedfd87efa3bf2330b6',
   wait_for: 'bb38b1eab2500d381213bae76645390f51e1aa3afee8697ce6754c54607099ed',
-  upload_file: '5e163a03248c3699b7fcee68169ef656b217a21f04640d22b10123a774f0c468',
+  upload_file: 'd4442f43672afd3c0ade054ee6875fb81e578efb3298ae41e092ae47d7596b9b',
   handle_dialog: 'b4c301769c5a3cbf1026b82fb510961375bffea8538d82737a5c7f5f8e7ac4ed',
   recent_actions: '5594876bfcff0e1db83e014b4578efbf0bf9741efa7d68ff7df4d369c3efb78e',
   open_app: '738441e6592ef91c180d448a3d98e294f4f3c250f1e4bc026c7eccd29c156c36',
