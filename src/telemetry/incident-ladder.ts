@@ -53,6 +53,7 @@ export const SAFETY_PATHS: readonly string[] = [
   'src/app/server.ts',
   'src/app/data-export.ts',
   'src/app/data-cli.ts',
+  'src/lib/saved-output.ts',
   'package.json',
   'package-lock.json',
   'docs/RELEASE-CHECKLIST.md',
