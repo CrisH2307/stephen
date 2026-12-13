@@ -98,6 +98,12 @@ describe('safety paths check', () => {
     expect(safetyFiles(['src/lib/saved-output.ts.bak', 'src/lib/saved-outputs.ts', 'test/lib/saved-output.test.ts'])).toEqual([]);
   });
 
+  it.each(['helper/RememberedList.swift', 'helper/SettingsPage.swift'])('%s is a safety path, by its exact name: the saved Always allow list in Settings (#547)', (f) => {
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles([`${f}.bak`, f.replace('.swift', 'Tests.swift'), f.replace('helper/', 'helper/Components/'), f.replace('helper/', 'test/helper/')])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
