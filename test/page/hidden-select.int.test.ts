@@ -5,8 +5,9 @@
 import type { Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageEngine as pe } from '../../src/page/index.js';
+import { rtx } from '../../src/page/frames.js';
 import { PROTOCOLS } from '../helpers/chromium.js';
-import { closeEnv, setupEnv, type Env } from './helpers.js';
+import { closeEnv, refIn, setupEnv, type Env } from './helpers.js';
 
 const TAB = 'z1';
 
@@ -53,6 +54,20 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     await page.close();
   });
 
+  it('after the select tool picks an option in a hidden select, the snapshot still marks none', async () => {
+    const page = await env.open('hidden-select.html');
+    const s = await snap(page);
+    expect(await pe.selectOption(page, refIn(s, /"Month"/), ['11'])).toEqual(['11']);
+    expect(await pe.selectOption(page, refIn(s, /"Country"/), ['United States'])).toEqual(['us']);
+    const after = await snap(page);
+    const month = block(after, 'Month');
+    expect(month).toContain('value=[redacted]');
+    expect(month).toContain('option "11"');
+    expect(month).not.toContain('selected');
+    expect(block(after, 'Country')).toContain('option "United States" selected');
+    await page.close();
+  });
+
   it('ordinary selects still show what is chosen, one option or several', async () => {
     const page = await env.open('hidden-select.html');
     const s = await snap(page);
@@ -64,6 +79,15 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     expect(langs).toContain('option "English" selected');
     expect(langs).toContain('option "French" selected');
     expect(langs).not.toContain('option "German" selected');
+    await page.close();
+  });
+
+  it('in a frame where every value is hidden, no select marks an option', async () => {
+    const page = await env.open('hidden-select.html');
+    const r = await rtx(page.mainFrame(), 'snapshot', { filter: 'interactive', rootN: 0, redactAll: true, maxChars: 20000, timeMs: 4000 });
+    const options = r.value.nodes.filter((n) => n.k === 'option');
+    expect(options.map((n) => n.name)).toContain('Canada');
+    expect(options.filter((n) => n.st.includes('selected'))).toEqual([]);
     await page.close();
   });
 });
