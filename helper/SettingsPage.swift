@@ -101,6 +101,7 @@ struct SettingsView: View {
       model.refreshSettings()
       model.refreshAccounts()
       model.refreshPersonal()  // About you, the permission table and Routines
+      model.refreshRemembered()  // Privacy and permissions: the saved Always allow and Always block choices
     }
   }
 
@@ -481,6 +482,7 @@ private struct PrivacySettingsPane: View {
   var body: some View {
     Form {
       PermissionsSection(model: model)
+      RememberedSection(model: model)
       Section {
         Toggle(Self.label, isOn: Binding(get: { model.recordingOn }, set: { change($0) }))
           .tint(t.accent).disabled(model.connection != .online)
@@ -495,6 +497,7 @@ private struct PrivacySettingsPane: View {
       RulesSourceSection(model: model)
     }
     .settingsForm()
+    .onChange(of: model.connection) { if $0 == .online { model.refreshRemembered() } }
     .alert("Delete the saved recordings too?", isPresented: $askDelete) {
       Button("Delete", role: .destructive) { delete() }
       Button("Keep", role: .cancel) { done = "Kept. They are deleted after 30 days." }
@@ -685,6 +688,58 @@ private struct PermissionsSection: View {
     }
     // Always shown, even with no permissions data: it is a promise, not part of the table.
     Section { Note("Stephen never saves memory, sets timers or starts jobs on its own: it proposes, you keep.") }
+  }
+}
+
+/**
+ * The saved "Always allow" and "Always block" choices (#547 PR 4b, [DEV REVIEW]). One row per choice: the site, the
+ * step in plain words and the date, and a control with Ask, Allow and Block. A pick sends one permissions.set and
+ * the list is redrawn from the answer, so a refused pick springs back and one fixed line says why. "Remove all"
+ * asks first. A row is added only by the "Always allow" click on a question, never here.
+ */
+private struct RememberedSection: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  @State private var askRemoveAll = false
+
+  var body: some View {
+    let all = model.remembered ?? []
+    let list = rememberedShown(all)
+    Section {
+      if model.connection != .online {
+        Note(REMEMBERED_OFFLINE)
+      } else if model.remembered == nil {
+        Note(model.rememberedNotice ?? REMEMBERED_READING)
+      } else {
+        if all.isEmpty { Note(REMEMBERED_EMPTY) }
+        ForEach(list.rows) { row in
+          FormRow(row.host, detail: row.detail) {
+            Picker(row.label, selection: Binding(get: { row.choice }, set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) })) {
+              Text(verbatim: "Ask").tag("ask")
+              Text(verbatim: "Allow").tag("allow")
+              Text(verbatim: "Block").tag("block")
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 200).disabled(model.rememberedBusy)
+          }
+        }
+        if list.hidden > 0 { Note(rememberedHiddenLine(list.hidden)) }
+        if let n = model.rememberedNotice { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.bad) }
+        if !all.isEmpty {
+          QuietButton("Remove all") { askRemoveAll = true }
+            .disabled(model.rememberedBusy)
+            .alert("Remove all saved choices?", isPresented: $askRemoveAll) {
+              Button("Remove all", role: .destructive) { model.removeAllRemembered() }
+              Button("Cancel", role: .cancel) {}
+            } message: {
+              Text(verbatim: rememberedRemoveAllLine(all.count))
+            }
+        }
+      }
+    } header: {
+      header("Things Stephen always allows or blocks").accessibilityAddTraits(.isHeader)
+    } footer: {
+      Note(REMEMBERED_FOOTER)
+    }
   }
 }
 

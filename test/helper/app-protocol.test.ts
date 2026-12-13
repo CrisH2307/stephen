@@ -443,6 +443,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   it('#547 PR 4b: the saved list in Settings; one file sends the list requests, and Remove all asks first', () => {
     const list = read('RememberedList.swift');
+    const settings = read('SettingsPage.swift');
     const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
     expect(swift.length).toBeGreaterThan(10);
     // One file sends permissions.list and permissions.set (the encoders themselves are in AppProtocol.swift).
@@ -476,6 +477,28 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // A row is drawn only with the same plain words as the button, a site name that can be shown, and allow or block.
     const shown = list.match(/func rememberedShown\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(shown).toContain('guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.choice == "allow" || r.choice == "block" else {');
+    // The section sits under the permission table and is read again when Settings opens or Stephen comes online.
+    const pane = settings.match(/private struct PrivacySettingsPane: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(pane.indexOf('PermissionsSection(model: model)')).toBeGreaterThan(-1);
+    expect(pane.indexOf('PermissionsSection(model: model)')).toBeLessThan(pane.indexOf('RememberedSection(model: model)'));
+    expect(pane).toContain('.onChange(of: model.connection) { if $0 == .online { model.refreshRemembered() } }');
+    expect(settings).toContain('model.refreshRemembered()  // Privacy and permissions: the saved Always allow and Always block choices');
+    // Rows come from rememberedShown; the control offers Ask, Allow, Block and sends the pick for its own row.
+    const section = settings.match(/private struct RememberedSection: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(section).toContain('let list = rememberedShown(all)');
+    expect(section).toContain('ForEach(list.rows) { row in');
+    expect(section).toContain('set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) }');
+    expect([...section.matchAll(/\.tag\("([a-z]+)"\)/g)].map((m) => m[1])).toEqual(['ask', 'allow', 'block']);
+    expect(section.match(/\bText\((?!verbatim:)/g)).toBeNull();
+    // Remove all: the button only opens the question. Only the question's own button removes, and no key is bound.
+    expect(section).toContain('QuietButton("Remove all") { askRemoveAll = true }');
+    expect(section).toContain('Button("Remove all", role: .destructive) { model.removeAllRemembered() }');
+    expect(section).toContain('Button("Cancel", role: .cancel) {}');
+    expect(section.match(/removeAllRemembered\(\)/g)).toHaveLength(1);
+    expect(section).not.toMatch(/keyboardShortcut|defaultAction|onSubmit/);
+    expect(swift.filter((f) => /\b(setRemembered|removeAllRemembered)\(/.test(read(f))).sort()).toEqual(['RememberedList.swift', 'SettingsPage.swift']);
+    expect(settings.match(/\bsetRemembered\(/g)).toHaveLength(1);
+    expect(settings.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
   });
 
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
