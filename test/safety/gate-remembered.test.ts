@@ -68,6 +68,8 @@ interface SetupOptions {
   path?: false;
   /** Local addresses the owner said in the running command (#713). */
   said?: string[];
+  /** Stephen's own test pages (#713). */
+  selfPages?: string[];
 }
 
 function setup(o: SetupOptions = {}) {
@@ -83,6 +85,7 @@ function setup(o: SetupOptions = {}) {
     ...(o.path === false ? {} : { permissionsPath: path }),
     ...(o.trust ? { trust: o.trust } : {}),
     ...(o.said ? { ownerAddresses: () => o.said } : {}),
+    ...(o.selfPages ? { selfPages: o.selfPages } : {}),
   });
   return { gate, audit, confirmer, path };
 }
@@ -475,6 +478,16 @@ describe('a local address and a saved choice (#547, #713)', () => {
   it('also once the owner said that address: a local page counts as private, so it still asks and offers nothing', async () => {
     const t = setup({ rows: [row('allow', LOCAL)], said: [LOCAL] });
     const r = await t.gate.check(enterThere());
+    expect(r.decision.rules).toEqual(['high-risk-key']);
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it("on one of Stephen's own test pages too: a local address never uses a saved Allow and offers nothing", async () => {
+    const SELF = '127.0.0.1';
+    const t = setup({ rows: [row('allow', SELF)], selfPages: [SELF] });
+    const r = await t.gate.check(enterInEditor({ pageUrl: `https://${SELF}/chat` }));
     expect(r.decision.rules).toEqual(['high-risk-key']);
     expect(t.confirmer.prompts).toHaveLength(1);
     expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
