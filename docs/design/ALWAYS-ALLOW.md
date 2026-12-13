@@ -172,8 +172,10 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
   It uses no fact from the gate's request at write time, because the gate may lie: each pair must pass
   `canRememberHost(host, rule, lists)` in `src/safety/remembered.ts` (host and rule only). That floor allows only
   `high-risk-key`, an exact host, and no host on the mail, private app or sensitive lists, except the four AI chat
-  hosts. Those are refused too when any sensitive entry matches the host, built-in or the user's `sensitiveDomains`,
-  as a host, a parent domain or a path entry. The lists are read from `config.json` on every save, so a new
+  hosts. It refuses every host on this Mac or the local network (#713), which the gate never uses a saved Allow on,
+  also on one of Stephen's own test pages. The AI chat hosts are refused too when any sensitive entry matches the
+  host, built-in or the user's `sensitiveDomains`, as a host, a parent domain or a path entry. The lists are read
+  from `config.json` on every save, so a new
   `sensitiveDomains` entry counts at once. If any pair fails, nothing is written. The row is on disk before the gate
   hears `approved`. The window gets `{type: "ok", saved: true}`, or `saved: false` with a plain reason; the gate's
   answer does not change.
@@ -197,8 +199,9 @@ Writing the file is all or nothing:
 Residual risk:
 
 - A lying gate (any local process that speaks app.sock) can put another host in `rememberable` than the page it
-  shows. The owner's Always allow click then saves a row for that host. Limits: the floor refuses private hosts
-  other than the four AI chat hosts, and at every use `canRemember` still needs the live page on that exact host.
+  shows. The owner's Always allow click then saves a row for that host. Limits: the floor refuses local hosts
+  and private hosts other than the four AI chat hosts, and at every use `canRemember` still needs the live page on
+  that exact host.
   PR 4 shows the host from `rememberable` on the button, so the owner sees which host is saved. A local process can
   already write files in `~/.stephen`, so this is the same trust line as `config.json`.
 - Any local process that says hello with `confirms` and never asks counts as the window, so it can call
