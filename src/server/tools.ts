@@ -172,6 +172,12 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
   // ═════════════════════════════ session ═════════════════════════════
 
   const zenAttachOnly = isZenAttachOnly(cfg);
+  /** Connecting can start a browser: every tool that connects passes the same gate check, which writes the audit line (#720). */
+  const checkConnect = async (lockEntry: Omit<AuditEntry, 'ts' | 'outcome' | 'error'> & { browser: BrowserName }, intent: string) => {
+    const g = await gate().check({ kind: 'connect', tool: lockEntry.tool, browser: lockEntry.browser, tab: 'new', pageUrl: 'about:blank', intent });
+    if (!g.allowed) throw hub.denied(g, 'about:blank');
+    if (g.confirmation === 'approved') await hub.refuseLocked({ ...lockEntry, confirmation: g.confirmation });
+  };
 
   tool(
     'browser_status',
@@ -242,9 +248,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         await hub.audit({ tool: 'browser_connect', browser, args: { mode: mode ?? null }, outcome: 'denied', error: 'real profile not configured', ...(intent ? { intent } : {}) });
         throw new HubError('DENIED', d.message);
       }
-      const g = await gate().check({ kind: 'connect', tool: 'browser_connect', browser, tab: 'new', pageUrl: 'about:blank', intent: intent ?? '' });
-      if (!g.allowed) throw hub.denied(g, 'about:blank');
-      if (g.confirmation === 'approved') await hub.refuseLocked({ ...lockEntry, confirmation: g.confirmation });
+      await checkConnect(lockEntry, intent ?? '');
       let confirmation: AuditEntry['confirmation'] = 'not-needed';
       if (d.verdict === 'confirm') {
         const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent));
