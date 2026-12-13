@@ -344,8 +344,9 @@ describe('job Edit request has one entry point: the window', () => {
 
 /**
  * #547 (Always allow, [DEV REVIEW]): the remembered choices change only by a click in the window. A page, the voice
- * routes, the phone, a job or the model has no path to the writer. Node side by source; the helper side is in
- * test/helper/app-protocol.test.ts.
+ * routes, the phone, a job or the model has no path to the writer. The gate reads the list and never writes it. It
+ * may use the write-time floor in one way only: through `offerablePairs` in src/safety/remembered.ts, which decides
+ * what a question may offer to remember. Node side by source; the helper side is in test/helper/app-protocol.test.ts.
  */
 describe('Always allow choices change only by a window click', () => {
   const src = (f: string) => readFileSync(join(REPO_ROOT, f), 'utf8');
@@ -353,7 +354,7 @@ describe('Always allow choices change only by a window click', () => {
   const users = (re: RegExp) => files.filter((f) => re.test(src(f))).sort();
   const reach = (f: string, p: string) => (p.endsWith('/') ? f.startsWith(p) : f === p);
 
-  it('the writer, its reader and the write-time floor are used only by app.sock', () => {
+  it('the writer and its reader are used only by app.sock, and no file but app.sock names the write-time floor', () => {
     expect(users(/\b(writePermissions|readPermissionsForWrite|canRememberHost)\(|import \{[^}]*\b(writePermissions|readPermissionsForWrite|canRememberHost)\b/)).toEqual(['src/app/server.ts', 'src/safety/remembered.ts']);
     expect(users(/['"]permissions\.(list|set)['"]/)).toEqual(['src/app/protocol.ts', 'src/app/server.ts']);
     // writePrivateJsonFileSync on the permissions file happens only inside writePermissions.
@@ -376,5 +377,17 @@ describe('Always allow choices change only by a window click', () => {
     }
     // The gate's own app.sock client asks and never answers.
     expect(src('src/safety/app-confirm.ts')).not.toMatch(/always|permissions\./);
+  });
+
+  it('the gate takes three names from remembered.ts: two that read and the one that says what may be offered', () => {
+    const imports = [...src('src/safety/gate.ts').matchAll(/import (?:type )?\{([^}]*)\} from '\.\/remembered\.js';/g)];
+    expect(imports).toHaveLength(1);
+    const names = imports[0]![1]!.split(',').map((n) => n.trim()).filter(Boolean).sort();
+    expect(names).toEqual(['offerablePairs', 'readPermissions', 'rememberedVerdict']);
+    // The floor reaches the gate through offerablePairs only, and offerablePairs writes nothing.
+    const remembered = src('src/safety/remembered.ts');
+    const offer = remembered.slice(remembered.indexOf('export function offerablePairs('), remembered.indexOf('export function rememberedVerdict('));
+    expect(offer).toMatch(/canRememberHost\(host, rule, lists\)/);
+    expect(offer).not.toMatch(/writePermissions|readPermissionsForWrite|writePrivateJsonFileSync/);
   });
 });
