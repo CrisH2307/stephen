@@ -1,0 +1,152 @@
+/**
+ * #732: a screenshot never shows what the text tools hide. Requirements (Cris, 2026-12-13):
+ *  1. a payment frame is hidden whole while the picture is taken, not only its filled fields;
+ *  2. if any part cannot be hidden, in the page or in any frame, the screenshot is refused;
+ *  3. both hold for the viewport, the full page and one element.
+ * Payment frames come from pay.localhost (loopback in Chrome), added to the payment list for this file only.
+ */
+import type { Page } from 'puppeteer-core';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { isHubError } from '../../src/errors.js';
+import { pageEngine as pe, screenshotNote } from '../../src/page/index.js';
+import { isPaymentFrame } from '../../src/safety/classify.js';
+import { PROTOCOLS } from '../helpers/chromium.js';
+import { closeEnv, refIn, setupEnv, type Env } from './helpers.js';
+
+const fault = vi.hoisted(() => ({ veilFailsInChildFrames: false }));
+
+vi.mock('../../src/lib/secret-fields.js', async (orig) => {
+  const m = await orig<typeof import('../../src/lib/secret-fields.js')>();
+  return { ...m, PAYMENT_FRAME_DOMAINS: [...m.PAYMENT_FRAME_DOMAINS, 'pay.localhost'] };
+});
+
+vi.mock('../../src/page/frames.js', async (orig) => {
+  const m = await orig<typeof import('../../src/page/frames.js')>();
+  const rt = ((frame, method, arg) =>
+    fault.veilFailsInChildFrames && method === 'veil' && arg === true && frame.parentFrame()
+      ? Promise.reject(new Error('veil failed in a child frame'))
+      : m.rt(frame, method, arg)) as typeof m.rt;
+  return { ...m, rt };
+});
+
+type Kind = 'viewport' | 'page' | 'element';
+const KINDS: Kind[] = ['viewport', 'page', 'element'];
+
+async function err(p: Promise<unknown>): Promise<{ code: string; message: string }> {
+  try {
+    await p;
+  } catch (e) {
+    return isHubError(e) ? { code: e.code, message: e.message } : { code: 'non-hub', message: String(e) };
+  }
+  return { code: 'no error', message: '' };
+}
+
+async function shoot(page: Page, kind: Kind): Promise<Uint8Array> {
+  if (kind === 'element') {
+    const text = (await pe.snapshot(page, 'z1', { filter: 'all', maxChars: 20000 })).text;
+    return pe.screenshot(page, { ref: refIn(text, /region "Checkout box"/), scale: 1 });
+  }
+  return pe.screenshot(page, { ...(kind === 'page' ? { fullPage: true } : {}), scale: 1 });
+}
+
+/** The same picture with the frame hidden by the test itself: what a fully hidden frame must look like. */
+async function shootFrameHiddenByHand(page: Page, kind: Kind): Promise<Uint8Array> {
+  await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.setProperty('visibility', 'hidden'));
+  try {
+    return await shoot(page, kind);
+  } finally {
+    await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.removeProperty('visibility'));
+  }
+}
+
+const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
+
+const frameStyle = (page: Page): Promise<string> =>
+  page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.getPropertyValue('visibility'));
+
+describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protocol) => {
+  let env: Env;
+  let payOrigin: string;
+  beforeAll(async () => {
+    env = await setupEnv(protocol);
+    payOrigin = env.fx.a.replace('127.0.0.1', 'pay.localhost');
+  });
+  afterAll(async () => {
+    await closeEnv(env);
+  });
+
+  /** shot-host.html with its iframe pointed at src; waits until the frame at want has run its script. */
+  async function hostWithFrame(src: string, want: string): Promise<Page> {
+    const page = await env.open('shot-host.html');
+    await page.evaluate((s) => {
+      (document.getElementById('pay') as HTMLIFrameElement).src = s;
+    }, src);
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const f = page.frames().find((x) => x.url().startsWith(want));
+      const ready = f ? await f.evaluate(() => (window as unknown as { ready?: boolean }).ready === true).catch(() => false) : false;
+      if (ready) return page;
+      if (Date.now() > deadline) throw new Error(`frame ${want} did not load`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  it('the test payment site counts as a payment frame', () => {
+    expect(isPaymentFrame(`${payOrigin}/shot-pay-frame.html`)).toBe(true);
+    expect(isPaymentFrame(`${env.fx.b}/shot-plain-frame.html`)).toBe(false);
+  });
+
+  it.each(KINDS)('hides the whole payment frame when its address is the payment site (%s)', async (kind) => {
+    const pay = `${payOrigin}/shot-pay-frame.html`;
+    const page = await hostWithFrame(pay, pay);
+    const shot = await shoot(page, kind);
+    expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(true);
+    expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
+    expect(await frameStyle(page)).toBe('');
+    await page.close();
+  }, 30_000);
+
+  it.each(KINDS)('hides the whole payment frame after it moved to the payment site from another address (%s)', async (kind) => {
+    const pay = `${payOrigin}/shot-pay-frame.html`;
+    const page = await hostWithFrame(`${env.fx.a}/shot-redirect.html?to=${encodeURIComponent(pay)}`, pay);
+    // The iframe's own src still names the first address, so only the frame's real address shows it is a payment frame.
+    const src = await page.evaluate(() => (document.getElementById('pay') as HTMLIFrameElement).src);
+    expect(isPaymentFrame(src)).toBe(false);
+    const shot = await shoot(page, kind);
+    expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(true);
+    expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
+    expect(await frameStyle(page)).toBe('');
+    await page.close();
+  }, 30_000);
+
+  it.each(KINDS)('still shows a normal frame with nothing secret in it (%s)', async (kind) => {
+    const plain = `${env.fx.b}/shot-plain-frame.html`;
+    const page = await hostWithFrame(plain, plain);
+    const shot = await shoot(page, kind);
+    expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(false);
+    expect(screenshotNote(shot)).toBeNull();
+    await page.close();
+  }, 30_000);
+
+  it.each(KINDS)('refuses the screenshot when a frame cannot be hidden, and puts the page back (%s)', async (kind) => {
+    const plain = `${env.fx.b}/shot-plain-frame.html`;
+    const page = await hostWithFrame(plain, plain);
+    await page.evaluate(() => {
+      const promo = document.getElementById('promo') as HTMLInputElement;
+      promo.setAttribute('autocomplete', 'cc-number');
+      promo.value = '4242424242424242';
+    });
+    fault.veilFailsInChildFrames = true;
+    let e: { code: string; message: string };
+    try {
+      e = await err(shoot(page, kind));
+    } finally {
+      fault.veilFailsInChildFrames = false;
+    }
+    expect(e.code).not.toBe('no error');
+    expect(e.code).not.toBe('non-hub');
+    expect(e.message).toMatch(/hid/i);
+    expect(await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
+    await page.close();
+  }, 30_000);
+});
