@@ -1148,19 +1148,38 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
       let scale = want;
       let note: string | null = null;
       let png: Uint8Array;
-      if (clip) {
-        const plan = planCapture(clip.width, clip.height, dpr, want);
-        scale = plan.scale;
-        if (plan.clipped) {
-          note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
+      // Secret fields and payment frames are hidden while the picture is taken, as snapshot and read_text hide them.
+      const veiled: Frame[] = [];
+      let hidden = 0;
+      try {
+        for (const f of page.frames()) {
+          try {
+            hidden += await rt(f, 'veil', true);
+            veiled.push(f);
+          } catch (e) {
+            if (f === page.mainFrame()) throw e;
+          }
         }
-        png = await page.screenshot({
-          type: 'png',
-          clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
-          captureBeyondViewport: true,
-        });
-      } else {
-        png = await page.screenshot({ type: 'png' });
+        if (clip) {
+          const plan = planCapture(clip.width, clip.height, dpr, want);
+          scale = plan.scale;
+          if (plan.clipped) {
+            note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
+          }
+          png = await page.screenshot({
+            type: 'png',
+            clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
+            captureBeyondViewport: true,
+          });
+        } else {
+          png = await page.screenshot({ type: 'png' });
+        }
+      } finally {
+        for (const f of veiled) await rt(f, 'veil', false).catch(() => undefined);
+      }
+      if (hidden) {
+        const hiddenNote = `${hidden} filled secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
+        note = note ? `${note} ${hiddenNote}` : hiddenNote;
       }
       const { width, height } = pngSize(png);
       if (width * height > MAX_CAPTURE_PIXELS * 1.5) {
