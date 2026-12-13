@@ -462,6 +462,43 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
   });
 
+  it('#547: around the Always allow button; the card adds no key, the off switch has no way round, and page text is not shown under it', () => {
+    const confirm = read('AppConfirm.swift');
+    const controls = read('Components/Controls.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    // The card that holds the buttons only passes the click on: no button, key or hook of its own.
+    const card = read('Components/ChatThread.swift').match(/struct ConfirmMessage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(card.match(/\balways\b/g)).toHaveLength(3);
+    expect(card).toContain('  let always: () -> Void\n');
+    expect(card).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
+    expect(card.match(/\banswer\b/g)).toHaveLength(3);
+    expect(card.match(/\b\w*Button\(/g)).toBeNull();
+    expect(card).not.toMatch(/\.on[A-Z]\w*\(|Gesture|keyboardShortcut|defaultAction|onKeyPress|onSubmit|\.task\(/);
+    // The two button kinds on the card take no key themselves.
+    for (const kind of ['PrimaryButton', 'QuietButton']) {
+      const view = controls.match(new RegExp(`struct ${kind}: View \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
+      expect(view, kind).toContain('Button(action: action) {');
+      expect(view, kind).not.toMatch(/keyboardShortcut|defaultAction|onKeyPress|onSubmit|\.on[A-Z]\w*\(/);
+    }
+    // Nothing on the button row turns the off switch or the delay back on for one button.
+    const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(buttons).not.toMatch(/\.environment\(|isEnabled|allowsHitTesting/);
+    // What the card writes under the button: the fixed lead line, then the lines built from the pairs. Never the title or the body.
+    expect([...buttons.matchAll(/\bText\(verbatim: (.*?)\)\.font\(/g)].map((m) => m[1])).toEqual(['"1 of \\(waiting)"', 'REMEMBER_LEAD', 'item.element']);
+    expect(buttons.match(/\bText\(/g)).toHaveLength(3);
+    expect(buttons).toContain('ForEach(Array(offer.lines.enumerated()), id: \\.offset) { item in');
+    expect([...new Set(buttons.match(/\bquestion\.\w+/g))].sort()).toEqual(['question.id', 'question.rememberable']);
+    expect(confirm).toContain('\nlet REMEMBER_LEAD = "Always allow means Stephen does this without asking next time:"\n');
+    // Plain Allow and Deny cannot say always: one encoder sets it, and AppConfirm.swift builds no request by hand.
+    expect(swift.filter((f) => /\balways: true\b/.test(read(f)))).toEqual(['AppProtocol.swift']);
+    expect(read('AppProtocol.swift').match(/\balways: true\b/g)).toHaveLength(1);
+    expect(confirm).not.toMatch(/AppRequest\(|\balways:/);
+    expect(confirm.match(/AppRequest\.\w+\(/g)).toEqual(['AppRequest.confirmAnswer(', 'AppRequest.confirmAlwaysAllow(']);
+    // A second push with the id of a waiting question does not replace it (its pairs stay as first sent).
+    expect(client).toMatch(/case "confirm":\n\s+if let id = msg\.confirmId, !confirms\.contains\(where: \{ \$0\.id == id \}\) \{\n\s+confirms\.append\(PendingConfirm\(/);
+    expect(client.match(/confirms\.append\(/g)).toHaveLength(1);
+  });
+
   it('#547 PR 4b: the saved list in Settings; one file sends the list requests, and Remove all asks first', () => {
     const list = read('RememberedList.swift');
     const settings = read('SettingsPage.swift');
