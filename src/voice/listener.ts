@@ -628,7 +628,7 @@ export class Listener {
     this.d.vad.reset();
     this.state = 'recording';
     this.d.chimes.play('wake');
-    this.d.assistant.prewarm('trusted'); // a no-op while the runner is still busy (right after the cancel above)
+    this.d.assistant.prewarm('trusted'); // after the cancel above, the runner starts it once the old process is gone
     this.menu('recording');
     this.d.status('Recording… (release F5 to send)');
   }

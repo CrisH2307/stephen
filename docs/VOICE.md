@@ -90,7 +90,8 @@ Listening for "hey stephen"…
   kept in `<home>/voice/conversation.json` (0600), so `stephen listen --text` follow-ups work across runs too.
 - **Warm Claude (phase 3, `voice.warm`, on by default).** The live listener keeps ONE long-lived
   `claude -p --input-format stream-json` (and with it one `stephen serve`) per conversation, started the moment the
-  wake word fires or F5 goes down, so Claude Code's start-up runs while you are still talking. Follow-ups go to the
+  wake word fires or F5 goes down, so Claude Code's start-up runs while you are still talking. When F5 or the wake
+  word interrupts a running command, the new process starts as soon as the old one is gone. Follow-ups go to the
   same process; there is no `--resume` and no start-up at all. It has exactly the lock-down flags of the one-shot run.
   The conversation ends (the process group is killed, then the state file and session id are deleted) on the same
   triggers as above, plus: a memory change, any error, an unused pre-warm after 60 s, 25 commands or 30 minutes in
