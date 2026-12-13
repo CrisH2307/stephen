@@ -2,7 +2,9 @@
 
 Status: revision 3. The owner answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
 (#700) are merged. Revision 3 adds the AI chat host list and settles two points before PR 3. PR 3 wires the gate:
-from then on a saved row changes what Stephen does. Until PR 4 adds the button, nothing in the app writes a row.
+from then on a saved row changes what Stephen does. PR 4a adds the button in the Ask box: a click on it is the
+first thing in the app that writes a row. The Settings page that lists and removes rows is PR 4b. Until it is
+merged, a row can be removed only by deleting it from `~/.stephen/permissions.json` (or deleting the file).
 
 ## For Cris
 
@@ -238,6 +240,28 @@ be the owner's own window, so it never remembers.
 - The text the model gets back for a block is the existing "declined" text, word for word, so the model cannot tell a
   block from a click and has nothing new to probe.
 
+### The button (PR 4a)
+
+The helper builds everything the owner reads from the structured pairs (`rememberOffer` in
+`helper/AppConfirm.swift`). Nothing comes from the question's title or body, and nothing from text on the wire.
+
+- The pairs decode all or nothing. One pair with a missing or non-text field drops the whole list, so no button shows.
+- The button shows only when every pair can be put in plain words: 1 to 3 pairs, each rule in the helper's fixed
+  table (`high-risk-key` reads "Press Enter to send"), each site name made of lowercase letters, digits, dots and
+  hyphens only. Anything else gets the plain card with two buttons. A test keeps the table in step with
+  `REMEMBERABLE_RULES`.
+- The button reads "Always allow on gemini.google.com". With more than one site, or a site name longer than 24
+  characters, it reads "Always allow". Under it, one line per pair: "Press Enter to send, on gemini.google.com".
+- It sits on its own row under Deny and Allow, because the Ask box is 360 points wide. It is a quiet button, a
+  click only: no Return, no Esc, no shortcut. The same 0.75 second delay and the same off switch (the command
+  palette) cover all three buttons. Deny stays first.
+- A click sends `confirm.answer` with `approve: true, always: true`, and only for a question that is still waiting
+  and has an offer. The step is allowed whether or not the row is saved; the listener decides that.
+- One fixed line follows in the chat. Saved: "Saved. Stephen will not ask before this again." Not saved: "Allowed
+  this time. Stephen could not remember it: the saved list is full." (one line per reason the listener can give, and
+  a general line for anything else, such as a listener that does not answer with `saved`). The listener's reason
+  text only picks the line. It is never shown.
+
 ### Settings page
 
 Permissions page: one row per remembered choice: host, plain rule name, a three-way control (Ask, Allow, Block), a
@@ -281,7 +305,8 @@ full." The button stays (owner decision, 2026-12-11).
   audit args, and the session's `privateReads` passed to the matcher. The real Mac run that records the chat box's
   name and id on each list host is done together with PR 4's click check (owner decision, 2026-12-11).
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
-  on Cris's click check.
+  on Cris's click check. Split in two (owner decision, 2026-12-11): PR 4a is the button, PR 4b is the page. The
+  Swift is written without a local compiler; the macOS CI job builds it and runs its checks.
 
 Model rule for every brief: Fable for leads, plans, design and reviews; Opus for safety and helper code; Sonnet for
 normal code; Haiku and free models for read-only checks and drafts. The cheaper the model, the more precise the spec;

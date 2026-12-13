@@ -394,6 +394,13 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: the thread clears. Conversations still lists the old chat.
 - [ ] `[hands]` **12.5 Approval in the thread.** Do: ask Stephen to send an email.
   See: the question is a message in the thread. Allow and Deny are dimmed for about a second. Esc denies.
+- [ ] `[hands]` **12.5a Always allow (#547).** Do: type "Open gemini.google.com, type hello in the chat box and press
+  Enter". When the card comes, read it, then click Always allow on gemini.google.com. Then give the same command again.
+  See: the card has Deny and Allow, and under them the button "Always allow on gemini.google.com" with the line
+  "Press Enter to send, on gemini.google.com". All of it fits in the box, and all three buttons are dimmed for about
+  a second. Return and Esc do not press the new button (Esc denies). After the click, the prompt is sent and the
+  chat says "Saved. Stephen will not ask before this again." The second time, Stephen sends without a card.
+  VoiceOver reads the button with the site name. Afterwards delete `~/.stephen/permissions.json` to undo it.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.
