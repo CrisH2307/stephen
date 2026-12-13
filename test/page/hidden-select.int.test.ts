@@ -90,4 +90,36 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     expect(options.filter((n) => n.st.includes('selected'))).toEqual([]);
     await page.close();
   });
+
+  it('the form summary of the Pay button hides the chosen options of hidden selects', async () => {
+    const page = await env.open('hidden-select.html');
+    const info = await pe.describe(page, refIn(await snap(page), /button "Pay"/));
+    const summary = info.formSummary ?? '';
+    expect(summary).toContain('Month: [redacted]');
+    expect(summary).toContain('Card valid until: [redacted]');
+    expect(summary).toContain('Card types: [redacted]');
+    expect(summary).toContain('Country: Canada');
+    expect(summary).toContain('Languages: English, French');
+    expect(summary).not.toMatch(/07|2029|Visa|Amex/);
+    await page.close();
+  });
+
+  it('describing a hidden select itself gives no option text', async () => {
+    const page = await env.open('hidden-select.html');
+    const info = await pe.describe(page, refIn(await snap(page), /"Card types"/));
+    expect(info.tag).toBe('select');
+    expect(info.text).toBeNull();
+    expect(JSON.stringify(info)).not.toMatch(/Visa|Amex/);
+    await page.close();
+  });
+
+  it('read_text gives no option text, for the page or for a hidden select read alone', async () => {
+    const page = await env.open('hidden-select.html');
+    const whole = (await pe.readText(page, { maxChars: 20000 })).text;
+    expect(whole).toContain('Checkout');
+    expect(whole).not.toMatch(/07|2029|Visa|Amex/);
+    const alone = (await pe.readText(page, { maxChars: 20000, scope: refIn(await snap(page), /"Card types"/) })).text;
+    expect(alone).not.toMatch(/Visa|Amex|Mastercard/);
+    await page.close();
+  });
 });
