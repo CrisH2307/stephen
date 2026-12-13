@@ -286,7 +286,9 @@ which is not scheduled.
   first refusal says "Your Mac is locked, so Stephen did nothing. Unlock it first." Every later refusal of the
   command says "I stopped because your Mac was locked."
   An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
-  id (a plain MCP client, voice `--text`, or history off, #697) there is no latch, only the lock check.
+  id (voice `--text`, or history off) the latch keys on the serve's `--instance`, one per Claude process (#697): the
+  rest of that process stays stopped, which in a long-lived conversation is the rest of that conversation. A plain
+  MCP client has neither, so it gets the lock check on every action but no latch.
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision
