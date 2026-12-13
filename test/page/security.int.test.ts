@@ -383,6 +383,41 @@ describe.each(PROTOCOLS)('review #1 page-engine regressions over %s', (protocol)
     await page.close();
   }, 60_000);
 
+  it('#732 screenshots hide filled secret fields while the picture is taken, then put them back', async () => {
+    const page = await env.open('typing.html');
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.style.cssText = 'position:absolute;left:0;top:0;width:100%;background:#fff;padding:20px';
+      const field = (label: string, value: string, extra = ''): void => {
+        const i = document.createElement('input');
+        i.setAttribute('aria-label', label);
+        if (label === 'Card number') i.setAttribute('autocomplete', 'cc-number');
+        i.value = value;
+        i.style.cssText = `display:block;font:40px monospace;border:0;outline:0;background:transparent;color:#000;padding:0;margin:0 0 20px;width:400px;height:60px;${extra}`;
+        box.append(i);
+      };
+      field('Card number', '4242424242424242', 'visibility:visible');
+      field('Blank one', '');
+      field('City', 'Toronto');
+      field('Blank two', '');
+      document.body.append(box);
+    });
+    const s = await snap(page);
+    const shot = async (re: RegExp) => Buffer.from(await pe.screenshot(page, { ref: refIn(s, re), scale: 1 }));
+    const card = await shot(/textbox "Card number"/);
+    const blank = await shot(/textbox "Blank one"/);
+    const city = await shot(/textbox "City"/);
+    expect(card.equals(blank)).toBe(true);
+    expect(city.equals(await shot(/textbox "Blank two"/))).toBe(false);
+    expect(screenshotNote(card)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
+    expect(screenshotNote(city)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
+    const styles = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('input[aria-label]')).map((i) => (i as HTMLElement).style.getPropertyValue('visibility')),
+    );
+    expect(styles).toEqual(['visible', '', '', '']);
+    await page.close();
+  });
+
   it('#14 very wide pages are scaled down to ≤ 8000 px wide', async () => {
     const page = await env.open('wide.html');
     const d = pngDims(await pe.screenshot(page, { fullPage: true, scale: 1 }));
