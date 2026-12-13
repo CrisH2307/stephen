@@ -1,6 +1,7 @@
 /**
- * Issue 731, more cases: a select whose value is hidden must not show which option is chosen, in any
- * tool that reads the page. Every test runs over CDP (Chrome) and WebDriver BiDi (Zen's path).
+ * Issue 731, more cases: a select whose value is hidden must not show which option is chosen, in the
+ * snapshot, the form summary, describe or read_text. Every test runs over CDP (Chrome) and WebDriver
+ * BiDi (Zen's path).
  */
 import type { Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -64,7 +65,9 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     expect(month).toContain('value=[redacted]');
     expect(month).toContain('option "11"');
     expect(month).not.toContain('selected');
-    expect(block(after, 'Country')).toContain('option "United States" selected');
+    const country = block(after, 'Country');
+    expect(country).toContain('option "United States" selected');
+    expect((country.match(/ selected/g) ?? []).length).toBe(1);
     await page.close();
   });
 
@@ -114,16 +117,21 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     expect(summary).toContain('Card types: [redacted]');
     expect(summary).toContain('Country: Canada');
     expect(summary).toContain('Languages: English, French');
-    expect(summary).not.toMatch(/07|2029|Visa|Amex/);
+    expect(summary).not.toMatch(/\b07\b|\b2029\b|Visa|Amex/);
     await page.close();
   });
 
-  it('describing a hidden select itself gives no option text', async () => {
+  it('describing a select gives no option text, hidden or ordinary', async () => {
     const page = await env.open('hidden-select.html');
-    const info = await pe.describe(page, refIn(await snap(page), /"Card types"/));
-    expect(info.tag).toBe('select');
-    expect(info.text).toBeNull();
-    expect(JSON.stringify(info)).not.toMatch(/Visa|Amex/);
+    const s = await snap(page);
+    const hidden = await pe.describe(page, refIn(s, /"Card types"/));
+    expect(hidden.tag).toBe('select');
+    expect(hidden.text).toBeNull();
+    expect(JSON.stringify(hidden)).not.toMatch(/Visa|Amex/);
+    const ordinary = await pe.describe(page, refIn(s, /"Country"/));
+    expect(ordinary.tag).toBe('select');
+    expect(ordinary.text).toBeNull();
+    expect(JSON.stringify(ordinary)).not.toMatch(/Canada|United States/);
     await page.close();
   });
 
@@ -131,7 +139,7 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     const page = await env.open('hidden-select.html');
     const whole = (await pe.readText(page, { maxChars: 20000 })).text;
     expect(whole).toContain('Checkout');
-    expect(whole).not.toMatch(/07|2029|Visa|Amex/);
+    expect(whole).not.toMatch(/\b07\b|\b2029\b|Visa|Amex/);
     const alone = (await pe.readText(page, { maxChars: 20000, scope: refIn(await snap(page), /"Card types"/) })).text;
     expect(alone).not.toMatch(/Visa|Amex|Mastercard/);
     await page.close();
