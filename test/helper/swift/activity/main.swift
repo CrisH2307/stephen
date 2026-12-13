@@ -484,7 +484,7 @@ check(rememberOffer(alwaysQuestion.rememberable) == alwaysOffer, "the offer is b
 check(PendingConfirm(id: "c", title: "t", body: "b").rememberable.isEmpty, "a question has no pairs unless the push had them")
 
 // The line after the click: fixed text per reason, a general line for anything else, saved only for saved true.
-check(rememberResultLine(saved: true, reason: nil) == "Saved. Stephen will not ask before this again.", "saved line")
+check(rememberResultLine(saved: true, reason: nil) == "Saved. Stephen will not ask before this again. You can change this in Settings.", "saved line")
 check(rememberResultLine(saved: true, reason: "The saved list is full.") == REMEMBER_SAVED_LINE, "saved true wins over a stray reason")
 for (reason, line) in [
   ("This step cannot be remembered.", "Allowed this time. This step cannot be remembered."),
