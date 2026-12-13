@@ -1033,7 +1033,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'upload_file',
     'action',
     'Upload files',
-    'Attaches local files to a file input (the ref of an <input type=file> or the button that opens the picker). Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
+    'Attaches local files to a file input: the ref of the <input type=file> (shown with type=file in the snapshot), not the button that opens the picker. Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
     {
       target: refArg,
       paths: z.array(z.string().min(1)).min(1).max(20).describe('Absolute file paths (or ~/…).'),
