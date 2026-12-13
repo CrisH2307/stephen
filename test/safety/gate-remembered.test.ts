@@ -445,6 +445,10 @@ describe('a local address and a saved choice (#547, #713)', () => {
   const LOCAL = '192.168.1.1';
   const enterThere = () => enterInEditor({ pageUrl: `https://${LOCAL}/chat` });
 
+  it('the local address rule is not one a saved choice may cover', () => {
+    expect(REMEMBERABLE_RULES.has('local-address')).toBe(false);
+  });
+
   it('a saved Allow does not answer the local address question: it asks, and offers nothing to remember', async () => {
     const t = setup({ rows: [row('allow', LOCAL)] });
     const r = await t.gate.check(enterThere());
