@@ -36,6 +36,8 @@ export interface ServerDeps {
   toolLog?: string;
   /** `serve --command-file <file>`: the command id stamped as `cmd` on each tool-log record (a label only). */
   commandFile?: string;
+  /** `serve --instance <id>`: with no command id, the lock latch keys on it (#697). */
+  instance?: string;
   /**
    * `serve --instance` found its lock taken (Claude Code restarted serve, docs/REVIEW-7.md R7-1): every tool answers
    * RESTARTED_NOTICE and nothing runs; this is called after each refusal (serve exits non-zero).
