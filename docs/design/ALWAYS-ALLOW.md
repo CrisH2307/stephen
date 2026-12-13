@@ -277,7 +277,8 @@ full." The button stays (owner decision, 2026-12-11).
 As built (PR 4b, `helper/RememberedList.swift` and `RememberedSection` in `helper/SettingsPage.swift`):
 
 - The list is a section of Settings, Privacy and permissions, under the permission table. Its title is "Things
-  Stephen always allows or blocks". It is read (`permissions.list`) when Settings opens and when Stephen comes online.
+  Stephen always allows or blocks". It is read (`permissions.list`) when Settings opens and, while that pane is open,
+  when Stephen comes online.
 - One row per saved choice: the site, the step in plain words (the same table as the button) and the date, and one
   control with Ask, Allow and Block. There is no separate Remove button: Ask removes the row, because asking is the
   default.
@@ -285,14 +286,22 @@ As built (PR 4b, `helper/RememberedList.swift` and `RememberedSection` in `helpe
   pick springs back, and one fixed line says why. Allow from here goes through the same floor as the button
   (`canRememberHost`), so a row cannot be made Allow for a step or site the floor refuses.
 - A row is added only by the "Always allow" click on a question. Settings cannot add one.
-- A row the app cannot put in plain words (a rule it has no words for, a site name with other characters, a choice
-  that is not allow or block, a second row for the same site and rule) is not drawn. A line says how many there
+- A row the app cannot put in plain words (a rule it has no words for, a site name with other characters or longer
+  than 63, a choice that is not allow or block, a second row for the same site and rule) is not drawn. A line says how many there
   are. "Remove all" removes those too.
 - "Remove all" opens a question with Cancel and Remove all. Only that second click removes. It sends one
   `permissions.set` with `ask` per row, one after the other, and stops at the first refusal. It cannot mend a damaged
   file: the listener never overwrites one, so the line says the list cannot be read and Stephen asks every time.
-- Offline it says "Start Stephen to see this list." An empty list says "Nothing remembered yet. When Stephen asks
-  and you click Always allow, it shows up here."
+- An empty list says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The
+  section also has a line for offline, "Start Stephen to see this list.", but it is not reached today: while Stephen
+  is offline, Settings draws only the offline view and Appearance (`helper/MainWindow.swift`), so the section is not
+  drawn at all.
+- A site name longer than 63 characters is counted, not drawn. It is the same limit as the button, so no row is
+  drawn that the button could not have saved.
+- The row's control is a standard macOS segmented control. With the macOS Keyboard navigation setting on, a key may
+  change the row in focus, and that is sent like a click. That was not yet tried on a Mac (step 17.2b).
+- A double click on Ask may also remove the row below, because the list moves up under the pointer. That can only
+  remove a saved choice, so Stephen asks again. Not yet tried on a Mac (step 17.2b).
 - Every word is fixed in the helper. The listener's refusal text only picks a line (a test keeps the lines in step
   with `PERMISSION_MESSAGES`), and `helper/RememberedList.swift` is the only file that sends the two requests.
 
