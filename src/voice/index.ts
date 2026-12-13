@@ -656,7 +656,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   let ownerApps: string[] = [];
   let appsReadAt = -Infinity;
   const refreshApps = () => {
-    if (!latency || Date.now() - appsReadAt < 10 * 60_000) return;
+    if (Date.now() - appsReadAt < 10 * 60_000) return;
     appsReadAt = Date.now();
     void listApps(defaultDesktopDeps()).then((l) => (ownerApps = l.map((a) => a.name))).catch(() => undefined);
   };

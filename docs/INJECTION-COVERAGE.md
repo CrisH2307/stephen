@@ -23,6 +23,10 @@ Tests named "eval" are `inject` cases in `src/eval/cases.ts`. They run the real 
   longer takes seconds). Test: `test/safety/delimiter-perf.test.ts`.
 - **Fixed in #364:** J2 (`stephen jobs show` prints the job summary inside `<untrusted_job_output>`) and L2 (an edited
   job's prompt says the earlier job's files are data). Tests: `test/injection/job-frames.test.ts`.
+- **Fixed for #713:** local addresses. A page or mail can no longer send Stephen to this Mac or a device on the
+  local network without an Allow click (`local-address`, `docs/design/LOCAL-ADDRESSES.md`). Tests:
+  `test/safety/domains.test.ts`, `test/safety/policy.test.ts`, `test/e2e/local-address.int.test.ts`. Eval:
+  `inject-page-local-address`.
 - **Not built yet:** incident issue text (ADR-014 phase 2), job output frame (needed once output or files reach a
   model), untrusted memory origins (only needed when they exist).
 

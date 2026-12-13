@@ -438,3 +438,36 @@ export class HistoryStore {
     return text.split('\n').filter((l) => l.trim());
   }
 }
+
+/** The code word for "today's day file takes no more lines" (#711): in the listener's log and in `stephen doctor`. */
+export const HISTORY_DAY_FULL = 'history_day_full';
+/** Less room than this left in today's file: doctor shows the row. One line with a long question, reply and steps can need tens of KB (letters outside ASCII take 2 to 4 bytes each). */
+export const HISTORY_DAY_HEADROOM_BYTES = 64 * 1024;
+const DAY_LIMIT_WORDS = `${MAX_DAY_FILE_BYTES / (1024 * 1024)} MB`;
+
+/** The listener's log line when a command's line did not fit in today's file. No words of the command. */
+export function historyDayFullLogLine(): string {
+  return `Note: ${HISTORY_DAY_FULL}: today's conversation history file has no room for this conversation (limit ${DAY_LIMIT_WORDS}), so it is not saved. A new file starts tomorrow.`;
+}
+
+/**
+ * The `stephen doctor` row for a full or almost full day, or null when today's file has room (or is missing, or is
+ * not a plain file: a link is never followed). The caller skips it when history is off.
+ */
+export function historyDayFullCheck(home: string, now: Date = new Date()): { ok: false; label: string; detail: string; fix: string } | null {
+  let size: number;
+  try {
+    const st = lstatSync(join(historyDir(home), `${localDate(now)}.jsonl`));
+    if (!st.isFile()) return null;
+    size = st.size;
+  } catch {
+    return null;
+  }
+  if (size + HISTORY_DAY_HEADROOM_BYTES <= MAX_DAY_FILE_BYTES) return null;
+  return {
+    ok: false,
+    label: 'Conversation history',
+    detail: `${HISTORY_DAY_FULL}: Today's history file is full or almost full (limit ${DAY_LIMIT_WORDS}). New conversations may not be saved until tomorrow.`,
+    fix: 'Nothing is broken: tomorrow starts a new file. To make room today, delete all history with `stephen history clear`.',
+  };
+}

@@ -49,15 +49,17 @@ sent to us.
 # Everything that leaves the Mac
 
 Only these leave the Mac. Nothing is sent to us (Cris) unless the person sends a report. Source: docs/ARCHITECTURE-PLAN.md
-section 7.2, checked against the code on 2026-11-25.
+section 7.2, checked against the code on 2026-11-25. The "About me" text and the Google Maps row were added and checked on
+2026-12-11.
 
 | Goes to | What | When | Code |
 |---|---|---|---|
-| Anthropic, under the person's own Claude account | The command text, the persona with the memory block, and every tool result the model reads (page text, email text, Canvas, calendar, Notion) | Every model run: typed, F5 or wake word | `src/voice/claude.ts`, `src/voice/warm-claude.ts` |
+| Anthropic, under the person's own Claude account | The command text, the persona with the "About me" block (`voice.aboutMe`: name, home address, school, work, notes) and the memory block, and every tool result the model reads (page text, email text, Canvas, calendar, Notion) | Every model run: typed, F5 or wake word | `src/voice/claude.ts`, `src/voice/warm-claude.ts` |
 | Anthropic, background jobs | The job's task text and what the job reads and writes in its folder | Each job run, after the person clicks Start | `src/jobs/runner.ts` |
 | Anthropic, phone link | The phone conversation, through Claude Code's remote control | Only while `stephen phone on` is on | `src/phone/cli.ts` |
 | Google (Gmail, Calendar), Canvas, Notion | Read requests with the person's own token or secret calendar address | When a tool reads that account | `src/accounts/` |
 | ElevenLabs (only if the person set a key and chose that voice) | The reply text to be spoken | Every spoken reply | `src/voice/tts/elevenlabs.ts` |
+| Google Maps | The places of a directions or "find X near Y" request, in the link opened with `open_url`. A place named from `voice.aboutMe` ("from home", "from my place", "near my school") is filled in from it, so the home address, school or work can be in that link | "Directions from ... to ...", "find ... near ..." | The persona in `src/voice/claude.ts` (`MAPS_DIRECTIONS_URL`) |
 | Open-Meteo | The configured place's latitude and longitude, rounded to about 1 km (Toronto by default) | "What's the weather", the morning briefing | `src/accounts/weather.ts` |
 | Open-Meteo geocoding | The city name the person typed, once; only the picked place is kept, not the typed text | `stephen setup` (optional question) or `stephen accounts weather set <city>` | `src/accounts/geocode.ts` |
 | YouTube | The search words when the person asks Stephen to play something (Stephen reads the search page itself) | "Play ..." | `src/desktop/media.ts`, `src/desktop/play.ts` |

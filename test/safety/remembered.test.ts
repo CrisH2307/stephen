@@ -192,6 +192,21 @@ describe('canRemember (the never check)', () => {
   });
 });
 
+describe('a local page (#713)', () => {
+  it.each(['https://nas.local/chat', 'https://192.168.1.20/chat'])('no saved Allow applies on %s, said by the owner or not', (page) => {
+    const r = enterInEditor({ pageUrl: page }, { frameUrl: page });
+    const host = new URL(page).host;
+    const rows = [row('high-risk-key', 'allow', host), row('local-address', 'allow', host)];
+    expect(canRemember(r, 'high-risk-key', lists, [])).toBe(false);
+    expect(canRemember(r, 'local-address', lists, [])).toBe(false);
+    for (const said of [[], [host]]) {
+      const d = evaluate(r, state({ ownerAddresses: said }));
+      expect(d.verdict).toBe('confirm');
+      expect(rememberedVerdict(r, d, rows, lists, [])).toBe('ask');
+    }
+  });
+});
+
 describe('rememberedVerdict', () => {
   it('allows the Enter step when the host has an allow row', () => {
     const r = enterInEditor();

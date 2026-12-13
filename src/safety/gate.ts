@@ -19,6 +19,7 @@ import type {
 import { countsTowardRateLimit, isSecretField } from './classify.js';
 import { buildPrompt, describeAction, type PromptContext, redactValue } from './confirm.js';
 import { normalizeHost } from './domains.js';
+import { validSaidAddresses } from './said-address.js';
 import { describeSources, privateDataHost, taintScope, type PrivateDataSource } from './egress.js';
 import {
   compileLists,
@@ -111,6 +112,13 @@ export interface SafetyGateOptions {
   trust?: 'wake';
   /** Always allow (#547): `<home>/permissions.json`, read for every `confirm` decision. Absent = no saved rows. */
   permissionsPath?: string;
+  /**
+   * The local addresses the owner said in the command that is running (#713), asked on every check.
+   * Ignored under `trust: 'wake'`: anyone in the room can say an address after the wake word.
+   */
+  ownerAddresses?: () => unknown;
+  /** Test pages this process serves itself (selftest, click eval), as `host:port`: not local addresses here. */
+  selfPages?: readonly string[];
 }
 
 /** 'button "Send"' — role + accessible name, never values. */
@@ -148,6 +156,7 @@ export class SafetyGate implements ISafetyGate {
   private readonly onAuditError: (e: unknown) => void;
   private readonly trust: 'wake' | 'trusted';
   private readonly permissionsPath: string | undefined;
+  private readonly ownerAddresses: (() => unknown) | null;
   private mutationTimes: number[] = [];
   private readonly privateReads = new Map<string, PrivateRead>();
   private readonly trustedHosts = new Set<string>();
@@ -156,12 +165,13 @@ export class SafetyGate implements ISafetyGate {
 
   constructor(opts: SafetyGateOptions) {
     this.safety = opts.safety;
-    this.lists = compileLists(opts.safety);
+    this.lists = { ...compileLists(opts.safety), selfPages: validSaidAddresses(opts.selfPages ?? []) };
     this.confirmer = opts.confirmer;
     this.audit = opts.audit;
     this.now = opts.now ?? Date.now;
     this.trust = opts.trust ?? 'trusted';
     this.permissionsPath = opts.permissionsPath;
+    this.ownerAddresses = this.trust === 'trusted' ? (opts.ownerAddresses ?? null) : null;
     this.onAuditError =
       opts.onAuditError ??
       ((e) => {
@@ -179,7 +189,18 @@ export class SafetyGate implements ISafetyGate {
       mutationTimes: this.mutationTimes,
       privateReads: [...this.privateReads.values()],
       trustedHosts: [...this.trustedHosts],
+      ownerAddresses: this.saidNow(),
     });
+  }
+
+  /** The owner's said addresses for this check. A failed or malformed read gives none, so the gate asks. */
+  private saidNow(): string[] {
+    if (!this.ownerAddresses) return [];
+    try {
+      return validSaidAddresses(this.ownerAddresses());
+    } catch {
+      return [];
+    }
   }
 
   isPrivate(url: string): boolean {
