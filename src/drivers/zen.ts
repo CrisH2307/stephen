@@ -26,7 +26,7 @@ import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
 import { HubError } from '../errors.js';
 import type { ProfileMode, ResolvedConfig } from '../types.js';
-import type { ZenLaunch } from '../config.js';
+import { configFileDisplay, type ZenLaunch } from '../config.js';
 import { isProcessRunning, parseBidiListening, resolveZenRealProfile } from './macos.js';
 import {
   type Clock,
@@ -442,7 +442,7 @@ export class ZenDriver extends DriverBase {
       return new HubError(
         'NEEDS_USER',
         'The Stephen agent Zen is not running, and "zen.launch" is "never", so Stephen will not start it. ' +
-          'The user can set "zen": {"mode": "agent", "launch": "auto"} in ~/.stephen/config.json (separate agent window), ' +
+          `The user can set "zen": {"mode": "agent", "launch": "auto"} in ${configFileDisplay()} (separate agent window), ` +
           'or remove "mode" to use their own Zen opened with the \'Zen for Stephen\' app.' +
           ATTACH_ONLY_MODEL_HINT,
       );
@@ -544,14 +544,14 @@ export class ZenDriver extends DriverBase {
       throw new HubError(
         'NEEDS_USER',
         `Could not find your Zen profile (no usable profiles.ini in ${this.#cfg.zen.zenAppSupportDir}). ` +
-          `In Zen open about:profiles, copy the "Root Directory" of the profile marked "in use", and set "zen.profilePath" to it in ~/.stephen/config.json. Or use mode "agent".`,
+          `In Zen open about:profiles, copy the "Root Directory" of the profile marked "in use", and set "zen.profilePath" to it in ${configFileDisplay()}. Or use mode "agent".`,
       );
     }
     if (!(await isDir(dir))) {
       this.detail = `Zen profile ${dir} does not exist.`;
       throw new HubError(
         'NEEDS_USER',
-        `The Zen profile ${dir} does not exist. Check "zen.profilePath" in ~/.stephen/config.json against the "Root Directory" shown in Zen's about:profiles.`,
+        `The Zen profile ${dir} does not exist. Check "zen.profilePath" in ${configFileDisplay()} against the "Root Directory" shown in Zen's about:profiles.`,
       );
     }
     return dir;
@@ -592,7 +592,7 @@ export class ZenDriver extends DriverBase {
       this.detail = `Zen binary not found at ${exe}.`;
       throw new HubError(
         'NOT_CONNECTED',
-        `Zen was not found at ${exe}. Install Zen (zen-browser.app), or set "zen.executablePath" in ~/.stephen/config.json to the binary inside Zen.app/Contents/MacOS/.`,
+        `Zen was not found at ${exe}. Install Zen (zen-browser.app), or set "zen.executablePath" in ${configFileDisplay()} to the binary inside Zen.app/Contents/MacOS/.`,
       );
     }
     // B5 (until ADR-009): the port Zen opens has no password, so on a Mac with other accounts (or when that cannot be
