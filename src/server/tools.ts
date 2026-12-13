@@ -1033,7 +1033,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'upload_file',
     'action',
     'Upload files',
-    'Attaches local files to a file input (the ref of an <input type=file> or the button that opens the picker). Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
+    'Attaches local files to a file input: the ref of the <input type=file> (shown with type=file in the snapshot), not the button that opens the picker. Always asks the user to approve, showing the file names. Only files in Downloads, Desktop or Documents. Paths must be absolute or start with ~. Refused while the Mac is locked.',
     {
       target: refArg,
       paths: z.array(z.string().min(1)).min(1).max(20).describe('Absolute file paths (or ~/…).'),
@@ -1061,6 +1061,11 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const { tab, page } = await hub.pageForRef(target);
         hub.assertNoDialog(tab);
         const el = await hub.describe(tab, page, target);
+        // Refused before the question, so the person is never asked about an upload that cannot happen.
+        if (el.tag !== 'input' || el.inputType !== 'file') {
+          throw new HubError('INVALID_ARG', `${target} is not a file input. Use the ref of the input[type=file] (shown as button … type=file in the snapshot).`);
+        }
+        if (el.isDisabled) throw new HubError('NOT_EDITABLE', `${target} is a disabled file input.`);
         return hub.action({
           tool: 'upload_file',
           kind: 'upload',
