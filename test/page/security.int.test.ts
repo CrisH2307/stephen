@@ -403,12 +403,11 @@ describe.each(PROTOCOLS)('review #1 page-engine regressions over %s', (protocol)
       document.body.append(box);
     });
     const s = await snap(page);
-    const shot = async (re: RegExp) => Buffer.from(await pe.screenshot(page, { ref: refIn(s, re), scale: 1 }));
+    const shot = (re: RegExp) => pe.screenshot(page, { ref: refIn(s, re), scale: 1 });
     const card = await shot(/textbox "Card number"/);
-    const blank = await shot(/textbox "Blank one"/);
     const city = await shot(/textbox "City"/);
-    expect(card.equals(blank)).toBe(true);
-    expect(city.equals(await shot(/textbox "Blank two"/))).toBe(false);
+    expect(Buffer.from(card).equals(Buffer.from(await shot(/textbox "Blank one"/)))).toBe(true);
+    expect(Buffer.from(city).equals(Buffer.from(await shot(/textbox "Blank two"/)))).toBe(false);
     expect(screenshotNote(card)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
     expect(screenshotNote(city)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
     const styles = await page.evaluate(() =>
