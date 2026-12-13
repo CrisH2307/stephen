@@ -287,7 +287,7 @@ describe('a command the lock stopped stays stopped (issue #650, owner: "follow y
     expect(gm.gotoCalls).toEqual([]);
   });
 
-  it('without a command id there is no latch: unlocked, the next action works (a plain MCP client)', async () => {
+  it('a hub with no latch key (selftest, eval) has no latch: unlocked, the next action works', async () => {
     const { mac, h } = await lockedSetup();
     mac.status.locked = true;
     await h.call('click', { target: 'z1:e1', intent });
