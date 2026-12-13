@@ -517,6 +517,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(section).toContain('Button("Cancel", role: .cancel) {}');
     expect(section.match(/removeAllRemembered\(\)/g)).toHaveLength(1);
     expect(section).not.toMatch(/keyboardShortcut|defaultAction|onSubmit/);
+    // Counted and in order: one question, opened in one place, and both controls are off while a change is on its way.
+    expect(section.match(/\baskRemoveAll = [^\n]*/g)).toEqual(['askRemoveAll = false', 'askRemoveAll = true }']);
+    expect(section.match(/\.alert\(/g)).toHaveLength(1);
+    expect(section.match(/\.disabled\(model\.rememberedBusy\)/g)).toHaveLength(2);
+    expect(section).toContain('.pickerStyle(.segmented).labelsHidden().frame(width: 200).disabled(model.rememberedBusy)');
+    expect(section).toContain('QuietButton("Remove all") { askRemoveAll = true }\n            .disabled(model.rememberedBusy)\n            .alert("Remove all saved choices?", isPresented: $askRemoveAll) {\n');
+    expect(section).not.toMatch(/\.on[A-Z]\w*\(|Gesture/);
     expect(swift.filter((f) => /\b(setRemembered|removeAllRemembered)\(/.test(read(f))).sort()).toEqual(['RememberedList.swift', 'SettingsPage.swift']);
     expect(settings.match(/\bsetRemembered\(/g)).toHaveLength(1);
     expect(settings.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
