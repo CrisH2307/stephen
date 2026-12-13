@@ -53,10 +53,13 @@ If you click Deny, Claude is told not to try again or find another way around it
 ### Always allow
 
 For one kind of step, the card can show a third button under Deny and Allow: **Always allow on (site)**. Today that
-step is pressing Enter to send, for example sending your prompt on an AI chat site. Under the button, one line says
-exactly what Stephen will do without asking next time, like "Press Enter to send, on gemini.google.com".
+step is pressing Enter to send, for example sending your prompt on an AI chat site. Under the button, the card says
+"Always allow means Stephen does this without asking next time:" and then exactly what that is, like "Press Enter to
+send, on gemini.google.com".
 
 - It is a click only, like Allow. Return and Esc do not press it, it has no shortcut, and no spoken word presses it.
+  If you turned on Keyboard navigation in macOS, Tab and Space may be able to press the buttons on the card, Allow and
+  Deny too. That was not yet tried on a Mac.
 - It covers that one step on that one site. Every other step there still asks.
 - Paying, passwords, deleting, sending money and uploads never get this button. Neither does any step on mail, bank
   and other private sites.

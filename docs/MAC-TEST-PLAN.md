@@ -408,6 +408,17 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: note which button gets the ring first and whether Space presses the one in focus. Read from the code and
   not yet seen on a Mac: Deny is first, then Allow, then Always allow, and Space presses the one in focus. Turn the
   setting off again, and set the row to Ask in Settings (step 17.2a) if a choice was saved.
+- [ ] `[hands]` **12.5c Always allow, more looks (#547).** Do: (1) with the main window on Home, give the 12.5a
+  command and look at the card there. (2) While that card waits, press ⌘K. (3) In Settings, Appearance, choose Paper,
+  then Text size Large, and get the card again in the Ask box. (4) Click Always allow, then open
+  `~/.stephen/permissions.json`. (5) Set the row to Ask (step 17.2a), write the word junk into that file in place of
+  its text, get the card again and click Always allow. (6) With Keyboard navigation on (12.5b), get the card, press
+  Tab and then Space at once, inside the first second.
+  See: (1) Home shows the same card with the same three buttons and two lines. (2) All three buttons are off while
+  the palette is open. (3) Everything still fits, and the site name on the button is not cut short. (4) The file
+  holds one row, for gemini.google.com. (5) The prompt is still sent, and the chat says "Allowed this time. Stephen
+  could not remember it: the saved list cannot be read." (6) Space does nothing while the buttons are dimmed.
+  Afterwards delete `~/.stephen/permissions.json` and set Text size back.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.
