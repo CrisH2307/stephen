@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { configFileDisplay } from './config.js';
 import { isHubError } from './errors.js';
 import {
   DEFAULT_ZEN_BUNDLE_ID,
@@ -118,7 +119,7 @@ export async function runZenLaunch(opts: ZenLaunchOptions, deps: ZenLaunchDeps):
   if (cfg.zen.mode !== 'real') {
     notes.push(
       `Your config has "zen": {"mode": "${cfg.zen.mode}"}, so Stephen uses the separate agent Zen and will not use this one. ` +
-        'Remove "mode" from the "zen" section of ~/.stephen/config.json to use your own Zen.',
+        `Remove "mode" from the "zen" section of ${configFileDisplay()} to use your own Zen.`,
     );
   } else if (!isZenAttachOnly(cfg)) {
     notes.push('"zen.launch" is "auto": Stephen may also start Zen itself when it is not running.');

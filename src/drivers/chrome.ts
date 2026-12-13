@@ -12,6 +12,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
+import { configFileDisplay } from '../config.js';
 import { HubError } from '../errors.js';
 import type { ProfileMode, ResolvedConfig } from '../types.js';
 import { readDevToolsActivePort } from './macos.js';
@@ -199,7 +200,7 @@ export class ChromeDriver extends DriverBase {
       this.detail = `Chrome binary not found at ${executablePath}.`;
       throw new HubError(
         'NOT_CONNECTED',
-        `Google Chrome was not found at ${executablePath}. Install Chrome, or set "chrome.executablePath" in ~/.stephen/config.json to your Chrome binary.`,
+        `Google Chrome was not found at ${executablePath}. Install Chrome, or set "chrome.executablePath" in ${configFileDisplay()} to your Chrome binary.`,
       );
     }
     const args = buildChromeAgentArgs(dir, extraArgs);
