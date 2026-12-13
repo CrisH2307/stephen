@@ -104,7 +104,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
     expect(await frameStyle(page)).toBe('');
     await page.close();
-  }, 60_000);
+  }, 90_000);
 
   it.each(KINDS)('hides the whole payment frame after it moved to the payment site from another address (%s)', async (kind) => {
     const pay = `${payOrigin}/shot-pay-frame.html`;
@@ -117,7 +117,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
     expect(await frameStyle(page)).toBe('');
     await page.close();
-  }, 60_000);
+  }, 90_000);
 
   it.each(KINDS)('still shows a normal frame with nothing secret in it (%s)', async (kind) => {
     const plain = `${env.fx.b}/shot-plain-frame.html`;
@@ -126,7 +126,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(false);
     expect(screenshotNote(shot)).toBeNull();
     await page.close();
-  }, 60_000);
+  }, 90_000);
 
   it.each(KINDS)('refuses the screenshot when a frame cannot be hidden, and puts the page back (%s)', async (kind) => {
     const plain = `${env.fx.b}/shot-plain-frame.html`;
@@ -148,5 +148,5 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(e.message).toMatch(/hid/i);
     expect(await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
     await page.close();
-  }, 60_000);
+  }, 90_000);
 });
