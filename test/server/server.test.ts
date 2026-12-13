@@ -461,6 +461,28 @@ describe('actions', () => {
     expect(textOf(res)).toContain('element: button "Attach"');
   });
 
+  it('upload_file refuses a target that cannot take a file before the person is asked (#733)', async () => {
+    const h = await setup({
+      elements: {
+        'z1:e8': { role: 'button', name: 'Choose file', tag: 'button' },
+        'z1:e9': { role: 'button', name: 'Attach', tag: 'input', inputType: 'text' },
+        'z1:e10': { role: 'button', name: 'Attach', tag: 'input', inputType: 'file', isDisabled: true },
+      },
+    });
+    const f = join(h.tmp, 'report.pdf');
+    writeFileSync(f, 'pdf');
+    const before = h.gate.checks.length;
+    for (const target of ['z1:e8', 'z1:e9']) {
+      const res = await h.call('upload_file', { target, paths: [f], intent: 'attach the report' });
+      expect(res.isError).toBe(true);
+      expect(textOf(res)).toContain(`${target} is not a file input`);
+    }
+    const disabled = await h.call('upload_file', { target: 'z1:e10', paths: [f], intent: 'attach the report' });
+    expect(textOf(disabled)).toContain('z1:e10 is a disabled file input');
+    expect(h.gate.checks.length).toBe(before);
+    expect(h.engine.uploadFile).not.toHaveBeenCalled();
+  });
+
   // M1 (safety review 0.1.1): the folders a job's shell may never read are never uploaded either.
   it('upload_file refuses every folder the job sandbox never reads, before looking for the file', async () => {
     const h = await setup({ elements: { 'z1:e8': { role: 'button', name: 'Attach', tag: 'input', inputType: 'file' } } });
