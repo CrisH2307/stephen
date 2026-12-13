@@ -474,6 +474,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(card.match(/\banswer\b/g)).toHaveLength(3);
     expect(card.match(/\b\w*Button\(/g)).toBeNull();
     expect(card).not.toMatch(/\.on[A-Z]\w*\(|Gesture|keyboardShortcut|defaultAction|onKeyPress|onSubmit|\.task\(/);
+    expect(card).not.toMatch(/\.environment\(|isEnabled|allowsHitTesting/);
     // The two button kinds on the card take no key themselves.
     for (const kind of ['PrimaryButton', 'QuietButton']) {
       const view = controls.match(new RegExp(`struct ${kind}: View \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
@@ -548,7 +549,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(section).toContain('set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) }');
     expect([...section.matchAll(/\.tag\("([a-z]+)"\)/g)].map((m) => m[1])).toEqual(['ask', 'allow', 'block']);
     expect(section.match(/\bText\((?!verbatim:)/g)).toBeNull();
-    // Remove all: the button only opens the question. Only the question's own button removes, and no key is bound.
+    // Remove all: the button only opens the question. Only the question's own button removes, and the source binds no key.
     expect(section).toContain('QuietButton("Remove all") { askRemoveAll = true }');
     expect(section).toContain('Button("Remove all", role: .destructive) { model.removeAllRemembered() }');
     expect(section).toContain('Button("Cancel", role: .cancel) {}');
@@ -564,6 +565,126 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(swift.filter((f) => /\b(setRemembered|removeAllRemembered)\(/.test(read(f))).sort()).toEqual(['RememberedList.swift', 'SettingsPage.swift']);
     expect(settings.match(/\bsetRemembered\(/g)).toHaveLength(1);
     expect(settings.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
+  });
+
+  it('#547 PR 4b: the saved list, line by line; what a read, a pick and Remove all send, and what the section draws', () => {
+    const list = read('RememberedList.swift');
+    const settings = read('SettingsPage.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    // The code lines of a block, trimmed. A line counts as a comment only when it is a comment to its end.
+    const commentOnly = (l: string) => l.startsWith('//') || (/^(\/\*|\*)/.test(l) && (!l.includes('*/') || l.indexOf('*/') === l.length - 2));
+    const code = (block: string) => block.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !commentOnly(l));
+    // The requests. A read only reads. A pick sends its own site, rule and choice. Remove all sends ask, one row
+    // at a time, and stops at the first answer that is not the list. A failed read clears the rows.
+    const requests = list.match(/\nextension AppModel \{\n([\s\S]*?)\n\}\n/)?.[1] ?? '';
+    expect(code(requests)).toEqual([
+      'func refreshRemembered() {',
+      'request(AppRequest.permissionsList(newId())) { [weak self] msg in',
+      'self?.rememberedAnswer(msg, fallback: REMEMBERED_READ_FAILED, keepRows: false)',
+      '}',
+      '}',
+      'func setRemembered(host: String, rule: String, choice: String) {',
+      'guard !rememberedBusy, REMEMBERED_CHOICES.contains(choice), let rows = remembered,',
+      'let row = rows.first(where: { $0.host == host && $0.rule == rule }), row.choice != choice',
+      'else { return }',
+      'rememberedBusy = true',
+      'request(AppRequest.permissionsSet(newId(), host: host, rule: rule, choice: choice)) { [weak self] msg in',
+      'self?.rememberedBusy = false',
+      'self?.rememberedAnswer(msg, fallback: REMEMBERED_CHANGE_FAILED, keepRows: true)',
+      '}',
+      '}',
+      'func removeAllRemembered() {',
+      'guard !rememberedBusy, let rows = remembered, !rows.isEmpty else { return }',
+      'rememberedBusy = true',
+      'removeRemembered(rows)',
+      '}',
+      'private func removeRemembered(_ left: [RememberedRow]) {',
+      'guard let row = left.first else {',
+      'rememberedBusy = false',
+      'return',
+      '}',
+      'request(AppRequest.permissionsSet(newId(), host: row.host, rule: row.rule, choice: "ask")) { [weak self] msg in',
+      'guard let self = self else { return }',
+      'self.rememberedAnswer(msg, fallback: REMEMBERED_CHANGE_FAILED, keepRows: true)',
+      'if msg.type == "permissions", msg.rememberedRows != nil {',
+      'self.removeRemembered(Array(left.dropFirst()))',
+      '} else {',
+      'self.rememberedBusy = false',
+      '}',
+      '}',
+      '}',
+      'private func rememberedAnswer(_ msg: AppMessage, fallback: String, keepRows: Bool) {',
+      'if msg.type == "permissions", let rows = msg.rememberedRows {',
+      'remembered = rows',
+      'rememberedNotice = nil',
+      '} else {',
+      'if !keepRows { remembered = nil }',
+      'rememberedNotice = rememberedProblemLine(msg.message, fallback)',
+      '}',
+      '}',
+    ]);
+    expect(list.match(/\bextension\b/g)).toHaveLength(1);
+    expect(list.match(/\bsetRemembered\(/g)).toHaveLength(1);
+    expect(list.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
+    expect(list.match(/\bremoveRemembered\(/g)).toHaveLength(3);
+    expect(list.match(/\brememberedAnswer\(/g)).toHaveLength(4);
+    // The section. Every text is fixed or comes from rememberedShown; the raw rows are only counted.
+    const section = settings.match(/private struct RememberedSection: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(code(section)).toEqual([
+      '@Environment(\\.stephenTheme) var t',
+      '@ObservedObject var model: AppModel',
+      '@State private var askRemoveAll = false',
+      'var body: some View {',
+      'let all = model.remembered ?? []',
+      'let list = rememberedShown(all)',
+      'Section {',
+      'if model.connection != .online {',
+      'Note(REMEMBERED_OFFLINE)',
+      '} else if model.remembered == nil {',
+      'Note(model.rememberedNotice ?? REMEMBERED_READING)',
+      '} else {',
+      'if all.isEmpty { Note(REMEMBERED_EMPTY) }',
+      'ForEach(list.rows) { row in',
+      'FormRow(row.host, detail: row.detail) {',
+      'Picker(row.label, selection: Binding(get: { row.choice }, set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) })) {',
+      'Text(verbatim: "Ask").tag("ask")',
+      'Text(verbatim: "Allow").tag("allow")',
+      'Text(verbatim: "Block").tag("block")',
+      '}',
+      '.pickerStyle(.segmented).labelsHidden().frame(width: 200).disabled(model.rememberedBusy)',
+      '}',
+      '}',
+      'if list.hidden > 0 { Note(rememberedHiddenLine(list.hidden)) }',
+      'if let n = model.rememberedNotice { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.bad) }',
+      'if !all.isEmpty {',
+      'QuietButton("Remove all") { askRemoveAll = true }',
+      '.disabled(model.rememberedBusy)',
+      '.alert("Remove all saved choices?", isPresented: $askRemoveAll) {',
+      'Button("Remove all", role: .destructive) { model.removeAllRemembered() }',
+      'Button("Cancel", role: .cancel) {}',
+      '} message: {',
+      'Text(verbatim: rememberedRemoveAllLine(all.count))',
+      '}',
+      '}',
+      '}',
+      '} header: {',
+      'header("Things Stephen always allows or blocks").accessibilityAddTraits(.isHeader)',
+      '} footer: {',
+      'Note(REMEMBERED_FOOTER)',
+      '}',
+      '}',
+    ]);
+    // The fixed lines the section and the requests name.
+    expect(list).toContain('let REMEMBERED_OFFLINE = "Start Stephen to see this list."');
+    expect(list).toContain('let REMEMBERED_READING = "Reading the list."');
+    expect(list).toContain('let REMEMBERED_EMPTY = "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here."');
+    expect(list).toContain('let REMEMBERED_READ_FAILED = "Stephen could not read the saved list right now."');
+    expect(list).toContain('let REMEMBERED_CHANGE_FAILED = "That change was not saved."');
+    expect(list).toContain(
+      'let REMEMBERED_FOOTER =\n  "Allow: Stephen does that step on that site without asking. Block: Stephen refuses it without asking. Ask removes the choice, so Stephen asks again."',
+    );
+    // No other file reaches into the rows: it may only read them whole.
+    for (const f of swift.filter((x) => x !== 'RememberedList.swift')) expect(read(f), f).not.toMatch(/(?<![\/\w])remembered(\?|!)?\.\w/);
   });
 
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
