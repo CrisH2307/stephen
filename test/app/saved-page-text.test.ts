@@ -348,6 +348,24 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(notDeleted.some((l) => l.includes('that folder is set in config.json (output.saveDir)'))).toBe(false);
   });
 
+  it.skipIf(process.getuid?.() === 0)('the usual place is a link to a folder whose files cannot be deleted: no line says they were deleted', async () => {
+    const w = world({ defaultHome: true });
+    const outside = join(w.userHome, 'Locked Outside');
+    mkdirSync(outside);
+    symlinkSync(outside, w.saveDir);
+    writeFileSync(join(outside, saved(1)), 'x');
+    chmodSync(outside, 0o500);
+    try {
+      expect(await deleteAllData(w.deps)).toBe(0);
+    } finally {
+      chmodSync(outside, 0o700);
+    }
+    expect(existsSync(join(outside, saved(1)))).toBe(true);
+    const notDeleted = w.out.slice(w.out.indexOf('Not deleted:'));
+    expect(notDeleted.some((l) => l.includes('1 saved page text file in ') && l.endsWith(': could not be deleted.'))).toBe(true);
+    expect(w.out.some((l) => l.includes('deleted only its own saved page text files there'))).toBe(false);
+  });
+
   it('answer no: nothing is deleted', async () => {
     const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Stephen Pages') });
     mkdirSync(w.saveDir);

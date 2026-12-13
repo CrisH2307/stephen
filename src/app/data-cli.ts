@@ -352,7 +352,7 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   if (savedGone) d.out(`Deleted ${files(savedGone)}.`);
   if (saved.length > savedGone) notDeleted.push(`${files(saved.length - savedGone)}: could not be deleted.`);
   if (keptWithJobs) notDeleted.push(`${files(keptWithJobs)}: that folder is inside your job folder, which was kept.`);
-  if (saved.length && linkGone) {
+  if (savedGone && linkGone) {
     notDeleted.push(`${show(savedDir)}: your saved page text folder was a link to that folder. Stephen deleted only its own saved page text files there.`);
   }
   const inKeptJobs = keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`));
