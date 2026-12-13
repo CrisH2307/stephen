@@ -203,6 +203,11 @@ export interface RtApi {
   frameOrigin(n: number): { x: number; y: number } | null;
   /** Refs of all (rendered) iframe elements of this document. */
   iframeRefs(a: null): number[];
+  /**
+   * on: hide, until called with false, every filled secret field (every filled field on a payment page) and every
+   * payment iframe, so a screenshot shows them as empty space. Returns how many are hidden.
+   */
+  veil(on: boolean): number;
   docInfo(a: null): RtDocInfo;
   /** arm: watch for a mousedown whose target is element n (or inside it); !arm: report and disarm. */
   probe(a: { n: number; arm: boolean }): boolean;
@@ -2143,6 +2148,42 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     rec(document);
     return out;
   }
+  const veiled = new Map<HTMLElement, [string, string]>();
+  function srcIsPayment(el: Element): boolean {
+    try {
+      return hostIsPayment(new URL((el as HTMLIFrameElement).src).hostname);
+    } catch {
+      return false;
+    }
+  }
+  function veil(on: boolean): number {
+    if (!on) {
+      for (const [el, [v, p]] of veiled) {
+        if (v) el.style.setProperty('visibility', v, p);
+        else el.style.removeProperty('visibility');
+      }
+      veiled.clear();
+      return 0;
+    }
+    const hide = (el: Element): void => {
+      const s = (el as HTMLElement).style;
+      if (!s || veiled.has(el as HTMLElement)) return;
+      veiled.set(el as HTMLElement, [s.getPropertyValue('visibility'), s.getPropertyPriority('visibility')]);
+      s.setProperty('visibility', 'hidden', 'important');
+    };
+    const rec = (root: Document | ShadowRoot): void => {
+      for (const el of Array.from(root.querySelectorAll('input, textarea, select, iframe, frame, [contenteditable]'))) {
+        if (el.localName === 'iframe' || el.localName === 'frame') {
+          if (srcIsPayment(el)) hide(el);
+        } else if (valueOf(el) && (PAYMENT_HERE || isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
+          hide(el);
+        }
+      }
+      for (const e of Array.from(root.querySelectorAll('*'))) if (e.shadowRoot) rec(e.shadowRoot);
+    };
+    rec(document);
+    return veiled.size;
+  }
   function docInfo(): RtDocInfo {
     const de = document.documentElement;
     const vp = viewportBox();
@@ -2212,6 +2253,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     rectOf,
     frameOrigin,
     iframeRefs,
+    veil,
     docInfo,
     probe,
     platform,

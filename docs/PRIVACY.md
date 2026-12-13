@@ -49,7 +49,7 @@ Maps row were added and checked on 2026-12-11. The same list, with the code for 
 
 | Goes to | What | When |
 |---|---|---|
-| Anthropic, under your own Claude account | Your command as text, your "About me" details (name, home address, school, work, notes: what you wrote under `voice.aboutMe` in your settings file; Settings shows it as "About you", without the home address), the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion) | Every command that needs the model |
+| Anthropic, under your own Claude account | Your command as text, your "About me" details (name, home address, school, work, notes: what you wrote under `voice.aboutMe` in your settings file; Settings shows it as "About you", without the home address), the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion). In page text and page screenshots, filled password, card and code fields and payment forms are hidden | Every command that needs the model |
 | Anthropic, background jobs | The job's task and what the job reads and writes in its folder | Each job you start |
 | Anthropic, phone link | The phone conversation, through Claude Code's Remote Control | Only while you have turned the phone link on |
 | Google (Gmail), Canvas, Notion | Read requests, with your own sign-in or token. Stephen only reads these accounts | When you ask about that account |
