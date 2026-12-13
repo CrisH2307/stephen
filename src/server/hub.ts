@@ -169,9 +169,9 @@ export class Hub {
   private elicitSupported: boolean | undefined;
   /** deps.engine with page-layer errors marked (see tagPageErrors). */
   readonly engine: PageEngine;
-  /** Command ids a lock stopped (#650): their later page and desktop actions stay refused after unlock. */
+  /** Latch keys (latchKey) a lock stopped (#650): their later page and desktop actions stay refused after unlock. */
   private readonly lockStopped = new Set<string>();
-  /** Command ids with an action that started (markActed), so a lock met later stops them with LOCK_STOPPED_LINE. */
+  /** Latch keys with an action that started (markActed), so a lock met later stops them with LOCK_STOPPED_LINE. */
   private readonly acted = new Set<string>();
 
   constructor(
@@ -635,8 +635,9 @@ export class Hub {
     }
   }
 
-  private commandId(): string | undefined {
-    return this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+  /** The lock latch key: the command id, else the serve instance (one per Claude process of the listener, #697). */
+  private latchKey(): string | undefined {
+    return (this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined) ?? this.deps.instance;
   }
 
   /**
@@ -645,7 +646,7 @@ export class Hub {
    * out or is refused later on may have partly happened. Not for reads or the play_media search.
    */
   markActed(): void {
-    const cmd = this.commandId();
+    const cmd = this.latchKey();
     if (cmd) this.acted.add(cmd);
   }
 
@@ -702,13 +703,14 @@ export class Hub {
    * The one lock check for page and desktop actions (#650): null when Stephen may act. A refusal also stops the rest of the
    * command, keyed on its id, so the model cannot wait for the unlock and carry on. That first refusal says
    * LOCK_STOPPED_LINE when an action of the command already started (markActed), and the plain locked line when it did
-   * nothing yet. Every later refusal of the command says LOCK_STOPPED_LINE, locked or not. No command id (a plain MCP
-   * client, voice --text, or history off, #697): no latch.
+   * nothing yet. Every later refusal of the command says LOCK_STOPPED_LINE, locked or not. No command id (voice --text,
+   * history off): the serve instance is the key, so the latch covers that Claude process. A plain MCP client has
+   * neither: no latch.
    * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
    * A caller must pass a read it just made.
    */
   async lockedNow(read?: LockRefusal | null): Promise<LockRefusal | null> {
-    const cmd = this.commandId();
+    const cmd = this.latchKey();
     if (cmd && this.lockStopped.has(cmd)) return LOCK_STOPPED;
     const locked = read === undefined ? await lockRefusal(hubDesktopDeps(this)) : read;
     if (!locked || !cmd) return locked;

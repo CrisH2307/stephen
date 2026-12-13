@@ -226,6 +226,7 @@ async function serve(argv: string[] = []): Promise<void> {
     ...(opts.voice ? { voice: {} } : {}),
     ...(opts.toolLog ? { toolLog: opts.toolLog } : {}),
     ...(commandFile ? { commandFile } : {}),
+    ...(opts.instance ? { instance: opts.instance } : {}),
     ...(restarted ? { restarted } : {}),
     ...(opts.trust ? { trust: opts.trust } : {}),
   };
