@@ -91,6 +91,13 @@ describe('safety paths check', () => {
     expect(safetyFiles(['src/config.test.ts', 'src/config-writer.ts', 'src/lib/keychain.ts.bak', 'helper/CoreTests.swift', 'src/connected.ts'])).toEqual([]);
   });
 
+  it('the file that deletes saved page text is a safety path, by its exact name (#705)', () => {
+    const f = 'src/lib/saved-output.ts';
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles(['src/lib/saved-output.ts.bak', 'src/lib/saved-outputs.ts', 'test/lib/saved-output.test.ts'])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
