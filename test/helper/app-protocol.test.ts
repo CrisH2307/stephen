@@ -419,7 +419,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The offer is built from the structured pairs only: never the title or the body, which hold page text.
     const offer = confirm.match(/func rememberOffer\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(offer).toContain('guard !pairs.isEmpty, pairs.count <= REMEMBER_OFFER_MAX else { return nil }');
-    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host) else { return nil }');
+    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host), p.host.utf8.count <= REMEMBER_OFFER_HOST_MAX else { return nil }');
+    // The limits themselves, pinned here too: the Swift checks that run them only run on a Mac.
+    for (const limit of ['let REMEMBER_OFFER_MAX = 3', 'let REMEMBER_BUTTON_HOST_MAX = 24', 'let REMEMBER_OFFER_HOST_MAX = 63']) expect(confirm).toContain(`\n${limit}\n`);
+    const shown = confirm.match(/func rememberHostShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('guard !bytes.isEmpty, bytes.count <= 253 else { return false }');
+    for (const line of ['let letter = b >= 97 && b <= 122', 'let digit = b >= 48 && b <= 57', 'let mark = b == 46 || b == 45', 'if !(letter || digit || mark) { return false }']) expect(shown).toContain(`    ${line}\n`);
+    expect(shown.match(/\breturn\b[^\n]*/g)).toEqual(['return false }', 'return false }', 'return true']);
+    expect(confirm).toContain('  var rememberable: [RememberPair] = []\n');
     expect(offer).not.toMatch(/title|body|question/);
     // The push's pairs reach the question whole or not at all, and only a confirm push has them.
     expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
