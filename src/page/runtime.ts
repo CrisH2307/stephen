@@ -1118,13 +1118,14 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   function nodesOf(items: Item[]): ONode[] {
     return items.filter((x): x is ONode => typeof x !== 'string');
   }
-  function optionKids(el: Element, c: SnapCtx): ONode[] {
+  /** `hidden`: the select's value is redacted, so no option may say it is the chosen one. */
+  function optionKids(el: Element, c: SnapCtx, hidden: boolean): ONode[] {
     const opts = Array.from((el as HTMLSelectElement).options);
     if (opts.length > 20 && el !== c.root) return [];
     return opts.slice(0, 200).map((o) => {
       charge(c.b, 16 + Math.min(80, (o.label || o.text).length));
       const st: string[] = [];
-      if (o.selected) st.push('selected');
+      if (o.selected && !hidden) st.push('selected');
       if (o.disabled) st.push('disabled');
       return { k: 'option' as const, role: 'option', name: clip(o.label || o.text, 80), n: 0, st, v: null, red: false, kids: [] };
     });
@@ -1195,7 +1196,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       const name = accName(el, r0, 80);
       const r = refFor(el, sigOf(r0, name));
       const node = elNode(r0, name, r, statesOf(el, r0, name, c.redact), c.b);
-      node.kids = tag === 'select' ? optionKids(el, c) : nodesOf(sub);
+      node.kids = tag === 'select' ? optionKids(el, c, node.red) : nodesOf(sub);
       out.push(node);
       return true;
     }
