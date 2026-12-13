@@ -47,6 +47,8 @@ export const SAFETY_PATHS = [
   // Data import writes memory, timers and config; the data CLI deletes them.
   'src/app/data-export.ts',
   'src/app/data-cli.ts',
+  // Deletes saved page text files that are older than 30 days.
+  'src/lib/saved-output.ts',
   // Dependencies, CI and the release gate.
   'package.json',
   'package-lock.json',
