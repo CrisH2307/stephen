@@ -16,6 +16,9 @@
  * still gets the right id. With the one-shot runner (voice.warm false) `beforeSend` has no "group is gone" promise:
  * a cancelled command's serve can take up to 8 s to shut down (src/server/index.ts), and an audit entry it writes in
  * that time gets the next command's id. The id is a label for joining logs, so that is a wrong label, nothing more.
+ *
+ * The file also carries the local addresses the owner said in the command (#713, docs/design/LOCAL-ADDRESSES.md),
+ * at full trust only. They go in and out with the id, so they never outlive the command that said them.
  */
 import { readCommandSteps, type ChatStep } from '../app/steps.js';
 import type { HistoryStore } from '../history/store.js';
@@ -45,9 +48,11 @@ export class ToolLogRunner implements CommandRunner {
     this.calls = [];
     this.reset();
     this.commandId(undefined);
+    // Said addresses relax the gate, so they are written at full trust only (the gate ignores them under wake too).
+    const said = hooks.trust === 'trusted' ? hooks.said : undefined;
     const beforeSend = () => {
       this.reset();
-      this.commandId(hooks.id);
+      this.commandId(hooks.id, said);
     };
     try {
       return await this.inner.run(prompt, { ...(hooks.trust ? { trust: hooks.trust } : {}), ...(hooks.assumePrivateRead ? { assumePrivateRead: true } : {}), beforeSend });
@@ -77,11 +82,11 @@ export class ToolLogRunner implements CommandRunner {
   }
 
   /** Write the id of the command going out, or remove the file (no id, or one that is not a command id). */
-  private commandId(id: string | undefined): void {
+  private commandId(id: string | undefined, said: readonly string[] = []): void {
     if (!this.commandFile) return;
     try {
       // A valid id replaces the file in one rename. Anything else removes it, so an old id never stays.
-      if (validCommandId(id)) writeCommandFile(this.commandFile, id!);
+      if (validCommandId(id)) writeCommandFile(this.commandFile, id!, said);
       else clearCommandFile(this.commandFile);
     } catch (e) {
       this.log(`Note: could not write the command id file ${this.commandFile} (${(e as Error).message}).`);

@@ -101,11 +101,12 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
     // The DEFAULT zen settings (no mode, no launch) → real profile, attach-only.
     writeFileSync(
       join(home, 'config.json'),
-      JSON.stringify({ defaultBrowser: 'zen', zen: { executablePath: fakeZen, profilePath: profile, extraArgs: chromiumArgs() }, safety: { confirm: 'deny' } }),
+      JSON.stringify({ defaultBrowser: 'zen', zen: { executablePath: fakeZen, profilePath: profile, extraArgs: [...chromiumArgs(), '--host-resolver-rules=MAP site.test 127.0.0.1'] }, safety: { confirm: 'deny' } }),
     );
     http = createServer((_q, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE));
     await new Promise<void>((r) => http.listen(0, '127.0.0.1', r));
-    url = `http://127.0.0.1:${(http.address() as { port: number }).port}/`;
+    // A public-looking name for the local test page: Stephen asks before a local address (#713), and "deny" says no.
+    url = `http://site.test:${(http.address() as { port: number }).port}/`;
     // No other "zen" may be running for the not-running case to be meaningful.
     expect(pids(fakeZen)).toEqual([]);
   }, 180_000);
@@ -165,7 +166,7 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
 
       // 4) The same server now attaches (nothing restarted) and works in the user's tab.
       const tabs = text(await srv.call('tabs_list', { browser: 'zen' }));
-      const m = /- (z\d+) "Say So" http:\/\/127\.0\.0\.1:\d+\//.exec(tabs);
+      const m = /- (z\d+) "Say So" http:\/\/site\.test:\d+\//.exec(tabs);
       expect(m, tabs).not.toBeNull();
       const tab = m![1]!;
       const snap = text(await srv.call('snapshot', { tab }));
