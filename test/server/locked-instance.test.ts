@@ -87,6 +87,15 @@ describe('a serve without a command id latches on its instance (issue #697)', ()
     expect((await h.call('click', { target: 'z1:e1', intent })).isError).toBeFalsy();
   });
 
+  it('a command file with no readable id falls back to the instance (fails closed)', async () => {
+    const cmd = join(tmp, 'missing.json');
+    const { mac, h } = await serveSetup({ instance: INSTANCE_A, commandFile: cmd });
+    mac.status.locked = true;
+    await h.call('click', { target: 'z1:e1', intent });
+    mac.status.locked = false;
+    expect(textOf(await h.call('click', { target: 'z1:e1', intent }))).toBe(LOCK_STOPPED_LINE);
+  });
+
   it('a plain MCP client (no command id, no instance) still gets the lock check on every action', async () => {
     const { mac, h } = await serveSetup();
     mac.status.locked = true;
