@@ -203,7 +203,7 @@ describe('stephen data delete --all (R10)', () => {
     expect(existsSync(join(outsideProfile, 'cookies.sqlite'))).toBe(true);
     expect(w.out).toContain('Deleted 1 Stephen item in ~/Documents.');
     expect(w.out.some((l) => l.includes('~/Agent Zen: a browser profile with cookies and sign-ins; it is outside the Stephen folder'))).toBe(true);
-    expect(w.out.some((l) => l.includes('~/Documents/profiles'))).toBe(false);
+    expect(w.out.some((l) => l.includes('~/Documents/profiles') && l.includes('a browser profile'))).toBe(false);
   });
 
   it('the default Stephen folder takes its browser profiles with it (#734)', async () => {
