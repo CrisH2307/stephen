@@ -506,7 +506,7 @@ final class AppModel: ObservableObject {
       chatDone(msg)
     case "confirm":
       if let id = msg.confirmId, !confirms.contains(where: { $0.id == id }) {
-        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? ""))
+        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))
         shownConfirms.insert(id)
       }
     case "confirm.end":
@@ -746,6 +746,9 @@ final class AppModel: ObservableObject {
     if let ms = msg.ms, ms > 0 { detailParts.append(String(format: "%.1f s", ms / 1000)) }
     addBubble(outcome == "error" ? .problem : .reply, reply, detail: detailParts.joined(separator: " · "), steps: steps)
   }
+
+  /** One fixed info line in the chat about a question's answer. Internal for AppConfirm.swift; never wire text. */
+  func confirmNote(_ line: String) { addBubble(.info, line, detail: "") }
 
   private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil, entry: HistoryEntry? = nil) {
     chat.append(ChatBubble(id: nextBubble, kind: kind, text: text, detail: detail, steps: steps, source: source, entry: entry))

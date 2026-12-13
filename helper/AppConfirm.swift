@@ -1,8 +1,8 @@
 // Stephen Helper: the safety gate's questions in the window: PendingConfirm, Allow / Deny (answerConfirm) and
 // Esc = Deny (denyFirstConfirm). Moved here unchanged from AppClient.swift so the Allow / Deny code sits in one
 // small file. The `confirms` list itself, and the confirm / confirm.end pushes, are in AppModel (AppClient.swift).
-// "Always allow" (#547) is here too: what the button says (rememberOffer) and the one line about how the saving
-// went (rememberResultLine). Every word of it is fixed in this file.
+// "Always allow" (#547) is here too: what the button says (rememberOffer), the click (answerConfirmAlways) and the
+// one line about how the saving went (rememberResultLine). Every word of it is fixed in this file.
 
 import Foundation
 
@@ -100,6 +100,23 @@ extension AppModel {
     confirms.removeAll { $0.id == confirmId }
     request(AppRequest.confirmAnswer(newId(), confirmId: confirmId, approve: approve)) { [weak self] msg in
       if msg.type == "error" { self?.log("app.sock: confirm answer refused: \(msg.message ?? "error")") }
+    }
+  }
+
+  /**
+   * "Always allow" for one question (#547): allowed now, and the listener is asked to remember the offered pairs.
+   * Only for a waiting question whose offer this window can show; anything else sends nothing. The listener decides
+   * whether the choice is saved; the step is allowed either way, and one line says which.
+   */
+  func answerConfirmAlways(_ confirmId: String) {
+    guard let q = confirms.first(where: { $0.id == confirmId }), rememberOffer(q.rememberable) != nil else { return }
+    confirms.removeAll { $0.id == confirmId }
+    request(AppRequest.confirmAlwaysAllow(newId(), confirmId: confirmId)) { [weak self] msg in
+      if msg.type == "error" {
+        self?.log("app.sock: confirm answer refused: \(msg.message ?? "error")")
+        return
+      }
+      self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))
     }
   }
 

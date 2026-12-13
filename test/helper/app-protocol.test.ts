@@ -10,8 +10,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PERMISSION_MESSAGES } from '../../src/app/server.js';
 import { HELPER_SOURCES, helperSourceDir } from '../../src/helper/install.js';
 import { EDIT_REQUEST_MAX } from '../../src/jobs/spec.js';
+import { REMEMBERABLE_RULES } from '../../src/safety/remembered.js';
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'app-protocol-v1.jsonl');
 const MAX_LINE_BYTES = 256 * 1024;
@@ -379,17 +381,66 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
   });
 
-  it('#547: encoders and decoding for Always allow and the permissions list; nothing sends them yet', () => {
+  it('#547: encoders and decoding for Always allow and the permissions list; nothing sends the list requests yet', () => {
     expect(client).toContain('return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)');
     expect(client).toContain('return AppRequest(id: id, type: "permissions.list")');
     expect(client).toContain('return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)');
     expect(client).toMatch(/struct RememberedRow: Decodable, Equatable \{\s*let host: String\s*let rule: String[\s\S]*let choice: String[\s\S]*let since: String\s*\}/);
     expect(client).toContain('if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }');
     expect(client).toContain('saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)');
-    // Nothing visible in PR 2: no Swift file calls the encoders, and the plain answer never says always.
-    const all = readdirSync(helperSourceDir()).filter((f) => f.endsWith('.swift')).map(read).join('\n');
-    expect(all).not.toMatch(/\.(confirmAlwaysAllow|permissionsList|permissionsSet)\(/);
+    // No Swift file calls the list encoders yet (the Settings list is PR 4b), and the plain answer never says always.
+    const all = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift')).map(read).join('\n');
+    expect(all).not.toMatch(/\.(permissionsList|permissionsSet)\(/);
     expect(client).toMatch(/static func confirmAnswer\([^)]*\) -> AppRequest \{\s*return AppRequest\(id: id, type: "confirm\.answer", confirmId: confirmId, approve: approve\)\s*\}/);
+  });
+
+  it('#547 PR 4a: "Always allow" is one click on the question card, built from the pairs, with fixed lines', () => {
+    const confirm = read('AppConfirm.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    expect(swift.length).toBeGreaterThan(10);
+    // Only AppConfirm.swift sends always, in one place, and only for a waiting question whose offer can be shown.
+    expect(swift.filter((f) => /\.confirmAlwaysAllow\(/.test(read(f)))).toEqual(['AppConfirm.swift']);
+    expect(confirm.match(/\.confirmAlwaysAllow\(/g)).toHaveLength(1);
+    const click = confirm.match(/func answerConfirmAlways\(_ confirmId: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    const guard = 'guard let q = confirms.first(where: { $0.id == confirmId }), rememberOffer(q.rememberable) != nil else { return }';
+    expect(click).toContain(guard);
+    expect(click.indexOf(guard)).toBeLessThan(click.indexOf('confirms.removeAll'));
+    expect(click.indexOf(guard)).toBeLessThan(click.indexOf('request(AppRequest.confirmAlwaysAllow('));
+    // The line after the click is chosen here; the listener's reason only picks it and is never shown.
+    expect(click).toContain('self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))');
+    expect(click).not.toMatch(/confirmNote\((?!rememberResultLine\()/);
+    const result = confirm.match(/func rememberResultLine\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(result).toContain('if saved == true { return REMEMBER_SAVED_LINE }');
+    expect(result.match(/\breturn\b[^\n]*/g)).toEqual(['return REMEMBER_SAVED_LINE }', 'return line }', 'return REMEMBER_NOT_SAVED_LINE']);
+    // Every reason the listener can give has its own fixed line, and every rule that can be remembered has plain words.
+    for (const reason of Object.values(PERMISSION_MESSAGES)) expect(confirm, reason).toContain(`  "${reason}": "Allowed this time. `);
+    const words = confirm.match(/let REMEMBER_RULE_WORDS: \[String: String\] = \[([^\n]*)\]/)?.[1] ?? '';
+    expect([...words.matchAll(/"([a-z-]+)": "/g)].map((m) => m[1]).sort()).toEqual([...REMEMBERABLE_RULES].sort());
+    // The offer is built from the structured pairs only: never the title or the body, which hold page text.
+    const offer = confirm.match(/func rememberOffer\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(offer).toContain('guard !pairs.isEmpty, pairs.count <= REMEMBER_OFFER_MAX else { return nil }');
+    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host) else { return nil }');
+    expect(offer).not.toMatch(/title|body|question/);
+    // The push's pairs reach the question whole or not at all, and only a confirm push has them.
+    expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
+    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))');
+    // The card: Deny, Allow, then Always allow. One delay and one off switch cover all three; no key reaches any.
+    const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const order = ['QuietButton("Deny", minWidth: 76) { answer(false) }', 'PrimaryButton("Allow", minWidth: 76) { answer(true) }', 'QuietButton(offer.button, action: always)'];
+    expect(order.map((b) => buttons.indexOf(b)).every((at, i, all) => at > -1 && (i === 0 || at > all[i - 1]!))).toBe(true);
+    expect(buttons).toContain('let offer = rememberOffer(question.rememberable)');
+    expect(buttons.indexOf('if let offer = offer {')).toBeLessThan(buttons.indexOf(order[2]!));
+    expect(buttons.match(/\.disabled\(/g)).toEqual(['.disabled(']);
+    expect(buttons).toContain('.disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)');
+    expect(buttons.match(/\b\w*Button\(/g)).toEqual(['QuietButton(', 'PrimaryButton(', 'QuietButton(']);
+    expect(buttons).not.toMatch(/keyboardShortcut|defaultAction|onKeyPress|onSubmit|focusable|FocusState/);
+    expect(buttons.match(/\bText\((?!verbatim:)/g)).toBeNull();
+    // Only the card's own button calls the click; Esc still only denies.
+    expect(swift.filter((f) => /\banswerConfirmAlways\(/.test(read(f))).sort()).toEqual(['AppConfirm.swift', 'Components/ChatThread.swift']);
+    const chat = read('Components/ChatThread.swift');
+    expect(chat.match(/answerConfirmAlways\(/g)).toHaveLength(1);
+    expect(chat).toContain('always: { model.answerConfirmAlways(q.id) }');
+    expect(chat).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
   });
 
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
