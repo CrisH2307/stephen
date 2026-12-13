@@ -283,7 +283,8 @@ final class AppModel: ObservableObject {
   /**
    * The saved Always allow and Always block choices for Settings (#547 PR 4b): nil until a permissions answer
    * arrives. rememberedNotice is one fixed line about a failed read or change; rememberedBusy while a change is
-   * on its way. Set only in RememberedList.swift.
+   * on its way. In the app they are set only in RememberedList.swift (a source check holds that for helper/; the
+   * screenshot script outside helper/ fills them with sample rows).
    */
   @Published var remembered: [RememberedRow]? = nil
   @Published var rememberedNotice: String? = nil

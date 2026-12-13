@@ -63,15 +63,18 @@ func rememberedDateShown(_ since: String) -> Bool {
 
 /**
  * The list as drawn. A row is drawn only when the owner can read it: a rule with plain words (the same table as the
- * button), a site name that can be shown, a choice of allow or block, and not a second row for the same site and
- * rule. Any other row is counted in `hidden`. "Remove all" still removes those.
+ * button), a site name that can be shown and is no longer than the button's limit (REMEMBER_OFFER_HOST_MAX), a
+ * choice of allow or block, and not a second row for the same site and rule. Any other row is counted in `hidden`.
+ * "Remove all" still removes those.
  */
 func rememberedShown(_ rows: [RememberedRow]) -> RememberedList {
   var shown: [RememberedShown] = []
   var seen: Set<String> = []
   var hidden = 0
   for r in rows {
-    guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.choice == "allow" || r.choice == "block" else {
+    guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.host.utf8.count <= REMEMBER_OFFER_HOST_MAX,
+      r.choice == "allow" || r.choice == "block"
+    else {
       hidden += 1
       continue
     }

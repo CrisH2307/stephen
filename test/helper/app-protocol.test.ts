@@ -534,7 +534,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(problem.match(/\breturn\b[^\n]*/g)).toEqual(['return line }', 'return fallback']);
     // A row is drawn only with the same plain words as the button, a site name that can be shown, and allow or block.
     const shown = list.match(/func rememberedShown\([\s\S]*?\n\}/)?.[0] ?? '';
-    expect(shown).toContain('guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.choice == "allow" || r.choice == "block" else {');
+    expect(shown).toContain('guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.host.utf8.count <= REMEMBER_OFFER_HOST_MAX,\n      r.choice == "allow" || r.choice == "block"\n    else {\n      hidden += 1\n      continue\n    }');
     // The section sits under the permission table and is read again when Settings opens or Stephen comes online.
     const pane = settings.match(/private struct PrivacySettingsPane: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(pane.indexOf('PermissionsSection(model: model)')).toBeGreaterThan(-1);
