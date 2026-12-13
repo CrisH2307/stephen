@@ -17,7 +17,7 @@ import {
   substringRe,
   wordsRe,
 } from './classify.js';
-import { hostMatches, normalizeHost, parseUrl, type ParsedUrl } from './domains.js';
+import { hostMatches, localAddressKind, normalizeHost, parseUrl, type ParsedUrl } from './domains.js';
 import { taintFromOtherHosts } from './egress.js';
 import { isPrivateUrl, type PolicyLists, type PrivateRead } from './policy.js';
 import { stripUnsafe } from './text.js';
@@ -96,6 +96,8 @@ export function rowHost(req: ActionRequest): string | null {
  * read no private source on another host (reads carry their host; scope would split two chats on one site).
  */
 function isNeverHost(req: ActionRequest, host: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
+  // A host on this Mac or the local network is never rememberable (#713), also on one of Stephen's own test pages.
+  if (localAddressKind(host) !== null) return true;
   if (!isPrivateUrl(req.pageUrl, lists)) return false;
   if (!AI_CHAT_HOSTS.has(host)) return true;
   if (lists.sensitive.some((p) => hostMatches(host, p))) return true;
@@ -130,10 +132,11 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
 /**
  * The write-time floor for an allow row: the host and rule only. It takes no request facts, because the gate that
  * sent them could lie. Stricter than isNeverHost: a sensitiveDomains entry with a path makes the whole host never.
+ * Like isNeverHost, it refuses a host on this Mac or the local network (#713).
  * It does not replace canRemember, which the gate runs on the live request at every use (#547).
  */
 export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
-  if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host)) return false;
+  if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host) || localAddressKind(host) !== null) return false;
   if (!lists.privateSources.some((p) => hostMatches(host, p))) return true;
   return AI_CHAT_HOSTS.has(host) && !lists.sensitive.some((p) => hostMatches(host, p));
 }

@@ -395,4 +395,20 @@ describe('Always allow choices change only by a window click', () => {
     // No file passes the names of remembered.ts on under another path.
     expect(users(/export\b[^;]*\bfrom\s*['"`][^'"`\n]*remembered\.js['"`]/)).toEqual([]);
   });
+
+  it('what the gate may call in remembered.ts never writes, and the gate holds no file writer of its own', () => {
+    // Counted with each definition: nothing inside remembered.ts calls the writer or its reader, so no function the
+    // gate imports can reach them, and the floor has one caller there (offerablePairs).
+    const remembered = src('src/safety/remembered.ts');
+    expect(remembered.match(/\bwritePermissions\(/g)).toHaveLength(1);
+    expect(remembered.match(/\breadPermissionsForWrite\(/g)).toHaveLength(1);
+    expect(remembered.match(/\bcanRememberHost\(/g)).toHaveLength(2);
+    // The gate and the file that builds it import no file module, and the gate uses the list path only to read.
+    for (const f of ['src/safety/gate.ts', 'src/safety/index.ts']) expect(src(f), f).not.toMatch(/node:fs|lib\/fs\.js|writePrivateJsonFileSync/);
+    const gate = src('src/safety/gate.ts');
+    expect(gate.match(/this\.permissionsPath\b/g)).toHaveLength(3);
+    expect(gate).toMatch(/const rows = this\.permissionsPath \? readPermissions\(this\.permissionsPath\) : \[\];/);
+    // Only the gate reads the list for a decision.
+    expect(users(/\breadPermissions\(/)).toEqual(['src/safety/gate.ts', 'src/safety/remembered.ts']);
+  });
 });
