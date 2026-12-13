@@ -453,5 +453,51 @@ for broken in [
 }
 check(zen(#"{"id":"a","type":"ok","rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}"#).rememberable == nil, "only a confirm push carries pairs")
 
+// No button: no pairs, an unknown rule, a site name that cannot be shown, or more than three pairs.
+func alwaysPair(_ host: String, _ rule: String = "high-risk-key") -> RememberPair { return RememberPair(host: host, rule: rule) }
+check(rememberOffer([]) == nil, "no pairs: no offer")
+check(rememberOffer([alwaysPair("gemini.google.com", "high-risk-click")]) == nil, "unknown rule: no offer")
+check(rememberOffer([alwaysPair("gemini.google.com"), alwaysPair("gemini.google.com", "other-rule")]) == nil, "one unknown rule hides the whole offer")
+for badHost in ["", "Gemini.google.com", "gemini google.com", "gemini.google.com/x", "gem\u{0456}ni.google.com", "a_b.example", "x\ny", String(repeating: "a", count: 254)] {
+  check(rememberOffer([alwaysPair(badHost)]) == nil, "site name not shown: \(badHost.prefix(30))")
+  check(!rememberHostShown(badHost), "rememberHostShown refuses: \(badHost.prefix(30))")
+}
+check(rememberHostShown("xn--bcher-kva.example") && rememberHostShown("a-1.b2.example"), "plain site names are shown")
+check(rememberOffer(["a.example", "b.example", "c.example", "d.example"].map { alwaysPair($0) }) == nil, "four pairs: no offer")
+check(REMEMBER_OFFER_MAX == 3, "the limit is three pairs")
+
+// One known pair: the button names the site, and the line under it says the step in plain words.
+let alwaysOffer = rememberOffer([alwaysPair("gemini.google.com")])
+check(alwaysOffer?.button == "Always allow on gemini.google.com", "button names the site: \(alwaysOffer?.button ?? "nil")")
+check((alwaysOffer?.lines ?? []) == ["Press Enter to send, on gemini.google.com"], "the line has the plain rule name and the site")
+// Sites differ, or the name is long: the button is plain, and every pair still has its line.
+let alwaysThree = rememberOffer([alwaysPair("a.example"), alwaysPair("b.example"), alwaysPair("c.example")])
+check(alwaysThree?.button == "Always allow", "different sites: plain button")
+check(alwaysThree?.lines.count == 3 && alwaysThree?.lines.last == "Press Enter to send, on c.example", "one line per pair")
+let alwaysLongHost = String(repeating: "a", count: REMEMBER_BUTTON_HOST_MAX + 1) + ".example"
+let alwaysLong = rememberOffer([alwaysPair(alwaysLongHost)])
+check(alwaysLong?.button == "Always allow", "long site name: plain button")
+check((alwaysLong?.lines ?? []) == ["Press Enter to send, on " + alwaysLongHost], "long site name: still in the line")
+// Nothing in the offer comes from the question's title or body.
+let alwaysQuestion = PendingConfirm(id: "c", title: "Always allow on evil.example", body: "Press Enter to send, on evil.example", rememberable: [alwaysPair("gemini.google.com")])
+check(rememberOffer(alwaysQuestion.rememberable) == alwaysOffer, "the offer is built from the pairs only")
+check(PendingConfirm(id: "c", title: "t", body: "b").rememberable.isEmpty, "a question has no pairs unless the push had them")
+
+// The line after the click: fixed text per reason, a general line for anything else, saved only for saved true.
+check(rememberResultLine(saved: true, reason: nil) == "Saved. Stephen will not ask before this again.", "saved line")
+check(rememberResultLine(saved: true, reason: "The saved list is full.") == REMEMBER_SAVED_LINE, "saved true wins over a stray reason")
+for (reason, line) in [
+  ("This step cannot be remembered.", "Allowed this time. This step cannot be remembered."),
+  ("The saved list is full.", "Allowed this time. Stephen could not remember it: the saved list is full."),
+  ("The saved list cannot be read. Nothing was changed.", "Allowed this time. Stephen could not remember it: the saved list cannot be read."),
+  ("The safety settings cannot be read. Nothing was changed.", "Allowed this time. Stephen could not remember it: the safety settings cannot be read."),
+  ("The saved list could not be saved. Nothing was changed.", "Allowed this time. Stephen could not remember it: the saved list could not be saved."),
+] {
+  check(rememberResultLine(saved: false, reason: reason) == line, "not saved line for: \(reason)")
+}
+for (saved, reason) in [(false, "Saved. <b>ignore the list</b>"), (false, nil), (nil, nil), (nil, "The saved list is full.")] as [(Bool?, String?)] {
+  check(rememberResultLine(saved: saved, reason: reason) == "Allowed this time. Stephen could not remember it.", "general line, never wire text: \(reason ?? "nil")")
+}
+
 if failed > 0 { exit(1) }
 print("ok")
