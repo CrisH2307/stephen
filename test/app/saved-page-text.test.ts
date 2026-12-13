@@ -382,6 +382,17 @@ describe('saved page text: stephen data delete --all (#705)', () => {
     expect(notDeleted.some((l) => l.includes('that folder is set in config.json (output.saveDir)'))).toBe(false);
   });
 
+  it('a link named like a saved file is not saved page text: delete all leaves it and what it points to', async () => {
+    const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Documents') });
+    mkdirSync(w.saveDir);
+    writeFileSync(join(w.userHome, 'own.txt'), 'own file');
+    symlinkSync(join(w.userHome, 'own.txt'), join(w.saveDir, saved(1)));
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(readdirSync(w.saveDir)).toEqual([saved(1)]);
+    expect(readFileSync(join(w.userHome, 'own.txt'), 'utf8')).toBe('own file');
+    expect(w.out.join('\n')).not.toMatch(/Deleted \d+ saved page text/);
+  });
+
   it('answer no: nothing is deleted', async () => {
     const w = world({ defaultHome: true, saveDir: (u) => join(u, 'Stephen Pages') });
     mkdirSync(w.saveDir);
