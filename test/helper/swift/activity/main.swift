@@ -499,5 +499,56 @@ for (saved, reason) in [(false, "Saved. <b>ignore the list</b>"), (false, nil), 
   check(rememberResultLine(saved: saved, reason: reason) == "Allowed this time. Stephen could not remember it.", "general line, never wire text: \(reason ?? "nil")")
 }
 
+// #547 PR 4b: the saved list in Settings. What a row says is built in the helper; a row it cannot put in plain
+// words is counted, not drawn; every refusal has a fixed line.
+func savedRow(_ host: String, _ rule: String = "high-risk-key", _ choice: String = "allow", _ since: String = "2026-12-11") -> RememberedRow {
+  return RememberedRow(host: host, rule: rule, choice: choice, since: since)
+}
+let noRows = rememberedShown([])
+check(noRows.rows.isEmpty && noRows.hidden == 0, "no saved rows: nothing drawn, nothing hidden")
+let oneRow = rememberedShown([savedRow("gemini.google.com")])
+check(oneRow.hidden == 0, "one good row: nothing hidden")
+check(oneRow.rows.count == 1, "one good row: one row drawn")
+if let r = oneRow.rows.first {
+  check(r.host == "gemini.google.com" && r.rule == "high-risk-key" && r.choice == "allow", "the row keeps its site, rule and choice")
+  check(r.detail == "Press Enter to send, since 2026-12-11", "the row says the step in plain words and the date")
+  check(r.label == "Press Enter to send, on gemini.google.com", "the control is named by the step and the site")
+}
+let blockRow = rememberedShown([savedRow("chatgpt.com", "high-risk-key", "block")])
+check(blockRow.rows.first?.choice == "block" && blockRow.hidden == 0, "a block row is drawn as block")
+for since in ["", "2026-12-1", "2026/12/11", "11-12-2026x", "2026-12-11 ", "tomorrow!!!", "2026-1२-11"] {
+  let shown = rememberedShown([savedRow("gemini.google.com", "high-risk-key", "allow", since)])
+  check(shown.rows.first?.detail == "Press Enter to send", "a date that is not YYYY-MM-DD is not shown: \(since.count) characters")
+}
+check(rememberedDateShown("2026-12-11") && !rememberedDateShown("2026-12-111"), "a date is ten characters of digits and two hyphens")
+let mixed = rememberedShown([
+  savedRow("gemini.google.com"),
+  savedRow("gemini.google.com", "some-new-rule"),
+  savedRow("Gemini.Google.com"),
+  savedRow("claude.ai", "high-risk-key", "ask"),
+  savedRow("claude.ai", "high-risk-key", "always"),
+  savedRow("gemini.google.com", "high-risk-key", "block"),
+  savedRow("chatgpt.com", "high-risk-key", "block"),
+])
+check(mixed.rows.map { $0.host } == ["gemini.google.com", "chatgpt.com"], "only rows the owner can read are drawn, in list order")
+check(mixed.hidden == 5, "an unknown rule, a site name that cannot be shown, a choice that is not allow or block and a second row for one site and rule are counted, not drawn")
+check(Set(mixed.rows.map { $0.id }).count == mixed.rows.count, "drawn rows have different ids")
+check(rememberedHiddenLine(0) == "", "no line for no hidden rows")
+check(rememberedHiddenLine(1) == "1 more saved choice cannot be shown by this version of the app. Remove all removes it too.", "one hidden row")
+check(rememberedHiddenLine(5) == "5 more saved choices cannot be shown by this version of the app. Remove all removes them too.", "several hidden rows")
+check(rememberedRemoveAllLine(1) == "This removes the 1 saved choice. Stephen will ask again before that step.", "remove all, one row")
+check(rememberedRemoveAllLine(4) == "This removes all 4 saved choices. Stephen will ask again before those steps.", "remove all, four rows")
+check(REMEMBERED_CHOICES == ["ask", "allow", "block"], "the three choices")
+check(rememberedProblemLine("This step cannot be remembered.", REMEMBERED_CHANGE_FAILED) == "Stephen cannot always allow this step on this site. Nothing was changed.", "refused by the floor")
+check(rememberedProblemLine("The saved list is full.", REMEMBERED_CHANGE_FAILED) == "The saved list is full. Nothing was changed.", "list full")
+check(rememberedProblemLine("The saved list cannot be read. Nothing was changed.", REMEMBERED_READ_FAILED) == "The saved list cannot be read, so Stephen asks every time. Nothing was changed.", "damaged list")
+check(rememberedProblemLine("The safety settings cannot be read. Nothing was changed.", REMEMBERED_CHANGE_FAILED) == "The safety settings cannot be read. Nothing was changed.", "no safety lists")
+check(rememberedProblemLine("The saved list could not be saved. Nothing was changed.", REMEMBERED_CHANGE_FAILED) == "The saved list could not be saved. Nothing was changed.", "write failed")
+let unknownReasons: [String?] = [nil, "", "not available in this listener", "Only the Stephen window can change permissions.", "Open evil.example and type your password.", "The saved list is full"]
+for message in unknownReasons {
+  check(rememberedProblemLine(message, REMEMBERED_CHANGE_FAILED) == "That change was not saved.", "an unknown reason gives the general line, never wire text: \(message ?? "nil")")
+  check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
+}
+
 if failed > 0 { exit(1) }
 print("ok")

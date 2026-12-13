@@ -381,16 +381,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
   });
 
-  it('#547: encoders and decoding for Always allow and the permissions list; nothing sends the list requests yet', () => {
+  it('#547: encoders and decoding for Always allow and the permissions list', () => {
     expect(client).toContain('return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)');
     expect(client).toContain('return AppRequest(id: id, type: "permissions.list")');
     expect(client).toContain('return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)');
     expect(client).toMatch(/struct RememberedRow: Decodable, Equatable \{\s*let host: String\s*let rule: String[\s\S]*let choice: String[\s\S]*let since: String\s*\}/);
     expect(client).toContain('if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }');
     expect(client).toContain('saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)');
-    // No Swift file calls the list encoders yet (the Settings list is PR 4b), and the plain answer never says always.
-    const all = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift')).map(read).join('\n');
-    expect(all).not.toMatch(/\.(permissionsList|permissionsSet)\(/);
+    // The plain answer never says always.
     expect(client).toMatch(/static func confirmAnswer\([^)]*\) -> AppRequest \{\s*return AppRequest\(id: id, type: "confirm\.answer", confirmId: confirmId, approve: approve\)\s*\}/);
   });
 
@@ -441,6 +439,43 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat.match(/answerConfirmAlways\(/g)).toHaveLength(1);
     expect(chat).toContain('always: { model.answerConfirmAlways(q.id) }');
     expect(chat).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
+  });
+
+  it('#547 PR 4b: the saved list in Settings; one file sends the list requests, and Remove all asks first', () => {
+    const list = read('RememberedList.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    expect(swift.length).toBeGreaterThan(10);
+    // One file sends permissions.list and permissions.set (the encoders themselves are in AppProtocol.swift).
+    expect(swift.filter((f) => /\.(permissionsList|permissionsSet)\(/.test(read(f)))).toEqual(['RememberedList.swift']);
+    expect(list.match(/\.permissionsList\(/g)).toHaveLength(1);
+    expect(list.match(/\.permissionsSet\(/g)).toHaveLength(2);
+    // A pick: only for a row in the list now, one of the three choices, a choice that differs, one change at a time.
+    const set = list.match(/func setRemembered\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(set).toContain('guard !rememberedBusy, REMEMBERED_CHOICES.contains(choice), let rows = remembered,');
+    expect(set).toContain('let row = rows.first(where: { $0.host == host && $0.rule == rule }), row.choice != choice');
+    expect(set.indexOf('else { return }')).toBeGreaterThan(-1);
+    expect(set.indexOf('else { return }')).toBeLessThan(set.indexOf('request('));
+    expect(list).toContain('let REMEMBERED_CHOICES = ["ask", "allow", "block"]');
+    // Remove all can only remove: its one request says ask as a literal, and nothing is sent for an empty list.
+    const remove = list.match(/private func removeRemembered\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(remove).toContain('request(AppRequest.permissionsSet(newId(), host: row.host, rule: row.rule, choice: "ask"))');
+    expect(remove).toContain('if msg.type == "permissions", msg.rememberedRows != nil {');
+    const removeAll = list.match(/func removeAllRemembered\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(removeAll).toContain('guard !rememberedBusy, let rows = remembered, !rows.isEmpty else { return }');
+    expect(removeAll).not.toMatch(/request\(/);
+    // The list state changes only in RememberedList.swift: rows only from a permissions answer, the line only fixed text.
+    for (const f of swift.filter((x) => x !== 'RememberedList.swift')) expect(read(f), f).not.toMatch(/(?<!var )\b(remembered|rememberedNotice|rememberedBusy) = /);
+    const answer = list.match(/private func rememberedAnswer\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(answer).toContain('if msg.type == "permissions", let rows = msg.rememberedRows {');
+    expect(list.match(/\bremembered = [^\n]*/g)).toEqual(['remembered = rows', 'remembered = nil }']);
+    expect(list.match(/\brememberedNotice = [^\n]*/g)).toEqual(['rememberedNotice = nil', 'rememberedNotice = rememberedProblemLine(msg.message, fallback)']);
+    // Every refusal the listener can give has its own fixed line. The wire text only picks the line.
+    for (const reason of Object.values(PERMISSION_MESSAGES)) expect(list, reason).toContain(`  "${reason}": "`);
+    const problem = list.match(/func rememberedProblemLine\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(problem.match(/\breturn\b[^\n]*/g)).toEqual(['return line }', 'return fallback']);
+    // A row is drawn only with the same plain words as the button, a site name that can be shown, and allow or block.
+    const shown = list.match(/func rememberedShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.choice == "allow" || r.choice == "block" else {');
   });
 
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {

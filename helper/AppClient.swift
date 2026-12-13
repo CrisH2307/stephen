@@ -280,6 +280,14 @@ final class AppModel: ObservableObject {
   /** personal.summary for the Personal page; personalNotice says why it is missing. */
   @Published private(set) var personal: PersonalSummary? = nil
   @Published private(set) var personalNotice: String? = nil
+  /**
+   * The saved Always allow and Always block choices for Settings (#547 PR 4b): nil until a permissions answer
+   * arrives. rememberedNotice is one fixed line about a failed read or change; rememberedBusy while a change is
+   * on its way. Set only in RememberedList.swift.
+   */
+  @Published var remembered: [RememberedRow]? = nil
+  @Published var rememberedNotice: String? = nil
+  @Published var rememberedBusy = false
   /** Memory page (section 7a): the graph, proposals waiting for Keep/Skip, the memory bar, and why one is missing. */
   @Published private(set) var graphNodes: [GraphNode] = []
   @Published private(set) var graphLinks: [GraphLink] = []
