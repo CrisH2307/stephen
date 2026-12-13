@@ -294,6 +294,104 @@ describe('WarmConversationRunner (in-memory process, fake timers)', () => {
     expect(h.procs[0]!.turns).toEqual([]);
   });
 
+  /** What the listener does when F5 goes down, or the wake word fires, while a command runs. */
+  const interrupt = (h: ReturnType<typeof harness>, trust: Trust): void => {
+    h.runner.endConversation();
+    h.runner.cancel();
+    h.runner.prewarm(trust);
+  };
+
+  it('#704: F5 interrupts a running command: a trusted process starts once the old one is gone, and takes the command', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    expect(h.procs).toHaveLength(1); // nothing is spawned while the old process may still write
+    expect(await run).toEqual({ kind: 'cancelled' });
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'trusted']);
+    await h.runner.run('open youtube', { trust: 'trusted' });
+    expect(h.procs).toHaveLength(2);
+    expect(h.procs[1]!.turns).toEqual(['open youtube']);
+  });
+
+  it('#704: an interrupt while the process is still starting warms the next one too', async () => {
+    const h = harness();
+    let go!: () => void;
+    h.w.ready = (p) => (p.id === 1 ? new Promise((r) => (go = r)) : Promise.resolve());
+    const run = h.runner.run('open youtube', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    go();
+    expect(await run).toEqual({ kind: 'cancelled' });
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs.map((p) => p.turns)).toEqual([[], []]);
+    expect(h.runner.process).toBe(h.procs[1]);
+  });
+
+  it('#704: F5 released before the old process is gone: the command runs once, on one new process', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    await run;
+    const next = h.runner.run('open youtube', { trust: 'trusted' });
+    expect((await next).kind).toBe('ok');
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs).toHaveLength(2);
+    expect(h.procs[1]!.turns).toEqual(['open youtube']);
+  });
+
+  it('#704: Esc during the new recording leaves no process, before or after the warm one started', async () => {
+    for (const escFirst of [true, false]) {
+      const h = harness();
+      h.w.next.push('hold');
+      const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+      await settle();
+      interrupt(h, 'trusted');
+      if (escFirst) h.runner.endConversation();
+      await run;
+      await settle();
+      if (!escFirst) h.runner.endConversation();
+      await settle();
+      expect(h.procs).toHaveLength(escFirst ? 1 : 2);
+      expect(h.procs.every((p) => p.exited)).toBe(true);
+      expect(h.runner.process).toBeNull();
+    }
+  });
+
+  it('#704: the wake word interrupts a command: a wake process is warmed, and an F5 command never reuses it', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'wake');
+    await run;
+    await settle();
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'wake']);
+    await h.runner.run('open my gmail', { trust: 'trusted' });
+    expectEndedInOrder(h.w.events, 2);
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'wake', 'trusted']);
+    expect(h.procs[1]!.turns).toEqual([]);
+  });
+
+  it('#704: a pre-warm during a command that was not cancelled is still a no-op when the command ends', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('one');
+    await settle();
+    h.runner.prewarm('trusted');
+    h.procs[0]!.exit();
+    await run;
+    await settle();
+    expect(h.procs).toHaveLength(1);
+  });
+
   it('a process that never gets ready: an error, ended, and the next command spawns fresh', async () => {
     const h = harness();
     h.w.ready = async (p) => {

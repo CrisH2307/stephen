@@ -16,6 +16,7 @@ import type {
   PolicyDecision,
   ResolvedConfig,
 } from '../types.js';
+import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
 import { buildPrompt, describeAction, type PromptContext, redactValue } from './confirm.js';
 import { normalizeHost } from './domains.js';
@@ -388,7 +389,7 @@ export class SafetyGate implements ISafetyGate {
       } else if (confirmation === 'unavailable') {
         message =
           `Not performed: "${what}" needs the user's confirmation (${decision.reason}), but no confirmation channel is available, so it was denied. ` +
-          'To enable confirmations, use an MCP client that supports elicitation, or run Stephen on macOS with "safety": {"confirm": "auto"} or "dialog" in ~/.stephen/config.json. Until then, ask the user to do this step themselves.';
+          `To enable confirmations, use an MCP client that supports elicitation, or run Stephen on macOS with "safety": {"confirm": "auto"} or "dialog" in ${configFileDisplay()}. Until then, ask the user to do this step themselves.`;
       }
     }
 

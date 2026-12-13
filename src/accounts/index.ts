@@ -21,7 +21,7 @@ import type { Hub } from '../server/hub.js';
 import type { ServerDeps } from '../server/index.js';
 import { NoticeError, okResult, toErrorResult } from '../server/util.js';
 import { calendarFeed, formatInstances, instancesBetween, ownerZone, parseIcs, rangeWindow, type CalRange } from './calendar.js';
-import { CanvasClient, CANVAS_URL_MISSING, clampDays, formatAnnouncements, formatDue, formatInbox } from './canvas.js';
+import { CanvasClient, canvasUrlMissing, clampDays, formatAnnouncements, formatDue, formatInbox } from './canvas.js';
 import { parseAccountsConfig, type AccountsConfig } from './config.js';
 import { AccountHttpError, ApiClient, type FetchFn } from './http.js';
 import { MAX_QUERY_CHARS, MAX_TODOS, NO_TODO_DATABASE, NotionClient, formatSearch } from './notion.js';
@@ -97,7 +97,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
       if (client) return client;
       const token = await secret('canvas-token', notConnected('Canvas is not connected yet.', 'they put CANVAS_API=<access token> in Stephen\'s .env file (or the Keychain item "stephen-canvas").', 'try the Canvas website'));
       const url = cfg.canvas.url ?? (await lookupSecret('canvas-url', deps.secrets)).value;
-      if (!url) throw new NoticeError(CANVAS_URL_MISSING);
+      if (!url) throw new NoticeError(canvasUrlMissing());
       client = new CanvasClient({ origin: url, token, ...(deps.fetch ? { fetch: deps.fetch } : {}), ...(deps.allowLoopbackHttp ? { allowLoopbackHttp: true } : {}) });
       return client;
     };

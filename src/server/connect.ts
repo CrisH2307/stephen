@@ -3,7 +3,7 @@
  *
  * The real profile holds the user's logins, so the model (which may be prompt-injected by a web
  * page) must never be able to escalate to it. Rules for browser_connect:
- *   - the model may connect in the mode configured in ~/.stephen/config.json, or downgrade to 'agent';
+ *   - the model may connect in the mode configured in config.json, or downgrade to 'agent';
  *   - asking for 'real' when the config says 'agent' is refused — only the user can change the config;
  *   - even when the config allows 'real', SWITCHING a connected browser from 'agent' to 'real' through
  *     the tool needs the human's approval (a plain connect in the configured mode does not — that is
@@ -11,6 +11,7 @@
  *   - attach-only Zen (`zen.launch: "never"`): only the configured mode — a "downgrade" to agent would
  *     start a separate Zen window, which attach-only never does.
  */
+import { configFileDisplay } from '../config.js';
 import { ZEN_ATTACH_ONLY_LABEL } from '../drivers/zen.js';
 import type { BrowserName, BrowserStatus, ProfileMode } from '../types.js';
 
@@ -35,7 +36,7 @@ export function decideConnect(
       message:
         `Refused: ${NICE[browser]} is ${ZEN_ATTACH_ONLY_LABEL}. Stephen only uses the ${NICE[browser]} the user opened for Stephen ` +
         `(the configured ${configured} profile) and never starts a separate ${NICE[browser]} window. Connect without "mode" and work in the ` +
-        `user's ${NICE[browser]} (tab_open opens a new tab there), or use Chrome. Do not edit ~/.stephen/config.json yourself.`,
+        `user's ${NICE[browser]} (tab_open opens a new tab there), or use Chrome. Do not edit ${configFileDisplay()} yourself.`,
     };
   }
   if (mode === 'agent') return { verdict: 'connect', mode, confirm: false };
@@ -45,7 +46,7 @@ export function decideConnect(
       message:
         `Refused: ${browser} is configured to use the separate Stephen (agent) profile, and Stephen never switches to ` +
         `the user's real ${NICE[browser]} profile on Claude's request. Tell the user: if they want Stephen to use their everyday ` +
-        `${NICE[browser]} profile, they can set "${browser}": {"mode": "real"} in ~/.stephen/config.json themselves and restart Claude Code. ` +
+        `${NICE[browser]} profile, they can set "${browser}": {"mode": "real"} in ${configFileDisplay()} themselves and restart Claude Code. ` +
         `Do not edit that file yourself.`,
     };
   }
