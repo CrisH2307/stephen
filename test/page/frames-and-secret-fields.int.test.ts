@@ -140,6 +140,42 @@ describe.each(PROTOCOLS)('review #2 page-engine regressions over %s', (protocol)
     await page.close();
   });
 
+  it('#731 a dropdown with a hidden value marks no option as selected; an ordinary one still does', async () => {
+    const page = await env.open('secrets2.html');
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'));
+      const years = Array.from({ length: 25 }, (_, i) => String(2026 + i));
+      const add = (attrs: Record<string, string>, opts: string[], chosen: string): void => {
+        const s = document.createElement('select');
+        for (const [k, v] of Object.entries(attrs)) s.setAttribute(k, v);
+        for (const o of opts) s.add(new Option(o, o));
+        s.value = chosen;
+        box.appendChild(s);
+      };
+      add({ autocomplete: 'cc-exp-month', 'aria-label': 'Month' }, months, '07');
+      add({ 'aria-label': 'Expiration year' }, years, '2031');
+      add({ 'aria-label': 'Shirt size' }, ['S', 'M', 'L'], 'M');
+      document.body.appendChild(box);
+    });
+    for (const filter of ['interactive', 'all'] as const) {
+      const s = await snap(page, filter);
+      expect(s).toMatch(/combobox "Month" \[ref=[^\]]+\][^\n]* value=\[redacted\]/);
+      expect(s).toContain('option "07"');
+      expect(s).not.toContain('option "07" selected');
+      expect(s).toContain('option "M" selected');
+      expect(s).toContain('value="M"');
+    }
+    // Scoped to the 25-option year select itself, every option is listed, still with no choice shown.
+    const [year] = await pe.find(page, TAB, 'Expiration year', 1);
+    if (!year) throw new Error('no ref for the year select');
+    const scoped = (await pe.snapshot(page, TAB, { filter: 'all', maxChars: 20000, scope: year.ref })).text;
+    expect(scoped).toContain('option "2050"');
+    expect(scoped).toContain('value=[redacted]');
+    expect(scoped).not.toMatch(/option "\d+" selected/);
+    await page.close();
+  });
+
   // ───────────── finding 13: fields that turn secret on focus ─────────────
 
   it('#13 a field that becomes type=password on focus gets nothing typed (DENIED)', async () => {
