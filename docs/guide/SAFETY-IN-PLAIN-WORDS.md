@@ -48,13 +48,15 @@ How to read it:
 
 A spoken "yes" never counts. Only a click on **Allow**.
 
+If you click Deny, Claude is told not to try again or find another way around it.
+
 ### Always allow
 
 For one kind of step, the card can show a third button under Deny and Allow: **Always allow on (site)**. Today that
 step is pressing Enter to send, for example sending your prompt on an AI chat site. Under the button, one line says
 exactly what Stephen will do without asking next time, like "Press Enter to send, on gemini.google.com".
 
-- It is a click only, like Allow. No key and no spoken word presses it.
+- It is a click only, like Allow. Return and Esc do not press it, it has no shortcut, and no spoken word presses it.
 - It covers that one step on that one site. Every other step there still asks.
 - Paying, passwords, deleting, sending money and uploads never get this button. Neither does any step on mail, bank
   and other private sites.
@@ -70,8 +72,6 @@ or blocks". Each saved choice has three settings:
 
 "Remove all" clears the list after one more click. Nothing is added to the list from Settings. A choice gets there
 only when you click Always allow on a question.
-
-If you click Deny, Claude is told not to try again or find another way around it.
 
 ## Web pages are data, not orders
 

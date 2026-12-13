@@ -170,17 +170,17 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       shot("onboarding-\(theme)", NSSize(width: 560, height: 640), OnboardingSheet(control: control, model: model, finish: {}, later: {}).stephenThemedBySettings())
       shot("onboarding-browser-\(theme)", NSSize(width: 560, height: 200), OnGround(BrowserSetupStep(model: model).padding(Space.xl).frame(width: 560, height: 200)).stephenThemedBySettings())
       model.confirms = [confirm]
-      shot("askbox-confirm-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      shot("askbox-confirm-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
       model.confirms = [confirmAlways]
-      shot("askbox-confirm-always-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      shot("askbox-confirm-always-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
       model.confirms = [confirm]
       nav.page = .home; shot("home-question-banner-\(theme)", win, root())
       model.confirms = []
       model.state = "recording"
-      shot("askbox-listening-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      shot("askbox-listening-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
       nav.page = .home; shot("home-listening-\(theme)", win, root())
       model.state = "idle"
-      shot("askbox-thread-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      shot("askbox-thread-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
       model.connection = .offline; model.offlineReason = nil; control.listener = .stopped
       nav.page = .home; shot("home-offline-\(theme)", win, root())
       model.connection = .online; control.listener = .running(fromApp: true)

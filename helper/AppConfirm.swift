@@ -24,6 +24,8 @@ let REMEMBER_RULE_WORDS: [String: String] = ["high-risk-key": "Press Enter to se
 let REMEMBER_OFFER_MAX = 3
 /** A site name longer than this is not written on the button. It is still written in the line under it. */
 let REMEMBER_BUTTON_HOST_MAX = 24
+/** A site name longer than this gets no offer: the line under the button must stay short enough to read on the card. */
+let REMEMBER_OFFER_HOST_MAX = 63
 /** The line above the offered pairs. */
 let REMEMBER_LEAD = "Always allow means Stephen does this without asking next time:"
 
@@ -48,14 +50,15 @@ func rememberHostShown(_ host: String) -> Bool {
 
 /**
  * The offer for a question's pairs, or nil for no button: no pairs, more than REMEMBER_OFFER_MAX, a rule without
- * plain words, or a site name that cannot be shown. One bad pair hides the button; nothing is offered in part.
+ * plain words, or a site name that cannot be shown or is longer than REMEMBER_OFFER_HOST_MAX. One bad pair hides
+ * the button; nothing is offered in part.
  * Built only from the structured pairs, never from the question's title or body.
  */
 func rememberOffer(_ pairs: [RememberPair]) -> RememberOffer? {
   guard !pairs.isEmpty, pairs.count <= REMEMBER_OFFER_MAX else { return nil }
   var lines: [String] = []
   for p in pairs {
-    guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host) else { return nil }
+    guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host), p.host.utf8.count <= REMEMBER_OFFER_HOST_MAX else { return nil }
     lines.append("\(words), on \(p.host)")
   }
   let first = pairs[0].host

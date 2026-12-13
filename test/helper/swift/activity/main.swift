@@ -465,6 +465,14 @@ for badHost in ["", "Gemini.google.com", "gemini google.com", "gemini.google.com
 check(rememberHostShown("xn--bcher-kva.example") && rememberHostShown("a-1.b2.example"), "plain site names are shown")
 check(rememberOffer(["a.example", "b.example", "c.example", "d.example"].map { alwaysPair($0) }) == nil, "four pairs: no offer")
 check(REMEMBER_OFFER_MAX == 3, "the limit is three pairs")
+// A site name of 63 characters is offered; one of 64 is not, alone or beside a short one.
+let alwaysHost63 = String(repeating: "a", count: 55) + ".example"
+let alwaysHost64 = String(repeating: "a", count: 56) + ".example"
+check(REMEMBER_OFFER_HOST_MAX == 63 && alwaysHost63.utf8.count == 63 && alwaysHost64.utf8.count == 64, "the limit is 63 characters")
+check((rememberOffer([alwaysPair(alwaysHost63)])?.lines ?? []) == ["Press Enter to send, on " + alwaysHost63], "a 63 character site name is offered")
+check(rememberOffer([alwaysPair(alwaysHost64)]) == nil, "a 64 character site name: no offer")
+check(rememberOffer([alwaysPair("a.example"), alwaysPair(alwaysHost64)]) == nil, "one long site name hides the whole offer")
+check(rememberHostShown(alwaysHost64), "a 64 character site name can still be shown elsewhere")
 
 // One known pair: the button names the site, and the line under it says the step in plain words.
 let alwaysOffer = rememberOffer([alwaysPair("gemini.google.com")])

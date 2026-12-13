@@ -407,6 +407,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The line after the click is chosen here; the listener's reason only picks it and is never shown.
     expect(click).toContain('self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))');
     expect(click).not.toMatch(/confirmNote\((?!rememberResultLine\()/);
+    // A refused answer (the question is gone) logs and stops: no line says the step was allowed.
+    expect(click).toMatch(/if msg\.type == "error" \{\n\s+self\?\.log\([^\n]*\)\n\s+return\n\s+\}\n\s+self\?\.confirmNote\(/);
     const result = confirm.match(/func rememberResultLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(result).toContain('if saved == true { return REMEMBER_SAVED_LINE }');
     expect(result.match(/\breturn\b[^\n]*/g)).toEqual(['return REMEMBER_SAVED_LINE }', 'return line }', 'return REMEMBER_NOT_SAVED_LINE']);
@@ -417,7 +419,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The offer is built from the structured pairs only: never the title or the body, which hold page text.
     const offer = confirm.match(/func rememberOffer\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(offer).toContain('guard !pairs.isEmpty, pairs.count <= REMEMBER_OFFER_MAX else { return nil }');
-    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host) else { return nil }');
+    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host), p.host.utf8.count <= REMEMBER_OFFER_HOST_MAX else { return nil }');
+    // The limits themselves, pinned here too: the Swift checks that run them only run on a Mac.
+    for (const limit of ['let REMEMBER_OFFER_MAX = 3', 'let REMEMBER_BUTTON_HOST_MAX = 24', 'let REMEMBER_OFFER_HOST_MAX = 63']) expect(confirm).toContain(`\n${limit}\n`);
+    const shown = confirm.match(/func rememberHostShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('guard !bytes.isEmpty, bytes.count <= 253 else { return false }');
+    for (const line of ['let letter = b >= 97 && b <= 122', 'let digit = b >= 48 && b <= 57', 'let mark = b == 46 || b == 45', 'if !(letter || digit || mark) { return false }']) expect(shown).toContain(`    ${line}\n`);
+    expect(shown.match(/\breturn\b[^\n]*/g)).toEqual(['return false }', 'return false }', 'return true']);
+    expect(confirm).toContain('  var rememberable: [RememberPair] = []\n');
     expect(offer).not.toMatch(/title|body|question/);
     // The push's pairs reach the question whole or not at all, and only a confirm push has them.
     expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
@@ -429,7 +438,19 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(buttons).toContain('let offer = rememberOffer(question.rememberable)');
     expect(buttons.indexOf('if let offer = offer {')).toBeLessThan(buttons.indexOf(order[2]!));
     expect(buttons.match(/\.disabled\(/g)).toEqual(['.disabled(']);
-    expect(buttons).toContain('.disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)');
+    // The off switch closes the outer stack, after the Always allow row, so it covers all three buttons.
+    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: question.id) {\n';
+    expect(buttons).toContain(off);
+    expect(buttons.indexOf(off)).toBeGreaterThan(buttons.indexOf(order[2]!));
+    // The delay: live only for the question the timer armed, and only the timer arms.
+    expect(buttons).toContain('\n    let live = armed == question.id\n');
+    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = question.id }']);
+    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = question.id }');
+    // Nothing but the one button calls the click: no appear, exit, move or other hook.
+    expect(buttons.match(/\balways\b/g)).toHaveLength(2);
+    expect(buttons).toContain('  let always: () -> Void\n');
+    expect(buttons.match(/\banswer\b/g)).toHaveLength(3);
+    expect(buttons).not.toMatch(/\.on[A-Z]\w*\(|\.gesture\(|\.simultaneousGesture\(|\.highPriorityGesture\(/);
     expect(buttons.match(/\b\w*Button\(/g)).toEqual(['QuietButton(', 'PrimaryButton(', 'QuietButton(']);
     expect(buttons).not.toMatch(/keyboardShortcut|defaultAction|onKeyPress|onSubmit|focusable|FocusState/);
     expect(buttons.match(/\bText\((?!verbatim:)/g)).toBeNull();
