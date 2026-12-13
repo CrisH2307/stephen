@@ -5,6 +5,7 @@
  * drivers Claude Code uses — and verifies its effect independently where it can (server-side
  * records from the fixture server, a fresh snapshot, or the decoded PNG).
  */
+import { configFileDisplay } from '../config.js';
 import type { BrowserName } from '../types.js';
 
 export type CheckStatus = 'pass' | 'fail' | 'skip';
@@ -77,9 +78,9 @@ export interface CheckEnv {
  * automated (Mozilla bug 1773393). Stephen does not weaken site isolation by default; the user
  * can opt in for the agent profile only.
  */
-export const ZEN_IFRAME_HINT =
+export const zenIframeHint = (): string =>
   'Zen could not deliver a click into a cross-site iframe (a known Gecko automation limitation with site isolation). ' +
-  'If you need that, add "zen": {"extraPrefs": {"fission.webContentIsolationStrategy": 0}} to ~/.stephen/config.json, quit the agent Zen window, and re-run the selftest. ' +
+  `If you need that, add "zen": {"extraPrefs": {"fission.webContentIsolationStrategy": 0}} to ${configFileDisplay()}, quit the agent Zen window, and re-run the selftest. ` +
   'This only affects the Stephen agent profile, but it weakens site isolation there (see docs/guide/ADVANCED-SETUP.md#zen-use-the-zen-you-already-have-open, paragraph "Zen and cross-site iframes").';
 
 /** A check failed; `hint` tells the user what to do. */
@@ -385,7 +386,7 @@ export async function runChecks(env: CheckEnv): Promise<CheckResult[]> {
       if (!/:f\d+e\d+$/.test(target)) throw new CheckFailure(`the frame button got a main-frame ref (${target})`, REPORT_HINT);
       ok(await call('click', { target, intent: 'Stephen selftest: click inside the iframe' }), 'click (iframe)');
       if (!(await fx.waitForHit('frame-button', 5000))) {
-        throw new CheckFailure('the click inside the iframe did not reach the page', browser === 'zen' ? ZEN_IFRAME_HINT : REPORT_HINT);
+        throw new CheckFailure('the click inside the iframe did not reach the page', browser === 'zen' ? zenIframeHint() : REPORT_HINT);
       }
       return `cross-origin frame ref ${target} clicked`;
     },
