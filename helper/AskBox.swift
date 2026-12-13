@@ -102,7 +102,7 @@ struct ConfirmButtons: View {
         QuietButton("Deny", minWidth: 76) { answer(false) }
         PrimaryButton("Allow", minWidth: 76) { answer(true) }
       }
-      // After Deny and Allow, on its own row so a long site name fits. No key reaches it: a click only.
+      // After Deny and Allow, on its own row so a long site name fits. No Return, no Esc and no shortcut reach it.
       if let offer = offer {
         QuietButton(offer.button, action: always)
         VStack(alignment: .trailing, spacing: 2) {
