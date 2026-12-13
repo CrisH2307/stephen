@@ -294,8 +294,8 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   const keepJobs = !jobs && exists(jobsRoot);
   const inJobs = (p: string) => keepJobs && (p === jobsRoot || p.startsWith(`${jobsRoot}/`) || jobsRoot.startsWith(`${p}/`));
   // Listed before anything goes: when the saved page text folder is a link inside the Stephen folder, the link goes
-  // with that folder, and the files behind it could not be found afterwards. A Stephen folder that is itself a link
-  // is never followed, so nothing behind it is touched.
+  // with that folder, and the files behind it could not be found afterwards. The default Stephen folder, when it is
+  // itself a link, is unlinked and never followed, so nothing behind it is touched.
   const homeIsLink = exists(home) && lstatSync(home).isSymbolicLink();
   const savedDir = homeIsLink ? saveDir : real(saveDir);
   const realJobs = real(jobsRoot);
@@ -352,10 +352,12 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   if (savedGone) d.out(`Deleted ${files(savedGone)}.`);
   if (saved.length > savedGone) notDeleted.push(`${files(saved.length - savedGone)}: could not be deleted.`);
   if (keptWithJobs) notDeleted.push(`${files(keptWithJobs)}: that folder is inside your job folder, which was kept.`);
-  if (saved.length && linkGone) {
+  if (savedGone && linkGone) {
     notDeleted.push(`${show(savedDir)}: your saved page text folder was a link to that folder. Stephen deleted only its own saved page text files there.`);
   }
-  const inKeptJobs = keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`));
+  const realSave = real(saveDir); // a link into the kept job folder is inside it too
+  const inKeptJobs =
+    keepJobs && (saveDir === jobsRoot || saveDir.startsWith(`${jobsRoot}/`) || realSave === realJobs || realSave.startsWith(`${realJobs}/`));
   if (saveDir !== home && exists(saveDir) && !inKeptJobs) {
     const inHome = saveDir.startsWith(`${home}/`);
     let gone = false;
