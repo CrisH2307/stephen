@@ -294,8 +294,8 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
   const keepJobs = !jobs && exists(jobsRoot);
   const inJobs = (p: string) => keepJobs && (p === jobsRoot || p.startsWith(`${jobsRoot}/`) || jobsRoot.startsWith(`${p}/`));
   // Listed before anything goes: when the saved page text folder is a link inside the Stephen folder, the link goes
-  // with that folder, and the files behind it could not be found afterwards. A Stephen folder that is itself a link
-  // is never followed, so nothing behind it is touched.
+  // with that folder, and the files behind it could not be found afterwards. The default Stephen folder, when it is
+  // itself a link, is unlinked and never followed, so nothing behind it is touched.
   const homeIsLink = exists(home) && lstatSync(home).isSymbolicLink();
   const savedDir = homeIsLink ? saveDir : real(saveDir);
   const realJobs = real(jobsRoot);
