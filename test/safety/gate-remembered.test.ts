@@ -65,6 +65,8 @@ interface SetupOptions {
   safety?: SafetySettings;
   /** false: the gate is built with no list path at all. */
   path?: false;
+  /** Local addresses the owner said in the running command (#713). */
+  said?: string[];
 }
 
 function setup(o: SetupOptions = {}) {
@@ -79,6 +81,7 @@ function setup(o: SetupOptions = {}) {
     now: () => 1_000_000,
     ...(o.path === false ? {} : { permissionsPath: path }),
     ...(o.trust ? { trust: o.trust } : {}),
+    ...(o.said ? { ownerAddresses: () => o.said } : {}),
   });
   return { gate, audit, confirmer, path };
 }
@@ -421,5 +424,42 @@ describe('the saved list file (#547)', () => {
     const { gate } = createSafety(resolvedConfig(home), { confirmer });
     expect(await gate.check(enterInEditor())).toMatchObject({ allowed: true, confirmation: 'approved' });
     expect(confirmer.prompts).toHaveLength(0);
+  });
+});
+
+describe('a local address and a saved choice (#547, #713)', () => {
+  const LOCAL = '192.168.1.1';
+  const enterThere = () => enterInEditor({ pageUrl: `https://${LOCAL}/chat` });
+
+  it('a saved Allow does not answer the local address question: it asks, and offers nothing to remember', async () => {
+    const t = setup({ rows: [row('allow', LOCAL)] });
+    const r = await t.gate.check(enterThere());
+    expect(r.decision.rules).toEqual(expect.arrayContaining(['high-risk-key', 'local-address']));
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('a hand-made Allow row for the local address rule is not used', async () => {
+    const t = setup({ rows: [row('allow', LOCAL), row('allow', LOCAL, 'local-address')] });
+    await t.gate.check(enterThere());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
+  });
+
+  it('a saved Block there refuses without asking', async () => {
+    const t = setup({ rows: [row('block', LOCAL)] });
+    expect(await t.gate.check(enterThere())).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(t.audit.entries[0]).toMatchObject({ args: { remembered: true } });
+  });
+
+  it('also once the owner said that address: a local page counts as private, so it still asks and offers nothing', async () => {
+    const t = setup({ rows: [row('allow', LOCAL)], said: [LOCAL] });
+    const r = await t.gate.check(enterThere());
+    expect(r.decision.rules).toEqual(['high-risk-key']);
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries[0]!.args).not.toHaveProperty('remembered');
   });
 });
