@@ -228,7 +228,7 @@ be the owner's own window, so it never remembers.
 - The offer is never wider than what the window can save: a pair goes into `rememberable` only when it also passes
   `canRememberHost`, the window's own floor. The gate does not call that floor itself; it calls `offerablePairs` in
   `src/safety/remembered.ts`, which runs the never check and the floor. So a public page of a site with a private
-  part (x.com) and a host the list cannot hold (an underscore, an IP address) get the plain question with two buttons.
+  part (x.com) and a host the list cannot hold (an underscore, an IPv6 address) get the plain question with two buttons.
 - A site that is not a private source, after a private read elsewhere: the first step there asks as today
   (`first-interaction`), and that question cannot be remembered. Once the owner clicks Allow, the site is trusted for
   the session and a saved Allow for Enter is used again. Only the four AI chat hosts ask on every Enter after another
