@@ -61,6 +61,16 @@ exactly what Stephen will do without asking next time, like "Press Enter to send
 - After the click, one line tells you whether the choice was saved. If it was not saved, the step was still allowed
   this one time.
 
+To see or change what you saved, open Settings, then Privacy and permissions, and find "Things Stephen always allows
+or blocks". Each saved choice has three settings:
+
+- **Ask** removes the choice. Stephen asks you again before that step.
+- **Allow** means Stephen does that step on that site without asking.
+- **Block** means Stephen refuses that step on that site without asking.
+
+"Remove all" clears the list after one more click. Nothing is added to the list from Settings. A choice gets there
+only when you click Always allow on a question.
+
 If you click Deny, Claude is told not to try again or find another way around it.
 
 ## Web pages are data, not orders

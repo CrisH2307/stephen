@@ -399,8 +399,8 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: the card has Deny and Allow, and under them the button "Always allow on gemini.google.com" with the line
   "Press Enter to send, on gemini.google.com". All of it fits in the box, and all three buttons are dimmed for about
   a second. Return and Esc do not press the new button (Esc denies). After the click, the prompt is sent and the
-  chat says "Saved. Stephen will not ask before this again." The second time, Stephen sends without a card.
-  VoiceOver reads the button with the site name. Afterwards delete `~/.stephen/permissions.json` to undo it.
+  chat says "Saved. Stephen will not ask before this again. You can change this in Settings." The second time,
+  Stephen sends without a card. VoiceOver reads the button with the site name. Undo it in step 17.2a.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.
@@ -675,6 +675,8 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen.
   See: three labels, You, Stephen and App, and 8 panes: About you, Connected, Privacy and permissions, Routines; Voice, Model and effort; Appearance, About. Each pane looks like System Settings (grouped rows). No table sits in a box inside another box.
 - [ ] `[hands]` **17.2** Do: open Privacy and permissions. Turn "Save my F5 commands to measure mistakes" on, then off.
   See: the table first, then the switch with the same words as before, then a closed "Where these rules come from". On shows "Recording on" in the sidebar. Off asks "Delete the saved recordings too?". The note says "Read only. These come from Stephen's safety rules."
+- [ ] `[hands]` **17.2a The saved Always allow list (#547).** Do: after step 12.5a, open Privacy and permissions. Find "Things Stephen always allows or blocks". Set the gemini.google.com row to Block, then give the 12.5a command again. Set the row to Allow, then to Ask. Save a choice again (12.5a), click Remove all, click Cancel, then click Remove all twice. Quit Stephen's listener and look at the section.
+  See: one row, "gemini.google.com", with "Press Enter to send, since (today's date)" under it and a control showing Ask, Allow, Block with Allow picked. The row fits and looks right in the light and the dark theme. With Block, Stephen refuses to send and shows no card. Back on Allow works. Ask removes the row and the section says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The first Remove all opens "Remove all saved choices?" with Cancel and Remove all; Return picks Cancel; Cancel changes nothing; Remove all empties the list. Offline the section says "Start Stephen to see this list." VoiceOver reads each control as "Press Enter to send, on gemini.google.com".
 - [ ] `[hands]` **17.3** Do: open Connected. Click "Open Zen for Stephen". Click "Turn on" on the Phone link row, then "Turn off".
   See: one list with the accounts, Zen and Chrome, and Phone link, each with its state. Zen shows Ready (or Not ready and why). The phone row says On after Turn on and Off after Turn off. "How to connect (Terminal)" is closed.
 - [ ] `[hands]` **17.4** Do: open Voice, then About.
