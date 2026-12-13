@@ -18,8 +18,8 @@
  * a `.jsonl` file (see checkToolLogPath). It records only; it changes no tool's behaviour.
  *
  * `serve --command-file <file>`: the listener's command id file (src/lib/command-id.ts). The id in it is stamped as
- * `cmd` on tool-log records and audit entries. Same path rule as --session-state (see checkCommandFilePath). The id
- * is a label only: no tool and no gate decision reads it. The file's `local` list is the one thing here that relaxes
+ * `cmd` on tool-log records and audit entries. Same path rule as --session-state (see checkCommandFilePath). No gate
+ * decision reads the id; the lock latch keys on it, only to refuse more (#650). The file's `local` list is the one thing here that relaxes
  * the gate (#713, docs/design/LOCAL-ADDRESSES.md): the gate does not ask its local-address question about a local
  * address the owner said in that command. Under `--trust wake` the list is ignored.
  *
