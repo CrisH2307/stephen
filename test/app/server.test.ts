@@ -39,9 +39,10 @@ import { writeDefaultBrowser } from '../../src/app/browser.js';
 import { loadConfig } from '../../src/config.js';
 import { AppConfirmer } from '../../src/safety/app-confirm.js';
 import { buildConfirmer } from '../../src/safety/confirm.js';
+import { SafetyGate } from '../../src/safety/gate.js';
 import { compileLists, type PolicyLists } from '../../src/safety/policy.js';
 import { MAX_PERMISSION_ROWS, MAX_PERMISSIONS_BYTES, PERMISSIONS_FILE, readPermissions, type RememberedRow } from '../../src/safety/remembered.js';
-import { safetyCfg } from '../safety/fixtures.js';
+import { el, req, safetyCfg } from '../safety/fixtures.js';
 import { TestClient, sleep, type Msg } from './helpers.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-app-'));
@@ -1047,6 +1048,38 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     }
   });
 
+  it('#547 AppConfirmer sends what may be remembered; a question without it goes out byte for byte as before', async () => {
+    const home = mkdtempSync(join(tmp, 'raw-'));
+    const path = join(home, 'raw.sock');
+    const asks: string[] = [];
+    const srv = createServer((s) =>
+      s.on('data', (d) => {
+        for (const line of d.toString().split('\n').filter(Boolean)) {
+          const m = JSON.parse(line) as Msg;
+          if (m.type === 'hello') s.write(`${JSON.stringify({ id: m.id, type: 'hello', version: '1', confirms: true })}\n`);
+          if (m.type !== 'confirm.ask') continue;
+          asks.push(line);
+          s.write(`${JSON.stringify({ id: m.id, type: 'confirm.result', outcome: 'approved' })}\n`);
+        }
+      }),
+    );
+    await new Promise<void>((r) => srv.listen(path, r));
+    try {
+      const pair = { host: 'gemini.google.com', rule: 'high-risk-key' };
+      const c = new AppConfirmer(path, 60_000);
+      expect(await c.confirm({ title: 'T', body: 'B' })).toBe('approved');
+      expect(await c.confirm({ title: 'T', body: 'B', rememberable: [pair] })).toBe('approved');
+      expect(await c.confirm({ title: 'T', body: 'B', rememberable: [] })).toBe('approved');
+      // Only the host and the rule go on the wire.
+      expect(await c.confirm({ title: 'T', body: 'B', rememberable: [{ ...pair, extra: 'x' } as typeof pair] })).toBe('approved');
+      const plain = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000}';
+      const withPair = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000,"rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}';
+      expect(asks).toEqual([plain, withPair, plain, withPair]);
+    } finally {
+      srv.close();
+    }
+  });
+
   it('the gate and the listener agree on the socket path', async () => {
     const { appSocketFor } = await import('../../src/safety/app-confirm.js');
     expect(appSocketFor('/Users/cris/.stephen')).toBe(appSocketPath('/Users/cris/.stephen'));
@@ -1265,5 +1298,83 @@ describe('Always allow: confirm.answer always, permissions.list and permissions.
     const q = await h.client.waitFor((m) => m.type === 'confirm');
     expect(await h.client.request({ id: 'a', type: 'confirm.answer', confirmId: q.confirmId, approve: true, always: true })).toEqual({ id: 'a', type: 'ok', saved: false, reason: 'not available in this listener' });
     expect(await gate.waitFor((m) => m.id === 'g')).toMatchObject({ outcome: 'approved' });
+  });
+
+  /** PR 3: the real gate, the real Ask box confirmer and the real listener, with the window answering. */
+  describe('end to end with the gate (#547 PR 3)', () => {
+    const CHAT = 'https://gemini.google.com/app/1';
+    const enter = () =>
+      req({
+        kind: 'press',
+        tool: 'press_key',
+        key: 'Enter',
+        focus: 'element',
+        pageUrl: CHAT,
+        element: el({ tag: 'div', role: 'textbox', inputType: null, isEditable: true, ariaLabel: 'Message', frameUrl: CHAT }),
+      });
+
+    async function withGate(trust?: 'wake') {
+      const t = await withWindow();
+      const entries: Omit<AuditEntry, 'ts'>[] = [];
+      const gate = new SafetyGate({
+        safety: safetyCfg(),
+        confirmer: new AppConfirmer(t.h.server.socketPath, 60_000),
+        audit: { append: async (e) => void entries.push(e), recent: async () => [] },
+        permissionsPath: t.path,
+        ...(trust ? { trust } : {}),
+      });
+      const questions = () => t.win.messages.filter((m) => m.type === 'confirm');
+      /** Run one check; the window answers the question it gets. */
+      const checkAndAnswer = async (a: { approve: boolean; always?: boolean }) => {
+        const before = questions().length;
+        const result = gate.check(enter());
+        const q = await t.win.waitFor((m) => m.type === 'confirm' && questions().indexOf(m) >= before);
+        const reply = await t.win.request({ id: `e${before}`, type: 'confirm.answer', confirmId: q.confirmId, approve: a.approve, ...(a.always ? { always: true } : {}) });
+        return { q, reply, result: await result };
+      };
+      return { ...t, gate, entries, questions, checkAndAnswer };
+    }
+
+    it('Always allow in the window saves the row, the next Enter there is not asked, and removing the row asks again', async () => {
+      const t = await withGate();
+      const first = await t.checkAndAnswer({ approve: true, always: true });
+      expect(first.q).toMatchObject({ type: 'confirm', rememberable: [GEMINI] });
+      expect(first.reply).toMatchObject({ type: 'ok', saved: true });
+      expect(first.result).toMatchObject({ allowed: true, confirmation: 'approved' });
+      expect(readPermissions(t.path)).toEqual([row('gemini.google.com', 'high-risk-key', 'allow')]);
+
+      const second = await t.gate.check(enter());
+      expect(second).toMatchObject({ allowed: true, confirmation: 'approved' });
+      expect(t.questions()).toHaveLength(1);
+      expect(t.entries.map((e) => (e.args as Record<string, unknown>).remembered)).toEqual([undefined, true]);
+
+      expect(await t.set('gemini.google.com', 'high-risk-key', 'ask')).toMatchObject({ type: 'permissions', rows: [] });
+      const third = await t.checkAndAnswer({ approve: false });
+      expect(third.q).toMatchObject({ rememberable: [GEMINI] });
+      expect(third.result).toMatchObject({ allowed: false, confirmation: 'declined' });
+      expect(t.questions()).toHaveLength(2);
+    });
+
+    it('a Block saved in the window refuses the next Enter there without a question', async () => {
+      const t = await withGate();
+      expect(await t.set('gemini.google.com', 'high-risk-key', 'block')).toMatchObject({ type: 'permissions' });
+      expect(await t.gate.check(enter())).toMatchObject({ allowed: false, confirmation: 'declined' });
+      expect(t.questions()).toHaveLength(0);
+    });
+
+    it('a wake word or phone gate offers nothing to remember, so Always allow saves nothing, and a saved row is not used', async () => {
+      const t = await withGate('wake');
+      const first = await t.checkAndAnswer({ approve: true, always: true });
+      expect(first.q).not.toHaveProperty('rememberable');
+      expect(first.reply).toMatchObject({ type: 'ok', saved: false, reason: PERMISSION_MESSAGES.cannotRemember });
+      expect(first.result).toMatchObject({ allowed: true, confirmation: 'approved' });
+      expect(existsSync(t.path)).toBe(false);
+
+      expect(await t.set('gemini.google.com', 'high-risk-key', 'allow')).toMatchObject({ type: 'permissions' });
+      const second = await t.checkAndAnswer({ approve: true });
+      expect(second.result).toMatchObject({ allowed: true, confirmation: 'approved' });
+      expect(t.questions()).toHaveLength(2);
+      expect(t.entries.every((e) => !('remembered' in (e.args as Record<string, unknown>)))).toBe(true);
+    });
   });
 });

@@ -3,7 +3,7 @@
  * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
  * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
-import type { ActionRequest, ElementInfo, PolicyDecision } from '../types.js';
+import type { ActionRequest, ElementInfo, PolicyDecision, RememberablePair } from '../types.js';
 import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
@@ -111,7 +111,7 @@ function isSendKey(key: string | undefined): boolean {
 
 /**
  * The never check: may an Allow row for `rule` apply to this step? Pure. `reads` is the session's private reads.
- * The gate will run it on the live request at every use (#547 PR 3). The window writer has no request it can trust,
+ * The gate runs it on the live request at every use (#547). The window writer has no request it can trust,
  * so it runs canRememberHost instead.
  */
 export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
@@ -130,12 +130,29 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
 /**
  * The write-time floor for an allow row: the host and rule only. It takes no request facts, because the gate that
  * sent them could lie. Stricter than isNeverHost: a sensitiveDomains entry with a path makes the whole host never.
- * It does not replace canRemember, which the gate will run on the live request at every use (#547 PR 3).
+ * It does not replace canRemember, which the gate runs on the live request at every use (#547).
  */
 export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
   if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host)) return false;
   if (!lists.privateSources.some((p) => hostMatches(host, p))) return true;
   return AI_CHAT_HOSTS.has(host) && !lists.sensitive.some((p) => hostMatches(host, p));
+}
+
+/**
+ * What a question may offer to remember: one pair per fired rule, and only when every fired rule passes the never
+ * check on the live request and the write-time floor below it. So the offer is never wider than what the window
+ * can save: a pair the window would refuse, or a host the list cannot hold, offers nothing. Pure, reads no file.
+ */
+export function offerablePairs(
+  req: ActionRequest,
+  decision: PolicyDecision,
+  lists: PolicyLists,
+  reads: readonly PrivateRead[],
+): RememberablePair[] {
+  const host = rowHost(req);
+  if (host === null || decision.rules.length === 0) return [];
+  if (!decision.rules.every((rule) => canRemember(req, rule, lists, reads) && canRememberHost(host, rule, lists))) return [];
+  return decision.rules.map((rule) => ({ host, rule }));
 }
 
 /**
