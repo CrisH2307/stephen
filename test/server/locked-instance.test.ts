@@ -2,8 +2,8 @@
  * Issue #697 (from #650, "stephen only work when unlock"): a serve with no command id (`stephen voice --text`, the
  * listener with history off) still stops the rest of a command the lock stopped. It latches on its `--instance` id:
  * the listener starts one serve instance per Claude process.
- * Issue #739 (Cris, 2026-12-13, option 2): a plain MCP client serve has neither, so its first locked refusal stops the
- * whole serve until the chat app restarts Stephen.
+ * Issue #739: a plain MCP client serve has neither and cannot tell where one request ends, so its first locked refusal
+ * stops the whole serve until the chat app restarts Stephen.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
