@@ -34,7 +34,7 @@ export interface ServerDeps {
   actionTimeoutMs?: number;
   /** `serve --tool-log <file>`: append `{tool,isError,ms}` per call (never arguments or results; see tool-log.ts). */
   toolLog?: string;
-  /** `serve --command-file <file>`: the command id stamped as `cmd` on each tool-log record (a label only). */
+  /** `serve --command-file <file>`: the command id, stamped as `cmd` on each tool-log record and the lock latch key. */
   commandFile?: string;
   /** `serve --instance <id>`: with no command id, the lock latch keys on it (#697). */
   instance?: string;
