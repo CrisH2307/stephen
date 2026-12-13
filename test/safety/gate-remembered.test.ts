@@ -7,6 +7,7 @@ import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_REMEMBERABLE_MAX } from '../../src/app/protocol.js';
 import { readPrivateJsonFile } from '../../src/lib/fs.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { createSafety } from '../../src/safety/index.js';
@@ -256,27 +257,28 @@ describe('the question says what may be remembered (#547)', () => {
     expect(reads).not.toHaveBeenCalled();
   });
 
-  it('never offers more pairs than the Ask box message may carry (8)', () => {
-    expect(REMEMBERABLE_RULES.size).toBeLessThanOrEqual(8);
+  it('never offers more pairs than the Ask box message may carry', () => {
+    expect(REMEMBERABLE_RULES.size).toBeLessThanOrEqual(APP_REMEMBERABLE_MAX);
   });
 
   const upload = req({ kind: 'upload', tool: 'upload_file', pageUrl: PAGE, element: el({ inputType: 'file', frameUrl: PAGE }), files: ['/x'] });
-  it.each<[string, ActionRequest, Partial<SafetySettings>, string, string]>([
-    ['a click on Send', req({ kind: 'click', pageUrl: PAGE, element: button('Send', { frameUrl: PAGE }) }), {}, HOST, 'high-risk-click'],
-    ['Enter in a field inside a form', enterInEditor({}, { tag: 'textarea', inForm: true, formAction: `${PAGE}/delete` }), {}, HOST, 'high-risk-key'],
-    ['Enter in a single-line field', enterInEditor({}, { tag: 'input', inputType: 'text', inForm: true }), {}, HOST, 'high-risk-key'],
-    ['a never word on the field', enterInEditor({}, { ariaLabel: 'Send money' }), {}, HOST, 'high-risk-key'],
-    ['a payment frame', enterInEditor({ pageUrl: 'https://js.stripe.com/v3' }), {}, 'js.stripe.com', 'high-risk-key'],
-    ['an http page', enterInEditor({ pageUrl: `http://${HOST}/c/1` }), {}, HOST, 'high-risk-key'],
-    ['a page on another port', enterInEditor({ pageUrl: `https://${HOST}:8443/c/1` }), {}, HOST, 'high-risk-key'],
-    ['a frame from another host', enterInEditor({}, { frameUrl: 'https://widget.other.com/f' }), {}, HOST, 'high-risk-key'],
-    ['mail', enterInEditor({ pageUrl: MAIL }), {}, 'mail.google.com', 'high-risk-key'],
-    ["a host on the user's sensitiveDomains", enterInEditor(), { sensitiveDomains: [HOST] }, HOST, 'high-risk-key'],
-    ['an upload', upload, {}, HOST, 'upload'],
-  ])('asks and offers nothing for %s, even with an Allow row', async (_what, request, safety, host, rule) => {
-    const t = setup({ rows: [row('allow', host, rule), row('allow', 'widget.other.com')], safety: safetyCfg(safety) });
+  it.each<[string, ActionRequest, Partial<SafetySettings>, string, string[]]>([
+    ['a click on Send', req({ kind: 'click', pageUrl: PAGE, element: button('Send', { frameUrl: PAGE }) }), {}, HOST, ['high-risk-click']],
+    ['Enter in a field inside a form', enterInEditor({}, { tag: 'textarea', inForm: true, formAction: `${PAGE}/delete` }), {}, HOST, ['high-risk-key']],
+    ['Enter in a single-line field', enterInEditor({}, { tag: 'input', inputType: 'text', inForm: true }), {}, HOST, ['high-risk-key']],
+    ['a never word on the field', enterInEditor({}, { ariaLabel: 'Send money' }), {}, HOST, ['high-risk-key']],
+    ['a payment frame', enterInEditor({ pageUrl: 'https://js.stripe.com/v3' }), {}, 'js.stripe.com', ['high-risk-key']],
+    ['an http page', enterInEditor({ pageUrl: `http://${HOST}/c/1` }), {}, HOST, ['high-risk-key']],
+    ['a page on another port', enterInEditor({ pageUrl: `https://${HOST}:8443/c/1` }), {}, HOST, ['high-risk-key']],
+    ['a frame from another host', enterInEditor({}, { frameUrl: 'https://widget.other.com/f' }), {}, HOST, ['high-risk-key']],
+    ['mail', enterInEditor({ pageUrl: MAIL }), {}, 'mail.google.com', ['high-risk-key']],
+    ["a host on the user's sensitiveDomains", enterInEditor(), { sensitiveDomains: [HOST] }, HOST, ['sensitive-domain', 'high-risk-key']],
+    ['an upload', upload, {}, HOST, ['upload']],
+  ])('asks and offers nothing for %s, even with an Allow row for every rule that fired', async (_what, request, safety, host, rules) => {
+    const t = setup({ rows: [...rules.map((rule) => row('allow', host, rule)), row('allow', 'widget.other.com')], safety: safetyCfg(safety) });
     const r = await t.gate.check(request);
     expect(r.decision.verdict).toBe('confirm');
+    expect(r.decision.rules).toEqual(rules);
     expect(t.confirmer.prompts).toHaveLength(1);
     expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
     expect(r.confirmation).toBe('approved');
@@ -355,6 +357,18 @@ describe('AI chat hosts (owner decision 2026-12-09)', () => {
     expect((await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }))).confirmation).toBe('approved');
     const second = await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
     // Now only the Enter rule fires, and the row matches it. The mail read still makes Stephen ask.
+    expect(second.decision.rules).toEqual(['high-risk-key']);
+    expect(t.confirmer.prompts).toHaveLength(2);
+    expect(t.confirmer.prompts[1]).not.toHaveProperty('rememberable');
+    expect(t.audit.entries.map((e) => (e.args as Record<string, unknown>).remembered)).toEqual([undefined, undefined]);
+  });
+
+  it("a read by one of Stephen's own account tools (Gmail) keeps the saved Allow off, also once the chat site is trusted", async () => {
+    const t = setup({ rows: [row('allow', 'gemini.google.com')] });
+    t.gate.notePrivateData('gmail');
+    expect((await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }))).confirmation).toBe('approved');
+    const second = await t.gate.check(enterInEditor({ pageUrl: at('gemini.google.com') }));
+    // Only the Enter rule fires now, and the row matches it. The Gmail read still makes Stephen ask.
     expect(second.decision.rules).toEqual(['high-risk-key']);
     expect(t.confirmer.prompts).toHaveLength(2);
     expect(t.confirmer.prompts[1]).not.toHaveProperty('rememberable');
