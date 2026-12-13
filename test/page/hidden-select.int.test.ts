@@ -91,6 +91,20 @@ describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)'
     await page.close();
   });
 
+  it('in a frame where every value is hidden, the form summary hides every select', async () => {
+    const page = await env.open('hidden-select.html');
+    const frame = page.mainFrame();
+    const r = await rtx(frame, 'snapshot', { filter: 'interactive', rootN: 0, redactAll: true, maxChars: 20000, timeMs: 4000 });
+    const pay = r.value.nodes.find((n) => n.role === 'button' && n.name === 'Pay');
+    const info = (await rtx(frame, 'describe', { n: pay?.n ?? 0, redactAll: true })).value;
+    const summary = info?.formSummary ?? '';
+    expect(summary).toContain('Month: [redacted]');
+    expect(summary).toContain('Country: [redacted]');
+    expect(summary).toContain('Languages: [redacted]');
+    expect(summary).not.toMatch(/Canada|English|French|Visa|Amex/);
+    await page.close();
+  });
+
   it('the form summary of the Pay button hides the chosen options of hidden selects', async () => {
     const page = await env.open('hidden-select.html');
     const info = await pe.describe(page, refIn(await snap(page), /button "Pay"/));
