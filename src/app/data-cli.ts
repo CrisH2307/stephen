@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseAccountsConfig } from '../accounts/config.js';
 import { defaultEnvFiles, SECRET_SPECS } from '../accounts/secrets.js';
-import { expandPath, LEGACY_HOME_DIRNAME, loadConfig, STEPHEN_HOME_DIRNAME } from '../config.js';
+import { expandPath, LEGACY_HOME_DIRNAME, loadConfig, STEPHEN_HOME_DIRNAME, type HubConfig } from '../config.js';
 import { savedOutputTime } from '../lib/saved-output.js';
 import { claudeTranscriptDir, purgeTranscripts } from '../voice/transcripts.js';
 import { KEYCHAIN_SERVICE as VOICE_KEY_SERVICE } from '../voice/tts/keys.js';
@@ -22,9 +22,12 @@ export interface DataPlaces {
   jobsRoot: string;
   /** `output.saveDir`, where saved page text goes. Not given: `<home>/output`, the default. */
   saveDir?: string;
+  /** `chrome.agentProfileDir` and `zen.agentProfileDir`. Not given: `<home>/profiles/chrome` and `<home>/profiles/zen`. */
+  profileDirs?: string[];
 }
 
 const saveDirOf = (p: DataPlaces) => p.saveDir ?? join(p.home, 'output');
+const profileDirsOf = (p: DataPlaces) => p.profileDirs ?? [join(p.home, 'profiles', 'chrome'), join(p.home, 'profiles', 'zen')];
 
 export interface Store {
   /** The "What" column of docs/DATA-STORES.md. */
@@ -65,6 +68,12 @@ export const STORES: readonly Store[] = [
   { what: 'Latency records', paths: h('telemetry', 'latency-*.jsonl'), kept: '30 days', remove: 'deleted after 30 days, or delete the folder' },
   { what: 'Incidents', paths: h('incidents/'), kept: '30 days', remove: 'deleted after 30 days, or delete the folder' },
   SAVED_PAGE_TEXT,
+  {
+    what: 'Browser profiles (cookies and sign-ins)',
+    paths: (p) => profileDirsOf(p).map((d) => `${d}/`),
+    kept: 'until you delete them',
+    remove: 'quit the browser Stephen opened, then run stephen data delete --all or delete the folders',
+  },
   { what: 'Safety audit log', paths: h('audit.log*'), kept: 'up to 4 files of 5 MB', remove: 'delete the files' },
   { what: 'Tool log', paths: h('voice', 'tool-log.jsonl'), kept: 'emptied before each command', remove: 'delete the file' },
   { what: 'Job state and logs', paths: h('jobs', '*'), kept: '30 days after the job ends', remove: 'deleted after 30 days' },
@@ -150,6 +159,8 @@ export function dataLines(p: DataPlaces, userHome: string = homedir()): string[]
   return lines;
 }
 
+const profileDirsOfConfig = (cfg: HubConfig) => [cfg.chrome.agentProfileDir, cfg.zen.agentProfileDir];
+
 /** `jobsRoot` (config `jobs.root`) comes from src/cli.ts, which may load src/jobs on demand; src/app may not. */
 export function runDataCli(argv: string[], jobsRoot: string, out: (line: string) => void = console.log): number {
   if (argv.length) {
@@ -157,7 +168,7 @@ export function runDataCli(argv: string[], jobsRoot: string, out: (line: string)
     return 2;
   }
   const cfg = loadConfig();
-  for (const line of dataLines({ home: cfg.home, jobsRoot: expandPath(jobsRoot, homedir()), saveDir: cfg.output.saveDir })) out(line);
+  for (const line of dataLines({ home: cfg.home, jobsRoot: expandPath(jobsRoot, homedir()), saveDir: cfg.output.saveDir, profileDirs: profileDirsOfConfig(cfg) })) out(line);
   return 0;
 }
 
@@ -374,6 +385,12 @@ export async function deleteAllData(d: DeleteDeps): Promise<number> {
       notDeleted.push(`${show(saveDir)}: that folder is set in config.json (output.saveDir), so Stephen deletes only its own saved page text files there.`);
     }
   }
+  for (const dir of profileDirsOf(d.places)) {
+    if (!exists(dir)) continue;
+    // Never deleted outside the Stephen folder: a folder set in config.json could be a real browser profile.
+    const why = dir.startsWith(`${home}/`) ? 'could not be deleted' : 'it is outside the Stephen folder, so Stephen does not delete it';
+    notDeleted.push(`${show(dir)}: a browser profile with cookies and sign-ins; ${why}. Quit that browser, then delete it yourself if you no longer need it.`);
+  }
   for (const f of d.envFiles) {
     if (exists(f)) notDeleted.push(`${show(f)}: an old settings file that may still hold account keys. Delete it yourself if you no longer need it.`);
   }
@@ -424,7 +441,7 @@ export async function runDataDelete(argv: string[], jobsRoot: string, w: OwnerWr
   const rl = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
   try {
     return await deleteAllData({
-      places: { home: cfg.home, jobsRoot: expandPath(jobsRoot, homedir()), saveDir: cfg.output.saveDir },
+      places: { home: cfg.home, jobsRoot: expandPath(jobsRoot, homedir()), saveDir: cfg.output.saveDir, profileDirs: profileDirsOfConfig(cfg) },
       userHome: homedir(),
       ask: rl ? (q) => rl.question(q) : null,
       listenerAnswers: () => socketAnswers(join(cfg.home, 'run', 'app.sock')),
