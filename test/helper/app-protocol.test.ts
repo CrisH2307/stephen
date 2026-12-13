@@ -71,6 +71,9 @@ const RESPONSES: Record<string, string[]> = {
   'history.deleteVersion': ['ok', 'error'],
   // Issue #575: the default browser. Window only; sent by the "Browser Stephen uses" picker (#576).
   'browser.set': ['settings', 'error'],
+  // #547: the remembered Always allow choices. Window only; no button sends them yet.
+  'permissions.list': ['permissions', 'error'],
+  'permissions.set': ['permissions', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
@@ -85,6 +88,9 @@ const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
 const ORIGINS = ['you', 'chat', 'email', 'canvas', 'web'];
 const KINDS = ['people', 'school', 'places', 'habits', 'projects', 'other'];
+const PAIR_KEYS = ['host', 'rule'];
+const isPair = (p: Record<string, unknown>) =>
+  Object.keys(p).sort().join() === PAIR_KEYS.join() && /^[a-z0-9.-]{1,253}$/.test(p.host as string) && /^[a-z][a-z-]{0,39}$/.test(p.rule as string);
 
 type Msg = Record<string, unknown> & { type: string; id?: string };
 interface Line {
@@ -165,7 +171,19 @@ describe('app.sock protocol v1 fixture', () => {
         if (msg.before !== undefined) expect(Number.isNaN(Date.parse(msg.before as string))).toBe(false);
       }
       if (msg.type === 'audit.recent' && msg.limit !== undefined) expect(msg.limit).toBeLessThanOrEqual(200);
+      if (msg.type === 'confirm.ask' && msg.rememberable !== undefined) {
+        expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
+        for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
+      }
+      if (msg.type === 'confirm.answer' && msg.always !== undefined) expect(msg.always).toBe(true);
+      if (msg.type === 'permissions.set') {
+        expect(isPair({ host: msg.host, rule: msg.rule })).toBe(true);
+        expect(['ask', 'allow', 'block']).toContain(msg.choice);
+      }
     }
+    expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && Array.isArray(msg.rememberable))).toBe(true);
+    expect(requests.some(({ msg }) => msg.type === 'confirm.answer' && msg.always === true)).toBe(true);
+    expect(responses.filter(({ msg }) => msg.type === 'ok' && typeof msg.saved === 'boolean').map(({ msg }) => msg.saved)).toEqual([true, false]);
     for (const { msg } of [...responses, ...pushes]) {
       switch (msg.type) {
         case 'hello':
@@ -313,6 +331,27 @@ describe('app.sock protocol v1 fixture', () => {
           expect(msg.confirmId).toMatch(/^[0-9a-f-]{36}$/);
           expect((msg.title as string).length).toBeLessThanOrEqual(200);
           expect((msg.body as string).length).toBeLessThanOrEqual(4000);
+          if (msg.rememberable !== undefined) {
+            expect((msg.rememberable as unknown[]).length).toBeGreaterThan(0);
+            expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
+            for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
+          }
+          break;
+        case 'ok':
+          if (msg.saved !== undefined) {
+            expect(Object.keys(msg).sort()).toEqual(msg.saved ? ['id', 'saved', 'type'] : ['id', 'reason', 'saved', 'type']);
+            if (!msg.saved) expect(typeof msg.reason).toBe('string');
+          }
+          break;
+        case 'permissions':
+          expect(Object.keys(msg).sort()).toEqual(['id', 'rows', 'type']);
+          for (const r of msg.rows as Record<string, unknown>[]) {
+            expect(Object.keys(r).sort()).toEqual(['choice', 'host', 'rule', 'since']);
+            expect(isPair({ host: r.host, rule: r.rule })).toBe(true);
+            expect(['allow', 'block']).toContain(r.choice);
+            expect(r.since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          }
+          expect((msg.rows as unknown[]).length).toBeLessThanOrEqual(200);
           break;
         case 'confirm.end':
           expect(typeof msg.confirmId).toBe('string');
@@ -338,6 +377,19 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(client).toContain('APP_MAX_LINE_BYTES = 256 * 1024');
     expect(client).toContain('APP_CHAT_MAX_CHARS = 2000');
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
+  });
+
+  it('#547: encoders and decoding for Always allow and the permissions list; nothing sends them yet', () => {
+    expect(client).toContain('return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)');
+    expect(client).toContain('return AppRequest(id: id, type: "permissions.list")');
+    expect(client).toContain('return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)');
+    expect(client).toMatch(/struct RememberedRow: Decodable, Equatable \{\s*let host: String\s*let rule: String[\s\S]*let choice: String[\s\S]*let since: String\s*\}/);
+    expect(client).toContain('if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }');
+    expect(client).toContain('saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)');
+    // Nothing visible in PR 2: no Swift file calls the encoders, and the plain answer never says always.
+    const all = readdirSync(helperSourceDir()).filter((f) => f.endsWith('.swift')).map(read).join('\n');
+    expect(all).not.toMatch(/\.(confirmAlwaysAllow|permissionsList|permissionsSet)\(/);
+    expect(client).toMatch(/static func confirmAnswer\([^)]*\) -> AppRequest \{\s*return AppRequest\(id: id, type: "confirm\.answer", confirmId: confirmId, approve: approve\)\s*\}/);
   });
 
   it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {

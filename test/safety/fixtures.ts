@@ -64,6 +64,7 @@ export function state(over: Partial<PolicyState> & { safety?: SafetySettings } =
     mutationTimes: over.mutationTimes ?? [],
     privateReads: over.privateReads ?? [],
     trustedHosts: over.trustedHosts ?? [],
+    ...(over.ownerAddresses ? { ownerAddresses: over.ownerAddresses } : {}),
   };
 }
 

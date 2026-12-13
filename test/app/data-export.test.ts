@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { exportData, importData, type ImportDeps, WHAT_IS_INSIDE } from '../../src/app/data-export.js';
+import { HistoryStore, MAX_DAY_FILE_BYTES } from '../../src/history/store.js';
 import { MemoryStore } from '../../src/memory/store.js';
 import { TimerStore } from '../../src/timers/store.js';
 
@@ -85,6 +86,62 @@ describe('stephen data export (R20)', () => {
     const dest = fresh('export');
     expect(await exportData(dest, { history: false }, deps(home, configPath))).toBe(0);
     expect(existsSync(join(dest, 'history'))).toBe(false);
+  });
+
+  /** A day file of `bytes` or just under: valid lines written by the store's own serializer. */
+  function bigDay(home: string, bytes: number): string {
+    const now = () => new Date(2026, 10, 26, 12);
+    const store = new HistoryStore({ home, retentionDays: 30, now });
+    const one = store.append({ source: 'voice-ptt', said: 's'.repeat(1900), reply: 'r'.repeat(3900), outcome: 'ok', tools: [], followUp: false, ms: 1, turns: 1 })!;
+    const file = join(home, 'history', '2026-11-26.jsonl');
+    const line = `${JSON.stringify(one)}\n`;
+    writeFileSync(file, line.repeat(Math.floor(bytes / line.length)), { mode: 0o600 });
+    return file;
+  }
+
+  it('#711: a 3 MB history day file is exported (the store writes up to 5 MB)', async () => {
+    const { home, configPath } = v01Home();
+    const file = bigDay(home, 3 * 1024 * 1024);
+    expect(statSync(file).size).toBeGreaterThan(2 * 1024 * 1024);
+    const dest = fresh('export');
+    const d = deps(home, configPath);
+    expect(await exportData(dest, { history: true }, d)).toBe(0);
+    expect(readFileSync(join(dest, 'history', '2026-11-26.jsonl'), 'utf8')).toBe(readFileSync(file, 'utf8'));
+  });
+
+  it('#711: a day file as full as the store can make it is exported and comes back in', async () => {
+    const { home, configPath } = v01Home();
+    const file = bigDay(home, MAX_DAY_FILE_BYTES);
+    expect(statSync(file).size).toBeGreaterThan(MAX_DAY_FILE_BYTES - 8192);
+    const dest = fresh('export');
+    expect(await exportData(dest, { history: true }, deps(home, configPath))).toBe(0);
+    const target = fresh('home');
+    expect(await importData(dest, { yes: true, config: false }, deps(target, join(target, 'config.json')))).toBe(0);
+    expect(statSync(join(target, 'history', '2026-11-26.jsonl')).size).toBe(statSync(file).size);
+  });
+
+  it('#711: a day file over the store limit is still refused, and nothing is written', async () => {
+    const { home, configPath } = v01Home();
+    const file = bigDay(home, MAX_DAY_FILE_BYTES);
+    writeFileSync(file, readFileSync(file, 'utf8').repeat(2), { mode: 0o600 });
+    const dest = fresh('export');
+    const d = deps(home, configPath);
+    expect(await exportData(dest, { history: true }, d)).toBe(1);
+    expect(d.lines.join('\n')).toContain('too large');
+    expect(existsSync(dest)).toBe(false);
+  });
+
+  it('#711: old lines that grow past the store limit when rewritten are refused, not exported as a file the store cannot read', async () => {
+    const { home, configPath } = v01Home();
+    const old = `${JSON.stringify({ id: 'h_0000000000000001', ts: '2026-11-26T12:00:00.000Z', source: 'cli', said: '', reply: '', outcome: 'ok', tools: [] })}\n`;
+    const file = join(home, 'history', '2026-11-26.jsonl');
+    writeFileSync(file, old.repeat(Math.floor(MAX_DAY_FILE_BYTES / old.length)), { mode: 0o600 });
+    expect(statSync(file).size).toBeLessThanOrEqual(MAX_DAY_FILE_BYTES);
+    const dest = fresh('export');
+    const d = deps(home, configPath);
+    expect(await exportData(dest, { history: true }, d)).toBe(1);
+    expect(d.lines.join('\n')).toContain('too large once its lines are rewritten');
+    expect(existsSync(dest)).toBe(false);
   });
 
   it('never writes into an existing folder', async () => {

@@ -24,10 +24,11 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 const sha = (p: string) => createHash('sha256').update(readFileSync(p)).digest('hex');
 
-/** A tiny real .tar.bz2 with `dir/` containing a.onnx, b.txt and junk. */
-function makeArchive(): { file: string; hash: string } {
+/** A tiny real .tar.bz2 with `dir/` containing a.onnx, b.txt and junk. `readme` adds one more file, as a repack does. */
+function makeArchive(readme?: string): { file: string; hash: string } {
   const src = mkdtempSync(join(tmp, 'src-'));
   mkdirSync(join(src, 'tiny-model', 'test_wavs'), { recursive: true });
+  if (readme) writeFileSync(join(src, 'tiny-model', 'README.md'), readme);
   writeFileSync(join(src, 'tiny-model', 'a.onnx'), 'model');
   writeFileSync(join(src, 'tiny-model', 'b.txt'), 'tokens');
   writeFileSync(join(src, 'tiny-model', 'test_wavs', 'junk.wav'), 'junk');
@@ -81,6 +82,28 @@ describe('ensureModels', () => {
     await expect(ensureModels(root, [archive], { download: fakeDownloader({ [archive.url]: file }, []) })).rejects.toThrow(/checksum mismatch/);
     expect(readdirSync(root)).toEqual([]);
     expect(existsSync(join(root, 'tiny-model'))).toBe(false);
+  });
+
+  it('an install made under an earlier pin is downloaded again when the pin changes (#725)', async () => {
+    const first = makeArchive();
+    const repacked = makeArchive('repacked upstream');
+    expect(repacked.hash).not.toBe(first.hash);
+    const pinned: ModelArchive = { id: 'tiny', url: 'https://example.test/r.tar.bz2', sha256: first.hash, bytes: 1, kind: 'tar.bz2', dir: 'tiny-model', keep: ['a.onnx', 'b.txt'], license: 'MIT' };
+    const root = join(tmp, 'models-repin');
+    const calls: string[] = [];
+    expect(await ensureModels(root, [pinned], { download: fakeDownloader({ [pinned.url]: first.file }, calls) })).toEqual(['tiny']);
+
+    // Upstream replaced the file. Under the old pin the old install still counts, with no download.
+    const upstream = fakeDownloader({ [pinned.url]: repacked.file }, calls);
+    expect(await ensureModels(root, [pinned], { download: upstream })).toEqual([]);
+    expect(calls).toHaveLength(1);
+
+    const repinned: ModelArchive = { ...pinned, sha256: repacked.hash };
+    expect(await isInstalled(root, repinned)).toBe(false);
+    expect(await ensureModels(root, [repinned], { download: upstream })).toEqual(['tiny']);
+    expect(calls).toHaveLength(2);
+    expect(readdirSync(join(root, 'tiny-model')).sort()).toEqual(['.stephen-model.json', 'a.onnx', 'b.txt']);
+    expect(await isInstalled(root, repinned)).toBe(true);
   });
 
   it('refuses an archive missing a needed file', async () => {

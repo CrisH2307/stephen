@@ -59,6 +59,8 @@ Stephen is Cris's Mac voice and browser assistant. The repo is public. New here?
    cd .claude/worktrees/<lane>-<short-name>
    ln -s ../../../node_modules node_modules   # never npm install
    ```
+   Use `NEEDS_CRIS_REVIEW/<short-name>` instead of `<type>/<short-name>` when the PR needs Cris to review, click,
+   merge or decide (Cris, 2026-12-10).
 2. **Commit as Cris, every commit.** `--author` alone is not enough, because the committer shows too:
    ```bash
    export GIT_AUTHOR_NAME="Cris Huynh" GIT_AUTHOR_EMAIL="119613966+CrisH2307@users.noreply.github.com"

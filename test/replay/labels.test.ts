@@ -5,9 +5,23 @@
 import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { writePrivateJsonFileSync } from '../../src/lib/fs.js';
 import { LABEL_CODES, REPLAY_MAX_AGE_MS, REPLAY_MAX_CLIPS, ReplayRecorder, labelReplayClip, replayAccuracy, replayDir, runReplayCli } from '../../src/replay/recorder.js';
+
+/** While `on`, the rename that ends an atomic write fails: a write fault for any user, root included (#699). */
+const renameFault = vi.hoisted(() => ({ on: false, from: '' }));
+vi.mock('node:fs', async (original) => {
+  const real = await original<typeof import('node:fs')>();
+  return {
+    ...real,
+    renameSync: (...args: Parameters<typeof real.renameSync>) => {
+      if (!renameFault.on) return real.renameSync(...args);
+      renameFault.from = String(args[0]);
+      throw Object.assign(new Error('EIO: i/o error, rename'), { code: 'EIO' });
+    },
+  };
+});
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'stephen-lab-')));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -70,11 +84,26 @@ describe('stephen replay label', () => {
     expect(labelsIn(t.dir)).toEqual([]);
   });
 
-  it('atomic: relabelling replaces the file whole, and a failed write leaves the old label and no temp file', async () => {
+  it('atomic: relabelling replaces the file whole, and a write that fails at the rename leaves the old label and no temp file', async () => {
     const t = await withClips(1);
     labelReplayClip(t.home, id(1), 'wrong_heard', 1000);
     labelReplayClip(t.home, id(1), 'ok', 2000);
     expect(JSON.parse(readFileSync(join(t.dir, `${id(1)}.label.json`), 'utf8'))).toEqual({ v: 1, code: 'ok', at: 2000 });
+    renameFault.on = true;
+    try {
+      expect(() => labelReplayClip(t.home, id(1), 'wrong_action', 3000)).toThrow('EIO');
+    } finally {
+      renameFault.on = false;
+    }
+    expect(renameFault.from).toContain(join(t.dir, `.${id(1)}.label.json.`));
+    expect(JSON.parse(readFileSync(join(t.dir, `${id(1)}.label.json`), 'utf8'))).toEqual({ v: 1, code: 'ok', at: 2000 });
+    expect(readdirSync(t.dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  // root ignores folder modes, so this fault does not exist for root (#699); the rename fault above covers every user.
+  it.skipIf(process.getuid?.() === 0)('atomic: a write that cannot create its temp file leaves the old label', async () => {
+    const t = await withClips(1);
+    labelReplayClip(t.home, id(1), 'ok', 2000);
     chmodSync(t.dir, 0o500); // the temp file can't be created
     try {
       expect(() => labelReplayClip(t.home, id(1), 'wrong_action', 3000)).toThrow();

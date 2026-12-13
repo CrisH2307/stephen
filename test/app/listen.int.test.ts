@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { launchInfoPath } from '../../src/app/control.js';
-import { AppServer, appSocketPath } from '../../src/app/server.js';
+import { AppServer, PERMISSION_MESSAGES, appSocketPath } from '../../src/app/server.js';
 import { phoneDir, phoneOnPath } from '../../src/phone/setup.js';
+import { PERMISSIONS_FILE, readPermissions } from '../../src/safety/remembered.js';
 import type { AudioSource } from '../../src/voice/audio.js';
 import { runListen, type ListenEnv } from '../../src/voice/index.js';
 import { ASR_ARCHIVES, KWS_MODEL, VAD_MODEL } from '../../src/voice/models.js';
@@ -137,6 +138,25 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     expect(done.steps).toContainEqual({ text: 'Tried click, it failed', status: 'failed' });
     expect(done.steps).toContainEqual({ text: 'Tried click row "lo-fi radio", it failed', status: 'failed' });
     expect(JSON.stringify(done)).not.toContain('771204');
+    c.close();
+    await t.source.stop();
+    expect(await t.running).toBe(0);
+  });
+
+  it('#547: an allow saved from the window checks config.json as it is now, so a sensitiveDomains entry added after start refuses it', async () => {
+    const safety = { blockedDomains: [] as string[], sensitiveDomains: [] as string[] };
+    const t = start({}, undefined, safety);
+    const sock = appSocketPath(t.home);
+    await waitFor(() => existsSync(sock), 10_000, 'app.sock');
+    const c = await TestClient.connect(sock);
+    await c.request({ id: 'h', type: 'hello', version: '1', confirms: true });
+    const set = (id: string, choice: string) => c.request({ id, type: 'permissions.set', host: 'intranet.example.org', rule: 'high-risk-key', choice });
+    expect(await set('s1', 'allow')).toMatchObject({ type: 'permissions', rows: [{ host: 'intranet.example.org', rule: 'high-risk-key', choice: 'allow' }] });
+    expect(readPermissions(join(t.home, PERMISSIONS_FILE))).toHaveLength(1);
+    expect(await set('s2', 'ask')).toMatchObject({ type: 'permissions', rows: [] });
+    safety.sensitiveDomains.push('intranet.example.org');
+    expect(await set('s3', 'allow')).toEqual({ id: 's3', type: 'error', message: PERMISSION_MESSAGES.cannotRemember });
+    expect(readPermissions(join(t.home, PERMISSIONS_FILE))).toEqual([]);
     c.close();
     await t.source.stop();
     expect(await t.running).toBe(0);

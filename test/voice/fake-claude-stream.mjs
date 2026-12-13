@@ -19,9 +19,7 @@
 //   FAKE_CLAUDE_DURATION_MS / FAKE_CLAUDE_API_MS  per message: wait this long, report it (api cumulative)
 //   FAKE_CLAUDE_STEPS=<ms>  per message, like a tool turn with --include-partial-messages: a stream_event (first token),
 //                     an assistant line (tool call), <ms> later a user line (tool result), a thinking and a text delta,
-//                     then the next round at once, or <ms> later the final assistant after the last round
-//   FAKE_CLAUDE_TOOL_ROUNDS=<n>  with FAKE_CLAUDE_STEPS: n tool rounds (default 1)
-//   FAKE_CLAUDE_REPLY_DELTA=<kind>  with FAKE_CLAUDE_STEPS: the delta kind after the last tool (default text_delta)
+//                     then <ms> later the final assistant
 //   FAKE_CLAUDE_INIT_MS  delay before answering initialize; FAKE_CLAUDE_REPLY  the reply text
 //   FAKE_CLAUDE_TRANSCRIPT_DIR  write <dir>/<session id>.jsonl at system/init, like Claude Code's transcript
 // Serve instance (docs/REVIEW-7.md R7-1): when the --mcp-config gives serve `--instance <id>`, the serve child takes
@@ -171,16 +169,13 @@ export async function runStream({ argv, at, mode, logTools }) {
       const delta = (type, text) => out({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type, text } }, session_id: sessionId });
       out({ type: 'stream_event', event: { type: 'message_start' }, session_id: sessionId });
       delta('text_delta', 'SECRET-TOKEN-TEXT');
-      const rounds = Number(env.FAKE_CLAUDE_TOOL_ROUNDS ?? 1);
-      for (let r = 1; r <= rounds; r++) {
-        out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'on it' }] }, session_id: sessionId });
-        out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: `t${r}`, name: 'mcp__stephen__open_url', input: {} }] }, session_id: sessionId });
-        await step();
-        out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `t${r}`, content: 'SECRET-TOOL-RESULT' }] }, session_id: sessionId });
-        delta('thinking_delta', 'SECRET-THINKING');
-        delta(r === rounds ? (env.FAKE_CLAUDE_REPLY_DELTA ?? 'text_delta') : 'text_delta', 'SECRET-REPLY-TEXT');
-        if (r === rounds) await step();
-      }
+      out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'on it' }] }, session_id: sessionId });
+      out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name: 'mcp__stephen__open_url', input: {} }] }, session_id: sessionId });
+      await step();
+      out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'SECRET-TOOL-RESULT' }] }, session_id: sessionId });
+      delta('thinking_delta', 'SECRET-THINKING');
+      delta('text_delta', 'SECRET-REPLY-TEXT');
+      await step();
     }
     out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'working' }] }, session_id: sessionId });
     out({ type: 'rate_limit_event', rate_limit_info: {} });

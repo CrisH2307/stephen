@@ -87,6 +87,14 @@
  * Additive (issue #575, choose browser part 1), sent only by the window, the owner's own click; refused from any other connection:
  *  - `{id, type:"browser.set", browser}` (zen or chrome) → `settings` (config.defaultBrowser is the saved value). Saved to
  *    config.json's defaultBrowser and used from the next command; a browser named in the command still wins.
+ * Additive (#547 Always allow, docs/design/ALWAYS-ALLOW.md), [DEV REVIEW]; `<home>/permissions.json` is written only here:
+ *  - `confirm.ask` may carry `rememberable:[{host, rule}]` (at most APP_REMEMBERABLE_MAX; a bad shape makes the ask
+ *    invalid), and the `confirm` push carries it on. The listener does not trust it: it runs canRememberHost itself.
+ *  - `confirm.answer` may carry `always:true`, honoured only from the window with `approve:true`. The reply is then
+ *    `{id, type:"ok", saved:true}` or `{id, type:"ok", saved:false, reason}`; the question is settled approved anyway.
+ *  - `{id, type:"permissions.list"}` and `{id, type:"permissions.set", host, rule, choice:"ask"|"allow"|"block"}` →
+ *    `{id, type:"permissions", rows:[{host, rule, choice, since}]}` (the whole list) or an error. Window only; `ask`
+ *    removes the row, `allow` must pass canRememberHost.
  */
 import type { ChatStep } from './steps.js';
 import { MEDIA_KEY_ACTIONS, type MediaKeyAction } from '../helper/protocol.js';
@@ -103,6 +111,7 @@ import { checkTalkChanges, type TalkState } from '../voice/talk.js';
 import { checkModelChange, type ModelChanges } from './model.js';
 import { isBrowser } from './browser.js';
 import { APP_JOB_ID_RE, APP_JOB_REQUEST_MAX, type JobRow } from './jobs-status.js';
+import { isRowHost, isRowRule, type RememberedRow } from '../safety/remembered.js';
 
 export const APP_PROTOCOL_VERSION = '1';
 /** Longest line in bytes, without its newline (both directions; AppProtocol.swift APP_MAX_LINE_BYTES). */
@@ -120,6 +129,8 @@ export const APP_ID_MAX_CHARS = 64;
 export const APP_CONFIRM_TITLE_MAX = 200;
 export const APP_CONFIRM_BODY_MAX = 4000;
 export const APP_CONFIRM_TIMEOUT_MAX_MS = 3600 * 1000;
+/** confirm.ask rememberable: one pair per fired confirm rule, so a few at most. */
+export const APP_REMEMBERABLE_MAX = 8;
 /** confirmIds are randomUUID() strings. */
 const CONFIRM_ID_RE = /^[0-9a-f-]{36}$/;
 const MEM_ID_MAX_CHARS = 32;
@@ -129,6 +140,13 @@ const APP_CONV_RE = /^c_[0-9a-f]{16}$/;
 const APP_ENTRY_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 /** chat.edit oldHash: SHA-256 hex (textHash in src/history/branch.ts). */
 const APP_HASH_RE = /^[0-9a-f]{64}$/;
+
+/** A (host, rule) a remembered choice is keyed on (src/safety/remembered.ts). */
+export interface RememberPair {
+  host: string;
+  rule: string;
+}
+export type PermissionChoice = 'ask' | 'allow' | 'block';
 
 export type AppRequest =
   | { id: string; type: 'hello'; version: string; confirms?: boolean }
@@ -150,8 +168,8 @@ export type AppRequest =
   | { id: string; type: 'jobs.edit'; jobId: string; text: string }
   | { id: string; type: 'window.open' }
   | { id: string; type: 'media.key'; action: MediaKeyAction }
-  | { id: string; type: 'confirm.ask'; title: string; body: string; timeoutMs: number }
-  | { id: string; type: 'confirm.answer'; confirmId: string; approve: boolean }
+  | { id: string; type: 'confirm.ask'; title: string; body: string; timeoutMs: number; rememberable?: RememberPair[] }
+  | { id: string; type: 'confirm.answer'; confirmId: string; approve: boolean; always?: true }
   | { id: string; type: 'phone.on' }
   | { id: string; type: 'phone.off' }
   | { id: string; type: 'zen.open' }
@@ -173,7 +191,9 @@ export type AppRequest =
   | { id: string; type: 'history.versions'; entryId: string }
   | { id: string; type: 'history.conversation'; conv: string }
   | { id: string; type: 'history.deleteVersion'; entryId: string }
-  | { id: string; type: 'browser.set'; browser: BrowserName };
+  | { id: string; type: 'browser.set'; browser: BrowserName }
+  | { id: string; type: 'permissions.list' }
+  | { id: string; type: 'permissions.set'; host: string; rule: string; choice: PermissionChoice };
 
 export type AppRequestType = AppRequest['type'];
 
@@ -221,6 +241,8 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'history.conversation',
   'history.deleteVersion',
   'browser.set',
+  'permissions.list',
+  'permissions.set',
 ];
 
 export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking';
@@ -234,6 +256,9 @@ export type AppMessage =
   | { id: string; type: 'hello'; version: string; listening: boolean; model: string; confirms: true }
   | { id: string; type: 'chat.accepted'; entryId: string }
   | { id: string; type: 'ok' }
+  | { id: string; type: 'ok'; saved: true }
+  | { id: string; type: 'ok'; saved: false; reason: string }
+  | { id: string; type: 'permissions'; rows: RememberedRow[] }
   | { id: string; type: 'history'; entries: HistoryEntry[] }
   | { id: string; type: 'versions'; entries: HistoryEntry[]; expired: boolean }
   | { id: string; type: 'memory'; items: MemoryItem[] }
@@ -253,7 +278,7 @@ export type AppMessage =
   | { id: string; type: 'suggestions'; suggestions: MemoryProposal[] }
   | { id: string; type: 'memory.usage'; memory: UsageReport['memory'] }
   | { id?: string; type: 'error'; message: string }
-  | { type: 'confirm'; confirmId: string; title: string; body: string }
+  | { type: 'confirm'; confirmId: string; title: string; body: string; rememberable?: RememberPair[] }
   | { type: 'confirm.end'; confirmId: string; reason?: ConfirmEndReason }
   | { type: 'state'; state: AppState }
   | { type: 'replay'; on: boolean }
@@ -313,6 +338,16 @@ function conv(o: Fields): Check {
   return typeof o.conv === 'string' && APP_CONV_RE.test(o.conv) ? ok : bad('conv must be a conversation id like c_0123456789abcdef');
 }
 
+function rememberable(v: unknown): Check {
+  const pairs = v === undefined || v === null ? [] : v;
+  const isPair = (p: unknown) => typeof p === 'object' && p !== null && !Array.isArray(p) && isRowHost((p as Fields).host) && isRowRule((p as Fields).rule);
+  return Array.isArray(pairs) && pairs.length <= APP_REMEMBERABLE_MAX && pairs.every(isPair)
+    ? ok
+    : bad(`rememberable must be a list of at most ${APP_REMEMBERABLE_MAX} pairs of an exact host and a rule id`);
+}
+
+const PERMISSION_CHOICES: readonly string[] = ['ask', 'allow', 'block'];
+
 function propId(o: Fields): Check {
   return isProposalId(o.propId) ? ok : bad('propId must be a proposal id like "p3"');
 }
@@ -357,16 +392,19 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
     const b = text(o, 'body', APP_CONFIRM_BODY_MAX, 'body');
     if (!b.ok) return b;
     const ms = o.timeoutMs;
-    return typeof ms === 'number' && Number.isInteger(ms) && ms >= 1000 && ms <= APP_CONFIRM_TIMEOUT_MAX_MS
-      ? ok
-      : bad(`timeoutMs must be a whole number from 1000 to ${APP_CONFIRM_TIMEOUT_MAX_MS}`);
+    if (typeof ms !== 'number' || !Number.isInteger(ms) || ms < 1000 || ms > APP_CONFIRM_TIMEOUT_MAX_MS) {
+      return bad(`timeoutMs must be a whole number from 1000 to ${APP_CONFIRM_TIMEOUT_MAX_MS}`);
+    }
+    return rememberable(o.rememberable);
   },
   'confirm.answer': (o) =>
     typeof o.confirmId !== 'string' || !CONFIRM_ID_RE.test(o.confirmId)
       ? bad('confirmId must be the id from a confirm push')
       : typeof o.approve !== 'boolean'
         ? bad('approve must be true or false')
-        : ok,
+        : o.always !== undefined && o.always !== null && typeof o.always !== 'boolean'
+          ? bad('always must be true or false')
+          : ok,
   'phone.on': () => ok,
   'phone.off': () => ok,
   'zen.open': () => ok,
@@ -400,6 +438,15 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
   'history.conversation': conv,
   'history.deleteVersion': entryId,
   'browser.set': (o) => (isBrowser(o.browser) ? ok : bad('browser must be zen or chrome')),
+  'permissions.list': () => ok,
+  'permissions.set': (o) =>
+    !isRowHost(o.host)
+      ? bad('host must be an exact site host like gemini.google.com')
+      : !isRowRule(o.rule)
+        ? bad('rule must be a rule id like high-risk-key')
+        : typeof o.choice === 'string' && PERMISSION_CHOICES.includes(o.choice)
+          ? ok
+          : bad('choice must be ask, allow or block'),
 };
 
 /** The request with only the fields its type uses (nulls dropped). */
@@ -408,10 +455,12 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
   switch (type) {
     case 'hello':
       return { id, type, version: o.version as string, ...(o.confirms === true ? { confirms: true } : {}) };
-    case 'confirm.ask':
-      return { id, type, title: o.title as string, body: o.body as string, timeoutMs: o.timeoutMs as number };
+    case 'confirm.ask': {
+      const pairs = has('rememberable') ? (o.rememberable as Fields[]).map((p) => ({ host: p.host as string, rule: p.rule as string })) : null;
+      return { id, type, title: o.title as string, body: o.body as string, timeoutMs: o.timeoutMs as number, ...(pairs ? { rememberable: pairs } : {}) };
+    }
     case 'confirm.answer':
-      return { id, type, confirmId: o.confirmId as string, approve: o.approve as boolean };
+      return { id, type, confirmId: o.confirmId as string, approve: o.approve as boolean, ...(o.always === true ? { always: true as const } : {}) };
     case 'chat.send':
     case 'memory.propose':
       return { id, type, text: o.text as string };
@@ -451,6 +500,8 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
       return { id, type, entryId: o.entryId as string };
     case 'browser.set':
       return { id, type, browser: o.browser as BrowserName };
+    case 'permissions.set':
+      return { id, type, host: o.host as string, rule: o.rule as string, choice: o.choice as PermissionChoice };
     default:
       return { id, type } as AppRequest;
   }

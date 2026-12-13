@@ -184,6 +184,8 @@ describe('MCP tool surface', () => {
     for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/resume|continue|conversation/i);
     // ADR-010: no model tool can edit or resend a message.
     for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/edit|resend|version/i);
+    // #547: no model tool can read or change the remembered Always allow choices.
+    for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/permission|always|remember/i);
   });
 });
 
@@ -337,5 +339,42 @@ describe('job Edit request has one entry point: the window', () => {
     for (const f of files.filter((f) => CLAUDE_REACHABLE.some((p) => reach(f, p)) || f.startsWith('src/phone/') || ['src/jobs/runner.ts', 'src/jobs/cli.ts', 'src/jobs/finish.ts'].includes(f))) {
       expect(src(f), f).not.toMatch(re);
     }
+  });
+});
+
+/**
+ * #547 (Always allow, [DEV REVIEW]): the remembered choices change only by a click in the window. A page, the voice
+ * routes, the phone, a job or the model has no path to the writer. Node side by source; the helper side is in
+ * test/helper/app-protocol.test.ts.
+ */
+describe('Always allow choices change only by a window click', () => {
+  const src = (f: string) => readFileSync(join(REPO_ROOT, f), 'utf8');
+  const files = listTsFiles().map((abs) => relative(REPO_ROOT, abs).split(sep).join('/'));
+  const users = (re: RegExp) => files.filter((f) => re.test(src(f))).sort();
+  const reach = (f: string, p: string) => (p.endsWith('/') ? f.startsWith(p) : f === p);
+
+  it('the writer, its reader and the write-time floor are used only by app.sock', () => {
+    expect(users(/\b(writePermissions|readPermissionsForWrite|canRememberHost)\(|import \{[^}]*\b(writePermissions|readPermissionsForWrite|canRememberHost)\b/)).toEqual(['src/app/server.ts', 'src/safety/remembered.ts']);
+    expect(users(/['"]permissions\.(list|set)['"]/)).toEqual(['src/app/protocol.ts', 'src/app/server.ts']);
+    // writePrivateJsonFileSync on the permissions file happens only inside writePermissions.
+    expect(src('src/safety/remembered.ts').match(/writePrivateJsonFileSync\(/g)).toHaveLength(1);
+  });
+
+  it('every write is behind the window check', () => {
+    const server = src('src/app/server.ts');
+    expect(server).toMatch(/if \(!this\.isWindow\(sock\)\) return \{ id, type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE \};/);
+    expect(server).toMatch(/req\.approve && this\.isWindow\(sock\) \? this\.savePermissions\(c\.rememberable, 'allow'\)/);
+    expect(server.match(/this\.savePermissions\(/g)).toHaveLength(2);
+    expect(server.match(/writePermissions\(/g)).toHaveLength(1);
+  });
+
+  it('the gate, the voice routes, the phone, jobs and anything Claude reaches never name the write path', () => {
+    const re = /permissions\.(list|set)|writePermissions|readPermissionsForWrite|canRememberHost|always: true/;
+    for (const f of files.filter((f) => CLAUDE_REACHABLE.some((p) => reach(f, p)) || f.startsWith('src/phone/') || f.startsWith('src/jobs/') || f.startsWith('src/voice/'))) {
+      if (f === 'src/safety/remembered.ts') continue;
+      expect(src(f), f).not.toMatch(re);
+    }
+    // The gate's own app.sock client asks and never answers.
+    expect(src('src/safety/app-confirm.ts')).not.toMatch(/always|permissions\./);
   });
 });

@@ -71,6 +71,26 @@ describe('safety paths check', () => {
     },
   );
 
+  it.each([
+    ['secrets and private sockets', 'src/lib/keychain.ts'],
+    ['secrets and private sockets', 'src/lib/private-socket.ts'],
+    ['secrets and private sockets', 'src/lib/secret-fields.ts'],
+    ['account sign-in', 'src/connect/keychain-write.ts'],
+    ['account sign-in', 'src/connect/gmail-oauth.ts'],
+    ['the config file', 'src/config.ts'],
+    ['the config file', 'src/config-write.ts'],
+    ['the helper socket', 'helper/Core.swift'],
+    ['the whole accounts folder', 'src/accounts/secrets.ts'],
+    ['the whole accounts folder', 'src/accounts/gmail.ts'],
+  ])('%s: a diff that touches %s without the tag fails (#710)', (_group, f) => {
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+  });
+
+  it('the new single files match exactly, not by prefix (#710)', () => {
+    expect(safetyFiles(['src/config.test.ts', 'src/config-writer.ts', 'src/lib/keychain.ts.bak', 'helper/CoreTests.swift', 'src/connected.ts'])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
