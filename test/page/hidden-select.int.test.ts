@@ -1,0 +1,69 @@
+/**
+ * Issue 731, more cases: a select whose value is hidden must not show which option is chosen, in any
+ * tool that reads the page. Every test runs over CDP (Chrome) and WebDriver BiDi (Zen's path).
+ */
+import type { Page } from 'puppeteer-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pageEngine as pe } from '../../src/page/index.js';
+import { PROTOCOLS } from '../helpers/chromium.js';
+import { closeEnv, setupEnv, type Env } from './helpers.js';
+
+const TAB = 'z1';
+
+async function snap(page: Page): Promise<string> {
+  return (await pe.snapshot(page, TAB, { filter: 'interactive', maxChars: 20000 })).text;
+}
+
+/** The lines of one select: its own line and the option lines under it. */
+function block(text: string, name: string): string {
+  const lines = text.split('\n');
+  const at = lines.findIndex((l) => l.includes(`"${name}"`));
+  if (at < 0) throw new Error(`No line for ${name} in:\n${text}`);
+  let end = at + 1;
+  while (end < lines.length && /^\s*- option /.test(lines[end] as string)) end++;
+  return lines.slice(at, end).join('\n');
+}
+
+describe.each(PROTOCOLS)('a hidden select shows no chosen option over %s (#731)', (protocol) => {
+  let env: Env;
+  beforeAll(async () => {
+    env = await setupEnv(protocol);
+  });
+  afterAll(async () => {
+    await closeEnv(env);
+  });
+
+  it('a hidden select with several chosen options marks none of them', async () => {
+    const page = await env.open('hidden-select.html');
+    const b = block(await snap(page), 'Card types');
+    expect(b).toContain('value=[redacted]');
+    expect(b).toContain('option "Visa"');
+    expect(b).toContain('option "Amex"');
+    expect(b).not.toContain('selected');
+    await page.close();
+  });
+
+  it('a hidden select with grouped options lists them with none marked', async () => {
+    const page = await env.open('hidden-select.html');
+    const b = block(await snap(page), 'Card valid until');
+    expect(b).toContain('value=[redacted]');
+    expect(b).toContain('option "2027"');
+    expect(b).toContain('option "2029"');
+    expect(b).not.toContain('selected');
+    await page.close();
+  });
+
+  it('ordinary selects still show what is chosen, one option or several', async () => {
+    const page = await env.open('hidden-select.html');
+    const s = await snap(page);
+    const country = block(s, 'Country');
+    expect(country).toContain('value="Canada"');
+    expect(country).toContain('option "Canada" selected');
+    expect((country.match(/ selected/g) ?? []).length).toBe(1);
+    const langs = block(s, 'Languages');
+    expect(langs).toContain('option "English" selected');
+    expect(langs).toContain('option "French" selected');
+    expect(langs).not.toContain('option "German" selected');
+    await page.close();
+  });
+});
