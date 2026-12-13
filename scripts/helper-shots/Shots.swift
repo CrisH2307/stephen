@@ -87,6 +87,10 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       ]
     }
     let confirm = PendingConfirm(id: "q1", title: "example.com: Stephen wants to click a button", body: "Button: \"Send message\"\nPage: example.com/contact")
+    // #547: the same card with an offer, so the "Always allow" button and its line can be looked at.
+    let confirmAlways = PendingConfirm(
+      id: "q2", title: "gemini.google.com: Stephen wants to press Enter", body: "Key: Enter\nPage: gemini.google.com/app",
+      rememberable: [RememberPair(host: "gemini.google.com", rule: "high-risk-key")])
 
     func shot<V: View>(_ name: String, _ size: NSSize, _ view: V) {
       let host = NSHostingView(rootView: view)
@@ -163,6 +167,9 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       shot("onboarding-browser-\(theme)", NSSize(width: 560, height: 200), OnGround(BrowserSetupStep(model: model).padding(Space.xl).frame(width: 560, height: 200)).stephenThemedBySettings())
       model.confirms = [confirm]
       shot("askbox-confirm-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      model.confirms = [confirmAlways]
+      shot("askbox-confirm-always-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), actions: boxActions).stephenThemedBySettings())
+      model.confirms = [confirm]
       nav.page = .home; shot("home-question-banner-\(theme)", win, root())
       model.confirms = []
       model.state = "recording"
