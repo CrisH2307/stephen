@@ -70,7 +70,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 | Rule | Always allow offered | Why |
 |---|---|---|
 | `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form, or on an AI chat site in a form whose submit buttons Stephen can read (below) | The Gemini case: sending a message you asked for |
-| `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Later: yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
+| `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Proposed for the chat box's Send on the AI chat sites: [ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md) | Send, Post, Comment on a site you chose |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
 | `local-address` | never | This Mac and devices on the local network (#713) |
