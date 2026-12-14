@@ -4,9 +4,15 @@
 <body>
 <h1>Checkout</h1>
 <input id="promo" aria-label="Promo code">
-<div id="box" role="region" aria-label="Checkout box"><iframe id="pay" title="Card form"></iframe></div>
+<div id="box" role="region" aria-label="Checkout box"></div>
 <script>
   window.readyFrames = [];
   addEventListener('message', (e) => { if (e.data && typeof e.data.shotReady === 'string') window.readyFrames.push(e.data.shotReady); });
+  // The frame starts at its address: an iframe moved off about:blank to another site is lost by Chrome's BiDi mapper.
+  const pay = document.createElement('iframe');
+  pay.id = 'pay';
+  pay.title = 'Card form';
+  pay.src = new URLSearchParams(location.search).get('src');
+  document.getElementById('box').appendChild(pay);
 </script>
 </body></html>
