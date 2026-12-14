@@ -164,15 +164,22 @@ control of that form (`formSendButtons`): each `button` whose type is submit (al
 
 - the host is in `AI_CHAT_HOSTS`;
 - the page gave the list, and it has at least one submit control (a form with none, or with more than 12, asks);
+- every label was read whole: a name, text, `aria-label`, `title`, `name`, `id` or `value` longer than 200 characters
+  makes the list unreadable, so the step asks (a cut label could hide a risky word past the cut);
 - every submit control has a name or text Stephen can read, and none has a never word or a secret-looking word in its
-  name, text, `aria-label`, `title`, `name` or `id`;
+  name, text, `aria-label`, `title`, `name`, `id` or `value` (the `value` is what the form sends for that button, so
+  `value="delete_account"` under a button that says "Continue" asks);
+- the list has the shape Stephen expects; anything else (not a list, an entry with a missing or wrong field) asks;
 - the form posts to the same host, over https on the default port (a form with no `action` posts to its own page),
   and so does every submit control that has an address of its own (`formaction`).
 
 Every other never check stays as it is. On every other host a field in a form asks every time, as before. Stephen
 reads the buttons at the moment it asks, before it types. What it gives up: a page script decides what Enter does, so
 the list shows what the form says its buttons are, not what the script will run. That was already so for a message
-editor outside a form.
+editor outside a form. Three more limits, all known: a `button` of type button is not a submit control and is not
+listed, nor is a button inside a shadow root that sits in the form (the browser does not make it one of the form's
+controls); the list is read once, at the moment Stephen asks, so a page that changes its buttons after that is not
+seen; and the never words are whole words, so a label such as "Log out" or "Clear all chats" passes.
 
 A decision can fire several rules. The gate skips the ask only when every `confirm` rule that fired has an `allow`
 row for this host and none of them is on the never list. If any fired rule has a `block` row, the step is refused
