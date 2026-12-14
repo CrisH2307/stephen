@@ -11,7 +11,7 @@ import type { Page } from 'puppeteer-core';
 import { z } from 'zod';
 import { expandPath } from '../config.js';
 import { ZEN_ATTACH_ONLY_LABEL, isZenAttachOnly } from '../drivers/zen.js';
-import { HubError, errorMessage } from '../errors.js';
+import { HubError, errorMessage, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { isNeverReadFile, isOwnerOnlyFile, isUploadAllowedFile } from '../lib/owner-only.js';
 import { REPO_ROOT } from '../lib/repo.js';
@@ -23,7 +23,8 @@ import type { ActionKind, ActionRequest, AuditEntry, BrowserName, ElementInfo, G
 import { decideConnect, switchPrompt } from './connect.js';
 import { noteGateCheck, registerGatedTool, type GateClass } from './registry.js';
 import { openPage, reuseModeOf, TabOpenFailed } from './tab-reuse.js';
-import { CLOSE_TIMEOUT_MS, NAV_TIMEOUT_MS, pageFacts, type Hub } from './hub.js';
+import { CLOSE_TIMEOUT_MS, NAV_TIMEOUT_MS, pageFacts, type ActionSpec, type Hub } from './hub.js';
+import { AI_CHAT_HOSTS, rowHost } from '../safety/remembered.js';
 import {
 
   NoticeError,
@@ -128,6 +129,92 @@ function assertTypeable(text: string, what: string): void {
       'INVALID_ARG',
       `${what} contains a control character (${bad}). Only plain text and \\n line breaks can be typed; use press_key for keys like Tab or Escape. Nothing was typed.`,
     );
+  }
+}
+
+/**
+ * Always allow (#547): on an AI chat host, Enter after typing is the only reason to ask, and typing alone is allowed,
+ * so the text is typed first and the ask comes before Enter. A chat form adds its send button only once it has
+ * text (ChatGPT), so only then can the never check read the button Enter presses. Line breaks keep the single ask
+ * before typing: an inserted line break may reach the page's own Enter handling.
+ */
+function typeBeforeAsk(hub: Hub, spec: ActionSpec, urlBefore: string): boolean {
+  if (/[\r\n]/.test(spec.text ?? '')) return false;
+  const gate = hub.safety().gate;
+  const withEnter = hub.request(spec, urlBefore);
+  const host = rowHost(withEnter);
+  if (host === null || !AI_CHAT_HOSTS.has(host)) return false;
+  const d = gate.evaluate(withEnter);
+  if (d.verdict !== 'confirm' || d.rules.length !== 1 || d.rules[0] !== 'high-risk-key') return false;
+  const { key: _enter, ...typingOnly } = withEnter;
+  return gate.evaluate(typingOnly).verdict === 'allow';
+}
+
+interface TypeThenEnter {
+  target: string;
+  text: string;
+  intent: string;
+  shown: string;
+  clear: boolean;
+  includeSnapshot: boolean | undefined;
+  tab: ActionSpec['tab'];
+  page: Page;
+  urlBefore: string;
+  before: ElementInfo;
+}
+
+async function typeThenAskEnter(hub: Hub, a: TypeThenEnter): Promise<CallToolResult> {
+  const { engine } = hub;
+  const { target, text, intent, shown, tab, page, urlBefore, before } = a;
+  await hub.action({
+    tool: 'type',
+    kind: 'type',
+    tab,
+    page,
+    intent,
+    ref: target,
+    element: before,
+    text,
+    auditArgs: { text: shown, ...(a.clear ? { clear: true } : {}) },
+    run: () => engine.type(page, target, text, a.clear ? { clear: true } : {}),
+    done: `Typed ${shown} into ${target}`,
+  });
+  const unsent = `Typed ${shown} into ${target}, but did not press Enter: the text is in the box, unsent.`;
+  // The ask is decided on the box as it is now, with the send button the page added for the text.
+  let after: ElementInfo;
+  try {
+    after = await hub.describe(tab, page, target);
+  } catch (e) {
+    throw new NoticeError(`${unsent} The box could not be read again after typing (${isHubError(e) ? e.code : 'error'}). Take a snapshot before trying again.`);
+  }
+  if (safeUrl(page) !== urlBefore || after.frameUrl !== before.frameUrl || after.tag !== before.tag || after.role !== before.role || !after.isEditable) {
+    throw new NoticeError(`${unsent} The page changed while typing. Take a snapshot before trying again.`);
+  }
+  let reachedEnter = false;
+  try {
+    return await hub.action({
+      tool: 'type',
+      kind: 'type',
+      tab,
+      page,
+      intent,
+      ref: target,
+      element: after,
+      text,
+      key: 'Enter',
+      auditArgs: { text: shown, submit: true, typedFirst: true },
+      // No text: this focuses the box, puts the caret at its end and presses Enter there.
+      run: () => {
+        reachedEnter = true;
+        return engine.type(page, target, '', { submit: true });
+      },
+      done: `Typed ${shown} into ${target} and pressed Enter`,
+      includeSnapshot: a.includeSnapshot,
+    });
+  } catch (e) {
+    if (reachedEnter) throw e;
+    // Page-made error text stays out of this line: only Stephen's own refusal text, or the error code.
+    throw new NoticeError(`${unsent} ${e instanceof NoticeError ? e.message : `(${isHubError(e) ? e.code : 'error'}) Take a snapshot before trying again.`}`);
   }
 }
 
@@ -743,7 +830,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'type',
     'action',
     'Type text',
-    `Types text into an editable element (input, textarea, contenteditable). clear=true replaces existing content. submit=true presses Enter afterwards, which may send/submit: the text and the Enter are checked together and may ask the user once. ${TEXT_RULES} Typing into another site after reading mail or a sensitive site may ask the user first. ${SECRET_NOTE} Refused while the Mac is locked.`,
+    `Types text into an editable element (input, textarea, contenteditable). clear=true replaces existing content. submit=true presses Enter afterwards, which may send/submit: the text and the Enter are checked together and may ask the user once. On an AI chat site where only the Enter needs the user's OK, the text is typed first and the ask comes before Enter; if the user declines, the text stays in the box, unsent. ${TEXT_RULES} Typing into another site after reading mail or a sensitive site may ask the user first. ${SECRET_NOTE} Refused while the Mac is locked.`,
     {
       target: refArg,
       text: z.string().max(MAX_TYPE_CHARS).describe(`Text to type (≤ ${MAX_TYPE_CHARS} chars; \\n only in multi-line fields).`),
@@ -762,6 +849,9 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
         const shown = hub.redact(text, el);
         const opts = { ...(clear ? { clear } : {}), ...(submit ? { submit } : {}) };
         const urlBefore = safeUrl(page);
+        if (submit && typeBeforeAsk(hub, { tool: 'type', kind: 'type', tab, page, intent, ref: target, element: el, text, key: 'Enter', run: async () => undefined, done: '' }, urlBefore)) {
+          return typeThenAskEnter(hub, { target, text, intent, shown, clear: clear === true, includeSnapshot: include_snapshot, tab, page, urlBefore, before: el });
+        }
         // submit=true: the gate evaluates text + Enter together (key: 'Enter' on the type request), so the
         // human gets ONE prompt showing both, before anything is typed.
         return hub.action({
