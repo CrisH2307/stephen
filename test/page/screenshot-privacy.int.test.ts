@@ -85,15 +85,9 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     await closeEnv(env);
   });
 
-  /**
-   * shot-host.html with its iframe pointed at src; waits until the frame at want has run its script. The frame says so
-   * by a message to the host page: asking the frame itself can stay unanswered on macOS over BiDi while it is swapped in.
-   */
+  /** shot-host.html with its iframe loaded from src; waits until the frame at want has run its script. */
   async function hostWithFrame(src: string, want: string): Promise<Page> {
-    const page = await env.open('shot-host.html');
-    await page.evaluate((s) => {
-      (document.getElementById('pay') as HTMLIFrameElement).src = s;
-    }, src);
+    const page = await env.open(`shot-host.html?src=${encodeURIComponent(src)}`);
     const deadline = Date.now() + 15_000;
     for (;;) {
       const said = await within(
