@@ -1,7 +1,7 @@
 /**
  * #547, owner run 2026-12-14: after Enter sent a message in Gemini, Gemini showed "Stop response" where Send was, and
  * the model, seeing no sign of the send, clicked Stop and cut the reply off. An approved Enter in a message editor now
- * says the message was sent and that Stop is never clicked unasked. The text is Stephen's own, outside the page block.
+ * says an empty box means the message was sent and that Stop is never clicked unasked. The text is Stephen's own, outside the page block.
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
@@ -44,7 +44,7 @@ async function gemini(box: Partial<ElementInfo> = geminiBox, answer: ConfirmOutc
   return { h, confirmer };
 }
 
-describe('an approved Enter in a message editor says the message was sent', () => {
+describe('an approved Enter in a message editor carries the sent note', () => {
   it('press_key Enter in the Gemini box: the note is there, outside the page block, with the Stop button in the page', async () => {
     const { h, confirmer } = await gemini();
     const res = await h.call('press_key', { tab: 'z2', key: 'Enter', intent: 'send hello', include_snapshot: true });
