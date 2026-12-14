@@ -23,7 +23,7 @@ async function shotWithHidden(hidden: number) {
   const h = await setup();
   Object.assign(h.engine, {
     screenshotHidden: vi.fn(() => hidden),
-    screenshotNote: vi.fn(() => (hidden ? `${hidden} filled secret fields or payment forms were hidden in this screenshot.` : null)),
+    screenshotNote: vi.fn(() => (hidden ? `${hidden} secret fields or payment forms were hidden in this screenshot.` : null)),
   });
   const res = await h.call('screenshot', { tab: 'z1' });
   expect(res.isError).toBeFalsy();
