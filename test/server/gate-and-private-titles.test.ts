@@ -10,6 +10,8 @@ import { BLOCKED_TITLE, HIDDEN_TITLE } from '../../src/server/hub.js';
 import { closePrompt, quantizeScroll } from '../../src/server/tools.js';
 import { reduceUrl } from '../../src/server/util.js';
 import type { ActionRequest, GateResult } from '../../src/types.js';
+import { SafetyGate } from '../../src/safety/gate.js';
+import { el as safetyEl, FakeConfirmer as SafetyConfirmer, req as safetyReq, safetyCfg } from '../safety/fixtures.js';
 import { FakePage, allow, deny, setup, textOf, tick } from './fakes.js';
 
 vi.mock('../../src/safety/index.js', () => import('./safety-mock.js'));
@@ -205,6 +207,73 @@ describe('#2 reads note every frame URL', () => {
       });
       await h.call('read_text', { tab: 'z2' });
       expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('on a private page of another company that embeds the frame, the frame is noted', async () => {
+      const notion = 'https://www.notion.so/team/Roadmap-0123456789abcdef0123456789abcdef';
+      const { h } = await withPage(notion, [notion, SIGN_IN]);
+      h.gate.privateHosts.add('www.notion.so');
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(notion);
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it.each(['http://gemini.google.com/app', 'https://gemini.google.com:8443/app'])('on Gemini at %s (not https on the default port) the frame is noted', async (url) => {
+      const { h } = await withPage(url, [url, SIGN_IN]);
+      h.gate.privateHosts.add('gemini.google.com:8443');
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('a frame that shows up only after the read is still part of Gemini', async () => {
+      const { h, p } = await withPage(GEMINI, [GEMINI]);
+      h.engine.readText.mockImplementationOnce(async () => {
+        p.frameList = [GEMINI, SIGN_IN];
+        return { text: 'Hello', url: GEMINI, title: 'Gemini', truncated: false };
+      });
+      await h.call('read_text', { tab: 'z2' });
+      expect(h.gate.reads).toContain(GEMINI);
+      expect(h.gate.reads).not.toContain(SIGN_IN);
+    });
+
+    describe('with the real gate behind the read tools', () => {
+      async function realGate(url: string, frames: string[]) {
+        const gate = new SafetyGate({
+          safety: safetyCfg(),
+          confirmer: new SafetyConfirmer('approved', 'fake'),
+          audit: { append: async () => {}, recent: async () => [] },
+          now: () => 1_000_000,
+          permissionsPath: '/nonexistent/stephen-test/permissions.json',
+        });
+        const h = await setup({ extraDeps: { safetyFactory: () => ({ gate, audit: { append: async () => {}, recent: async () => [] } }) } });
+        const p = h.manager.addPage('z2', new FakePage(url, 'Page'));
+        p.frameList = frames;
+        const typeOn = (pageUrl: string) =>
+          gate.evaluate(safetyReq({ kind: 'type', tool: 'type', pageUrl, text: 'hello', element: safetyEl({ frameUrl: pageUrl }) }));
+        return { h, gate, typeOn };
+      }
+
+      it('a snapshot of Gemini notes Gemini only: typing in Gemini is not a cross-site step, typing elsewhere is', async () => {
+        const { h, gate, typeOn } = await realGate(GEMINI, [GEMINI, SIGN_IN]);
+        const res = await h.call('snapshot', { tab: 'z2' });
+        expect(res.isError).toBeFalsy();
+        expect(gate.wasRead(GEMINI)).toBe(true);
+        expect(gate.wasRead(SIGN_IN)).toBe(false);
+        expect(typeOn(GEMINI).rules).not.toContain('cross-site-typing');
+        expect(typeOn('https://forum.example.com/new').rules).toContain('cross-site-typing');
+      });
+
+      it.each([
+        ['a private page of another company', 'https://www.notion.so/team/Roadmap-0123456789abcdef0123456789abcdef'],
+        ['Gemini over http on a port', 'http://gemini.google.com:8080/app'],
+        ['YouTube', 'https://www.youtube.com/watch?v=abc'],
+      ])('a snapshot of %s notes the frame: typing on that page is a cross-site step', async (_name, url) => {
+        const { h, gate, typeOn } = await realGate(url, [url, SIGN_IN]);
+        const res = await h.call('snapshot', { tab: 'z2' });
+        expect(res.isError).toBeFalsy();
+        expect(gate.wasRead(SIGN_IN)).toBe(true);
+        expect(typeOn(url).rules).toContain('cross-site-typing');
+      });
     });
 
     it('a frame that only looks like the sign-in host is noted', async () => {
