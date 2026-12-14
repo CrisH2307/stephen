@@ -227,6 +227,7 @@ async function serve(argv: string[] = []): Promise<void> {
     ...(opts.toolLog ? { toolLog: opts.toolLog } : {}),
     ...(commandFile ? { commandFile } : {}),
     ...(opts.instance ? { instance: opts.instance } : {}),
+    ...(!commandFile && !opts.instance ? { latchWholeServe: true as const } : {}),
     ...(restarted ? { restarted } : {}),
     ...(opts.trust ? { trust: opts.trust } : {}),
   };

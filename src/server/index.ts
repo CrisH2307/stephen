@@ -38,6 +38,8 @@ export interface ServerDeps {
   commandFile?: string;
   /** `serve --instance <id>`: with no command id, the lock latch keys on it (#697). */
   instance?: string;
+  /** A plain MCP client serve (no command file, no instance): its first locked refusal stops the whole serve (#739). */
+  latchWholeServe?: true;
   /**
    * `serve --instance` found its lock taken (Claude Code restarted serve, docs/REVIEW-7.md R7-1): every tool answers
    * RESTARTED_NOTICE and nothing runs; this is called after each refusal (serve exits non-zero).

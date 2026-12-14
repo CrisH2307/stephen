@@ -160,6 +160,10 @@ export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
 /** What a command the lock stopped hears (owner, 2026-12-10). Hub.lockedNow says which refusals get it. */
 export const LOCK_STOPPED_LINE = 'I stopped because your Mac was locked.';
 const LOCK_STOPPED: LockRefusal = { line: LOCK_STOPPED_LINE, error: 'stopped: screen was locked' };
+/** Added to every lock refusal of a plain MCP client serve: it stays stopped until the chat app restarts it (#739). */
+export const LOCK_RESTART_LINE = 'Stephen stays stopped until you restart it in your chat app (in Claude Code: run /mcp and reconnect stephen).';
+/** The latch key of a whole plain serve. It cannot match a command id (h_ + 16 hex) or an instance id (32 hex). */
+const WHOLE_SERVE = 'serve';
 
 /** Shared state + the request pipeline from DESIGN §2. One per McpServer. */
 export class Hub {
@@ -641,9 +645,13 @@ export class Hub {
     }
   }
 
-  /** The lock latch key: the command id, else the serve instance (one per Claude process of the listener, #697). */
+  /**
+   * The lock latch key: the command id, else the serve instance (one per Claude process of the listener, #697), else
+   * the whole serve of a plain MCP client (#739).
+   */
   private latchKey(): string | undefined {
-    return (this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined) ?? this.deps.instance;
+    const cmd = this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+    return cmd ?? this.deps.instance ?? (this.deps.latchWholeServe ? WHOLE_SERVE : undefined);
   }
 
   /**
@@ -711,12 +719,17 @@ export class Hub {
    * LOCK_STOPPED_LINE when an action of the command already started (markActed), and the plain locked line when it did
    * nothing yet. Every later refusal of the command says LOCK_STOPPED_LINE, locked or not. No command id (voice --text,
    * history off): the serve instance is the key, so the latch covers that Claude process. A plain MCP client has
-   * neither: no latch.
+   * neither and cannot tell where one request ends, so its whole serve stops, and every refusal says how to restart it.
    * `read`: the refusal for a lock state the caller already read (desktop tools read it through their own deps).
    * A caller must pass a read it just made.
    */
   async lockedNow(read?: LockRefusal | null): Promise<LockRefusal | null> {
     const cmd = this.latchKey();
+    const no = await this.latched(cmd, read);
+    return no && cmd === WHOLE_SERVE ? { ...no, line: `${no.line} ${LOCK_RESTART_LINE}` } : no;
+  }
+
+  private async latched(cmd: string | undefined, read?: LockRefusal | null): Promise<LockRefusal | null> {
     if (cmd && this.lockStopped.has(cmd)) return LOCK_STOPPED;
     const locked = read === undefined ? await lockRefusal(hubDesktopDeps(this)) : read;
     if (!locked || !cmd) return locked;
