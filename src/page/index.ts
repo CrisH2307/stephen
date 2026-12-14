@@ -1094,7 +1094,7 @@ export function screenshotHidden(png: Uint8Array): number {
 
 const cannotHide = (): HubError =>
   new HubError(
-    'INTERNAL',
+    'DENIED',
     'No screenshot was taken: Stephen could not hide the secret fields and payment forms in every part of this page. Use snapshot or read_text instead.',
   );
 
