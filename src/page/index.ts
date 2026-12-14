@@ -1085,6 +1085,19 @@ export function screenshotNote(png: Uint8Array): string | null {
   return screenshotNotes.get(png) ?? null;
 }
 
+const screenshotHiddenCounts = new WeakMap<Uint8Array, number>();
+
+/** How many secret fields and payment forms were hidden in a screenshot returned by pageEngine.screenshot. */
+export function screenshotHidden(png: Uint8Array): number {
+  return screenshotHiddenCounts.get(png) ?? 0;
+}
+
+const cannotHide = (): HubError =>
+  new HubError(
+    'INTERNAL',
+    'No screenshot was taken: Stephen could not hide the secret fields and payment forms in every part of this page. Use snapshot or read_text instead.',
+  );
+
 interface Clip {
   x: number;
   y: number;
@@ -1152,13 +1165,29 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
       const veiled: Frame[] = [];
       let hidden = 0;
       try {
-        for (const f of page.frames()) {
+        const frames = page.frames();
+        // A child frame on a payment site is hidden whole by its iframe below; its own fields need no veil.
+        const payFrames = frames.filter((f) => f.parentFrame() && isPaymentFrame(f.url()));
+        for (const f of frames) {
+          if (payFrames.includes(f)) continue;
           try {
             hidden += await rt(f, 'veil', true);
             veiled.push(f);
-          } catch (e) {
-            if (f === page.mainFrame()) throw e;
+          } catch {
+            if (f.detached) continue; // gone from the page, so not in the picture
+            throw cannotHide();
           }
+        }
+        // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
+        for (const f of payFrames) {
+          const o = await ownerOf(f, true).catch(() => null);
+          const n = o ? await rt(o.parent, 'veilRef', o.n).catch(() => null) : null;
+          if (n === null) {
+            if (f.detached) continue;
+            throw cannotHide();
+          }
+          if (o && !veiled.includes(o.parent)) veiled.push(o.parent);
+          hidden += n;
         }
         if (clip) {
           const plan = planCapture(clip.width, clip.height, dpr, want);
@@ -1187,6 +1216,7 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
       }
       const out = scalePng(png, scale);
       if (note) screenshotNotes.set(out, note);
+      screenshotHiddenCounts.set(out, hidden);
       return out;
     })(),
     DEFAULT_TIMEOUT_MS * 2,
@@ -1306,6 +1336,7 @@ export const pageEngine: PageEngine = {
   waitFor,
   screenshot,
   screenshotNote,
+  screenshotHidden,
   uploadFile,
   frameUrls,
 };
