@@ -1170,23 +1170,34 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
         const payFrames = frames.filter((f) => f.parentFrame() && isPaymentFrame(f.url()));
         for (const f of frames) {
           if (payFrames.includes(f)) continue;
+          const call = rt(f, 'veil', true);
           try {
-            hidden += await rt(f, 'veil', true);
+            // One frame that does not answer refuses the screenshot quickly instead of using up its whole time.
+            hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
             veiled.push(f);
           } catch {
+            // If the late call does hide fields after all, put them back.
+            call.then(() => rt(f, 'veil', false)).catch(() => undefined);
             if (f.detached) continue; // gone from the page, so not in the picture
             throw cannotHide();
           }
         }
         // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
         for (const f of payFrames) {
-          const o = await ownerOf(f, true).catch(() => null);
-          const n = o ? await rt(o.parent, 'veilRef', o.n).catch(() => null) : null;
+          const parent = f.parentFrame();
+          const call = (async () => {
+            const o = await ownerOf(f, true);
+            return o ? rt(o.parent, 'veilRef', o.n) : null;
+          })();
+          const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a payment frame').catch(() => {
+            if (parent) call.then(() => rt(parent, 'veil', false)).catch(() => undefined);
+            return null;
+          });
           if (n === null) {
             if (f.detached) continue;
             throw cannotHide();
           }
-          if (o && !veiled.includes(o.parent)) veiled.push(o.parent);
+          if (parent && !veiled.includes(parent)) veiled.push(parent);
           hidden += n;
         }
         if (clip) {
@@ -1204,7 +1215,7 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
           png = await page.screenshot({ type: 'png' });
         }
       } finally {
-        for (const f of veiled) await rt(f, 'veil', false).catch(() => undefined);
+        for (const f of veiled) await withTimeout(rt(f, 'veil', false), CHILD_FRAME_TIMEOUT_MS, 'Showing hidden fields again').catch(() => undefined);
       }
       if (hidden) {
         const hiddenNote = `${hidden} secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
