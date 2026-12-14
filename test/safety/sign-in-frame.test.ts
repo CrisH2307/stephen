@@ -1,13 +1,17 @@
 /**
- * Always allow (#547), [DEV REVIEW]: the Google sign-in frame inside a private Google page counts as part of that page.
+ * Always allow (#547), [DEV REVIEW]: the Google sign-in frame inside a private Gemini page counts as part of that page.
  * Before, the hidden frame on Gemini was noted as a second private site, so typing in Gemini itself fired
  * cross-site-typing and no Always allow was offered there. On a page that is not private the frame still counts,
- * and so it does on a private page of another company, and on a Google page over http or on a port.
+ * and so it does on every other private page (Gmail, Docs, another company's page), and on Gemini over http or on a port.
  */
-import { describe, expect, it } from 'vitest';
-import { isSignInFrameOfPrivatePage, SIGN_IN_FRAME_HOST } from '../../src/safety/egress.js';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { isSignInFrameOfPrivatePage, SIGN_IN_FRAME_HOST, SIGN_IN_FRAME_PAGE_HOST } from '../../src/safety/egress.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { compileLists, isPrivateUrl } from '../../src/safety/policy.js';
+import { AI_CHAT_HOSTS, writePermissions, type RememberedRow } from '../../src/safety/remembered.js';
 import type { ActionRequest, AuditEntry, IAuditLog } from '../../src/types.js';
 import { el, FakeConfirmer, req, safetyCfg } from './fixtures.js';
 
@@ -17,6 +21,9 @@ const GEMINI = 'https://gemini.google.com/app';
 const FRAME = 'https://accounts.google.com/RotateCookiesPage?og_pid=1&rot=3';
 const YOUTUBE = 'https://www.youtube.com/watch?v=abc';
 const NOTION = 'https://www.notion.so/team/Roadmap-0123456789abcdef0123456789abcdef';
+const GMAIL = 'https://mail.google.com/mail/u/0/';
+const DOC_A = 'https://docs.google.com/document/d/AAAA/edit';
+const DOC_B = 'https://docs.google.com/document/d/BBBB/edit';
 const covered = (frame: string, pages: string[]): boolean => isSignInFrameOfPrivatePage(frame, pages, isPrivate);
 
 describe('isSignInFrameOfPrivatePage', () => {
@@ -27,10 +34,12 @@ describe('isSignInFrameOfPrivatePage', () => {
     expect(isPrivate(YOUTUBE)).toBe(false);
   });
 
-  it('true for the frame inside a private Google page, whatever its path', () => {
+  it('true for the frame inside a private Gemini page, whatever its path', () => {
     expect(covered(FRAME, [GEMINI])).toBe(true);
     expect(covered('https://accounts.google.com/', [GEMINI])).toBe(true);
-    expect(covered('https://ACCOUNTS.google.com./gsi/iframe', ['https://mail.google.com/mail/u/0/'])).toBe(true);
+    expect(covered('https://ACCOUNTS.google.com./gsi/iframe', ['https://GEMINI.google.com./app'])).toBe(true);
+    expect(SIGN_IN_FRAME_PAGE_HOST).toBe('gemini.google.com');
+    expect(AI_CHAT_HOSTS.has(SIGN_IN_FRAME_PAGE_HOST)).toBe(true);
     expect(covered(FRAME, [GEMINI, 'https://gemini.google.com/app/abc'])).toBe(true);
   });
 
@@ -57,16 +66,29 @@ describe('isSignInFrameOfPrivatePage', () => {
     'https://notgoogle.com/app',
     'https://google.com.evil.example/',
     'https://www.google.co.uk/',
-  ])('false when the page is not an https Google page on the default port, even if a list calls it private: %s', (page) => {
+    'https://mail.google.com/mail/u/0/',
+    'https://docs.google.com/document/d/AAAA/edit',
+    'https://drive.google.com/drive/my-drive',
+    'https://calendar.google.com/calendar/u/0/r',
+    'https://myaccount.google.com/',
+    'https://www.google.com/search?q=cats',
+    'https://google.com/',
+    'https://sub.gemini.google.com/app',
+    'https://xgemini.google.com/app',
+  ])('false when the page is not https Gemini on the default port, even if a list calls it private: %s', (page) => {
     const anything = (): boolean => true;
     expect(isSignInFrameOfPrivatePage(FRAME, [page], anything)).toBe(false);
     expect(isSignInFrameOfPrivatePage(FRAME, [GEMINI, page], anything)).toBe(false);
   });
 
-  it('a Google page still has to be private', () => {
-    expect(isSignInFrameOfPrivatePage(FRAME, ['https://www.google.com/search?q=cats'], () => true)).toBe(true);
-    expect(covered(FRAME, ['https://www.google.com/search?q=cats'])).toBe(isPrivate('https://www.google.com/search?q=cats'));
+  it('Gemini still has to be private, and the other private Google pages are not covered', () => {
+    expect(isSignInFrameOfPrivatePage(FRAME, [GEMINI], () => true)).toBe(true);
     expect(isSignInFrameOfPrivatePage(FRAME, [GEMINI], () => false)).toBe(false);
+    expect(isPrivate(GMAIL)).toBe(true);
+    expect(isPrivate(DOC_A)).toBe(true);
+    expect(covered(FRAME, [GMAIL])).toBe(false);
+    expect(covered(FRAME, [DOC_A])).toBe(false);
+    expect(covered(FRAME, [GEMINI, GMAIL])).toBe(false);
   });
 
   it('false when the page was on any other address during the read', () => {
@@ -112,9 +134,19 @@ class MemAudit implements IAuditLog {
   }
 }
 
-function gateWith() {
+const dir = mkdtempSync(join(tmpdir(), 'stephen-sign-in-frame-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+let files = 0;
+
+/** A real gate. `rows`: the saved choices it starts with. */
+function gateWith(rows?: RememberedRow[]) {
   const confirmer = new FakeConfirmer('approved', 'fake');
-  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit: new MemAudit(), now: () => 1_000_000, permissionsPath: '/nonexistent/stephen-test/permissions.json' });
+  let permissionsPath = '/nonexistent/stephen-test/permissions.json';
+  if (rows) {
+    permissionsPath = join(dir, `permissions-${++files}.json`);
+    expect(writePermissions(permissionsPath, rows)).toBe('saved');
+  }
+  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit: new MemAudit(), now: () => 1_000_000, permissionsPath });
   return { gate, confirmer };
 }
 
@@ -178,8 +210,35 @@ describe('with the real gate', () => {
     expect(d.rules).toContain('cross-site-typing');
   });
 
+  it('what the rule gives up, pinned: with a saved Always allow row, Enter in Gemini after that read is not asked; with the frame noted it is', async () => {
+    const rows: RememberedRow[] = [{ host: 'gemini.google.com', rule: 'high-risk-key', choice: 'allow', since: '2026-12-13' }];
+    const skipped = gateWith(rows);
+    noteReadOf(skipped.gate, GEMINI, [FRAME]);
+    const a = await skipped.gate.check(enterIn(GEMINI));
+    expect(a.allowed).toBe(true);
+    expect(skipped.confirmer.prompts).toHaveLength(0);
+
+    const noted = gateWith(rows);
+    noted.gate.noteRead(GEMINI);
+    noted.gate.noteRead(FRAME);
+    await noted.gate.check(enterIn(GEMINI));
+    expect(noted.confirmer.prompts).toHaveLength(1);
+  });
+
+  it('a Google Doc is not covered: the frame is noted, and a link with data to another doc on the same host still asks', () => {
+    const { gate } = gateWith();
+    noteReadOf(gate, DOC_A, [FRAME]);
+    expect(gate.wasRead(FRAME)).toBe(true);
+    const d = gate.evaluate(req({ kind: 'navigate', pageUrl: DOC_A, targetUrl: `${DOC_B}?x=${'secret'.repeat(8)}` }));
+    expect(d.verdict).toBe('confirm');
+    expect(d.rules).toContain('cross-site-navigate');
+    const t = gate.evaluate(req({ kind: 'type', tool: 'type', pageUrl: DOC_B, text: 'hello', element: el({ frameUrl: DOC_B }) }));
+    expect(t.rules).toContain('cross-site-typing');
+  });
+
   it.each([
     ['a private page of another company', NOTION],
+    ['Gmail', GMAIL],
     ['Gemini over http on a port', 'http://gemini.google.com:8080/app'],
   ])('on %s the frame still counts: it is noted, and typing on that page is a cross-site step', (_name, page) => {
     const { gate } = gateWith();

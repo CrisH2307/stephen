@@ -249,7 +249,7 @@ export interface PageEngine {
    * URLs of every frame whose content snapshot / find / readText / screenshot can expose (main frame
    * first, then child frames incl. cross-origin ones; skip detached and empty about:blank). The server
    * calls gate.noteRead() for each after any read, so private content inside iframes taints the
-   * session (review #2 finding 2).
+   * session (review #2 finding 2). One frame is left out: the Google sign-in frame inside Gemini (#547).
    */
   frameUrls(page: Page): Promise<string[]>;
 }
