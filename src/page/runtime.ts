@@ -109,6 +109,7 @@ export interface RtFormButton {
   title: string | null;
   nameAttr: string | null;
   idAttr: string | null;
+  valueAttr: string | null;
   /** The control's own `formaction`, resolved; null = it has none, so the form's address applies. */
   formAction: string | null;
 }
@@ -250,6 +251,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   const MAX_META = 5000;
   /** A form with more submit controls than this is reported as unreadable (#547). */
   const MAX_FORM_SEND_BUTTONS = 12;
+  /** A submit control's label longer than this is not read at all: a cut label could hide a risky word (#547). */
+  const MAX_FORM_LABEL = 200;
   let findCands: Array<{ el: Element; sig: string }> = [];
 
   // ---- shared secret rules (src/lib/secret-fields.ts) ----
@@ -1629,7 +1632,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
 
   /**
    * Every submit control of a form (#547): the buttons Enter in the form can press, hidden and disabled ones too.
-   * null when they cannot all be listed. Reads through the prototypes, because a field named "elements" or
+   * null when they cannot all be listed or a label is too long to read whole. Reads through the prototypes, because a field named "elements" or
    * "querySelectorAll" hides that property on its form and on the document.
    */
   function formSendButtons(form: HTMLFormElement): RtFormButton[] | null {
@@ -1648,15 +1651,21 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       const own = e.getAttribute('formaction');
       const ownUrl = own === null ? null : absUrl(own || document.URL);
       if (own !== null && ownUrl === null) return null;
-      out.push({
-        name: accName(e, 'button', 200),
-        text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, 200, false)) || null,
+      // Every label is read whole or not at all: one that is too long makes the list unreadable.
+      const b: RtFormButton = {
+        name: accName(e, 'button', MAX_FORM_LABEL * 2),
+        text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, MAX_FORM_LABEL * 2, false)) || null,
         ariaLabel: e.getAttribute('aria-label'),
         title: e.getAttribute('title'),
         nameAttr: e.getAttribute('name'),
         idAttr: e.getAttribute('id'),
+        valueAttr: e.getAttribute('value'),
         formAction: ownUrl,
-      });
+      };
+      for (const v of [b.name, b.text, b.ariaLabel, b.title, b.nameAttr, b.idAttr, b.valueAttr]) {
+        if (v !== null && v.length > MAX_FORM_LABEL) return null;
+      }
+      out.push(b);
     }
     return out;
   }

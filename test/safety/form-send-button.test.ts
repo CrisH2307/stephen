@@ -22,6 +22,7 @@ const btn = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo =
   title: null,
   nameAttr: null,
   idAttr: null,
+  valueAttr: null,
   formAction: null,
   ...over,
 });

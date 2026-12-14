@@ -24,6 +24,11 @@
 <form id="elsewhere"><textarea aria-label="Elsewhere box"></textarea><button formaction="https://collector.example/save">Send</button></form>
 <form id="ownpath"><textarea aria-label="Own path box"></textarea><button formaction="/send">Send</button><button formaction="">Send again</button></form>
 <form id="badown"><textarea aria-label="Bad own box"></textarea><button formaction="http://[">Send</button></form>
+<form id="value"><textarea aria-label="Value box"></textarea><button name="op" value="delete_account">Continue</button></form>
+<form id="longtext"><textarea aria-label="Long text box"></textarea><button id="longbtn"></button></form>
+<form id="longattr"><textarea aria-label="Long title box"></textarea><button id="longtitle">Send</button></form>
+<form id="edge"><textarea aria-label="Edge box"></textarea><button id="edgebtn">Send</button></form>
+<form id="mixed"><div id="mixhost"></div><button>Send</button></form>
 <textarea aria-label="Loose box"></textarea>
 <div id="host"></div>
 <script>
@@ -33,6 +38,11 @@
     b.textContent = 'Send ' + i;
     many.appendChild(b);
   }
+  document.getElementById('longbtn').textContent = 'Send ' + 'word '.repeat(60) + 'delete everything';
+  document.getElementById('longtitle').title = 'x'.repeat(201);
+  document.getElementById('edgebtn').title = 'x'.repeat(200);
+  const mixed = document.getElementById('mixhost').attachShadow({ mode: 'open' });
+  mixed.innerHTML = '<textarea aria-label="Mixed box"></textarea><button>Delete everything</button>';
   const root = document.getElementById('host').attachShadow({ mode: 'open' });
   root.innerHTML = '<form><textarea aria-label="Shadow box"></textarea><button>Shadow send</button></form>';
 </script>

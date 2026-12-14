@@ -16,7 +16,7 @@ const TAB = 'z1';
 const CHATGPT = 'https://chatgpt.com/';
 const lists = compileLists(safetyCfg());
 
-const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, formAction: null, ...over });
+const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, valueAttr: null, formAction: null, ...over });
 
 /** The never check for Enter in this field, had the same form been on chatgpt.com. */
 function rememberable(info: ElementInfo): boolean {
@@ -47,7 +47,7 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
 
   it('a form whose submit button says Delete: listed with the hidden submit button, never the reset button', async () => {
     const info = await box('Item note');
-    expect(info.formSendButtons).toEqual([b('Delete'), b('Hidden one', { text: null, title: 'Hidden one' })]);
+    expect(info.formSendButtons).toEqual([b('Delete', { valueAttr: 'Delete' }), b('Hidden one', { text: null, title: 'Hidden one' })]);
     expect(rememberable(info)).toBe(false);
   });
 
@@ -92,6 +92,30 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     const bad = await box('Bad own box');
     expect(bad.formSendButtons ?? null).toBeNull();
     expect(rememberable(bad)).toBe(false);
+  });
+
+  it('the value a submit button sends is listed', async () => {
+    const info = await box('Value box');
+    expect(info.formSendButtons).toEqual([b('Continue', { nameAttr: 'op', valueAttr: 'delete_account' })]);
+  });
+
+  it('a label too long to read whole makes the list unreadable: a cut label could hide a risky word', async () => {
+    const text = await box('Long text box');
+    expect(text.inForm).toBe(true);
+    expect(text.formSendButtons ?? null).toBeNull();
+    expect(rememberable(text)).toBe(false);
+    const title = await box('Long title box');
+    expect(title.formSendButtons ?? null).toBeNull();
+    expect(rememberable(title)).toBe(false);
+    const edge = await box('Edge box');
+    expect(edge.formSendButtons).toEqual([b('Send', { idAttr: 'edgebtn', title: 'x'.repeat(200) })]);
+    expect(rememberable(edge)).toBe(true);
+  });
+
+  it('a box in a shadow root inside a form: the form\'s own submit button is listed, a button in the shadow root is not one', async () => {
+    const info = await box('Mixed box');
+    expect(info.inForm).toBe(true);
+    expect(info.formSendButtons).toEqual([b('Send')]);
   });
 
   it('no list for a field in no form, nor for a button', async () => {

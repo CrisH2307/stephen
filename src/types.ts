@@ -130,7 +130,6 @@ export interface IBrowserManager {
 
 // ───────────────────────────── Page engine ─────────────────────────────
 
-/** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 /** One submit control of a form: button[type=submit, or no type], input[type=submit|image]. Page text, escaped. */
 export interface FormButtonInfo {
   name: string; // accessible name (≤ 200 chars)
@@ -139,10 +138,13 @@ export interface FormButtonInfo {
   title: string | null;
   nameAttr: string | null;
   idAttr: string | null;
+  /** The `value` attribute: what the form sends for this control. */
+  valueAttr: string | null;
   /** The control's own `formaction` as an absolute URL; null = none, so the form's `formAction` applies. */
   formAction: string | null;
 }
 
+/** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 export interface ElementInfo {
   ref: Ref;
   role: string; // computed role, e.g. 'button', 'textbox', 'link'

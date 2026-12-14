@@ -463,6 +463,9 @@ async function readText(page: Page, opts: { scope?: Ref; maxChars: number }): Pr
 const TAG_RE = /^[a-z][a-z0-9-]{0,63}$/;
 /** The runtime lists at most this many submit controls of a form (its own MAX_FORM_SEND_BUTTONS). */
 const MAX_FORM_SEND_BUTTONS = 12;
+/** The runtime gives no submit control label longer than this (its own MAX_FORM_LABEL). */
+const MAX_FORM_LABEL = 200;
+const FORM_BUTTON_LABELS = ['name', 'text', 'ariaLabel', 'title', 'nameAttr', 'idAttr', 'valueAttr'] as const;
 
 /**
  * ElementInfo.secretHint values the runtime may report (anything else from the page is dropped):
@@ -489,7 +492,7 @@ function optUrl(v: unknown): string | null {
 }
 
 /** The page's list of submit controls, every string escaped. null when it is missing, too long or malformed (#547). */
-function formButtons(v: unknown): FormButtonInfo[] | null {
+export function formButtons(v: unknown): FormButtonInfo[] | null {
   if (!Array.isArray(v) || v.length > MAX_FORM_SEND_BUTTONS) return null;
   const out: FormButtonInfo[] = [];
   for (const b of v as unknown[]) {
@@ -498,13 +501,19 @@ function formButtons(v: unknown): FormButtonInfo[] | null {
     // A control with an address of its own that does not parse makes the whole list unreadable.
     const own = o.formAction === null || o.formAction === undefined ? null : optUrl(o.formAction);
     if (own === null && o.formAction !== null && o.formAction !== undefined) return null;
+    // A label is a string or nothing, and never longer than the runtime's limit: a cut label could hide a risky word.
+    for (const k of FORM_BUTTON_LABELS) {
+      const raw = o[k];
+      if (raw !== null && raw !== undefined && (typeof raw !== 'string' || raw.length > MAX_FORM_LABEL)) return null;
+    }
     out.push({
-      name: cleanText(typeof o.name === 'string' ? o.name : '', 200),
-      text: optText(o.text, 200),
-      ariaLabel: optText(o.ariaLabel, 200),
-      title: optText(o.title, 200),
-      nameAttr: optText(o.nameAttr, 200),
-      idAttr: optText(o.idAttr, 200),
+      name: cleanText(typeof o.name === 'string' ? o.name : '', MAX_FORM_LABEL),
+      text: optText(o.text, MAX_FORM_LABEL),
+      ariaLabel: optText(o.ariaLabel, MAX_FORM_LABEL),
+      title: optText(o.title, MAX_FORM_LABEL),
+      nameAttr: optText(o.nameAttr, MAX_FORM_LABEL),
+      idAttr: optText(o.idAttr, MAX_FORM_LABEL),
+      valueAttr: optText(o.valueAttr, MAX_FORM_LABEL),
       formAction: own,
     });
   }
