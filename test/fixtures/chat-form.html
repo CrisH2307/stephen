@@ -1,0 +1,36 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Chat form</title></head>
+<body>
+<form id="chat">
+  <textarea name="prompt-textarea" aria-label="Chat box" placeholder="Ask anything"></textarea>
+  <button type="button" aria-label="Attach">+</button>
+  <button id="composer-submit-button" aria-label="Send prompt" disabled>Go</button>
+</form>
+<form id="risky" action="/delete">
+  <textarea aria-label="Item note"></textarea>
+  <button type="reset">Clear</button>
+  <input type="submit" value="Delete">
+  <button style="display:none" title="Hidden one"></button>
+</form>
+<button form="outside" id="far">Publish far</button>
+<form id="outside"><div contenteditable="true" role="textbox" aria-label="Outside box"></div></form>
+<form id="none"><textarea aria-label="No button box"></textarea><button type="button">Not submit</button></form>
+<form id="many"><textarea aria-label="Many box"></textarea></form>
+<form id="clobber">
+  <textarea aria-label="Clobber box"></textarea>
+  <input name="elements"><input name="querySelectorAll"><input name="getRootNode">
+  <button>Send</button>
+</form>
+<textarea aria-label="Loose box"></textarea>
+<div id="host"></div>
+<script>
+  const many = document.getElementById('many');
+  for (let i = 1; i <= 13; i++) {
+    const b = document.createElement('button');
+    b.textContent = 'Send ' + i;
+    many.appendChild(b);
+  }
+  const root = document.getElementById('host').attachShadow({ mode: 'open' });
+  root.innerHTML = '<form><textarea aria-label="Shadow box"></textarea><button>Shadow send</button></form>';
+</script>
+</body></html>

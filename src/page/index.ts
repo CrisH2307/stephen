@@ -15,6 +15,7 @@ import { assertRefInTab, makeRef, parseRef } from '../refs.js';
 import { isPaymentFrame } from '../safety/classify.js';
 import type {
   ElementInfo,
+  FormButtonInfo,
   FindMatch,
   FindResult,
   PageEngine,
@@ -460,6 +461,8 @@ async function readText(page: Page, opts: { scope?: Ref; maxChars: number }): Pr
 // ───────────────────────────── describe ─────────────────────────────
 
 const TAG_RE = /^[a-z][a-z0-9-]{0,63}$/;
+/** The runtime lists at most this many submit controls of a form (its own MAX_FORM_SEND_BUTTONS). */
+const MAX_FORM_SEND_BUTTONS = 12;
 
 /**
  * ElementInfo.secretHint values the runtime may report (anything else from the page is dropped):
@@ -483,6 +486,25 @@ function optUrl(v: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** The page's list of submit controls, every string escaped. null when it is missing, too long or malformed (#547). */
+function formButtons(v: unknown): FormButtonInfo[] | null {
+  if (!Array.isArray(v) || v.length > MAX_FORM_SEND_BUTTONS) return null;
+  const out: FormButtonInfo[] = [];
+  for (const b of v as unknown[]) {
+    if (typeof b !== 'object' || b === null) return null;
+    const o = b as Record<string, unknown>;
+    out.push({
+      name: cleanText(typeof o.name === 'string' ? o.name : '', 200),
+      text: optText(o.text, 200),
+      ariaLabel: optText(o.ariaLabel, 200),
+      title: optText(o.title, 200),
+      nameAttr: optText(o.nameAttr, 200),
+      idAttr: optText(o.idAttr, 200),
+    });
+  }
+  return out;
 }
 
 /** Page facts → ElementInfo with every page-supplied string escaped (findings #9, R1). */
@@ -510,6 +532,7 @@ function toInfo(ref: Ref, info: RtElementInfo, frameUrl: string): ElementInfo {
     formAction: optUrl(info.formAction),
     frameUrl,
     formSummary: optText(info.formSummary, 600),
+    formSendButtons: formButtons(info.formSendButtons),
     secretHint: typeof info.secretHint === 'string' && SECRET_HINTS.has(info.secretHint) ? info.secretHint : null,
   };
 }

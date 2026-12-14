@@ -101,6 +101,16 @@ export interface RtReadResult {
   cut: RtCut;
 }
 
+/** One submit control of a form, as the page gives it. See FormButtonInfo. */
+export interface RtFormButton {
+  name: string;
+  text: string | null;
+  ariaLabel: string | null;
+  title: string | null;
+  nameAttr: string | null;
+  idAttr: string | null;
+}
+
 export interface RtElementInfo {
   role: string;
   name: string;
@@ -120,6 +130,8 @@ export interface RtElementInfo {
   inForm: boolean;
   formAction: string | null;
   formSummary: string | null;
+  /** See ElementInfo.formSendButtons. */
+  formSendButtons: RtFormButton[] | null;
   /** See ElementInfo.secretHint ('' = none). */
   secretHint: string;
 }
@@ -234,6 +246,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   /** What each issued number pointed at, kept after the element is gone so refind can look for its twin. */
   const meta = new Map<number, { sig: string; tag: string; href: string | null }>();
   const MAX_META = 5000;
+  /** A form with more submit controls than this is reported as unreadable (#547). */
+  const MAX_FORM_SEND_BUTTONS = 12;
   let findCands: Array<{ el: Element; sig: string }> = [];
 
   // ---- shared secret rules (src/lib/secret-fields.ts) ----
@@ -1611,6 +1625,35 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     return s.length > 600 ? s.slice(0, 599) + '…' : s;
   }
 
+  /**
+   * Every submit control of a form (#547): the buttons Enter in the form can press, hidden and disabled ones too.
+   * null when they cannot all be listed. Reads through the prototypes, because a field named "elements" or
+   * "querySelectorAll" hides that property on its form and on the document.
+   */
+  function formSendButtons(form: HTMLFormElement): RtFormButton[] | null {
+    const root = Node.prototype.getRootNode.call(form);
+    let all: NodeListOf<Element>;
+    if (root instanceof Document) all = Document.prototype.querySelectorAll.call(root, 'button, input');
+    else if (root instanceof DocumentFragment) all = DocumentFragment.prototype.querySelectorAll.call(root, 'button, input');
+    else return null;
+    const out: RtFormButton[] = [];
+    for (const e of Array.from(all)) {
+      if ((e as HTMLButtonElement).form !== form) continue;
+      const submit = e.localName === 'button' ? (e as HTMLButtonElement).type === 'submit' : /^(submit|image)$/.test(inputType(e));
+      if (!submit) continue;
+      if (out.length >= MAX_FORM_SEND_BUTTONS) return null;
+      out.push({
+        name: accName(e, 'button', 200),
+        text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, 200, false)) || null,
+        ariaLabel: e.getAttribute('aria-label'),
+        title: e.getAttribute('title'),
+        nameAttr: e.getAttribute('name'),
+        idAttr: e.getAttribute('id'),
+      });
+    }
+    return out;
+  }
+
   function describe(a: { n: number; redactAll: boolean }): RtElementInfo | null {
     const el = lookup(a.n);
     if (!el) return null;
@@ -1644,6 +1687,12 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     } catch {
       summary = null;
     }
+    let sendButtons: RtFormButton[] | null = null;
+    try {
+      sendButtons = form && editable ? formSendButtons(form) : null;
+    } catch {
+      sendButtons = null;
+    }
     return {
       role,
       name: accName(el, role, 200),
@@ -1663,6 +1712,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       inForm: !!form,
       formAction,
       formSummary: summary,
+      formSendButtons: sendButtons,
       secretHint: secretHintOf(el),
     };
   }

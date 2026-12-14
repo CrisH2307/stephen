@@ -1,0 +1,76 @@
+/**
+ * Always allow (#547), [DEV REVIEW]: describe() lists the submit controls of the form an editable field sits in,
+ * so the gate can read the button Enter presses there. Runs over CDP (Chrome) and WebDriver BiDi (Zen's path).
+ */
+import type { Page } from 'puppeteer-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pageEngine as pe } from '../../src/page/index.js';
+import type { ElementInfo, FormButtonInfo } from '../../src/types.js';
+import { PROTOCOLS } from '../helpers/chromium.js';
+import { closeEnv, refIn, setupEnv, type Env } from './helpers.js';
+
+const TAB = 'z1';
+
+const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, ...over });
+
+describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s form over %s', (protocol) => {
+  let env: Env;
+  let page: Page;
+  let snap = '';
+  const box = (name: string): Promise<ElementInfo> => pe.describe(page, refIn(snap, new RegExp(`textbox "${name}"`)));
+  beforeAll(async () => {
+    env = await setupEnv(protocol);
+    page = await env.open('chat-form.html');
+    snap = (await pe.snapshot(page, TAB, { filter: 'interactive', maxChars: 20000 })).text;
+  });
+  afterAll(async () => {
+    await closeEnv(env);
+  });
+
+  it('a chat box: the one submit button, disabled or not, and not the plain button beside it', async () => {
+    const info = await box('Chat box');
+    expect(info.inForm).toBe(true);
+    expect(info.formSendButtons).toEqual([b('Send prompt', { text: 'Go', ariaLabel: 'Send prompt', idAttr: 'composer-submit-button' })]);
+  });
+
+  it('a form whose submit button says Delete: listed with the hidden submit button, never the reset button', async () => {
+    const info = await box('Item note');
+    expect(info.formSendButtons).toEqual([b('Delete'), b('Hidden one', { text: null, title: 'Hidden one' })]);
+  });
+
+  it('a button outside the form that belongs to it through form= is listed', async () => {
+    const info = await box('Outside box');
+    expect(info.tag).toBe('div');
+    expect(info.formSendButtons).toEqual([b('Publish far', { idAttr: 'far' })]);
+  });
+
+  it('a form with no submit control gives an empty list', async () => {
+    const info = await box('No button box');
+    expect(info.formSendButtons).toEqual([]);
+  });
+
+  it('a form with more submit controls than the limit is unreadable', async () => {
+    const info = await box('Many box');
+    expect(info.inForm).toBe(true);
+    expect(info.formSendButtons ?? null).toBeNull();
+  });
+
+  it('fields named like form properties do not hide the submit button', async () => {
+    const info = await box('Clobber box');
+    expect(info.formSendButtons).toEqual([b('Send')]);
+  });
+
+  it('a form inside a shadow root is read the same way', async () => {
+    const info = await box('Shadow box');
+    expect(info.inForm).toBe(true);
+    expect(info.formSendButtons).toEqual([b('Shadow send')]);
+  });
+
+  it('no list for a field in no form, nor for a button', async () => {
+    const loose = await box('Loose box');
+    expect(loose.inForm).toBe(false);
+    expect(loose.formSendButtons ?? null).toBeNull();
+    const send = await pe.describe(page, refIn(snap, /button "Shadow send"/));
+    expect(send.formSendButtons ?? null).toBeNull();
+  });
+});
