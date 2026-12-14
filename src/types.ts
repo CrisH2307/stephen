@@ -139,6 +139,8 @@ export interface FormButtonInfo {
   title: string | null;
   nameAttr: string | null;
   idAttr: string | null;
+  /** The control's own `formaction` as an absolute URL; null = none, so the form's `formAction` applies. */
+  formAction: string | null;
 }
 
 export interface ElementInfo {

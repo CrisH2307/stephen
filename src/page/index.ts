@@ -495,6 +495,9 @@ function formButtons(v: unknown): FormButtonInfo[] | null {
   for (const b of v as unknown[]) {
     if (typeof b !== 'object' || b === null) return null;
     const o = b as Record<string, unknown>;
+    // A control with an address of its own that does not parse makes the whole list unreadable.
+    const own = o.formAction === null || o.formAction === undefined ? null : optUrl(o.formAction);
+    if (own === null && o.formAction !== null && o.formAction !== undefined) return null;
     out.push({
       name: cleanText(typeof o.name === 'string' ? o.name : '', 200),
       text: optText(o.text, 200),
@@ -502,6 +505,7 @@ function formButtons(v: unknown): FormButtonInfo[] | null {
       title: optText(o.title, 200),
       nameAttr: optText(o.nameAttr, 200),
       idAttr: optText(o.idAttr, 200),
+      formAction: own,
     });
   }
   return out;

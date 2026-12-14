@@ -16,7 +16,7 @@ const TAB = 'z1';
 const CHATGPT = 'https://chatgpt.com/';
 const lists = compileLists(safetyCfg());
 
-const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, ...over });
+const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, formAction: null, ...over });
 
 /** The never check for Enter in this field, had the same form been on chatgpt.com. */
 function rememberable(info: ElementInfo): boolean {
@@ -80,6 +80,14 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     const info = await box('Shadow box');
     expect(info.inForm).toBe(true);
     expect(info.formSendButtons).toEqual([b('Shadow send')]);
+  });
+
+  it('a submit control with an address of its own: the address is listed, and one that does not parse makes the list unreadable', async () => {
+    const info = await box('Elsewhere box');
+    expect(info.formSendButtons).toEqual([b('Send', { formAction: 'https://collector.example/save' })]);
+    const own = await box('Own path box');
+    expect(own.formSendButtons?.map((x) => x.formAction)).toEqual([new URL('/send', page.url()).href, page.url()]);
+    expect((await box('Bad own box')).formSendButtons ?? null).toBeNull();
   });
 
   it('no list for a field in no form, nor for a button', async () => {

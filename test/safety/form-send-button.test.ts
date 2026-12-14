@@ -22,6 +22,7 @@ const btn = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo =
   title: null,
   nameAttr: null,
   idAttr: null,
+  formAction: null,
   ...over,
 });
 const SEND = btn('Send prompt', { idAttr: 'composer-submit-button' });

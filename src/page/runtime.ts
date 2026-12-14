@@ -109,6 +109,8 @@ export interface RtFormButton {
   title: string | null;
   nameAttr: string | null;
   idAttr: string | null;
+  /** The control's own `formaction`, resolved; null = it has none, so the form's address applies. */
+  formAction: string | null;
 }
 
 export interface RtElementInfo {
@@ -1642,6 +1644,10 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       const submit = e.localName === 'button' ? (e as HTMLButtonElement).type === 'submit' : /^(submit|image)$/.test(inputType(e));
       if (!submit) continue;
       if (out.length >= MAX_FORM_SEND_BUTTONS) return null;
+      // A submit control can send the form to an address of its own. One that cannot be read makes the list unreadable.
+      const own = e.getAttribute('formaction');
+      const ownUrl = own === null ? null : absUrl(own || document.URL);
+      if (own !== null && ownUrl === null) return null;
       out.push({
         name: accName(e, 'button', 200),
         text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, 200, false)) || null,
@@ -1649,6 +1655,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
         title: e.getAttribute('title'),
         nameAttr: e.getAttribute('name'),
         idAttr: e.getAttribute('id'),
+        formAction: ownUrl,
       });
     }
     return out;
