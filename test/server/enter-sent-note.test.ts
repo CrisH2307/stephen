@@ -3,11 +3,15 @@
  * the model, seeing no sign of the send, clicked Stop and cut the reply off. An approved Enter in a message editor now
  * says an empty box means the message was sent and that Stop is never clicked unasked. The text is Stephen's own, outside the page block.
  */
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
 import { fakeResult } from '../../src/eval/dry-server.js';
 import { ENTER_SENT_NOTE, SERVER_INSTRUCTIONS } from '../../src/server/instructions.js';
 import { SafetyGate } from '../../src/safety/gate.js';
+import { writePermissions } from '../../src/safety/remembered.js';
 import type { ConfirmOutcome, ElementInfo } from '../../src/types.js';
 import { el, FakeConfirmer, safetyCfg } from '../safety/fixtures.js';
 import { FakePage, setup, textOf } from './fakes.js';
@@ -21,10 +25,10 @@ const geminiBox: Partial<ElementInfo> = {
   isEditable: true, inForm: false, frameUrl: GEMINI,
 };
 
-async function gemini(box: Partial<ElementInfo> = geminiBox, answer: ConfirmOutcome = 'approved') {
+async function gemini(box: Partial<ElementInfo> = geminiBox, answer: ConfirmOutcome = 'approved', permissionsPath = '/nonexistent/stephen-test/permissions.json') {
   const confirmer = new FakeConfirmer(answer);
   const audit = { append: async () => {}, recent: async () => [] };
-  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: '/nonexistent/stephen-test/permissions.json' });
+  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath });
   const h = await setup({ extraDeps: { safetyFactory: () => ({ gate, audit }) } });
   h.manager.addPage('z2', new FakePage(GEMINI, 'Google Gemini'));
   let sent = false;
@@ -44,6 +48,9 @@ async function gemini(box: Partial<ElementInfo> = geminiBox, answer: ConfirmOutc
   return { h, confirmer };
 }
 
+const dir = mkdtempSync(join(tmpdir(), 'stephen-enter-note-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
 describe('an approved Enter in a message editor carries the sent note', () => {
   it('press_key Enter in the Gemini box: the note is there, outside the page block, with the Stop button in the page', async () => {
     const { h, confirmer } = await gemini();
@@ -59,6 +66,16 @@ describe('an approved Enter in a message editor carries the sent note', () => {
     const { h } = await gemini();
     const t = textOf(await h.call('type', { target: 'z2:e4', text: 'hello', intent: 'send hello', submit: true }));
     expect(outside(t)).toContain(ENTER_SENT_NOTE);
+  });
+
+  it('a saved Always allow answers without a card, and the note is still there', async () => {
+    const path = join(dir, 'permissions.json');
+    expect(writePermissions(path, [{ host: 'gemini.google.com', rule: 'high-risk-key', choice: 'allow', since: '2026-12-11' }])).toBe('saved');
+    const { h, confirmer } = await gemini(geminiBox, 'declined', path);
+    const res = await h.call('press_key', { tab: 'z2', key: 'Enter', intent: 'send hello' });
+    expect(res.isError).toBeFalsy();
+    expect(confirmer.prompts).toHaveLength(0);
+    expect(textOf(res)).toContain(ENTER_SENT_NOTE);
   });
 
   it('no note for typing without Enter, for Enter in a single-line form field, or when the user declined', async () => {
