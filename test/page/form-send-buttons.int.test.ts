@@ -94,9 +94,10 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     expect(rememberable(bad)).toBe(false);
   });
 
-  it('the value a submit button sends is listed', async () => {
+  it('the value a submit button sends is listed, and a risky one is refused', async () => {
     const info = await box('Value box');
     expect(info.formSendButtons).toEqual([b('Continue', { nameAttr: 'op', valueAttr: 'delete_account' })]);
+    expect(rememberable(info)).toBe(false);
   });
 
   it('a label too long to read whole makes the list unreadable: a cut label could hide a risky word', async () => {

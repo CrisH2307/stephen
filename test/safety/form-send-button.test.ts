@@ -124,6 +124,30 @@ describe('canRemember for a message box inside a form', () => {
     expect(can(enterInForm(CHATGPT, [SEND, btn('Send too', { formAction })]))).toBe(false);
   });
 
+  it('false when the value a submit control sends has a never word, as words or as an identifier', () => {
+    expect(can(enterInForm(CHATGPT, [btn('Continue', { nameAttr: 'op', valueAttr: 'delete_account' })]))).toBe(false);
+    expect(can(enterInForm(CHATGPT, [btn('Continue', { valueAttr: 'Delete everything' })]))).toBe(false);
+    expect(can(enterInForm(CHATGPT, [SEND, btn('Go', { valueAttr: 'payNow' })]))).toBe(false);
+    expect(can(enterInForm(CHATGPT, [btn('Continue', { nameAttr: 'op', valueAttr: 'send' })]))).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['a string', 'x'],
+    ['a number', 7],
+    ['an object', { 0: SEND, length: 1 }],
+    ['a null entry', [null]],
+    ['an empty entry', [{}]],
+    ['a string entry', ['Send']],
+    ['an entry with no value field', [{ name: 'Send', text: null, ariaLabel: null, title: null, nameAttr: null, idAttr: null, formAction: null }]],
+    ['an entry with a number for a label', [{ ...SEND, title: 7 }]],
+    ['an entry with a number for its address', [{ ...SEND, formAction: 7 }]],
+    ['a good entry and a bad one', [SEND, null]],
+  ])('false, and no throw, when the list has a wrong shape: %s', (_name, list) => {
+    const r = enterInForm(CHATGPT, list as FormButtonInfo[]);
+    expect(() => can(r)).not.toThrow();
+    expect(can(r)).toBe(false);
+  });
+
   it('true when a submit control has an address of its own on the same host', () => {
     expect(can(enterInForm(CHATGPT, [btn('Send prompt', { formAction: 'https://chatgpt.com/backend/send' })]))).toBe(true);
   });

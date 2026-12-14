@@ -80,7 +80,7 @@ export function hasNeverWord(el: ElementInfo): boolean {
 
 /** The same check for one submit control of a form. */
 function buttonHasNeverWord(b: FormButtonInfo): boolean {
-  return anyNeverWord([b.name, b.text, b.ariaLabel, b.title, wordsOf(b.nameAttr), wordsOf(b.idAttr)]);
+  return anyNeverWord([b.name, b.text, b.ariaLabel, b.title, wordsOf(b.nameAttr), wordsOf(b.idAttr), b.valueAttr, wordsOf(b.valueAttr)]);
 }
 
 const isHttpsDefaultPort = (u: ParsedUrl | null): u is ParsedUrl => u?.protocol === 'https:' && u.port === '' && u.host !== '';
@@ -121,14 +121,35 @@ function isNeverHost(req: ActionRequest, host: string, lists: PolicyLists, reads
  */
 function formSendIsPlain(el: ElementInfo, host: string): boolean {
   if (!AI_CHAT_HOSTS.has(host)) return false;
-  const buttons = el.formSendButtons;
-  if (!buttons || buttons.length === 0) return false;
+  const buttons: unknown = el.formSendButtons;
+  if (!Array.isArray(buttons) || buttons.length === 0) return false;
   if (!postsToHost(el.formAction, host)) return false;
-  return buttons.every(
-    (b) =>
-      (stripUnsafe(b.name).trim() !== '' || stripUnsafe(b.text ?? '').trim() !== '') &&
-      !buttonHasNeverWord(b) &&
-      (b.formAction === null || postsToHost(b.formAction, host)),
+  return (buttons as unknown[]).every((b) => isFormButton(b) && formButtonIsPlain(b, host));
+}
+
+const strOrNull = (v: unknown): boolean => v === null || typeof v === 'string';
+
+/** A list entry of the shape the page layer makes. Anything else makes the rule say no instead of throwing. */
+function isFormButton(b: unknown): b is FormButtonInfo {
+  if (typeof b !== 'object' || b === null) return false;
+  const o = b as Record<string, unknown>;
+  return (
+    typeof o.name === 'string' &&
+    strOrNull(o.text) &&
+    strOrNull(o.ariaLabel) &&
+    strOrNull(o.title) &&
+    strOrNull(o.nameAttr) &&
+    strOrNull(o.idAttr) &&
+    strOrNull(o.valueAttr) &&
+    strOrNull(o.formAction)
+  );
+}
+
+function formButtonIsPlain(b: FormButtonInfo, host: string): boolean {
+  return (
+    (stripUnsafe(b.name).trim() !== '' || stripUnsafe(b.text ?? '').trim() !== '') &&
+    !buttonHasNeverWord(b) &&
+    (b.formAction === null || postsToHost(b.formAction, host))
   );
 }
 
