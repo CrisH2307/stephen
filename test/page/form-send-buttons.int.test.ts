@@ -1,17 +1,28 @@
 /**
  * Always allow (#547), [DEV REVIEW]: describe() lists the submit controls of the form an editable field sits in,
- * so the gate can read the button Enter presses there. Runs over CDP (Chrome) and WebDriver BiDi (Zen's path).
+ * so the never check can read the button Enter presses there. Runs over CDP (Chrome) and WebDriver BiDi (Zen's path).
  */
 import type { Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageEngine as pe } from '../../src/page/index.js';
+import { compileLists } from '../../src/safety/policy.js';
+import { canRemember } from '../../src/safety/remembered.js';
 import type { ElementInfo, FormButtonInfo } from '../../src/types.js';
 import { PROTOCOLS } from '../helpers/chromium.js';
+import { req, safetyCfg } from '../safety/fixtures.js';
 import { closeEnv, refIn, setupEnv, type Env } from './helpers.js';
 
 const TAB = 'z1';
+const CHATGPT = 'https://chatgpt.com/';
+const lists = compileLists(safetyCfg());
 
 const b = (name: string, over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name, text: name, ariaLabel: null, title: null, nameAttr: null, idAttr: null, ...over });
+
+/** The never check for Enter in this field, had the same form been on chatgpt.com. */
+function rememberable(info: ElementInfo): boolean {
+  const element = { ...info, frameUrl: CHATGPT, formAction: info.inForm ? CHATGPT : null };
+  return canRemember(req({ kind: 'press', tool: 'press_key', key: 'Enter', focus: 'element', pageUrl: CHATGPT, element }), 'high-risk-key', lists, []);
+}
 
 describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s form over %s', (protocol) => {
   let env: Env;
@@ -31,28 +42,33 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     const info = await box('Chat box');
     expect(info.inForm).toBe(true);
     expect(info.formSendButtons).toEqual([b('Send prompt', { text: 'Go', ariaLabel: 'Send prompt', idAttr: 'composer-submit-button' })]);
+    expect(rememberable(info)).toBe(true);
   });
 
   it('a form whose submit button says Delete: listed with the hidden submit button, never the reset button', async () => {
     const info = await box('Item note');
     expect(info.formSendButtons).toEqual([b('Delete'), b('Hidden one', { text: null, title: 'Hidden one' })]);
+    expect(rememberable(info)).toBe(false);
   });
 
   it('a button outside the form that belongs to it through form= is listed', async () => {
     const info = await box('Outside box');
     expect(info.tag).toBe('div');
     expect(info.formSendButtons).toEqual([b('Publish far', { idAttr: 'far' })]);
+    expect(rememberable(info)).toBe(true);
   });
 
-  it('a form with no submit control gives an empty list', async () => {
+  it('a form with no submit control gives an empty list, and nothing is rememberable', async () => {
     const info = await box('No button box');
     expect(info.formSendButtons).toEqual([]);
+    expect(rememberable(info)).toBe(false);
   });
 
   it('a form with more submit controls than the limit is unreadable', async () => {
     const info = await box('Many box');
     expect(info.inForm).toBe(true);
     expect(info.formSendButtons ?? null).toBeNull();
+    expect(rememberable(info)).toBe(false);
   });
 
   it('fields named like form properties do not hide the submit button', async () => {
@@ -70,6 +86,7 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     const loose = await box('Loose box');
     expect(loose.inForm).toBe(false);
     expect(loose.formSendButtons ?? null).toBeNull();
+    expect(rememberable(loose)).toBe(true);
     const send = await pe.describe(page, refIn(snap, /button "Shadow send"/));
     expect(send.formSendButtons ?? null).toBeNull();
   });
