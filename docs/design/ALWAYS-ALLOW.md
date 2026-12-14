@@ -100,6 +100,26 @@ A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else 
 - The user's own lists win. If `sensitiveDomains` matches the host in any form (the host, a parent domain, a path),
   the host is a never host again. The built-in sensitive list wins the same way (it matches none of the four today).
   A host on `blockedDomains` is denied before any row is read.
+
+### The Google sign-in frame on a private page (owner decision, 2026-12-13)
+
+A real Mac run on 2026-12-13 showed no Always allow on Gemini. Gemini's page carries a hidden frame from
+`accounts.google.com`, which is on the sensitive list. A read notes every frame, so the frame was recorded as a private
+read on a second host. Then the no-other-private-read check refused the offer, and typing in Gemini itself fired
+`cross-site-typing`.
+
+The rule now (`isSignInFrameOfPrivatePage` in `src/safety/egress.ts`, used by `noteReads` in `src/server/hub.ts`):
+
+- When the page being read is itself private, a frame on the exact host `accounts.google.com` (https, default port)
+  counts as part of that page. It is not noted as a read of its own.
+- The page's own read still arms the taint. So typing on any other site after reading Gemini asks as before.
+- On a page that is not private (YouTube, issue 50) the frame is noted as before. That case is a separate decision.
+- `accounts.google.com` opened as a page of its own is noted as before. So is any other frame, and a frame on a host
+  that only looks like it.
+- If the page was on an address that is not private at any point of the read, the frame is noted.
+
+What this gives up: text inside that frame (for example the signed-in account's name) is treated like text of the page
+around it. It can reach that same page without a cross-site question. It still cannot reach another site without one.
 - No other private read: a remembered allow on a list host applies only when this conversation has read no private
   source other than that same host. The exact comparison: the gate keeps `privateReads` keyed by scope, and each
   read carries its `host`; the allow holds only when every read's `host` equals the row host
@@ -161,7 +181,8 @@ without asking. A `deny` verdict is never changed by a row.
 
 ### Who can write the list
 
-The list lives in `~/.stephen/permissions.json`, apart from `config.json`. Only `stephen listen` writes it, and only
+The list lives in `<home>/permissions.json`, apart from `config.json`. `<home>` is `~/.stephen`, or `~/.browser-hub` on
+a Mac that still has the old folder and no `~/.stephen`. Only `stephen listen` writes it, and only
 on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same check as `browser.set` and
 `chat.edit`):
 

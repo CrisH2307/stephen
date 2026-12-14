@@ -43,6 +43,11 @@ The model can call 38 tools in all (23 + 6 + 9), plus `announce` on the voice pa
 [ADR-015](../ADR-015-platform-seam.md)), and account tools that write (send mail, post). The model can still send or post through the browser, but
 clicks that look like send, submit or post pause for an Allow click (the high-risk click rule, `src/safety/policy.ts`).
 
+**What counts as a private read (F8).** Reading a private page counts, and so does a private frame inside any page.
+One exception (#547): the Google sign-in frame (`accounts.google.com`) inside a page that is itself private counts as
+part of that page, so typing on that same page is not a step to another site
+([ALWAYS-ALLOW.md](ALWAYS-ALLOW.md), "The Google sign-in frame on a private page").
+
 ## 1.3 Non-functional requirements
 
 How well it must do it. **When two goals fight: safety and privacy first, then speed, then cost**
