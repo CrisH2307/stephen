@@ -136,6 +136,23 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     expect(info.formSendButtons).toEqual([b('Send')]);
   });
 
+  it('a page with a base address: the form and its button are listed with where they really post', async () => {
+    const based = await env.open('chat-form-base.html');
+    const text = (await pe.snapshot(based, 'z2', { filter: 'interactive', maxChars: 20000 })).text;
+    const info = await pe.describe(based, refIn(text, /textbox "Base box"/));
+    expect(info.formAction).toBe('https://other.example/dir/send');
+    expect(info.formSendButtons).toEqual([b('Send', { formAction: 'https://other.example/dir/go' }), b('Post')]);
+    // On chatgpt.com the form would post to another site: no. Even with a same site form, the button's own address says no.
+    const onChat = (element: ElementInfo): boolean =>
+      canRemember(req({ kind: 'press', tool: 'press_key', key: 'Enter', focus: 'element', pageUrl: CHATGPT, element }), 'high-risk-key', lists, []);
+    expect(onChat({ ...info, frameUrl: CHATGPT })).toBe(false);
+    expect(rememberable(info)).toBe(false);
+    // A form with no action posts to the page's own address, not to the base address.
+    const plain = await pe.describe(based, refIn(text, /textbox "No action box"/));
+    expect(plain.formAction).toBe(based.url());
+    expect(plain.formSendButtons).toEqual([b('Send')]);
+  });
+
   it('no list for a field in no form, nor for a button', async () => {
     const loose = await box('Loose box');
     expect(loose.inForm).toBe(false);
