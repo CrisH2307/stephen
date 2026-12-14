@@ -3,9 +3,13 @@
  * ask is decided on the box as it is after typing. The boxes copy the real pages' structure (2026-12-14 reads):
  * ChatGPT's box sits in a form that has no submit control until text is typed; Gemini's box is in no form.
  */
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
 import { SafetyGate } from '../../src/safety/gate.js';
+import { writePermissions } from '../../src/safety/remembered.js';
 import type { ConfirmOutcome, ElementInfo, FormButtonInfo } from '../../src/types.js';
 import { el, FakeConfirmer, safetyCfg } from '../safety/fixtures.js';
 import { FakePage, setup, textOf } from './fakes.js';
@@ -37,12 +41,13 @@ interface Run {
   answer?: ConfirmOutcome;
   text?: string;
   privateReadOn?: string;
+  permissionsPath?: string;
 }
 
 async function run(r: Run) {
   const confirmer = new FakeConfirmer(r.answer ?? 'approved');
   const audit = { append: async () => {}, recent: async () => [] };
-  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: '/nonexistent/stephen-test/permissions.json' });
+  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: r.permissionsPath ?? '/nonexistent/stephen-test/permissions.json' });
   if (r.privateReadOn) gate.noteRead(r.privateReadOn);
   const h = await setup({ extraDeps: { safetyFactory: () => ({ gate, audit }) } });
   h.manager.addPage('z2', new FakePage(r.url, 'Chat'));
@@ -100,6 +105,30 @@ describe('type with submit on an AI chat host: type first, ask before Enter', ()
       expect(r.typed).toEqual([['hello', {}]]);
       expect(r.text).toContain('unsent');
     }
+  });
+});
+
+describe('a saved Allow row for Enter on an AI chat host', () => {
+  let dir: string;
+  let permissionsPath: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'stephen-type-enter-'));
+    permissionsPath = join(dir, 'permissions.json');
+    expect(writePermissions(permissionsPath, [{ host: 'chatgpt.com', rule: 'high-risk-key', choice: 'allow', since: '2026-12-14' }])).toBe('saved');
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('a plain send button after typing: Enter is pressed with no card', async () => {
+    const r = await run({ url: CHATGPT, before: chatgptBox([]), after: chatgptBox([SEND]), permissionsPath });
+    expect(r.res.isError).toBeFalsy();
+    expect(r.prompts).toHaveLength(0);
+    expect(r.typed).toEqual([['hello', {}], ['', { submit: true }]]);
+  });
+
+  it('a never word on the send button after typing: the card still shows, with no offer', async () => {
+    const r = await run({ url: CHATGPT, before: chatgptBox([]), after: chatgptBox([sendButton('Delete chat')]), permissionsPath });
+    expect(r.prompts).toHaveLength(1);
+    expect(r.prompts[0]!.rememberable).toBeUndefined();
   });
 });
 
