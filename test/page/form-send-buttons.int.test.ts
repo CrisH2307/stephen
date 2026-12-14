@@ -85,9 +85,13 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
   it('a submit control with an address of its own: the address is listed, and one that does not parse makes the list unreadable', async () => {
     const info = await box('Elsewhere box');
     expect(info.formSendButtons).toEqual([b('Send', { formAction: 'https://collector.example/save' })]);
+    expect(rememberable(info)).toBe(false);
     const own = await box('Own path box');
     expect(own.formSendButtons?.map((x) => x.formAction)).toEqual([new URL('/send', page.url()).href, page.url()]);
-    expect((await box('Bad own box')).formSendButtons ?? null).toBeNull();
+    expect(rememberable(own)).toBe(false); // the test page is not chatgpt.com, so its own addresses are another host
+    const bad = await box('Bad own box');
+    expect(bad.formSendButtons ?? null).toBeNull();
+    expect(rememberable(bad)).toBe(false);
   });
 
   it('no list for a field in no form, nor for a button', async () => {

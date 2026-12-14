@@ -110,6 +110,23 @@ describe('canRemember for a message box inside a form', () => {
     expect(can(enterInForm(CHATGPT, [SEND], { formAction }))).toBe(false);
   });
 
+  it.each([
+    'https://collector.example/save',
+    'https://www.chatgpt.com/',
+    'http://chatgpt.com/',
+    'https://chatgpt.com:8443/',
+    'https://user@chatgpt.com/',
+    'javascript:void(0)',
+    'not a url',
+    '',
+  ])('false when a submit control has an address of its own that is not the same host over https: %s', (formAction) => {
+    expect(can(enterInForm(CHATGPT, [SEND, btn('Send too', { formAction })]))).toBe(false);
+  });
+
+  it('true when a submit control has an address of its own on the same host', () => {
+    expect(can(enterInForm(CHATGPT, [btn('Send prompt', { formAction: 'https://chatgpt.com/backend/send' })]))).toBe(true);
+  });
+
   it('false with no form address at all', () => {
     expect(can(enterInForm(CHATGPT, [SEND], { formAction: null }))).toBe(false);
   });

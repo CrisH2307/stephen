@@ -166,7 +166,8 @@ control of that form (`formSendButtons`): each `button` whose type is submit (al
 - the page gave the list, and it has at least one submit control (a form with none, or with more than 12, asks);
 - every submit control has a name or text Stephen can read, and none has a never word or a secret-looking word in its
   name, text, `aria-label`, `title`, `name` or `id`;
-- the form posts to the same host, over https on the default port (a form with no `action` posts to its own page).
+- the form posts to the same host, over https on the default port (a form with no `action` posts to its own page),
+  and so does every submit control that has an address of its own (`formaction`).
 
 Every other never check stays as it is. On every other host a field in a form asks every time, as before. Stephen
 reads the buttons at the moment it asks, before it types. What it gives up: a page script decides what Enter does, so

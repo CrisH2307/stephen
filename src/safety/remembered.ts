@@ -116,15 +116,26 @@ function isNeverHost(req: ActionRequest, host: string, lists: PolicyLists, reads
 /**
  * Owner decision 2026-12-13: a message box inside a form may be remembered on an AI chat host only, and only when
  * the page listed the form's submit controls (the buttons Enter can press there), there is at least one, each has
- * a label Stephen can read and no never word, and the form posts to this same host over https.
+ * a label Stephen can read and no never word, and the form posts to this same host over https. A submit control
+ * with an address of its own (`formaction`) must post to this same host too.
  */
 function formSendIsPlain(el: ElementInfo, host: string): boolean {
   if (!AI_CHAT_HOSTS.has(host)) return false;
   const buttons = el.formSendButtons;
   if (!buttons || buttons.length === 0) return false;
-  const action = el.formAction ? parseUrl(el.formAction) : null;
-  if (!isHttpsDefaultPort(action) || action.hasCredentials || action.host !== host) return false;
-  return buttons.every((b) => (stripUnsafe(b.name).trim() !== '' || stripUnsafe(b.text ?? '').trim() !== '') && !buttonHasNeverWord(b));
+  if (!postsToHost(el.formAction, host)) return false;
+  return buttons.every(
+    (b) =>
+      (stripUnsafe(b.name).trim() !== '' || stripUnsafe(b.text ?? '').trim() !== '') &&
+      !buttonHasNeverWord(b) &&
+      (b.formAction === null || postsToHost(b.formAction, host)),
+  );
+}
+
+/** True when `url` is an https address on exactly `host`, default port, no user name. */
+function postsToHost(url: string | null | undefined, host: string): boolean {
+  const u = url ? parseUrl(url) : null;
+  return isHttpsDefaultPort(u) && !u.hasCredentials && u.host === host;
 }
 
 /** Enter or Cmd/Ctrl+Enter, nothing else held. */
