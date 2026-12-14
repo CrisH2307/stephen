@@ -5,4 +5,8 @@
 <h1>Checkout</h1>
 <input id="promo" aria-label="Promo code">
 <div id="box" role="region" aria-label="Checkout box"><iframe id="pay" title="Card form"></iframe></div>
+<script>
+  window.readyFrames = [];
+  addEventListener('message', (e) => { if (e.data && typeof e.data.shotReady === 'string') window.readyFrames.push(e.data.shotReady); });
+</script>
 </body></html>

@@ -85,7 +85,10 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     await closeEnv(env);
   });
 
-  /** shot-host.html with its iframe pointed at src; waits until the frame at want has run its script. */
+  /**
+   * shot-host.html with its iframe pointed at src; waits until the frame at want has run its script. The frame says so
+   * by a message to the host page: asking the frame itself can stay unanswered on macOS over BiDi while it is swapped in.
+   */
   async function hostWithFrame(src: string, want: string): Promise<Page> {
     const page = await env.open('shot-host.html');
     await page.evaluate((s) => {
@@ -93,13 +96,14 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     }, src);
     const deadline = Date.now() + 15_000;
     for (;;) {
-      const f = page.frames().find((x) => x.url().startsWith(want));
-      // A frame that is still being swapped in can leave evaluate pending for good, so each try gets 2 s.
-      const ready = f
-        ? await within(f.evaluate(() => (window as unknown as { ready?: boolean }).ready === true), 2000, 'frame ready check').catch(() => false)
-        : false;
-      if (ready) return page;
-      if (Date.now() > deadline) throw new Error(`frame ${want} did not load`);
+      const said = await within(
+        page.evaluate((w) => (window as unknown as { readyFrames: string[] }).readyFrames.some((u) => u.startsWith(w)), want),
+        2000,
+        'asking the host page',
+      ).catch(() => false);
+      const seen = page.frames().some((f) => !f.detached && f.url().startsWith(want));
+      if (said && seen) return page;
+      if (Date.now() > deadline) throw new Error(`frame ${want} did not load (frame said ready: ${said}, browser lists it: ${seen})`);
       await new Promise((r) => setTimeout(r, 50));
     }
   }

@@ -7,5 +7,6 @@
 <script>
   document.getElementById('city').value = 'Toronto';
   window.ready = true;
+  if (parent !== window) parent.postMessage({ shotReady: location.href }, '*');
 </script>
 </body></html>

@@ -8,5 +8,6 @@
 <script>
   document.getElementById('cc').value = '4242424242424242';
   window.ready = true;
+  if (parent !== window) parent.postMessage({ shotReady: location.href }, '*');
 </script>
 </body></html>
