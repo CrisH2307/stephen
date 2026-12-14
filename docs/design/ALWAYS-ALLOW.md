@@ -100,26 +100,6 @@ A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else 
 - The user's own lists win. If `sensitiveDomains` matches the host in any form (the host, a parent domain, a path),
   the host is a never host again. The built-in sensitive list wins the same way (it matches none of the four today).
   A host on `blockedDomains` is denied before any row is read.
-
-### The Google sign-in frame on a private page (owner decision, 2026-12-13)
-
-A real Mac run on 2026-12-13 showed no Always allow on Gemini. Gemini's page carries a hidden frame from
-`accounts.google.com`, which is on the sensitive list. A read notes every frame, so the frame was recorded as a private
-read on a second host. Then the no-other-private-read check refused the offer, and typing in Gemini itself fired
-`cross-site-typing`.
-
-The rule now (`isSignInFrameOfPrivatePage` in `src/safety/egress.ts`, used by `noteReads` in `src/server/hub.ts`):
-
-- When the page being read is itself private, a frame on the exact host `accounts.google.com` (https, default port)
-  counts as part of that page. It is not noted as a read of its own.
-- The page's own read still arms the taint. So typing on any other site after reading Gemini asks as before.
-- On a page that is not private (YouTube, issue 50) the frame is noted as before. That case is a separate decision.
-- `accounts.google.com` opened as a page of its own is noted as before. So is any other frame, and a frame on a host
-  that only looks like it.
-- If the page was on an address that is not private at any point of the read, the frame is noted.
-
-What this gives up: text inside that frame (for example the signed-in account's name) is treated like text of the page
-around it. It can reach that same page without a cross-site question. It still cannot reach another site without one.
 - No other private read: a remembered allow on a list host applies only when this conversation has read no private
   source other than that same host. The exact comparison: the gate keeps `privateReads` keyed by scope, and each
   read carries its `host`; the allow holds only when every read's `host` equals the row host
@@ -143,6 +123,44 @@ prompt could ask the AI to act on your other accounts, and Stephen cannot see th
 prompt shows in the chat, the provider's tools have their own confirmations, the no-other-private-read rule stops a
 remembered send once Stephen has read your private data elsewhere, and you can set the row to Ask or Block.
 Upgrade path if it matters: ask when the text typed since the last ask did not come from your own command.
+
+### The Google sign-in frame on a private Google page (owner decision, 2026-12-13)
+
+A real Mac run on 2026-12-13 showed no Always allow on Gemini. Gemini's page carries a hidden frame from
+`accounts.google.com`, which is on the sensitive list. A read notes every frame, so the frame was recorded as a private
+read on a second host. Then the no-other-private-read check refused the offer, and typing in Gemini itself fired
+`cross-site-typing`.
+
+The rule now (`isSignInFrameOfPrivatePage` in `src/safety/egress.ts`, used by `noteReads` in `src/server/hub.ts`):
+
+- When the page being read is a private Google page, a frame on the exact host `accounts.google.com` (https, default
+  port, no user name) counts as part of that page. It is not noted as a read of its own.
+- A Google page here means: https, the host `google.com` or a subdomain of it, default port, no user name. The page
+  must also be private (Gemini, Gmail, Docs, Drive, Calendar).
+- The page's own read still arms the taint. So typing on any other site after reading Gemini asks as before.
+- On a page that is not private (YouTube, issue 50) the frame is noted as before. That case is a separate decision.
+- On a private page of another company that embeds the frame (a shared Notion doc), the frame is noted as before. So
+  it is on a Google page over http or on a port. The owner said yes to the rule for any private page. The code is
+  narrower on purpose: the sign-in frame belongs on Google's own pages, and a narrower rule gives up less.
+- `accounts.google.com` opened as a page of its own is noted as before. So is any other frame, and a frame on a host
+  that only looks like it.
+- A read looks at the page's address five times: when the read is checked, as the read reports it, the main frame
+  before the read, the main frame after it, and at the end. If any of the five is not a private Google page, the frame
+  is noted.
+- Only reads leave the frame out. A step inside the frame itself (a click or typing in it) notes the frame as before.
+  After such a step this conversation has a second private read, so Gemini asks again and offers no Always allow until
+  a new conversation starts.
+
+What this gives up:
+
+- Text inside that frame (for example the signed-in account's name) is treated like text of the page around it. It
+  can reach that same page without a cross-site question. It still cannot reach another site without one.
+- The frame does not have to be hidden. A visible sign-in frame on a private Google page is treated the same way.
+- The rule covers every private Google page, not only Gemini. On Gmail or Docs the frame no longer makes typing on
+  that same page a cross-site step. Every other rule on those pages is unchanged (Enter in Gmail still asks every
+  time, and Gmail can never be remembered).
+- A link with data in its address that goes to the page's own host no longer asks because of the frame
+  (`cross-site-navigate` compares hosts the same way). To any other host it asks as before.
 
 ### Settled before PR 3
 
