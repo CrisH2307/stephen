@@ -10,7 +10,7 @@
  *     Airtable, Coda, Quip, Dropbox, Confluence/Jira, SharePoint/OneDrive, Linear, Slack, Discord, Trello,
  *     Asana, GitHub… — the document / channel / board: see SCOPE_RULES and `taintScope`). The taint never expires during the session: a prompt-injected model can wait.
  *
- *     One frame is not noted: the Google sign-in frame inside a page that is itself private counts as part of
+ *     One frame is not noted: the Google sign-in frame inside a private Google page counts as part of
  *     that page (isSignInFrameOfPrivatePage below, #547). The page's own read arms the taint.
  *
  *  2. Text entry (type / fill_form / select / text-producing or paste key / prompt() text) whose
@@ -343,14 +343,21 @@ export function taintFromOtherHosts(reads: readonly PrivateRead[], destHost: str
 /** Google's sign-in host. Google pages such as Gemini carry a frame from it, often hidden, that keeps the sign-in alive. */
 export const SIGN_IN_FRAME_HOST = 'accounts.google.com';
 
+/** True for an https address on google.com or a subdomain of it, default port, no user name. */
+function isGooglePageUrl(u: ParsedUrl | null): u is ParsedUrl {
+  return u !== null && u.protocol === 'https:' && u.port === '' && !u.hasCredentials && (u.host === 'google.com' || u.host.endsWith('.google.com'));
+}
+
 /**
- * True when `frameUrl` is the Google sign-in frame inside a page that is itself private (#547). The frame then
- * counts as part of that page: the page's own read already arms the taint, so typing on any other site still asks.
+ * True when `frameUrl` is the Google sign-in frame inside a private Google page (#547). The frame then counts as
+ * part of that page: the page's own read already arms the taint, so typing on any other site still asks.
  * Before this rule the hidden frame made Gemini look like a second private site, and typing in Gemini itself asked
- * every time. `pageUrls`: every URL the page itself had during the read. Each one must be private (`isPrivate`),
- * or the frame is noted as before: on a page that is not private (YouTube) the frame is the only private read.
- * Only the exact https host with no port and no user name. The sign-in page opened as a page of its own is a page,
- * not a frame, and is noted as before.
+ * every time. `pageUrls`: every URL the page itself had during the read. Each one must be a Google page (https,
+ * google.com or a subdomain, default port, no user name) that is private (`isPrivate`), or the frame is noted as
+ * before. So on a page that is not private (YouTube) the frame is still the only private read, and a private page
+ * of another company that embeds the frame (a shared Notion doc) is still a second site.
+ * The frame: only the exact https host with no port and no user name. The sign-in page opened as a page of its own
+ * is a page, not a frame, and is noted as before.
  */
 export function isSignInFrameOfPrivatePage(frameUrl: string, pageUrls: readonly string[], isPrivate: (url: string) => boolean): boolean {
   const f = parseUrl(frameUrl);
@@ -358,7 +365,7 @@ export function isSignInFrameOfPrivatePage(frameUrl: string, pageUrls: readonly 
   if (pageUrls.length === 0 || pageUrls.includes(frameUrl)) return false;
   return pageUrls.every((p) => {
     const u = parseUrl(p);
-    return u !== null && u.isWeb && u.host !== SIGN_IN_FRAME_HOST && isPrivate(p);
+    return isGooglePageUrl(u) && u.host !== SIGN_IN_FRAME_HOST && isPrivate(p);
   });
 }
 

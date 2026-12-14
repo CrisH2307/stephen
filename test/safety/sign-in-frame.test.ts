@@ -1,7 +1,8 @@
 /**
- * Always allow (#547), [DEV REVIEW]: the Google sign-in frame inside a private page counts as part of that page.
+ * Always allow (#547), [DEV REVIEW]: the Google sign-in frame inside a private Google page counts as part of that page.
  * Before, the hidden frame on Gemini was noted as a second private site, so typing in Gemini itself fired
- * cross-site-typing and no Always allow was offered there. On a page that is not private the frame still counts.
+ * cross-site-typing and no Always allow was offered there. On a page that is not private the frame still counts,
+ * and so it does on a private page of another company, and on a Google page over http or on a port.
  */
 import { describe, expect, it } from 'vitest';
 import { isSignInFrameOfPrivatePage, SIGN_IN_FRAME_HOST } from '../../src/safety/egress.js';
@@ -15,6 +16,7 @@ const isPrivate = (u: string): boolean => isPrivateUrl(u, lists);
 const GEMINI = 'https://gemini.google.com/app';
 const FRAME = 'https://accounts.google.com/RotateCookiesPage?og_pid=1&rot=3';
 const YOUTUBE = 'https://www.youtube.com/watch?v=abc';
+const NOTION = 'https://www.notion.so/team/Roadmap-0123456789abcdef0123456789abcdef';
 const covered = (frame: string, pages: string[]): boolean => isSignInFrameOfPrivatePage(frame, pages, isPrivate);
 
 describe('isSignInFrameOfPrivatePage', () => {
@@ -25,7 +27,7 @@ describe('isSignInFrameOfPrivatePage', () => {
     expect(isPrivate(YOUTUBE)).toBe(false);
   });
 
-  it('true for the frame inside a private page, whatever its path', () => {
+  it('true for the frame inside a private Google page, whatever its path', () => {
     expect(covered(FRAME, [GEMINI])).toBe(true);
     expect(covered('https://accounts.google.com/', [GEMINI])).toBe(true);
     expect(covered('https://ACCOUNTS.google.com./gsi/iframe', ['https://mail.google.com/mail/u/0/'])).toBe(true);
@@ -35,6 +37,36 @@ describe('isSignInFrameOfPrivatePage', () => {
   it('false on a page that is not private: there the frame is the only private read', () => {
     expect(covered(FRAME, [YOUTUBE])).toBe(false);
     expect(covered(FRAME, ['https://example.com/'])).toBe(false);
+  });
+
+  it('false on a private page of another company, even when it embeds the frame', () => {
+    expect(isPrivate(NOTION)).toBe(true);
+    expect(covered(FRAME, [NOTION])).toBe(false);
+    expect(covered(FRAME, ['https://app.slack.com/client/T1/C1'])).toBe(false);
+    expect(covered(FRAME, [GEMINI, NOTION])).toBe(false);
+  });
+
+  it.each([
+    'http://gemini.google.com/app',
+    'http://gemini.google.com:8080/app',
+    'https://gemini.google.com:8443/app',
+    'https://user@gemini.google.com/app',
+    'https://user:pw@gemini.google.com/app',
+    'blob:https://gemini.google.com/1234',
+    'https://gemini.google.com.evil.example/app',
+    'https://notgoogle.com/app',
+    'https://google.com.evil.example/',
+    'https://www.google.co.uk/',
+  ])('false when the page is not an https Google page on the default port, even if a list calls it private: %s', (page) => {
+    const anything = (): boolean => true;
+    expect(isSignInFrameOfPrivatePage(FRAME, [page], anything)).toBe(false);
+    expect(isSignInFrameOfPrivatePage(FRAME, [GEMINI, page], anything)).toBe(false);
+  });
+
+  it('a Google page still has to be private', () => {
+    expect(isSignInFrameOfPrivatePage(FRAME, ['https://www.google.com/search?q=cats'], () => true)).toBe(true);
+    expect(covered(FRAME, ['https://www.google.com/search?q=cats'])).toBe(isPrivate('https://www.google.com/search?q=cats'));
+    expect(isSignInFrameOfPrivatePage(FRAME, [GEMINI], () => false)).toBe(false);
   });
 
   it('false when the page was on any other address during the read', () => {
@@ -142,6 +174,18 @@ describe('with the real gate', () => {
     expect(gate.wasRead(GEMINI)).toBe(true);
     const other = 'https://forum.example.com/new';
     const d = gate.evaluate(req({ kind: 'type', tool: 'type', pageUrl: other, text: 'hello', element: el({ frameUrl: other }) }));
+    expect(d.verdict).toBe('confirm');
+    expect(d.rules).toContain('cross-site-typing');
+  });
+
+  it.each([
+    ['a private page of another company', NOTION],
+    ['Gemini over http on a port', 'http://gemini.google.com:8080/app'],
+  ])('on %s the frame still counts: it is noted, and typing on that page is a cross-site step', (_name, page) => {
+    const { gate } = gateWith();
+    noteReadOf(gate, page, [FRAME]);
+    expect(gate.wasRead(FRAME)).toBe(true);
+    const d = gate.evaluate(req({ kind: 'type', tool: 'type', pageUrl: page, text: 'hello', element: el({ frameUrl: page }) }));
     expect(d.verdict).toBe('confirm');
     expect(d.rules).toContain('cross-site-typing');
   });
