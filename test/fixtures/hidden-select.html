@@ -1,0 +1,29 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Pay</title></head>
+<body>
+<main>
+<h1>Checkout</h1>
+<form id="f" onsubmit="return false">
+  <label for="exp-month">Month</label>
+  <select id="exp-month" autocomplete="cc-exp-month"><option value="">MM</option><option value="01">01</option><option value="02">02</option><option value="03">03</option><option value="04">04</option><option value="05">05</option><option value="06">06</option><option value="07" selected>07</option><option value="08">08</option><option value="09">09</option><option value="10">10</option><option value="11">11</option><option value="12">12</option></select>
+  <label for="exp-year">Card valid until</label>
+  <select id="exp-year" autocomplete="cc-exp-year">
+    <optgroup label="Soon"><option>2027</option><option>2028</option></optgroup>
+    <optgroup label="Later"><option selected>2029</option><option>2030</option></optgroup>
+  </select>
+  <label for="cards">Card types</label>
+  <select id="cards" autocomplete="cc-type" multiple>
+    <option selected>Visa</option><option>Mastercard</option><option selected>Amex</option>
+  </select>
+  <label for="country">Country</label>
+  <select id="country">
+    <option value="">Choose</option><option value="ca" selected>Canada</option><option value="us">United States</option>
+  </select>
+  <label for="langs">Languages</label>
+  <select id="langs" multiple>
+    <option selected>English</option><option selected>French</option><option>German</option>
+  </select>
+  <button type="submit" id="pay">Pay</button>
+</form>
+</main>
+</body></html>
