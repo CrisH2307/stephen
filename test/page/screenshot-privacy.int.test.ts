@@ -14,7 +14,27 @@ import { isPaymentFrame } from '../../src/safety/classify.js';
 import { PROTOCOLS } from '../helpers/chromium.js';
 import { closeEnv, refIn, setupEnv, type Env } from './helpers.js';
 
-const fault = vi.hoisted(() => ({ veilFailsInChildFrames: false }));
+const fault = vi.hoisted(() => ({
+  veilFailsInChildFrames: false,
+  noOwnerForPaymentFrames: false,
+  // Two screenshots at once: the second veil(true) in the main frame answers only after the main frame was shown again.
+  holdSecondMainVeil: false,
+  mainVeils: 0,
+  mainUnveils: 0,
+  // A busy child frame: its first veil(true) lands 7 s late, and the next one waits behind it as in the real frame.
+  lateChildVeil: false,
+  childVeils: 0,
+  childUnveils: 0,
+  late: null as Promise<unknown> | null,
+  // The main frame shows its fields again only 7 s after the screenshot asked it to.
+  lateMainUnveil: false,
+}));
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function until(ok: () => boolean, ms: number): Promise<void> {
+  for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await sleep(10);
+}
 
 vi.mock('../../src/lib/secret-fields.js', async (orig) => {
   const m = await orig<typeof import('../../src/lib/secret-fields.js')>();
@@ -23,11 +43,40 @@ vi.mock('../../src/lib/secret-fields.js', async (orig) => {
 
 vi.mock('../../src/page/frames.js', async (orig) => {
   const m = await orig<typeof import('../../src/page/frames.js')>();
-  const rt = ((frame, method, arg) =>
-    fault.veilFailsInChildFrames && method === 'veil' && arg === true && frame.parentFrame()
-      ? Promise.reject(new Error('veil failed in a child frame'))
-      : m.rt(frame, method, arg)) as typeof m.rt;
-  return { ...m, rt };
+  const rt = (async (frame, method, arg) => {
+    const real = () => m.rt(frame, method, arg);
+    if (method !== 'veil') return real();
+    const child = !!frame.parentFrame();
+    if (fault.veilFailsInChildFrames && arg === true && child) throw new Error('veil failed in a child frame');
+    if (fault.lateMainUnveil && !child && arg === false) {
+      fault.lateMainUnveil = false;
+      return (fault.late = sleep(7000).then(real));
+    }
+    if (fault.holdSecondMainVeil && !child) {
+      if (arg === false) return real().finally(() => fault.mainUnveils++);
+      if (++fault.mainVeils === 2) {
+        const seen = fault.mainUnveils;
+        const v = await real();
+        await until(() => fault.mainUnveils > seen, 2000);
+        return v;
+      }
+    }
+    if (fault.lateChildVeil && child) {
+      if (arg === false) return real().finally(() => fault.childUnveils++);
+      if (++fault.childVeils === 1) return (fault.late = sleep(7000).then(real));
+      if (fault.childVeils === 2) {
+        await fault.late;
+        const seen = fault.childUnveils;
+        const v = await real();
+        await until(() => fault.childUnveils > seen, 3000);
+        return v;
+      }
+    }
+    return real();
+  }) as typeof m.rt;
+  const ownerOf = ((frame, refresh) =>
+    fault.noOwnerForPaymentFrames && refresh ? Promise.resolve(null) : m.ownerOf(frame, refresh)) as typeof m.ownerOf;
+  return { ...m, rt, ownerOf };
 });
 
 type Kind = 'viewport' | 'page' | 'element';
@@ -179,10 +228,106 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     } finally {
       fault.veilFailsInChildFrames = false;
     }
-    expect(e.code).not.toBe('no error');
-    expect(e.code).not.toBe('non-hub');
+    expect(e.code).toBe('DENIED');
     expect(e.message).toMatch(/hid/i);
     expect(await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
     await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
+
+  it.each(KINDS)('refuses the screenshot when the iframe of a payment frame cannot be found (%s)', async (kind) => {
+    const pay = `${payOrigin}/shot-pay-frame.html`;
+    const page = await hostWithFrame(pay, pay);
+    fault.noOwnerForPaymentFrames = true;
+    let e: { code: string; message: string };
+    try {
+      e = await err(shoot(page, kind));
+    } finally {
+      fault.noOwnerForPaymentFrames = false;
+    }
+    expect(e.code).toBe('DENIED');
+    expect(e.message).toMatch(/hid/i);
+    expect(await frameStyle(page)).toBe('');
+    await within(page.close(), 10_000, 'closing the page');
+  }, 90_000);
+
+  /** shot-host.html with a filled card number field in the main page. */
+  async function hostWithSecret(): Promise<Page> {
+    const plain = `${env.fx.b}/shot-plain-frame.html`;
+    const page = await hostWithFrame(plain, plain);
+    await page.evaluate(() => {
+      const promo = document.getElementById('promo') as HTMLInputElement;
+      promo.setAttribute('autocomplete', 'cc-number');
+      promo.value = '4242424242424242';
+    });
+    return page;
+  }
+
+  const promoStyle = (page: Page): Promise<string> =>
+    page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.getPropertyValue('visibility'));
+
+  it('two screenshots of one page at the same time both hide the secret field', async () => {
+    const page = await hostWithSecret();
+    await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.setProperty('visibility', 'hidden'));
+    const byHand = await within(shoot(page, 'viewport'), 40_000, 'screenshot with the field hidden by hand');
+    await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.removeProperty('visibility'));
+    Object.assign(fault, { holdSecondMainVeil: true, mainVeils: 0, mainUnveils: 0 });
+    let shots: Uint8Array[];
+    try {
+      shots = await within(Promise.all([shoot(page, 'viewport'), shoot(page, 'viewport')]), 60_000, 'two screenshots at once');
+    } finally {
+      fault.holdSecondMainVeil = false;
+    }
+    expect(same(shots[0]!, byHand)).toBe(true);
+    expect(same(shots[1]!, byHand)).toBe(true);
+    expect(await promoStyle(page)).toBe('');
+    await within(page.close(), 10_000, 'closing the page');
+  }, 120_000);
+
+  it('a frame that hides its fields too late does not show them in the next screenshot', async () => {
+    const plain = `${env.fx.b}/shot-plain-frame.html`;
+    const page = await hostWithFrame(plain, plain);
+    const frame = page.frames().find((f) => f.url().startsWith(plain))!;
+    await frame.evaluate(() => (document.getElementById('city') as HTMLElement).setAttribute('autocomplete', 'cc-number'));
+    const cityStyle = () => frame.evaluate(() => (document.getElementById('city') as HTMLElement).style.getPropertyValue('visibility'));
+    Object.assign(fault, { lateChildVeil: true, childVeils: 0, childUnveils: 0, late: null });
+    let first: { code: string; message: string };
+    let second: Uint8Array | { code: string; message: string };
+    try {
+      first = await err(shoot(page, 'viewport'));
+      second = await within(shoot(page, 'viewport'), 60_000, 'the second screenshot').catch((e: unknown) =>
+        isHubError(e) ? { code: e.code, message: e.message } : { code: 'non-hub', message: String(e) },
+      );
+      await within(fault.late!, 10_000, 'the late veil');
+      await until(() => fault.childUnveils > 0, 5000);
+    } finally {
+      fault.lateChildVeil = false;
+    }
+    expect(await cityStyle()).toBe('');
+    await frame.evaluate(() => (document.getElementById('city') as HTMLElement).style.setProperty('visibility', 'hidden'));
+    const byHand = await within(shoot(page, 'viewport'), 40_000, 'screenshot with the field hidden by hand');
+    await frame.evaluate(() => (document.getElementById('city') as HTMLElement).style.removeProperty('visibility'));
+    if (second instanceof Uint8Array) expect(same(second, byHand)).toBe(true);
+    else expect(second.code).toBe('DENIED');
+    expect(first.code).toBe('DENIED');
+    expect(same(await shoot(page, 'viewport'), byHand)).toBe(true);
+    expect(await cityStyle()).toBe('');
+    await within(page.close(), 10_000, 'closing the page');
+  }, 120_000);
+
+  it('refuses the next screenshot while a late call to show the fields again is still out', async () => {
+    const page = await hostWithSecret();
+    Object.assign(fault, { lateMainUnveil: true, late: null });
+    try {
+      await within(shoot(page, 'viewport'), 40_000, 'the first screenshot');
+      const e = await err(shoot(page, 'viewport'));
+      expect(e.code).toBe('DENIED');
+      await within(fault.late!, 10_000, 'the late call');
+    } finally {
+      fault.lateMainUnveil = false;
+    }
+    await sleep(50);
+    expect(await promoStyle(page)).toBe('');
+    expect(screenshotNote(await shoot(page, 'viewport'))).toMatch(/hidden in this screenshot/);
+    await within(page.close(), 10_000, 'closing the page');
+  }, 120_000);
 });
