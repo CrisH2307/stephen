@@ -317,9 +317,13 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   function collapse(s: string): string {
     return s.replace(/\s+/g, ' ').trim();
   }
+  /** Set when a label was cut or its text was not read to the end. formSendButtons() clears it and checks it (#547). */
+  let labelCut = false;
   function clip(s: string, max: number): string {
     const c = collapse(s);
-    return c.length > max ? c.slice(0, Math.max(1, max - 1)).trimEnd() + '…' : c;
+    if (c.length <= max) return c;
+    labelCut = true;
+    return c.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
   }
   function kids(node: Node): Node[] {
     if (node.nodeType === 1) {
@@ -607,7 +611,10 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       len += s.length;
     };
     const rec = (n: Node): void => {
-      if (len > max * 2 + 40) return;
+      if (len > max * 2 + 40) {
+        labelCut = true; // the rest of the text is not read
+        return;
+      }
       if (n.nodeType === 3) {
         const v = n.nodeValue || '';
         if (!v.trim()) {
@@ -1651,7 +1658,9 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       const own = e.getAttribute('formaction');
       const ownUrl = own === null ? null : absUrl(own || document.URL);
       if (own !== null && ownUrl === null) return null;
-      // Every label is read whole or not at all: one that is too long makes the list unreadable.
+      // Every label is read whole or not at all: one that is too long, was cut, or was not read to its end
+      // makes the list unreadable.
+      labelCut = false;
       const b: RtFormButton = {
         name: accName(e, 'button', MAX_FORM_LABEL * 2),
         text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, MAX_FORM_LABEL * 2, false)) || null,
@@ -1662,6 +1671,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
         valueAttr: e.getAttribute('value'),
         formAction: ownUrl,
       };
+      if (labelCut) return null;
       for (const v of [b.name, b.text, b.ariaLabel, b.title, b.nameAttr, b.idAttr, b.valueAttr]) {
         if (v !== null && v.length > MAX_FORM_LABEL) return null;
       }

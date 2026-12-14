@@ -113,6 +113,23 @@ describe.each(PROTOCOLS)('describe() lists the submit controls of a field\'s for
     expect(rememberable(edge)).toBe(true);
   });
 
+  it.each([
+    ['behind a long run of spaces', 'Padded box'],
+    ['behind many empty parts', 'Many parts box'],
+    ['past the end of a long label', 'Long label box'],
+  ])('a risky word %s: the text was not read to its end, so the list is unreadable', async (_name, label) => {
+    const info = await box(label);
+    expect(info.inForm).toBe(true);
+    expect(info.formSendButtons ?? null).toBeNull();
+    expect(rememberable(info)).toBe(false);
+  });
+
+  it('a short label on a submit button is read whole, and the list is kept', async () => {
+    const info = await box('Short label box');
+    expect(info.formSendButtons).toEqual([b('Send it', { text: 'Go', idAttr: 'labokbtn' })]);
+    expect(rememberable(info)).toBe(true);
+  });
+
   it('a box in a shadow root inside a form: the form\'s own submit button is listed, a button in the shadow root is not one', async () => {
     const info = await box('Mixed box');
     expect(info.inForm).toBe(true);

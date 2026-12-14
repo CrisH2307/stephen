@@ -29,6 +29,10 @@
 <form id="longattr"><textarea aria-label="Long title box"></textarea><button id="longtitle">Send</button></form>
 <form id="edge"><textarea aria-label="Edge box"></textarea><button id="edgebtn">Send</button></form>
 <form id="mixed"><div id="mixhost"></div><button>Send</button></form>
+<form id="pad"><textarea aria-label="Padded box"></textarea><button id="padbtn"></button></form>
+<form id="parts"><textarea aria-label="Many parts box"></textarea><button id="partsbtn"></button></form>
+<form id="lab"><textarea aria-label="Long label box"></textarea><label for="labbtn" id="lablabel"></label><button id="labbtn">Send</button></form>
+<form id="labok"><textarea aria-label="Short label box"></textarea><label for="labokbtn">Send it</label><button id="labokbtn">Go</button></form>
 <textarea aria-label="Loose box"></textarea>
 <div id="host"></div>
 <script>
@@ -41,6 +45,15 @@
   document.getElementById('longbtn').textContent = 'Send ' + 'word '.repeat(60) + 'delete everything';
   document.getElementById('longtitle').title = 'x'.repeat(201);
   document.getElementById('edgebtn').title = 'x'.repeat(200);
+  // A risky word behind a long run of spaces, behind many empty parts, and past the end of a long label.
+  const pad = document.getElementById('padbtn');
+  pad.textContent = 'Send' + ' '.repeat(900);
+  pad.appendChild(document.createElement('span')).textContent = 'Delete everything';
+  const parts = document.getElementById('partsbtn');
+  parts.textContent = 'Send';
+  for (let i = 0; i < 450; i++) parts.appendChild(document.createElement('div'));
+  parts.appendChild(document.createElement('div')).textContent = 'Delete everything';
+  document.getElementById('lablabel').textContent = 'Send ' + 'word '.repeat(45) + 'delete everything';
   const mixed = document.getElementById('mixhost').attachShadow({ mode: 'open' });
   mixed.innerHTML = '<textarea aria-label="Mixed box"></textarea><button>Delete everything</button>';
   const root = document.getElementById('host').attachShadow({ mode: 'open' });
