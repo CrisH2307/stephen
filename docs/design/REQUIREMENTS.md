@@ -36,6 +36,11 @@ What Stephen does. Each line names where it lives.
 | F14 | **Set up, check and update itself:** `stephen setup`, `stephen doctor`, `stephen update`. | `src/setup.ts`, `src/update.ts` |
 | F15 | **Report a crash without content:** `stephen report` shows an incident file and files it only after the owner types y (or yes). | `src/telemetry/` |
 
+**What Always allow can remember (F8).** Only Enter to send in a message box, on the exact site the owner chose. A box
+inside a form is never remembered, with one exception (#547): on the four AI chat sites, where Stephen can read every
+submit button of that form, none has a risky word, and the form posts to the same site
+([ALWAYS-ALLOW.md](ALWAYS-ALLOW.md), "Enter into a form").
+
 The model can call 38 tools in all (23 + 6 + 9), plus `announce` on the voice path, which only speaks a line. It can
 **not** write memory, timers or jobs: no such tool exists. Those writes happen only in the listener, from the owner's own words.
 
