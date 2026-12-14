@@ -52,12 +52,21 @@ async function shoot(page: Page, kind: Kind): Promise<Uint8Array> {
 
 /** The same picture with the frame hidden by the test itself: what a fully hidden frame must look like. */
 async function shootFrameHiddenByHand(page: Page, kind: Kind): Promise<Uint8Array> {
-  await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.setProperty('visibility', 'hidden'));
+  await within(page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.setProperty('visibility', 'hidden')), 10_000, 'hiding the frame by hand');
   try {
-    return await shoot(page, kind);
+    return await within(shoot(page, kind), 40_000, 'screenshot with the frame hidden by hand');
   } finally {
-    await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.removeProperty('visibility'));
+    await within(page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.removeProperty('visibility')), 10_000, 'showing the frame again');
   }
+}
+
+/** A test step that never settles fails with its name instead of hanging the whole test (seen on macOS over BiDi). */
+function within<T>(p: Promise<T>, ms: number, step: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    t = setTimeout(() => reject(new Error(`${step} did not finish in ${ms} ms`)), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(t));
 }
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
@@ -85,7 +94,10 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     const deadline = Date.now() + 15_000;
     for (;;) {
       const f = page.frames().find((x) => x.url().startsWith(want));
-      const ready = f ? await f.evaluate(() => (window as unknown as { ready?: boolean }).ready === true).catch(() => false) : false;
+      // A frame that is still being swapped in can leave evaluate pending for good, so each try gets 2 s.
+      const ready = f
+        ? await within(f.evaluate(() => (window as unknown as { ready?: boolean }).ready === true), 2000, 'frame ready check').catch(() => false)
+        : false;
       if (ready) return page;
       if (Date.now() > deadline) throw new Error(`frame ${want} did not load`);
       await new Promise((r) => setTimeout(r, 50));
@@ -104,7 +116,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(true);
     expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
     expect(await frameStyle(page)).toBe('');
-    await page.close();
+    await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 
   it.each(KINDS)('hides the whole payment frame after it moved to the payment site from another address (%s)', async (kind) => {
@@ -117,7 +129,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(true);
     expect(screenshotNote(shot)).toMatch(/hidden in this screenshot/);
     expect(await frameStyle(page)).toBe('');
-    await page.close();
+    await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 
   it.each(KINDS)('still shows a normal frame with nothing secret in it (%s)', async (kind) => {
@@ -126,7 +138,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     const shot = await shoot(page, kind);
     expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(false);
     expect(screenshotNote(shot)).toBeNull();
-    await page.close();
+    await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 
   it.each(['viewport', 'page'] as const)('hides every field, filled or empty, when the whole page is a payment site (%s)', async (kind) => {
@@ -151,7 +163,7 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(same(shot, byHand)).toBe(true);
     expect(screenshotNote(shot)).toBe('2 secret fields or payment forms were hidden in this screenshot.');
     expect(await page.evaluate(() => (document.getElementById('name') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
-    await page.close();
+    await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 
   it.each(KINDS)('refuses the screenshot when a frame cannot be hidden, and puts the page back (%s)', async (kind) => {
@@ -173,6 +185,6 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(e.code).not.toBe('non-hub');
     expect(e.message).toMatch(/hid/i);
     expect(await page.evaluate(() => (document.getElementById('promo') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
-    await page.close();
+    await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 });
