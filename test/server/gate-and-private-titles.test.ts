@@ -146,7 +146,7 @@ describe('#2 reads note every frame URL', () => {
     expect(h.gate.reads).toContain('https://mail.example.com/inbox');
   });
 
-  describe('the Google sign-in frame inside a private page counts as part of that page (#547)', () => {
+  describe('the Google sign-in frame inside a private Gemini page counts as part of that page (#547)', () => {
     const GEMINI = 'https://gemini.google.com/app';
     const SIGN_IN = 'https://accounts.google.com/RotateCookiesPage?og_pid=1';
 
@@ -218,6 +218,14 @@ describe('#2 reads note every frame URL', () => {
       expect(h.gate.reads).toContain(SIGN_IN);
     });
 
+    it.each(['https://mail.google.com/mail/u/0/', 'https://docs.google.com/document/d/AAAA/edit'])('on another private Google page (%s) the frame is noted', async (url) => {
+      const { h } = await withPage(url, [url, SIGN_IN]);
+      h.gate.privateHosts.add(new URL(url).host);
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(url);
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
     it.each(['http://gemini.google.com/app', 'https://gemini.google.com:8443/app'])('on Gemini at %s (not https on the default port) the frame is noted', async (url) => {
       const { h } = await withPage(url, [url, SIGN_IN]);
       h.gate.privateHosts.add('gemini.google.com:8443');
@@ -265,6 +273,8 @@ describe('#2 reads note every frame URL', () => {
 
       it.each([
         ['a private page of another company', 'https://www.notion.so/team/Roadmap-0123456789abcdef0123456789abcdef'],
+        ['Gmail', 'https://mail.google.com/mail/u/0/'],
+        ['a Google Doc', 'https://docs.google.com/document/d/AAAA/edit'],
         ['Gemini over http on a port', 'http://gemini.google.com:8080/app'],
         ['YouTube', 'https://www.youtube.com/watch?v=abc'],
       ])('a snapshot of %s notes the frame: typing on that page is a cross-site step', async (_name, url) => {
