@@ -6,6 +6,7 @@ import { HubError, errorMessage, isHubError } from '../errors.js';
 import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
+import { isMultilineEditor } from '../safety/classify.js';
 import { buildConfirmer } from '../safety/confirm.js';
 import { hostOf } from '../safety/domains.js';
 import { isSignInFrameOfPrivatePage } from '../safety/egress.js';
@@ -26,6 +27,7 @@ import type {
 import { DialogTracker, type PendingDialog } from './dialogs.js';
 import type { ServerDeps } from './index.js';
 import { TabLocks, type TabAccess } from './locks.js';
+import { ENTER_SENT_NOTE } from './instructions.js';
 import { noteGateCheck } from './registry.js';
 import {
   NoticeError,
@@ -809,7 +811,9 @@ export class Hub {
       this.noteShown(spec.tool, urlBefore, spec.element.frameUrl);
       facts.unshift(`${spec.kind === 'press' ? 'focused element' : 'element'}: ${elementLabel(spec.element)}`);
     }
-    return okResult(await this.outcomeText(tab, page, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}${detail}`, urlBefore, spec.includeSnapshot, facts));
+    const text = await this.outcomeText(tab, page, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}${detail}`, urlBefore, spec.includeSnapshot, facts);
+    const sent = g.decision.rules.includes('high-risk-key') && spec.element !== undefined && isMultilineEditor(spec.element);
+    return okResult(sent ? `${text}\n${ENTER_SENT_NOTE}` : text);
   }
 
   /**
