@@ -42,6 +42,10 @@ interface Run {
   text?: string;
   privateReadOn?: string;
   permissionsPath?: string;
+  clear?: boolean;
+  /** The page moves to this URL while the text is typed. */
+  movesTo?: string;
+  describeFailsAfterTyping?: boolean;
 }
 
 async function run(r: Run) {
@@ -50,13 +54,17 @@ async function run(r: Run) {
   const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: r.permissionsPath ?? '/nonexistent/stephen-test/permissions.json' });
   if (r.privateReadOn) gate.noteRead(r.privateReadOn);
   const h = await setup({ extraDeps: { safetyFactory: () => ({ gate, audit }) } });
-  h.manager.addPage('z2', new FakePage(r.url, 'Chat'));
+  const page = h.manager.addPage('z2', new FakePage(r.url, 'Chat'));
   const typed: [string, unknown][] = [];
   h.engine.type.mockImplementation(async (_p: Page, _ref: string, text: string, opts: unknown) => {
     typed.push([text, opts]);
+    if (r.movesTo && typed.length === 1) page.currentUrl = r.movesTo;
   });
-  h.engine.describe.mockImplementation(async (_p: Page, ref: string) => el({ ref, ...(typed.length > 0 ? (r.after ?? r.before) : r.before) }));
-  const res = await h.call('type', { target: 'z2:e1', text: r.text ?? 'hello', intent: 'send hello', submit: true });
+  h.engine.describe.mockImplementation(async (_p: Page, ref: string) => {
+    if (r.describeFailsAfterTyping && typed.length > 0) throw new Error('detached');
+    return el({ ref, ...(typed.length > 0 ? (r.after ?? r.before) : r.before) });
+  });
+  const res = await h.call('type', { target: 'z2:e1', text: r.text ?? 'hello', intent: 'send hello', submit: true, ...(r.clear ? { clear: true } : {}) });
   return { res, text: textOf(res), prompts: confirmer.prompts, typed };
 }
 
@@ -104,6 +112,35 @@ describe('type with submit on an AI chat host: type first, ask before Enter', ()
       expect(r.prompts).toHaveLength(0);
       expect(r.typed).toEqual([['hello', {}]]);
       expect(r.text).toContain('unsent');
+    }
+  });
+});
+
+describe('type first, ask before Enter: sibling cases', () => {
+  const unsent = (r: Awaited<ReturnType<typeof run>>, first: unknown = {}) => {
+    expect(r.prompts).toHaveLength(0);
+    expect(r.typed).toEqual([['hello', first]]);
+    expect(r.text).toContain('unsent');
+  };
+
+  it('clear=true applies to the typing only, never to the Enter step', async () => {
+    const r = await run({ url: CHATGPT, before: chatgptBox([]), after: chatgptBox([SEND]), clear: true });
+    expect(r.typed).toEqual([['hello', { clear: true }], ['', { submit: true }]]);
+  });
+
+  it('the page URL changes while typing: no ask, no Enter', async () => {
+    unsent(await run({ url: CHATGPT, before: chatgptBox([]), after: chatgptBox([SEND]), movesTo: 'https://chatgpt.com/c/other' }));
+  });
+
+  it('the box cannot be read after typing: no ask, no Enter', async () => {
+    const r = await run({ url: CHATGPT, before: chatgptBox([]), describeFailsAfterTyping: true });
+    unsent(r);
+    expect(r.text).toContain('could not be read again');
+  });
+
+  it('the box has another tag or role after typing: no ask, no Enter', async () => {
+    for (const change of [{ tag: 'textarea' }, { role: 'combobox' }]) {
+      unsent(await run({ url: CHATGPT, before: chatgptBox([]), after: { ...chatgptBox([SEND]), ...change } }));
     }
   });
 });
