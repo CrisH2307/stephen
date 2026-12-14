@@ -44,10 +44,10 @@ The model can call 38 tools in all (23 + 6 + 9), plus `announce` on the voice pa
 clicks that look like send, submit or post pause for an Allow click (the high-risk click rule, `src/safety/policy.ts`).
 
 **What counts as a private read (F8).** Reading a private page counts, and so does a private frame inside any page.
-One exception (#547): the Google sign-in frame (`accounts.google.com`) inside a private Google page (https,
-`google.com` or a subdomain, default port) counts as part of that page, so typing on that same page is not a step to
-another site. On any other page the frame counts as before
-([ALWAYS-ALLOW.md](ALWAYS-ALLOW.md), "The Google sign-in frame on a private Google page").
+One exception (#547): the Google sign-in frame (`accounts.google.com`) inside a private Gemini page (https,
+`gemini.google.com`, default port) counts as part of that page, so typing on that same page is not a step to
+another site. On any other page, Gmail and Docs too, the frame counts as before
+([ALWAYS-ALLOW.md](ALWAYS-ALLOW.md), "The Google sign-in frame on Gemini").
 
 ## 1.3 Non-functional requirements
 
