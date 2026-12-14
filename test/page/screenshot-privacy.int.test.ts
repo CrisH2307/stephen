@@ -2,7 +2,8 @@
  * #732: a screenshot never shows what the text tools hide. Requirements (Cris, 2026-12-13):
  *  1. a payment frame is hidden whole while the picture is taken, not only its filled fields;
  *  2. if any part cannot be hidden, in the page or in any frame, the screenshot is refused;
- *  3. both hold for the viewport, the full page and one element.
+ *  3. both hold for the viewport, the full page and one element;
+ *  4. when the whole page is a payment site, every field is hidden, filled or not (Cris, 2026-12-14).
  * Payment frames come from pay.localhost (loopback in Chrome), added to the payment list for this file only.
  */
 import type { Page } from 'puppeteer-core';
@@ -125,6 +126,31 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     const shot = await shoot(page, kind);
     expect(same(shot, await shootFrameHiddenByHand(page, kind))).toBe(false);
     expect(screenshotNote(shot)).toBeNull();
+    await page.close();
+  }, 90_000);
+
+  it.each(['viewport', 'page'] as const)('hides every field, filled or empty, when the whole page is a payment site (%s)', async (kind) => {
+    const page = await env.browser.newPage();
+    await page.goto(`${payOrigin}/shot-pay-frame.html`, { waitUntil: 'load' });
+    await page.waitForFunction(() => (window as unknown as { ready?: boolean }).ready === true);
+    const shot = await shoot(page, kind);
+    const fields = (on: boolean) =>
+      page.evaluate((hide) => {
+        for (const el of Array.from(document.querySelectorAll('input, textarea, select')) as HTMLElement[]) {
+          if (hide) el.style.setProperty('visibility', 'hidden');
+          else el.style.removeProperty('visibility');
+        }
+      }, on);
+    await fields(true);
+    let byHand: Uint8Array;
+    try {
+      byHand = await shoot(page, kind);
+    } finally {
+      await fields(false);
+    }
+    expect(same(shot, byHand)).toBe(true);
+    expect(screenshotNote(shot)).toBe('2 secret fields or payment forms were hidden in this screenshot.');
+    expect(await page.evaluate(() => (document.getElementById('name') as HTMLElement).style.getPropertyValue('visibility'))).toBe('');
     await page.close();
   }, 90_000);
 

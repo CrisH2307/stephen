@@ -1207,7 +1207,7 @@ async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; sca
         for (const f of veiled) await rt(f, 'veil', false).catch(() => undefined);
       }
       if (hidden) {
-        const hiddenNote = `${hidden} filled secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
+        const hiddenNote = `${hidden} secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
         note = note ? `${note} ${hiddenNote}` : hiddenNote;
       }
       const { width, height } = pngSize(png);

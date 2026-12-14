@@ -204,7 +204,7 @@ export interface RtApi {
   /** Refs of all (rendered) iframe elements of this document. */
   iframeRefs(a: null): number[];
   /**
-   * on: hide, until called with false, every filled secret field (every filled field on a payment page) and
+   * on: hide, until called with false, every filled secret field (every field, filled or not, on a payment page) and
    * every payment iframe, so a screenshot shows them as empty space. Returns how many are hidden.
    */
   veil(on: boolean): number;
@@ -2183,7 +2183,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       for (const el of Array.from(root.querySelectorAll('input, textarea, select, iframe, frame, [contenteditable]'))) {
         if (el.localName === 'iframe' || el.localName === 'frame') {
           if (srcIsPayment(el)) hide(el);
-        } else if (valueOf(el) && (PAYMENT_HERE || isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
+        } else if (PAYMENT_HERE || (valueOf(el) && isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
           hide(el);
         }
       }

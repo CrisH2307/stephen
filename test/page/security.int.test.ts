@@ -408,8 +408,8 @@ describe.each(PROTOCOLS)('review #1 page-engine regressions over %s', (protocol)
     const city = await shot(/textbox "City"/);
     expect(Buffer.from(card).equals(Buffer.from(await shot(/textbox "Blank one"/)))).toBe(true);
     expect(Buffer.from(city).equals(Buffer.from(await shot(/textbox "Blank two"/)))).toBe(false);
-    expect(screenshotNote(card)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
-    expect(screenshotNote(city)).toBe('1 filled secret field or payment form was hidden in this screenshot.');
+    expect(screenshotNote(card)).toBe('1 secret field or payment form was hidden in this screenshot.');
+    expect(screenshotNote(city)).toBe('1 secret field or payment form was hidden in this screenshot.');
     const styles = await page.evaluate(() =>
       Array.from(document.querySelectorAll('input[aria-label]')).map((i) => (i as HTMLElement).style.getPropertyValue('visibility')),
     );
