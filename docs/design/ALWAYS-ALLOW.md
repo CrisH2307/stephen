@@ -69,7 +69,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 
 | Rule | Always allow offered | Why |
 |---|---|---|
-| `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form (below) | The Gemini case: sending a message you asked for |
+| `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form, or on an AI chat site in a form whose submit buttons Stephen can read (below) | The Gemini case: sending a message you asked for |
 | `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Later: yes, unless a never word or a plain form submit (below) | Send, Post, Comment on a site you chose |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
@@ -94,7 +94,8 @@ A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else 
   run shows the exact host and that its message box fits the rule (a message editor, not in a form). Agents never
   sign in; if a check needs a signed-in page, Cris signs in.
 - What a list host may remember: only `high-risk-key`, only Enter or Cmd/Ctrl+Enter into a message editor that is
-  not in a form. Every other never check still applies: a frame from another host, a payment frame, a never word, a
+  not in a form, or that is in a form whose submit buttons pass the check under "Enter into a form" below. Every
+  other never check still applies: a frame from another host, a payment frame, a never word, a
   secret-looking field, a submit control. Every other rule on a list host stays never. Every other private host stays
   never.
 - The user's own lists win. If `sensitiveDomains` matches the host in any form (the host, a parent domain, a path),
@@ -199,6 +200,38 @@ rememberable only when Enter (or Cmd+Enter) goes into a message editor (`isMulti
 editable area) whose `inForm` is false. Enter in a single-line field, or in any field inside a form, asks every time.
 Task A checks that the Gemini box fits this rule.
 
+One exception, on the four AI chat sites only (owner decision, 2026-12-13). The ChatGPT message box sits in a form, so
+the rule above never offered Always allow there. For an editable field in a form, the page now lists every submit
+control of that form (`formSendButtons`): each `button` whose type is submit (also a button with no type) and each
+`input` of type submit or image, hidden and disabled ones too, and buttons outside the form that belong to it through
+`form=`. Enter into a message editor in a form is rememberable only when all of these hold:
+
+- the host is in `AI_CHAT_HOSTS`;
+- the page gave the list, and it has at least one submit control (a form with none, or with more than 12, asks);
+- every label was read whole: a name, text, `aria-label`, `title`, `name`, `id` or `value` longer than 200 characters
+  makes the list unreadable, so the step asks (a cut label could hide a risky word past the cut). The same holds when
+  the page code stopped reading a button's text before its end (a long run of spaces, or very many parts inside the
+  button), when it cut a `label` element that belongs to the button, and when a label grows past 200 characters once
+  it is cleaned;
+- every submit control has a name or text Stephen can read, and none has a never word or a secret-looking word in its
+  name, text, `aria-label`, `title`, `name`, `id` or `value` (the `value` is what the form sends for that button, so
+  `value="delete_account"` under a button that says "Continue" asks);
+- the list has the shape Stephen expects, and every entry has every field; anything else (not a list, an entry with
+  a missing or wrong field) asks;
+- the form posts to the same host, over https on the default port (a form with no `action` posts to its own page),
+  and so does every submit control that has an address of its own (`formaction`).
+
+Every other never check stays as it is. On every other host a field in a form asks every time, as before. Stephen
+reads the buttons at the moment it asks, before it types. What it gives up: a page script decides what Enter does, so
+the list shows what the form says its buttons are, not what the script will run. That was already so for a message
+editor outside a form. Three more limits, all known: a `button` of type button is not a submit control and is not
+listed, nor is a button inside a shadow root that sits in the form (the browser does not make it one of the form's
+controls); the list is read once, at the moment Stephen asks, which for a step that types and then presses Enter is
+before it types, so a button that only shows after typing, or one the page swaps in later, is never read (this goes
+both ways: a risky button that comes later is not seen, and a box whose send button is not there yet asks); and the
+never words are whole words, so a label such as "Log out" or "Clear all chats" passes. Text the page hides inside a
+button is not read either, as in every other name Stephen reads.
+
 A decision can fire several rules. The gate skips the ask only when every `confirm` rule that fired has an `allow`
 row for this host and none of them is on the never list. If any fired rule has a `block` row, the step is refused
 without asking. A `deny` verdict is never changed by a row.
@@ -224,8 +257,8 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
   `sensitiveDomains` entry counts at once. If any pair fails, nothing is written. The row is on disk before the gate
   hears `approved`. The window gets `{type: "ok", saved: true}`, or `saved: false` with a plain reason; the gate's
   answer does not change.
-- `canRemember` still runs on the live request at every use (PR 3): the exact host, a message editor not in a form,
-  Enter only, no never word, no payment frame and no other private read. The write-time floor is only a floor.
+- `canRemember` still runs on the live request at every use (PR 3): the exact host, a message editor not in a form
+  (or, on an AI chat site, in a form whose submit buttons pass the check), Enter only, no never word, no payment frame and no other private read. The write-time floor is only a floor.
 - `permissions.list` and `permissions.set {host, rule, choice: "ask" | "allow" | "block"}` serve the Settings page.
   Both are window only; any other client gets "Only the Stephen window can change permissions." `set allow` runs
   the same floor; `block` takes any valid host and rule; `ask` removes the row. Both answer with the whole list.

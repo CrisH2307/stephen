@@ -130,6 +130,20 @@ export interface IBrowserManager {
 
 // ───────────────────────────── Page engine ─────────────────────────────
 
+/** One submit control of a form: button[type=submit, or no type], input[type=submit|image]. Page text, escaped. */
+export interface FormButtonInfo {
+  name: string; // accessible name (≤ 200 chars)
+  text: string | null; // visible text, or the value of an input
+  ariaLabel: string | null;
+  title: string | null;
+  nameAttr: string | null;
+  idAttr: string | null;
+  /** The `value` attribute: what the form sends for this control. */
+  valueAttr: string | null;
+  /** The control's own `formaction` as an absolute URL; null = none, so the form's `formAction` applies. */
+  formAction: string | null;
+}
+
 /** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 export interface ElementInfo {
   ref: Ref;
@@ -162,6 +176,13 @@ export interface ElementInfo {
    * secret fields shown as [redacted]). null/absent otherwise. Shown to the human in confirmations.
    */
   formSummary?: string | null;
+  /**
+   * For an editable field inside a <form> (#547): every submit control of that form, the buttons Enter in the form
+   * can press, hidden and disabled ones too. null/absent when the field is in no form, is not editable, or the
+   * page could not list them all. An empty list means the form has no submit control. Only the Always allow never
+   * check (src/safety/remembered.ts) reads it.
+   */
+  formSendButtons?: FormButtonInfo[] | null;
   /**
    * Page-computed evidence that this field holds a secret even when its attributes don't say so
    * (review #2 finding 10/13): 'text-security' (CSS-masked, -webkit-text-security), 'otp-digit-group'

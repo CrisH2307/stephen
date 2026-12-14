@@ -3,7 +3,7 @@
  * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
  * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
-import type { ActionRequest, ElementInfo, PolicyDecision, RememberablePair } from '../types.js';
+import type { ActionRequest, ElementInfo, FormButtonInfo, PolicyDecision, RememberablePair } from '../types.js';
 import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
@@ -64,14 +64,23 @@ export const MONEY_CJK: readonly string[] = ['送金', '振込', '汇款', '转�
 const NEVER_RE = wordsRe([...HIGH_RISK_NEVER, ...MONEY_WORDS]);
 const NEVER_CJK_RE = substringRe([...HIGH_RISK_CJK_NEVER, ...MONEY_CJK]);
 
-/** True when any label field holds a never word anywhere ("Send money" has "money"), or reads like a secret. */
-export function hasNeverWord(el: ElementInfo): boolean {
-  for (const v of [el.name, el.text, el.ariaLabel, el.labelText, el.placeholder, wordsOf(el.nameAttr), wordsOf(el.idAttr)]) {
+function anyNeverWord(labels: ReadonlyArray<string | null | undefined>): boolean {
+  for (const v of labels) {
     if (!v) continue;
     const flat = stripUnsafe(v);
     if (NEVER_RE.test(flat) || NEVER_CJK_RE.test(flat) || textLooksSecret(flat)) return true;
   }
   return false;
+}
+
+/** True when any label field holds a never word anywhere ("Send money" has "money"), or reads like a secret. */
+export function hasNeverWord(el: ElementInfo): boolean {
+  return anyNeverWord([el.name, el.text, el.ariaLabel, el.labelText, el.placeholder, wordsOf(el.nameAttr), wordsOf(el.idAttr)]);
+}
+
+/** The same check for one submit control of a form. */
+function buttonHasNeverWord(b: FormButtonInfo): boolean {
+  return anyNeverWord([b.name, b.text, b.ariaLabel, b.title, wordsOf(b.nameAttr), wordsOf(b.idAttr), b.valueAttr, wordsOf(b.valueAttr)]);
 }
 
 const isHttpsDefaultPort = (u: ParsedUrl | null): u is ParsedUrl => u?.protocol === 'https:' && u.port === '' && u.host !== '';
@@ -104,6 +113,52 @@ function isNeverHost(req: ActionRequest, host: string, lists: PolicyLists, reads
   return taintFromOtherHosts(reads, host).length > 0;
 }
 
+/**
+ * Owner decision 2026-12-13: a message box inside a form may be remembered on an AI chat host only, and only when
+ * the page listed the form's submit controls (the buttons Enter can press there), there is at least one, each has
+ * a label Stephen can read and no never word, and the form posts to this same host over https. A submit control
+ * with an address of its own (`formaction`) must post to this same host too.
+ */
+function formSendIsPlain(el: ElementInfo, host: string): boolean {
+  if (!AI_CHAT_HOSTS.has(host)) return false;
+  const buttons: unknown = el.formSendButtons;
+  if (!Array.isArray(buttons) || buttons.length === 0) return false;
+  if (!postsToHost(el.formAction, host)) return false;
+  return (buttons as unknown[]).every((b) => isFormButton(b) && formButtonIsPlain(b, host));
+}
+
+const strOrNull = (v: unknown): boolean => v === null || typeof v === 'string';
+
+/** A list entry of the shape the page layer makes. Anything else makes the rule say no instead of throwing. */
+function isFormButton(b: unknown): b is FormButtonInfo {
+  if (typeof b !== 'object' || b === null) return false;
+  const o = b as Record<string, unknown>;
+  return (
+    typeof o.name === 'string' &&
+    strOrNull(o.text) &&
+    strOrNull(o.ariaLabel) &&
+    strOrNull(o.title) &&
+    strOrNull(o.nameAttr) &&
+    strOrNull(o.idAttr) &&
+    strOrNull(o.valueAttr) &&
+    strOrNull(o.formAction)
+  );
+}
+
+function formButtonIsPlain(b: FormButtonInfo, host: string): boolean {
+  return (
+    (stripUnsafe(b.name).trim() !== '' || stripUnsafe(b.text ?? '').trim() !== '') &&
+    !buttonHasNeverWord(b) &&
+    (b.formAction === null || postsToHost(b.formAction, host))
+  );
+}
+
+/** True when `url` is an https address on exactly `host`, default port, no user name. */
+function postsToHost(url: string | null | undefined, host: string): boolean {
+  const u = url ? parseUrl(url) : null;
+  return isHttpsDefaultPort(u) && !u.hasCredentials && u.host === host;
+}
+
 /** Enter or Cmd/Ctrl+Enter, nothing else held. */
 function isSendKey(key: string | undefined): boolean {
   if (!key) return false;
@@ -124,8 +179,9 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
   if (!el || isPaymentFrame(req.pageUrl) || isPaymentFrame(el.frameUrl)) return false;
   if (req.kind === 'press' ? req.focus !== 'element' : req.kind !== 'type') return false;
   if (!isSendKey(req.key)) return false;
+  if (!isMultilineEditor(el) || el.isSubmit) return false;
   // Stephen sees the focused field, not the button Enter presses: in a form that button may say "Delete".
-  if (!isMultilineEditor(el) || el.inForm || el.isSubmit) return false;
+  if (el.inForm && !formSendIsPlain(el, host)) return false;
   return secretFieldReason(el) === null && !hasNeverWord(el);
 }
 

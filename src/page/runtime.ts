@@ -101,6 +101,19 @@ export interface RtReadResult {
   cut: RtCut;
 }
 
+/** One submit control of a form, as the page gives it. See FormButtonInfo. */
+export interface RtFormButton {
+  name: string;
+  text: string | null;
+  ariaLabel: string | null;
+  title: string | null;
+  nameAttr: string | null;
+  idAttr: string | null;
+  valueAttr: string | null;
+  /** The control's own `formaction`, resolved; null = it has none, so the form's address applies. */
+  formAction: string | null;
+}
+
 export interface RtElementInfo {
   role: string;
   name: string;
@@ -120,6 +133,8 @@ export interface RtElementInfo {
   inForm: boolean;
   formAction: string | null;
   formSummary: string | null;
+  /** See ElementInfo.formSendButtons. */
+  formSendButtons: RtFormButton[] | null;
   /** See ElementInfo.secretHint ('' = none). */
   secretHint: string;
 }
@@ -234,6 +249,10 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   /** What each issued number pointed at, kept after the element is gone so refind can look for its twin. */
   const meta = new Map<number, { sig: string; tag: string; href: string | null }>();
   const MAX_META = 5000;
+  /** A form with more submit controls than this is reported as unreadable (#547). */
+  const MAX_FORM_SEND_BUTTONS = 12;
+  /** A submit control's label longer than this is not read at all: a cut label could hide a risky word (#547). */
+  const MAX_FORM_LABEL = 200;
   let findCands: Array<{ el: Element; sig: string }> = [];
 
   // ---- shared secret rules (src/lib/secret-fields.ts) ----
@@ -298,9 +317,13 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   function collapse(s: string): string {
     return s.replace(/\s+/g, ' ').trim();
   }
+  /** Set when a label was cut or its text was not read to the end. formSendButtons() clears it and checks it (#547). */
+  let labelCut = false;
   function clip(s: string, max: number): string {
     const c = collapse(s);
-    return c.length > max ? c.slice(0, Math.max(1, max - 1)).trimEnd() + '…' : c;
+    if (c.length <= max) return c;
+    labelCut = true;
+    return c.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
   }
   function kids(node: Node): Node[] {
     if (node.nodeType === 1) {
@@ -588,7 +611,10 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       len += s.length;
     };
     const rec = (n: Node): void => {
-      if (len > max * 2 + 40) return;
+      if (len > max * 2 + 40) {
+        labelCut = true; // the rest of the text is not read
+        return;
+      }
       if (n.nodeType === 3) {
         const v = n.nodeValue || '';
         if (!v.trim()) {
@@ -1611,6 +1637,49 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     return s.length > 600 ? s.slice(0, 599) + '…' : s;
   }
 
+  /**
+   * Every submit control of a form (#547): the buttons Enter in the form can press, hidden and disabled ones too.
+   * null when they cannot all be listed or a label is too long to read whole. Reads through the prototypes, because a field named "elements" or
+   * "querySelectorAll" hides that property on its form and on the document.
+   */
+  function formSendButtons(form: HTMLFormElement): RtFormButton[] | null {
+    const root = Node.prototype.getRootNode.call(form);
+    let all: NodeListOf<Element>;
+    if (root instanceof Document) all = Document.prototype.querySelectorAll.call(root, 'button, input');
+    else if (root instanceof DocumentFragment) all = DocumentFragment.prototype.querySelectorAll.call(root, 'button, input');
+    else return null;
+    const out: RtFormButton[] = [];
+    for (const e of Array.from(all)) {
+      if ((e as HTMLButtonElement).form !== form) continue;
+      const submit = e.localName === 'button' ? (e as HTMLButtonElement).type === 'submit' : /^(submit|image)$/.test(inputType(e));
+      if (!submit) continue;
+      if (out.length >= MAX_FORM_SEND_BUTTONS) return null;
+      // A submit control can send the form to an address of its own. One that cannot be read makes the list unreadable.
+      const own = e.getAttribute('formaction');
+      const ownUrl = own === null ? null : absUrl(own || document.URL);
+      if (own !== null && ownUrl === null) return null;
+      // Every label is read whole or not at all: one that is too long, was cut, or was not read to its end
+      // makes the list unreadable.
+      labelCut = false;
+      const b: RtFormButton = {
+        name: accName(e, 'button', MAX_FORM_LABEL * 2),
+        text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, MAX_FORM_LABEL * 2, false)) || null,
+        ariaLabel: e.getAttribute('aria-label'),
+        title: e.getAttribute('title'),
+        nameAttr: e.getAttribute('name'),
+        idAttr: e.getAttribute('id'),
+        valueAttr: e.getAttribute('value'),
+        formAction: ownUrl,
+      };
+      if (labelCut) return null;
+      for (const v of [b.name, b.text, b.ariaLabel, b.title, b.nameAttr, b.idAttr, b.valueAttr]) {
+        if (v !== null && v.length > MAX_FORM_LABEL) return null;
+      }
+      out.push(b);
+    }
+    return out;
+  }
+
   function describe(a: { n: number; redactAll: boolean }): RtElementInfo | null {
     const el = lookup(a.n);
     if (!el) return null;
@@ -1644,6 +1713,12 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     } catch {
       summary = null;
     }
+    let sendButtons: RtFormButton[] | null = null;
+    try {
+      sendButtons = form && editable ? formSendButtons(form) : null;
+    } catch {
+      sendButtons = null;
+    }
     return {
       role,
       name: accName(el, role, 200),
@@ -1663,6 +1738,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       inForm: !!form,
       formAction,
       formSummary: summary,
+      formSendButtons: sendButtons,
       secretHint: secretHintOf(el),
     };
   }
