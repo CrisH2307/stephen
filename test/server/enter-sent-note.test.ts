@@ -78,6 +78,14 @@ describe('an approved Enter in a message editor carries the sent note', () => {
     expect(textOf(res)).toContain(ENTER_SENT_NOTE);
   });
 
+  it('a textarea inside a form counts as a message editor: Enter there carries the note', async () => {
+    const { h, confirmer } = await gemini({ tag: 'textarea', role: 'textbox', inputType: null, name: 'Message', isEditable: true, inForm: true, formAction: GEMINI, frameUrl: GEMINI });
+    const res = await h.call('press_key', { tab: 'z2', key: 'Enter', intent: 'send hello' });
+    expect(res.isError).toBeFalsy();
+    expect(confirmer.prompts).toHaveLength(1);
+    expect(textOf(res)).toContain(ENTER_SENT_NOTE);
+  });
+
   it('no note for typing without Enter, for Enter in a single-line form field, or when the user declined', async () => {
     const plain = await gemini();
     expect(textOf(await plain.h.call('type', { target: 'z2:e4', text: 'hello', intent: 'draft' }))).not.toContain(ENTER_SENT_NOTE);
