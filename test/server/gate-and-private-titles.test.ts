@@ -144,6 +144,78 @@ describe('#2 reads note every frame URL', () => {
     expect(h.gate.reads).toContain('https://mail.example.com/inbox');
   });
 
+  describe('the Google sign-in frame inside a private page counts as part of that page (#547)', () => {
+    const GEMINI = 'https://gemini.google.com/app';
+    const SIGN_IN = 'https://accounts.google.com/RotateCookiesPage?og_pid=1';
+
+    async function withPage(url: string, frames: string[]) {
+      const h = await setup();
+      h.gate.privateHosts.add('gemini.google.com');
+      h.gate.privateHosts.add('accounts.google.com');
+      const p = h.manager.addPage('z2', new FakePage(url, 'Page'));
+      p.frameList = frames;
+      return { h, p };
+    }
+
+    it.each([
+      ['snapshot', {}],
+      ['find', { query: 'meeting' }],
+      ['read_text', {}],
+      ['screenshot', {}],
+      ['wait_for', { text: 'Meeting' }],
+    ])('%s of Gemini notes Gemini and not the frame', async (tool, args) => {
+      const { h } = await withPage(GEMINI, [GEMINI, SIGN_IN, 'https://widgets.example/w']);
+      const res = await h.call(tool, { tab: 'z2', ...args });
+      expect(res.isError).toBeFalsy();
+      expect(h.gate.reads).toContain(GEMINI);
+      expect(h.gate.reads).toContain('https://widgets.example/w');
+      expect(h.gate.reads).not.toContain(SIGN_IN);
+      expect(h.gate.taintedHosts()).toEqual(['gemini.google.com']);
+    });
+
+    it('on a page that is not private the frame is noted as before', async () => {
+      const { h } = await withPage('https://www.youtube.com/watch?v=abc', ['https://www.youtube.com/watch?v=abc', SIGN_IN]);
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('the sign-in page opened as the page itself is noted', async () => {
+      const { h } = await withPage(SIGN_IN, [SIGN_IN]);
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('a page that left Gemini for the sign-in page during the read: the sign-in page is noted', async () => {
+      const { h, p } = await withPage(GEMINI, [GEMINI]);
+      h.engine.readText.mockImplementationOnce(async () => {
+        p.currentUrl = SIGN_IN;
+        p.frameList = [SIGN_IN];
+        return { text: 'Choose an account', url: GEMINI, title: 'Gemini', truncated: false };
+      });
+      await h.call('read_text', { tab: 'z2' });
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('a page that left Gemini for a page that is not private during the read: the frame is noted', async () => {
+      const { h, p } = await withPage(GEMINI, [GEMINI, SIGN_IN]);
+      h.engine.readText.mockImplementationOnce(async () => {
+        p.currentUrl = 'https://www.youtube.com/';
+        p.frameList = ['https://www.youtube.com/', SIGN_IN];
+        return { text: 'Videos', url: 'https://www.youtube.com/', title: 'YouTube', truncated: false };
+      });
+      await h.call('read_text', { tab: 'z2' });
+      expect(h.gate.reads).toContain(SIGN_IN);
+    });
+
+    it('a frame that only looks like the sign-in host is noted', async () => {
+      const fake = 'https://accounts.google.com.evil.example/RotateCookiesPage';
+      const { h } = await withPage(GEMINI, [GEMINI, fake, 'http://accounts.google.com/']);
+      await h.call('snapshot', { tab: 'z2' });
+      expect(h.gate.reads).toContain(fake);
+      expect(h.gate.reads).toContain('http://accounts.google.com/');
+    });
+  });
+
   it('a page framing a blocked site is not read at all', async () => {
     const h = await setup();
     h.gate.blockedHosts.add('vault.bitwarden.com');

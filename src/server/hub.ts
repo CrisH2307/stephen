@@ -8,6 +8,7 @@ import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
 import { buildConfirmer } from '../safety/confirm.js';
 import { hostOf } from '../safety/domains.js';
+import { isSignInFrameOfPrivatePage } from '../safety/egress.js';
 import { redactValue, wrapUntrusted, type ElicitFn, type SafetyDeps } from '../safety/index.js';
 import type {
   ActionKind,
@@ -476,13 +477,18 @@ export class Hub {
    * After a read: note the page URL and the URL of every frame the read could expose (before and
    * after it, so a frame swapped meanwhile still counts) — private content inside an iframe taints
    * the session like a private page (review #2 finding 2).
+   * One frame is not noted: the Google sign-in frame inside a page that is itself private (#547, egress.ts).
    */
   async noteReads(tab: TabId, page: Page, ticket: ReadTicket, readUrl?: string): Promise<void> {
     const after = await this.frameUrls(tab, page);
     const gate = this.safety().gate;
+    // Every URL the page itself had during this read: as gated, as read, the main frame before and after, and now.
+    const pages = [ticket.url, readUrl, ticket.frames[0], after[0], safeUrl(page)].filter((u): u is string => !!u);
     let audited = false; // one audit line per read, however many private frames it had
     for (const u of new Set([ticket.url, ...(readUrl ? [readUrl] : []), ...ticket.frames, ...after])) {
       if (!u) continue;
+      // The Google sign-in frame inside a private page is part of that page, whose own read arms the taint (#547).
+      if (isSignInFrameOfPrivatePage(u, pages, (p) => gate.isPrivate(p))) continue;
       const tool = !audited && gate.isPrivate(u) ? ticket.tool : undefined;
       if (tool) audited = true;
       gate.noteRead(u, tool);
