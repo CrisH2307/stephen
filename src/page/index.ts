@@ -1134,105 +1134,127 @@ async function elementClip(page: Page, frame: Frame, n: number, ref: Ref): Promi
   return { x: Math.max(0, x + doc.px), y: Math.max(0, y + doc.py), width: r.w, height: r.h };
 }
 
+// One screenshot per page at a time: the veil state in a document has no owner, so one screenshot's undo would show
+// what another is about to capture. A veil call that answers too late is undone when it lands; until then the page
+// cannot be hidden with certainty, so screenshots of it are refused.
+const shotRuns = new WeakMap<Page, Promise<unknown>>();
+const lateVeils = new WeakMap<Page, number>();
+
+function lateVeil(page: Page, undo: Promise<unknown>): void {
+  lateVeils.set(page, (lateVeils.get(page) ?? 0) + 1);
+  void undo.catch(() => undefined).then(() => lateVeils.set(page, (lateVeils.get(page) ?? 1) - 1));
+}
+
 async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer> {
+  const prev = shotRuns.get(page);
+  let gaveUp = false;
+  const run = (async () => {
+    await prev;
+    if (gaveUp || lateVeils.get(page)) throw cannotHide();
+    return capture(page, opts);
+  })();
+  shotRuns.set(page, run.catch(() => undefined));
+  return withTimeout(run, DEFAULT_TIMEOUT_MS * 2, 'screenshot').catch((e: unknown) => {
+    gaveUp = true;
+    throw e;
+  });
+}
+
+async function capture(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer> {
   const want = Number.isFinite(opts.scale) ? Math.min(1, Math.max(0.1, opts.scale)) : 0.5;
-  return withTimeout(
-    (async () => {
-      const doc = await rt(page.mainFrame(), 'docInfo', null);
-      const dpr = Number.isFinite(doc.dpr) && doc.dpr > 0 ? doc.dpr : 1;
-      let clip: Clip | null = null;
-      let what = '';
-      if (opts.ref) {
-        const ref = opts.ref;
-        const { frame, n } = await frameOfRef(page, ref);
-        try {
-          clip = await elementClip(page, frame, n, ref);
-        } catch (e) {
-          throw remapStale(e, ref);
-        }
-        what = 'element';
-      } else if (opts.fullPage) {
-        clip = { x: 0, y: 0, width: doc.w, height: doc.h };
-        what = 'page';
-      } else if (doc.vw * doc.vh * dpr * dpr > MAX_CAPTURE_PIXELS) {
-        clip = { x: doc.px, y: doc.py, width: doc.vw, height: doc.vh };
-        what = 'viewport';
-      }
-      let scale = want;
-      let note: string | null = null;
-      let png: Uint8Array;
-      // Secret fields and payment frames are hidden while the picture is taken, as snapshot and read_text hide them.
-      const veiled: Frame[] = [];
-      let hidden = 0;
+  const doc = await rt(page.mainFrame(), 'docInfo', null);
+  const dpr = Number.isFinite(doc.dpr) && doc.dpr > 0 ? doc.dpr : 1;
+  let clip: Clip | null = null;
+  let what = '';
+  if (opts.ref) {
+    const ref = opts.ref;
+    const { frame, n } = await frameOfRef(page, ref);
+    try {
+      clip = await elementClip(page, frame, n, ref);
+    } catch (e) {
+      throw remapStale(e, ref);
+    }
+    what = 'element';
+  } else if (opts.fullPage) {
+    clip = { x: 0, y: 0, width: doc.w, height: doc.h };
+    what = 'page';
+  } else if (doc.vw * doc.vh * dpr * dpr > MAX_CAPTURE_PIXELS) {
+    clip = { x: doc.px, y: doc.py, width: doc.vw, height: doc.vh };
+    what = 'viewport';
+  }
+  let scale = want;
+  let note: string | null = null;
+  let png: Uint8Array;
+  // Secret fields and payment frames are hidden while the picture is taken, as snapshot and read_text hide them.
+  const veiled: Frame[] = [];
+  let hidden = 0;
+  try {
+    const frames = page.frames();
+    // A child frame on a payment site is hidden whole by its iframe below; its own fields need no veil.
+    const payFrames = frames.filter((f) => f.parentFrame() && isPaymentFrame(f.url()));
+    for (const f of frames) {
+      if (payFrames.includes(f)) continue;
+      const call = rt(f, 'veil', true);
       try {
-        const frames = page.frames();
-        // A child frame on a payment site is hidden whole by its iframe below; its own fields need no veil.
-        const payFrames = frames.filter((f) => f.parentFrame() && isPaymentFrame(f.url()));
-        for (const f of frames) {
-          if (payFrames.includes(f)) continue;
-          const call = rt(f, 'veil', true);
-          try {
-            // One frame that does not answer refuses the screenshot quickly instead of using up its whole time.
-            hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
-            veiled.push(f);
-          } catch {
-            // If the late call does hide fields after all, put them back.
-            call.then(() => rt(f, 'veil', false)).catch(() => undefined);
-            if (f.detached) continue; // gone from the page, so not in the picture
-            throw cannotHide();
-          }
-        }
-        // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
-        for (const f of payFrames) {
-          const parent = f.parentFrame();
-          const call = (async () => {
-            const o = await ownerOf(f, true);
-            return o ? rt(o.parent, 'veilRef', o.n) : null;
-          })();
-          const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a payment frame').catch(() => {
-            if (parent) call.then(() => rt(parent, 'veil', false)).catch(() => undefined);
-            return null;
-          });
-          if (n === null) {
-            if (f.detached) continue;
-            throw cannotHide();
-          }
-          if (parent && !veiled.includes(parent)) veiled.push(parent);
-          hidden += n;
-        }
-        if (clip) {
-          const plan = planCapture(clip.width, clip.height, dpr, want);
-          scale = plan.scale;
-          if (plan.clipped) {
-            note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
-          }
-          png = await page.screenshot({
-            type: 'png',
-            clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
-            captureBeyondViewport: true,
-          });
-        } else {
-          png = await page.screenshot({ type: 'png' });
-        }
-      } finally {
-        for (const f of veiled) await withTimeout(rt(f, 'veil', false), CHILD_FRAME_TIMEOUT_MS, 'Showing hidden fields again').catch(() => undefined);
+        // One frame that does not answer refuses the screenshot quickly instead of using up its whole time.
+        hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
+        veiled.push(f);
+      } catch {
+        lateVeil(page, call.then(() => rt(f, 'veil', false)));
+        if (f.detached) continue; // gone from the page, so not in the picture
+        throw cannotHide();
       }
-      if (hidden) {
-        const hiddenNote = `${hidden} secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
-        note = note ? `${note} ${hiddenNote}` : hiddenNote;
+    }
+    // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
+    for (const f of payFrames) {
+      const parent = f.parentFrame();
+      const call = (async () => {
+        const o = await ownerOf(f, true);
+        return o ? rt(o.parent, 'veilRef', o.n) : null;
+      })();
+      const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a payment frame').catch(() => {
+        if (parent) lateVeil(page, call.then(() => rt(parent, 'veil', false)));
+        return null;
+      });
+      if (n === null) {
+        if (f.detached) continue;
+        throw cannotHide();
       }
-      const { width, height } = pngSize(png);
-      if (width * height > MAX_CAPTURE_PIXELS * 1.5) {
-        throw new HubError('INTERNAL', `The captured screenshot is too large to process (${width}×${height}); try a smaller scale or an element screenshot.`);
+      if (parent && !veiled.includes(parent)) veiled.push(parent);
+      hidden += n;
+    }
+    if (clip) {
+      const plan = planCapture(clip.width, clip.height, dpr, want);
+      scale = plan.scale;
+      if (plan.clipped) {
+        note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
       }
-      const out = scalePng(png, scale);
-      if (note) screenshotNotes.set(out, note);
-      screenshotHiddenCounts.set(out, hidden);
-      return out;
-    })(),
-    DEFAULT_TIMEOUT_MS * 2,
-    'screenshot',
-  );
+      png = await page.screenshot({
+        type: 'png',
+        clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
+        captureBeyondViewport: true,
+      });
+    } else {
+      png = await page.screenshot({ type: 'png' });
+    }
+  } finally {
+    for (const f of veiled) {
+      const undo = rt(f, 'veil', false);
+      await withTimeout(undo, CHILD_FRAME_TIMEOUT_MS, 'Showing hidden fields again').catch(() => lateVeil(page, undo));
+    }
+  }
+  if (hidden) {
+    const hiddenNote = `${hidden} secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
+    note = note ? `${note} ${hiddenNote}` : hiddenNote;
+  }
+  const { width, height } = pngSize(png);
+  if (width * height > MAX_CAPTURE_PIXELS * 1.5) {
+    throw new HubError('INTERNAL', `The captured screenshot is too large to process (${width}×${height}); try a smaller scale or an element screenshot.`);
+  }
+  const out = scalePng(png, scale);
+  if (note) screenshotNotes.set(out, note);
+  screenshotHiddenCounts.set(out, hidden);
+  return out;
 }
 
 async function uploadFile(page: Page, ref: Ref, paths: string[]): Promise<void> {
