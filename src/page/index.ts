@@ -491,29 +491,43 @@ function optUrl(v: unknown): string | null {
   }
 }
 
-/** The page's list of submit controls, every string escaped. null when it is missing, too long or malformed (#547). */
+/**
+ * The page's list of submit controls, every string escaped. null when it is missing, too long or malformed, when an
+ * entry lacks a field, or when a label is too long to keep whole (#547).
+ */
 export function formButtons(v: unknown): FormButtonInfo[] | null {
   if (!Array.isArray(v) || v.length > MAX_FORM_SEND_BUTTONS) return null;
   const out: FormButtonInfo[] = [];
   for (const b of v as unknown[]) {
     if (typeof b !== 'object' || b === null) return null;
     const o = b as Record<string, unknown>;
+    // The runtime gives every field of every control. An entry that lacks one did not come from it whole.
+    if (typeof o.name !== 'string' || o.formAction === undefined) return null;
     // A control with an address of its own that does not parse makes the whole list unreadable.
-    const own = o.formAction === null || o.formAction === undefined ? null : optUrl(o.formAction);
-    if (own === null && o.formAction !== null && o.formAction !== undefined) return null;
-    // A label is a string or nothing, and never longer than the runtime's limit: a cut label could hide a risky word.
+    const own = o.formAction === null ? null : optUrl(o.formAction);
+    if (own === null && o.formAction !== null) return null;
+    // A label is a string or null. It is cleaned whole and then measured, because cleaning can make a text longer:
+    // one that would have to be cut could hide a risky word.
+    const label: Record<string, string | null> = {};
     for (const k of FORM_BUTTON_LABELS) {
       const raw = o[k];
-      if (raw !== null && raw !== undefined && (typeof raw !== 'string' || raw.length > MAX_FORM_LABEL)) return null;
+      if (raw === null) {
+        label[k] = null;
+        continue;
+      }
+      if (typeof raw !== 'string' || raw.length > MAX_FORM_LABEL) return null;
+      const t = cleanText(raw);
+      if (t.length > MAX_FORM_LABEL) return null;
+      label[k] = t ? t : null;
     }
     out.push({
-      name: cleanText(typeof o.name === 'string' ? o.name : '', MAX_FORM_LABEL),
-      text: optText(o.text, MAX_FORM_LABEL),
-      ariaLabel: optText(o.ariaLabel, MAX_FORM_LABEL),
-      title: optText(o.title, MAX_FORM_LABEL),
-      nameAttr: optText(o.nameAttr, MAX_FORM_LABEL),
-      idAttr: optText(o.idAttr, MAX_FORM_LABEL),
-      valueAttr: optText(o.valueAttr, MAX_FORM_LABEL),
+      name: label.name ?? '',
+      text: label.text ?? null,
+      ariaLabel: label.ariaLabel ?? null,
+      title: label.title ?? null,
+      nameAttr: label.nameAttr ?? null,
+      idAttr: label.idAttr ?? null,
+      valueAttr: label.valueAttr ?? null,
       formAction: own,
     });
   }
