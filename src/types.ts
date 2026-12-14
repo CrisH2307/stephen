@@ -244,6 +244,8 @@ export interface PageEngine {
   screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer>;
   /** Our own note for a screenshot that was clipped (e.g. a very long page), or null. */
   screenshotNote?(png: Uint8Array): string | null;
+  /** How many secret fields and payment forms were hidden in that screenshot. */
+  screenshotHidden?(png: Uint8Array): number;
   uploadFile(page: Page, ref: Ref, paths: string[]): Promise<void>;
   /**
    * URLs of every frame whose content snapshot / find / readText / screenshot can expose (main frame
