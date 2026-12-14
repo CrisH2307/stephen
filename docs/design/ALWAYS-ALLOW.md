@@ -222,13 +222,20 @@ control of that form (`formSendButtons`): each `button` whose type is submit (al
   and so does every submit control that has an address of its own (`formaction`).
 
 Every other never check stays as it is. On every other host a field in a form asks every time, as before. Stephen
-reads the buttons at the moment it asks, before it types. What it gives up: a page script decides what Enter does, so
+reads the buttons at the moment it asks. For `type` with submit on an AI chat site that is after typing (#547, owner
+run 2026-12-14): ChatGPT adds its send button only once the box has text, so a read before typing found no submit
+control and never offered. When `high-risk-key` is the only rule that asks, the typing alone is allowed and the text
+has no line break, Stephen types first, reads the box again and asks before Enter, on the box as it is then. A Deny
+leaves the text in the box, unsent. A box that changed while typing (other page, frame, tag or role, or no longer
+editable) gets no Enter and no ask. Typing alone sends nothing on these sites: the text is inserted, not pressed as
+keys. What Stephen cannot see is whether the site saves a draft to its own server; it is the same host the message
+goes to. Any other rule that asks (a private read on another site, a first interaction) still asks before anything is
+typed, as before. What it gives up: a page script decides what Enter does, so
 the list shows what the form says its buttons are, not what the script will run. That was already so for a message
 editor outside a form. Three more limits, all known: a `button` of type button is not a submit control and is not
 listed, nor is a button inside a shadow root that sits in the form (the browser does not make it one of the form's
-controls); the list is read once, at the moment Stephen asks, which for a step that types and then presses Enter is
-before it types, so a button that only shows after typing, or one the page swaps in later, is never read (this goes
-both ways: a risky button that comes later is not seen, and a box whose send button is not there yet asks); and the
+controls); the list is read once, at the moment Stephen asks, so a button the page swaps in after that is never
+read; and the
 never words are whole words, so a label such as "Log out" or "Clear all chats" passes. Text the page hides inside a
 button is not read either, as in every other name Stephen reads.
 
