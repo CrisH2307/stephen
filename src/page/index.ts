@@ -1197,9 +1197,16 @@ async function capture(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale:
         const o = await ownerOf(f, true);
         return o ? rt(o.parent, 'veilRef', o.n) : null;
       })();
+      let settled = false;
+      void call.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      // A call still out may hide something in the parent and undo it later, in the picture, even for a gone frame.
       const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a frame').catch(() => {
+        if (settled) return null;
         lateVeil(page, call.then(() => rt(parent, 'veil', false)));
-        return null;
+        throw cannotHide();
       });
       if (n === null) {
         if (f.detached) return;
