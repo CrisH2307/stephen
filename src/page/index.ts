@@ -1135,10 +1135,11 @@ async function elementClip(page: Page, frame: Frame, n: number, ref: Ref): Promi
 }
 
 // One screenshot per page at a time: the veil state in a document has no owner, so one screenshot's undo would show
-// what another is about to capture. A veil call that answers too late is undone when it lands; until then the page
-// cannot be hidden with certainty, so screenshots of it are refused.
+// what another is about to capture. A late call into the main frame or into a parent that hides something is undone
+// when it lands; until then the page cannot be hidden with certainty, so screenshots of it are refused.
 const shotRuns = new WeakMap<Page, Promise<unknown>>();
 const lateVeils = new WeakMap<Page, number>();
+const busyFrames = new WeakSet<Frame>();
 
 function lateVeil(page: Page, undo: Promise<unknown>): void {
   lateVeils.set(page, (lateVeils.get(page) ?? 0) + 1);
@@ -1189,40 +1190,46 @@ async function capture(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale:
   const veiled: Frame[] = [];
   let hidden = 0;
   try {
-    const frames = page.frames();
-    // A child frame on a payment site is hidden whole by its iframe below; its own fields need no veil.
-    const payFrames = frames.filter((f) => f.parentFrame() && isPaymentFrame(f.url()));
-    for (const f of frames) {
-      if (payFrames.includes(f)) continue;
-      const call = rt(f, 'veil', true);
-      try {
-        // One frame that does not answer refuses the screenshot quickly instead of using up its whole time.
-        hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
-        veiled.push(f);
-      } catch {
-        lateVeil(page, call.then(() => rt(f, 'veil', false)));
-        if (f.detached) continue; // gone from the page, so not in the picture
-        throw cannotHide();
-      }
-    }
-    // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
-    for (const f of payFrames) {
-      const parent = f.parentFrame();
+    // A child frame that does not answer is hidden whole by its iframe, as a payment frame is. While a call into it
+    // is still out, later screenshots hide it whole without calling it, so its late undo cannot show a field.
+    const hideWhole = async (f: Frame, parent: Frame): Promise<void> => {
       const call = (async () => {
         const o = await ownerOf(f, true);
         return o ? rt(o.parent, 'veilRef', o.n) : null;
       })();
-      const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a payment frame').catch(() => {
-        if (parent) lateVeil(page, call.then(() => rt(parent, 'veil', false)));
+      const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a frame').catch(() => {
+        lateVeil(page, call.then(() => rt(parent, 'veil', false)));
         return null;
       });
       if (n === null) {
-        if (f.detached) continue;
+        if (f.detached) return;
         throw cannotHide();
       }
-      if (parent && !veiled.includes(parent)) veiled.push(parent);
+      if (!veiled.includes(parent)) veiled.push(parent);
       hidden += n;
-    }
+    };
+    // Nothing inside a frame hidden whole is in the picture, so its child frames are not visited.
+    const visit = async (f: Frame): Promise<void> => {
+      const parent = f.parentFrame();
+      // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
+      if (parent && (isPaymentFrame(f.url()) || busyFrames.has(f))) return hideWhole(f, parent);
+      const call = rt(f, 'veil', true);
+      try {
+        hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
+        veiled.push(f);
+      } catch {
+        const undo = call.then(() => rt(f, 'veil', false));
+        if (!parent) {
+          lateVeil(page, undo);
+          throw cannotHide();
+        }
+        busyFrames.add(f);
+        void undo.catch(() => undefined).then(() => busyFrames.delete(f));
+        return hideWhole(f, parent);
+      }
+      for (const c of f.childFrames()) await visit(c);
+    };
+    await visit(page.mainFrame());
     if (clip) {
       const plan = planCapture(clip.width, clip.height, dpr, want);
       scale = plan.scale;
