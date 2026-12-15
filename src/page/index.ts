@@ -1219,10 +1219,13 @@ async function capture(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale:
         veiled.push(f);
       } catch {
         const undo = call.then(() => rt(f, 'veil', false));
-        if (!parent) {
+        undo.catch(() => undefined);
+        if (f === page.mainFrame()) {
           lateVeil(page, undo);
           throw cannotHide();
         }
+        // A detached frame has no parent and is not in the picture.
+        if (!parent || f.detached) return;
         busyFrames.add(f);
         void undo.catch(() => undefined).then(() => busyFrames.delete(f));
         return hideWhole(f, parent);
