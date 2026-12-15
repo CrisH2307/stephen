@@ -21,6 +21,10 @@ const fault = vi.hoisted(() => ({
   // While the frame at this address hides its fields, the iframe #extra leaves the page.
   detachDuring: null as string | null,
   noOwner: false,
+  // The frame at this address leaves the page while its iframe is looked up, and the lookup takes over 5 s.
+  slowGoneAt: null as string | null,
+  // veil(true) in the frame at this address takes 1.5 s.
+  slowVeilAt: null as string | null,
   // Two screenshots at once: the second veil(true) in the main frame answers only after the main frame was shown again.
   holdSecondMainVeil: false,
   mainVeils: 0,
@@ -57,6 +61,10 @@ vi.mock('../../src/page/frames.js', async (orig) => {
       await page.evaluate(() => document.getElementById('extra')!.remove());
       await until(() => !page.frames().some((f) => f.url().includes('extra=1')), 5000);
     }
+    if (fault.slowVeilAt && arg === true && frame.url() === fault.slowVeilAt) {
+      await sleep(1500);
+      return real();
+    }
     if (fault.silentAt && arg === true && frame.url().startsWith(fault.silentAt)) return new Promise<never>(() => undefined);
     if (fault.lateMainUnveil && !child && arg === false) {
       fault.lateMainUnveil = false;
@@ -84,8 +92,14 @@ vi.mock('../../src/page/frames.js', async (orig) => {
     }
     return real();
   }) as typeof m.rt;
-  const ownerOf = ((frame, refresh) =>
-    fault.noOwner && refresh ? Promise.resolve(null) : m.ownerOf(frame, refresh)) as typeof m.ownerOf;
+  const ownerOf = (async (frame, refresh) => {
+    if (fault.noOwner && refresh) return null;
+    if (fault.slowGoneAt && refresh && frame.url() === fault.slowGoneAt) {
+      await frame.page().evaluate(() => document.getElementById('extra')!.remove());
+      await sleep(5300);
+    }
+    return m.ownerOf(frame, refresh);
+  }) as typeof m.ownerOf;
   return { ...m, rt, ownerOf };
 });
 
@@ -258,6 +272,36 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
     expect(same(shots[0]!, byHand)).toBe(true);
     expect(same(shots[1]!, byHand)).toBe(true);
     expect(await frameStyle(page)).toBe('');
+    await within(page.close(), 10_000, 'closing the page');
+  }, 90_000);
+
+  it('refuses when hiding a payment frame that left the page takes too long, and puts the page back', async () => {
+    const page = await hostWithSecret();
+    const pay = `${payOrigin}/shot-pay-frame.html?extra=1`;
+    const last = `${env.fx.b}/shot-plain-frame.html?last=1`;
+    await page.evaluate(
+      (a, b) => {
+        for (const [id, src] of [['extra', a], ['last', b]] as const) {
+          const f = document.createElement('iframe');
+          f.id = id;
+          f.src = src;
+          document.body.appendChild(f);
+        }
+      },
+      pay,
+      last,
+    );
+    await until(() => page.frames().some((f) => f.url() === pay) && page.frames().some((f) => f.url() === last), 10_000);
+    Object.assign(fault, { slowGoneAt: pay, slowVeilAt: last });
+    let e: { code: string; message: string };
+    try {
+      e = await err(within(shoot(page, 'viewport'), 40_000, 'the screenshot'));
+    } finally {
+      Object.assign(fault, { slowGoneAt: null, slowVeilAt: null });
+    }
+    expect(e.code).toBe('DENIED');
+    await sleep(1500);
+    expect(await promoStyle(page)).toBe('');
     await within(page.close(), 10_000, 'closing the page');
   }, 90_000);
 
