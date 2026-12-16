@@ -25,8 +25,8 @@ Verified by the tests and Mac steps below; done only after a real Mac run.
 
 - `newChat()` (`helper/AppClient.swift:584-591`) sets `chatSince`, clears `openedConv`, `namedConv` and
   `openRequest`, and cancels an armed resume. It sends nothing that ends the conversation.
-- Callers: button and Cmd+N (`helper/MainWindow.swift:279-280`), Ask box Cmd+N (`helper/AskBox.swift:253`), palette
-  (`helper/Palette.swift:179`), a heard command (`AppClient.swift:511`), `openConversation` (`:612`), `openRow`.
+- Callers: button and Cmd+N (`helper/MainWindow.swift:279-280`), Ask box menu item and Cmd+N (`helper/AskBox.swift:229`,
+  `:253`), palette (`Palette.swift:181`), a heard command (`AppClient.swift:511`), `openConversation`, `openRow`.
 - The listener already has the end step. `Assistant.endConversation()` (`src/voice/assistant.ts:487-490`) sets
   `conv = null` (a new Conversations id next time) and ends the runner. The warm runner
   (`src/voice/conversation.ts:499-502`, `endProcess` at `:549-562`) kills its Claude process, then
@@ -45,8 +45,8 @@ Verified by the tests and Mac steps below; done only after a real Mac run.
 - Older listener: unknown types are ignored with no answer (`server.ts:353`). The helper's request times out; New
   chat logs it and shows nothing, so the window clears as today.
 - Older helper: never sends it; nothing changes. Helper: `newChat()` stays the view part; a new `startNewChat()`
-  calls it and sends `chat.new`. Only the button, Cmd+N (window, Ask box) and the palette call it. A heard command
-  is already running, and `openConversation` and `openRow` open an old chat (`chat.resume`): they keep `newChat()`.
+  calls it and sends `chat.new`; only the owner's New chat actions above call it. A heard command is already
+  running, and `openConversation` and `openRow` open an old chat (`chat.resume`): they keep `newChat()`.
 
 ### 2. What is cleared, and why that is safe
 
@@ -72,19 +72,23 @@ a local process that says hello as the window can send it, and gains only a forg
 
 ### 4. Timing
 
-- A command runs: the listener does not end now. It sets `endAfterCommand`, the flag `memoryChanged` uses, and
-  `commandEnding()` (`server.ts:280-285`) ends the conversation when the command is done. The command keeps its
-  context, its reply still shows (in the new chat view), and the next message is fresh. Unlike `memoryChanged`,
-  `chat.new` does not also end at once: on the warm runner an end while busy kills the running process.
+- A model command runs: the end waits. The test is not `queue.busy()`, which is also true during a spoken timer
+  alert (`announce`, `assistant.ts:469-479`) and a capture with no result; neither calls `commandEnding()`, so a flag
+  set then would stay set and the next message would still get the old chat. The test is a new `Assistant.inCommand`,
+  true from the start of `command()` until just before its `onDone` (`assistant.ts:286-291`), and cleared in its
+  `finally`. If true, set `endAfterCommand` (the `memoryChanged` flag) and `commandEnding()` (`server.ts:280-285`)
+  ends the conversation; a `command()` that throws before `onDone` ends it from that `finally`. If false, end now:
+  during an alert or a capture no model run holds the old context. Unlike `memoryChanged`, `chat.new` does not also
+  end at once: on the warm runner an end during a run kills it. The reply still shows, in the new chat view.
 - A question waits for Allow or Deny: `confirms` (`server.ts:194`) are not tied to the conversation. New chat does
   not settle, answer or remove a card.
-- Jobs have their own `--session-id` (`src/jobs/manager.ts:595`); timers have none. Neither is touched.
 - Clicked twice: safe; `endConversation()` never throws and the flag is a boolean. A voice follow-up in its 3
   minutes ends too: voice and the window share one conversation.
 
 ### 5. What stays
 
-Jobs, timers, memory, `permissions.json` rows, settings and the Conversations list (`<home>/history/*.jsonl`).
+Jobs (own `--session-id`, `src/jobs/manager.ts:595`), timers, memory, `permissions.json` rows, settings and the
+Conversations list (`<home>/history/*.jsonl`).
 
 ### 6. Threats, tests and Mac steps
 
@@ -92,22 +96,22 @@ Jobs, timers, memory, `permissions.json` rows, settings and the Conversations li
 |---|---|
 | Page text makes the model start a new chat to drop the taint | No tool or intent sends `chat.new`; window only |
 | Old context survives while the reads are gone | One step: process killed, session id deleted, then reads |
-| New chat cuts off a running command or answers a card | End deferred while busy; confirms untouched |
+| New chat cuts off a running command or answers a card | End deferred while a model command runs; confirms untouched |
 | A local process sends `chat.new` | Same trust line as the window; it can only make Stephen forget |
 
 Tests:
-
-- `test/app/server.test.ts`: idle ends once and answers `now`; busy answers `after`, ends at `commandEnding`, and
-  the command is not cancelled; a gate socket and a non-window client are refused; twice is fine; a card stays.
+- `test/app/server.test.ts`: idle ends once and answers `now`; during a command answers `after`, ends at
+  `commandEnding`, and the command is not cancelled; during a timer alert and during a capture with no result it
+  answers `now` and the next message is fresh; a gate socket and a non-window client are refused; twice is fine;
+  a card stays.
 - `test/app/protocol.test.ts`, `test/helper/app-protocol.test.ts`, the fixture: the pair.
   `test/voice/warm-runner.test.ts`: after the end, no resume and a new process; a racing prewarm gets a fresh one.
 - `test/voice/followup.test.ts`: a follow-up without New chat stays one; after `chat.new` the next command has a new
   conversation id and no `--resume`. `test/e2e/followup-state.int.test.ts`: the state file is gone.
 - Helper: the button, Cmd+N in the window and the Ask box, and the palette send `chat.new`; a heard command,
   `openConversation` and `openRow` do not; a timeout from an old listener shows nothing.
-
-Mac steps (owner): (1) In the window say "remember the word banana for this chat", click New chat, ask "what word
-did I say?": Stephen does not know. (2) The same in the Ask box with Cmd+N. (3) Click New chat while a long command
+Mac steps (owner): (1) In the window: "My test word is banana. Just say ok." Click New chat, ask "what is my test
+word?": Stephen does not know. (2) The same in the Ask box with Cmd+N. (3) Click New chat while a long command
 runs: it finishes and its reply shows; the next message is fresh. (4) With an Allow card waiting, click New chat:
 the card stays and works. (5) Jobs, timers and the old chat in Conversations are unchanged.
 
