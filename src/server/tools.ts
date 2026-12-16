@@ -748,6 +748,8 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           'screenshot',
         );
         await hub.noteReads(tab, page, ticket);
+        // Only that a screenshot was taken and how much was hidden: never the picture, the address or page text.
+        await hub.audit({ tool: 'screenshot', kind: 'read', outcome: 'ok', args: { hidden: engine.screenshotHidden?.(png) ?? 0 } });
         const kb = Math.round(png.length / 1024);
         const clipNote = engine.screenshotNote?.(png); // our own text, not page text
         return {

@@ -1,5 +1,9 @@
-/** Issue #697: `serve --instance` hands its id to the server, which latches a lock stop on it when there is no command id. */
-import { rmSync } from 'node:fs';
+/**
+ * Issue #697: `serve --instance` hands its id to the server, which latches a lock stop on it when there is no command id.
+ * Issue #739: a plain `serve` (no command file, no instance) latches the whole serve.
+ */
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, expect, it, vi } from 'vitest';
 import type { ServerDeps } from '../../src/server/index.js';
 
@@ -40,4 +44,15 @@ it('serve --instance passes the instance id to the server deps; a plain serve ha
   await main(['serve']);
   Object.assign(console, consoleWas);
   expect(sandbox.deps.map((d) => d.instance)).toEqual([id, undefined]);
+});
+
+it('only a plain serve latches the whole serve; an --instance or --command-file serve does not', async () => {
+  sandbox.deps.length = 0;
+  mkdirSync(join(sandbox.home, '.stephen', 'voice'), { recursive: true, mode: 0o700 });
+  const commandFile = join(sandbox.home, '.stephen', 'voice', 'command.json');
+  await main(['serve']);
+  await main(['serve', '--instance', 'd'.repeat(32)]);
+  await main(['serve', '--command-file', commandFile]);
+  Object.assign(console, consoleWas);
+  expect(sandbox.deps.map((d) => d.latchWholeServe)).toEqual([true, undefined, undefined]);
 });

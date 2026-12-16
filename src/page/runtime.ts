@@ -219,10 +219,12 @@ export interface RtApi {
   /** Refs of all (rendered) iframe elements of this document. */
   iframeRefs(a: null): number[];
   /**
-   * on: hide, until called with false, every filled secret field (every filled field on a payment page) and every
-   * payment iframe, so a screenshot shows them as empty space. Returns how many are hidden.
+   * on: hide, until called with false, every filled secret field (every field, filled or not, on a payment page) and
+   * every payment iframe, so a screenshot shows them as empty space. Returns how many are hidden.
    */
   veil(on: boolean): number;
+  /** Hide iframe element n with the next veil(false): its frame has moved to a payment site. 1 = newly hidden, 0 = already, null = gone. */
+  veilRef(n: number): number | null;
   docInfo(a: null): RtDocInfo;
   /** arm: watch for a mousedown whose target is element n (or inside it); !arm: report and disarm. */
   probe(a: { n: number; arm: boolean }): boolean;
@@ -2232,6 +2234,18 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       return false;
     }
   }
+  function hide(el: Element): boolean {
+    const s = (el as HTMLElement).style;
+    if (!s || veiled.has(el as HTMLElement)) return false;
+    veiled.set(el as HTMLElement, [s.getPropertyValue('visibility'), s.getPropertyPriority('visibility')]);
+    s.setProperty('visibility', 'hidden', 'important');
+    return true;
+  }
+  function veilRef(n: number): number | null {
+    const el = lookup(n);
+    if (!el || (el.localName !== 'iframe' && el.localName !== 'frame')) return null;
+    return hide(el) ? 1 : 0;
+  }
   function veil(on: boolean): number {
     if (!on) {
       for (const [el, [v, p]] of veiled) {
@@ -2241,17 +2255,11 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       veiled.clear();
       return 0;
     }
-    const hide = (el: Element): void => {
-      const s = (el as HTMLElement).style;
-      if (!s || veiled.has(el as HTMLElement)) return;
-      veiled.set(el as HTMLElement, [s.getPropertyValue('visibility'), s.getPropertyPriority('visibility')]);
-      s.setProperty('visibility', 'hidden', 'important');
-    };
     const rec = (root: Document | ShadowRoot): void => {
       for (const el of Array.from(root.querySelectorAll('input, textarea, select, iframe, frame, [contenteditable]'))) {
         if (el.localName === 'iframe' || el.localName === 'frame') {
           if (srcIsPayment(el)) hide(el);
-        } else if (valueOf(el) && (PAYMENT_HERE || isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
+        } else if (PAYMENT_HERE || (valueOf(el) && isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
           hide(el);
         }
       }
@@ -2330,6 +2338,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     frameOrigin,
     iframeRefs,
     veil,
+    veilRef,
     docInfo,
     probe,
     platform,

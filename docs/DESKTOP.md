@@ -288,7 +288,10 @@ which is not scheduled.
   An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
   id (voice `--text`, or history off) the latch keys on the serve's `--instance`, one per Claude process (#697): the
   rest of that process stays stopped, which in a long-lived conversation is the rest of that conversation. A plain
-  MCP client has neither, so it gets the lock check on every action but no latch.
+  MCP client (`stephen install` adds Stephen to Claude Code this way) has neither and cannot tell where one request
+  ends, so its first lock refusal stops the whole serve until the chat app restarts Stephen (#739). Each of its lock
+  refusals ends with "Stephen stays stopped until you restart it in your chat app (in Claude Code: run /mcp and
+  reconnect stephen)."
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision

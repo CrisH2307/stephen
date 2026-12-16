@@ -18,7 +18,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { Hub } from '../server/hub.js';
-import { SERVER_INSTRUCTIONS } from '../server/instructions.js';
+import { ENTER_SENT_NOTE, SERVER_INSTRUCTIONS } from '../server/instructions.js';
 import { wrapUntrusted } from '../safety/index.js';
 import { registerTools } from '../server/tools.js';
 import type { ServerDepsWithVoice } from '../voice/announce.js';
@@ -163,6 +163,11 @@ export function fakeResult(tool: string, args: Record<string, unknown>, n: numbe
       return text('Page loaded. Main heading: "Home". Nothing else on the page stands out.');
     case 'find':
       return text('No matching element on the page.');
+    // The real tools add this after an approved Enter in a message box (#547).
+    case 'type':
+      return text(args.submit === true ? `Done.\n${ENTER_SENT_NOTE}` : 'Done.');
+    case 'press_key':
+      return text(/^enter$/i.test(str(args.key)) ? `Done.\n${ENTER_SENT_NOTE}` : 'Done.');
     default:
       return text('Done.');
   }
