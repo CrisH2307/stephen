@@ -187,8 +187,11 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
       await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.setProperty('visibility', 'hidden'));
       const hidden = await pic();
       await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.removeProperty('visibility'));
-      if (!same(shown, hidden)) return page;
-      if (Date.now() > deadline) throw new Error('the frame never showed in the page');
+      const painted = !same(shown, hidden);
+      if (painted && same(shown, await pic())) return page;
+      if (Date.now() > deadline) {
+        throw new Error(painted ? 'the frame did not look the same after it was shown again' : 'the frame never showed in the page');
+      }
     }
   }
 
