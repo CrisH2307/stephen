@@ -63,6 +63,8 @@ describe.each(PROTOCOLS)('describe() ties a Send control to its chat box over %s
     ['role="dialog"', 'Role dialog send'],
     ['role="alertdialog"', 'Alert dialog send'],
     ['aria-modal="true"', 'Modal send'],
+    ['only the button in a dialog', 'Inside dialog send'],
+    ['only the box in a dialog', 'Outside dialog send'],
   ])('%s: no tie', async (_why, name) => {
     const info = await button(name);
     expect(info.composer ?? null).toBeNull();
@@ -74,6 +76,13 @@ describe.each(PROTOCOLS)('describe() ties a Send control to its chat box over %s
     expect(id).toBeGreaterThan(200);
     const r = refIn(snap, /button "Send x+/);
     expect((await pe.describe(page, r)).composer ?? null).toBeNull();
+  });
+
+  it('a visible text too long to read whole, with no aria-label: no tie', async () => {
+    const r = refIn(snap, /button "Send y+/);
+    const info = await pe.describe(page, r);
+    expect(info.ariaLabel).toBeNull();
+    expect(info.composer ?? null).toBeNull();
   });
 
   it('a box renamed after it got its number keeps that number, and describing the button mints none', async () => {

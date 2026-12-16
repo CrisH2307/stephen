@@ -83,6 +83,23 @@
   <div><textarea aria-label="Modal box"></textarea><button aria-label="Modal send">Send</button></div>
 </section>
 
+<!-- Only the button in a dialog, the box outside it. -->
+<section>
+  <div><textarea aria-label="Outside dialog box"></textarea><div role="dialog"><button aria-label="Inside dialog send">Send</button></div></div>
+</section>
+<!-- Only the box in a dialog, the button outside it. -->
+<section>
+  <div><div role="dialog"><textarea aria-label="Dialog only box"></textarea></div><button aria-label="Outside dialog send">Send</button></div>
+</section>
+
+<!-- A visible text too long to read whole, with no aria-label. -->
+<section>
+  <div>
+    <textarea aria-label="Long text box"></textarea>
+    <button id="long-text-send">Send</button>
+  </div>
+</section>
+
 <!-- A box whose name changes after it got its number. -->
 <section>
   <div>
@@ -98,6 +115,7 @@
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = '<div><div><button aria-label="Shadow send">Send</button></div></div>';
   document.getElementById('long-send').setAttribute('aria-label', 'Send ' + 'x'.repeat(240));
+  document.getElementById('long-text-send').textContent = 'Send ' + 'y'.repeat(240);
 </script>
 </body>
 </html>
