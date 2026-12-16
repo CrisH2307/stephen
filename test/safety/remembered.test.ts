@@ -10,6 +10,8 @@ import {
   HIGH_RISK_NEVER,
   HIGH_RISK_WORDS,
   highRiskReason,
+  SEND_CJK,
+  SEND_WORDS,
 } from '../../src/safety/classify.js';
 import { privateDataHost } from '../../src/safety/egress.js';
 import { compileLists, evaluate, type PrivateRead } from '../../src/safety/policy.js';
@@ -19,12 +21,14 @@ import {
   hasNeverWord,
   MAX_PERMISSION_ROWS,
   MAX_PERMISSIONS_BYTES,
+  offerablePairs,
   readPermissions,
   rememberedVerdict,
   rowHost,
   type RememberedRow,
+  type TypedRecord,
 } from '../../src/safety/remembered.js';
-import type { ActionRequest, PolicyDecision } from '../../src/types.js';
+import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision } from '../../src/types.js';
 import { button, el, req, safetyCfg, state } from './fixtures.js';
 
 const HOST = 'chat.example.com';
@@ -250,7 +254,7 @@ describe('rememberedVerdict', () => {
     expect(rememberedVerdict(r, two, [row('high-risk-key', 'allow'), row('first-interaction', 'allow')], lists, [])).toBe('ask');
   });
 
-  it('asks for a click on a Send button: clicks are not remembered yet', () => {
+  it('asks for a click on a Send button with no chat box tie', () => {
     const c = req({ kind: 'click', pageUrl: PAGE, element: button('Send', { frameUrl: PAGE }) });
     expect(decide(c).rules).toEqual(['high-risk-click']);
     expect(rememberedVerdict(c, decide(c), [row('high-risk-click', 'allow')], lists, [])).toBe('ask');
@@ -350,7 +354,7 @@ describe('AI chat hosts (owner decision 2026-12-09)', () => {
       expect(rememberedVerdict(r, decide(r), allowRow, lists, [])).toBe('allow');
     });
 
-    it('remembers nothing but Enter into a message editor not in a form', () => {
+    it('remembers nothing but Enter, and a Send click with no chat box tie asks', () => {
       const click = req({ kind: 'click', pageUrl: at(host), element: button('Send', { frameUrl: at(host) }) });
       expect(rememberedVerdict(click, decide(click), [row('high-risk-click', 'allow', host)], lists, [])).toBe('ask');
       for (const rule of ['high-risk-click', 'upload', 'paste', 'sensitive-domain', 'first-interaction']) {
@@ -407,5 +411,125 @@ describe('AI chat hosts (owner decision 2026-12-09)', () => {
     const url = 'https://notebooklm.google.com/x';
     const r = enterInEditor({ pageUrl: url }, { frameUrl: url });
     expect(rememberedVerdict(r, decide(r), [row('high-risk-key', 'allow', 'notebooklm.google.com')], lists, [])).toBe('ask');
+  });
+});
+
+describe('the Send click (#547, owner decision 2026-12-16)', () => {
+  const at = (host: string) => `https://${host}/app/1`;
+  const BOX = 'z1:e4';
+  const sendButton = (over: Partial<FormButtonInfo> = {}): FormButtonInfo => ({ name: 'Send message', text: null, ariaLabel: 'Send message', title: null, nameAttr: null, idAttr: null, valueAttr: null, formAction: null, ...over });
+
+  /** A Gemini-shape ('near') or ChatGPT-shape ('form') click on "Send message" right after a type into its box. */
+  function sendClick(host: string, tie: ComposerInfo['tie'], o: { req?: Partial<ActionRequest>; btn?: Partial<ElementInfo>; box?: Partial<ElementInfo> } = {}) {
+    const url = at(host);
+    const form = tie === 'form';
+    const box = el({
+      ref: BOX, tag: form ? 'textarea' : 'div', role: 'textbox', inputType: null, isEditable: true, ariaLabel: 'Enter a prompt', frameUrl: url,
+      inForm: form, formAction: form ? `https://${host}/conversation` : null, formSendButtons: form ? [sendButton()] : null, ...o.box,
+    });
+    const element = button('Send message', {
+      ref: 'z1:e7', text: null, ariaLabel: 'Send message', frameUrl: url, isSubmit: form, inForm: form,
+      formAction: form ? `https://${host}/conversation` : null, composer: { tie, element: box }, ...o.btn,
+    });
+    return req({ kind: 'click', tool: 'click', tab: 'z1', pageUrl: url, element, ...o.req });
+  }
+  const typedFor = (r: ActionRequest, over: Partial<TypedRecord> = {}): TypedRecord => ({ tab: r.tab, ref: BOX, pageUrl: r.pageUrl, ...over });
+  const allowRow = (host: string) => [row('high-risk-click', 'allow', host)];
+  const verdict = (r: ActionRequest, typed: TypedRecord | null, rows = allowRow(rowHost(r) ?? 'x'), l = lists, reads: PrivateRead[] = []) =>
+    rememberedVerdict(r, decide(r), rows, l, reads, typed);
+
+  it('SEND_WORDS are can-remember words and the CJK ones can-remember substrings', () => {
+    for (const w of SEND_WORDS) expect(HIGH_RISK_CAN_REMEMBER, w).toContain(w);
+    for (const w of SEND_CJK) expect(HIGH_RISK_CJK_CAN_REMEMBER, w).toContain(w);
+    for (const w of ['submit', 'post', 'publish', 'comment', 'forward', 'reply all']) expect(SEND_WORDS).not.toContain(w);
+  });
+
+  describe.each([...AI_CHAT_HOSTS])('%s', (host) => {
+    it.each(['near', 'form'] as const)('is remembered with a %s tie right after a type into that box', (tie) => {
+      const r = sendClick(host, tie);
+      expect(decide(r)).toMatchObject({ verdict: 'confirm', rules: ['high-risk-click'] });
+      expect(canRemember(r, 'high-risk-click', lists, [], typedFor(r))).toBe(true);
+      expect(verdict(r, typedFor(r))).toBe('allow');
+      expect(offerablePairs(r, decide(r), lists, [], typedFor(r))).toEqual([{ host, rule: 'high-risk-click' }]);
+    });
+  });
+
+  it('the words of other languages fire it too', () => {
+    for (const w of ['Envoyer', 'Enviar', 'Senden', 'Отправить', '送信', '전송']) {
+      const r = sendClick('gemini.google.com', 'near', { btn: { name: w, ariaLabel: w } });
+      expect(canRemember(r, 'high-risk-click', lists, [], typedFor(r)), w).toBe(true);
+    }
+  });
+
+  const G = 'gemini.google.com';
+  const C = 'chatgpt.com';
+  const asks: Array<[string, () => { r: ActionRequest; typed?: TypedRecord | null; l?: ReturnType<typeof compileLists>; reads?: PrivateRead[] }]> = [
+    ['a public host', () => {
+      const r = sendClick('chat.example.com', 'near');
+      return { r };
+    }],
+    ['a sensitiveDomains entry on the host', () => ({ r: sendClick(G, 'near'), l: compileLists(safetyCfg({ sensitiveDomains: [G] })) })],
+    ['http', () => ({ r: sendClick(G, 'near', { req: { pageUrl: `http://${G}/a` }, btn: { frameUrl: `http://${G}/a` }, box: { frameUrl: `http://${G}/a` } }) })],
+    ['a port', () => ({ r: sendClick(G, 'near', { req: { pageUrl: `https://${G}:8443/a` }, btn: { frameUrl: `https://${G}:8443/a` }, box: { frameUrl: `https://${G}:8443/a` } }) })],
+    ['the button in a frame of another host', () => ({ r: sendClick(G, 'near', { btn: { frameUrl: 'https://evil.example/f' }, box: { frameUrl: 'https://evil.example/f' } }) })],
+    ['the box in another frame than the button', () => ({ r: sendClick(G, 'near', { box: { frameUrl: `https://${G}/other-frame` } }) })],
+    ['a payment frame', () => ({ r: sendClick(G, 'near', { box: { frameUrl: 'https://js.stripe.com/v3' } }) })],
+    ['"Send money"', () => ({ r: sendClick(G, 'near', { btn: { name: 'Send money', ariaLabel: 'Send money' } }) })],
+    ['"Submit"', () => ({ r: sendClick(C, 'form', { btn: { name: 'Submit', ariaLabel: 'Submit' } }) })],
+    ['"Post"', () => ({ r: sendClick(G, 'near', { btn: { name: 'Post', ariaLabel: 'Post' } }) })],
+    ['"Publish"', () => ({ r: sendClick(G, 'near', { btn: { name: 'Publish', ariaLabel: 'Publish' } }) })],
+    ['"Send and publish"', () => ({ r: sendClick(G, 'near', { btn: { name: 'Send and publish', ariaLabel: 'Send and publish' } }) })],
+    ['a submit control with no label word', () => ({ r: sendClick(C, 'form', { btn: { name: 'Go', ariaLabel: null } }) })],
+    ['no composer', () => ({ r: sendClick(G, 'near', { btn: { composer: null } }) })],
+    ['a secret-looking box', () => ({ r: sendClick(G, 'near', { box: { ariaLabel: 'Password' } }) })],
+    ['a box with a never word', () => ({ r: sendClick(G, 'near', { box: { ariaLabel: 'Delete everything' } }) })],
+    ['a form whose other submit control says "Delete"', () => ({ r: sendClick(C, 'form', { box: { formSendButtons: [sendButton(), sendButton({ name: 'Delete', ariaLabel: 'Delete' })] } }) })],
+    ['a form posting to another host', () => ({ r: sendClick(C, 'form', { box: { formAction: 'https://evil.example/x' } }) })],
+    ['a button posting to another host', () => ({ r: sendClick(C, 'form', { btn: { formAction: 'https://evil.example/x' } }) })],
+    ['a form tie on a button in no form', () => ({ r: sendClick(C, 'form', { btn: { inForm: false, isSubmit: false } }) })],
+    ['a near tie with the box in a form', () => ({ r: sendClick(G, 'near', { box: { inForm: true, formAction: `https://${G}/x` } }) })],
+    ['no type before the click', () => ({ r: sendClick(G, 'near'), typed: null })],
+    ['a type into another box', () => {
+      const r = sendClick(G, 'near');
+      return { r, typed: typedFor(r, { ref: 'z1:e5' }) };
+    }],
+    ['a type in another tab', () => {
+      const r = sendClick(G, 'near');
+      return { r, typed: typedFor(r, { tab: 'z2' }) };
+    }],
+    ['a page URL change between', () => {
+      const r = sendClick(G, 'near');
+      return { r, typed: typedFor(r, { pageUrl: `https://${G}/app/2` }) };
+    }],
+    ['a private read on another host', () => ({ r: sendClick(G, 'near'), reads: [{ host: 'mail.google.com', scope: 'mail.google.com', at: 1 }] })],
+    ['Enter on the focused button', () => ({ r: sendClick(G, 'near', { req: { kind: 'press', tool: 'press_key', key: 'Enter', focus: 'element' } }) })],
+    ['Space on the focused button', () => ({ r: sendClick(G, 'near', { req: { kind: 'press', tool: 'press_key', key: ' ', focus: 'element' } }) })],
+  ];
+  it.each(asks)('asks: %s', (_why, make) => {
+    const { r, typed, l, reads } = make();
+    const t = typed === undefined ? typedFor(r) : typed;
+    expect(canRemember(r, 'high-risk-click', l ?? lists, reads ?? [], t)).toBe(false);
+    expect(verdict(r, t, allowRow(rowHost(r) ?? G), l ?? lists, reads ?? [])).not.toBe('allow');
+    expect(offerablePairs(r, decide(r), l ?? lists, reads ?? [], t)).toEqual([]);
+  });
+
+  it.each([
+    ['a string', 'z1:e4'],
+    ['a wrong tie', { tie: 'parent', element: { ref: BOX } }],
+    ['no element', { tie: 'near' }],
+    ['an element with a number for a ref', { tie: 'near', element: { ...el({ ref: BOX }), ref: 4 } }],
+    ['a box that carries a composer of its own', { tie: 'near', element: { ...el({ ref: BOX, isEditable: true }), composer: { tie: 'near' } } }],
+  ])('asks, and never throws, for a composer of the wrong shape: %s', (_why, composer) => {
+    const r = sendClick(G, 'near', { btn: { composer: composer as unknown as ComposerInfo } });
+    expect(() => canRemember(r, 'high-risk-click', lists, [], typedFor(r))).not.toThrow();
+    expect(canRemember(r, 'high-risk-click', lists, [], typedFor(r))).toBe(false);
+  });
+
+  it('a Block row refuses; an Enter row does not cover the click; a click row does not cover Enter', () => {
+    const r = sendClick(G, 'near');
+    expect(verdict(r, typedFor(r), [row('high-risk-click', 'block', G)])).toBe('block');
+    expect(verdict(r, typedFor(r), [row('high-risk-key', 'allow', G)])).toBe('ask');
+    const enter = enterInEditor({ pageUrl: at(G) }, { frameUrl: at(G) });
+    expect(rememberedVerdict(enter, decide(enter), [row('high-risk-click', 'allow', G)], lists, [])).toBe('ask');
   });
 });
