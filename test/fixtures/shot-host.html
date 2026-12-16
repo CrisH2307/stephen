@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Checkout</title>
+<style>body{margin:0;background:#fff;font:28px monospace;color:#000}input{display:block;font:28px monospace;border:0;outline:0;background:transparent;color:#000;padding:0;margin:0 0 12px;width:460px;height:40px}#box{width:500px;height:240px}iframe{border:0;display:block;width:500px;height:240px}</style></head>
+<body>
+<h1>Checkout</h1>
+<input id="promo" aria-label="Promo code">
+<div id="box" role="region" aria-label="Checkout box"></div>
+<script>
+  window.readyFrames = [];
+  addEventListener('message', (e) => { if (e.data && typeof e.data.shotReady === 'string') window.readyFrames.push(e.data.shotReady); });
+  // The frame starts at its address: an iframe moved off about:blank to another site is lost by Chrome's BiDi mapper.
+  const pay = document.createElement('iframe');
+  pay.id = 'pay';
+  pay.title = 'Card form';
+  pay.src = new URLSearchParams(location.search).get('src');
+  document.getElementById('box').appendChild(pay);
+</script>
+</body></html>
