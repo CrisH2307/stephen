@@ -90,6 +90,17 @@ describe.each(PROTOCOLS)('review #1 page-engine regressions over %s', (protocol)
     await page.close();
   });
 
+  it('#547 typing, then submit with no text, presses one Enter and leaves the text as typed', async () => {
+    const page = await env.open('typing.html');
+    const chat = refIn(await snap(page), /textbox "Chat message"/);
+    await pe.type(page, chat, 'hello');
+    await pe.type(page, chat, '', { submit: true });
+    expect(await page.evaluate(() => (window as unknown as { sent?: number }).sent)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { keys: string[] }).keys)).toEqual(['Enter']);
+    expect(await page.evaluate(() => (document.getElementById('chat') as HTMLElement).innerText)).toBe('hello');
+    await page.close();
+  });
+
   it('#2 inserted text appends at the end of email/number inputs and fills date inputs', async () => {
     const page = await env.open('typing.html');
     const s = await snap(page);
