@@ -26,9 +26,8 @@ import {
   rememberedVerdict,
   rowHost,
   type RememberedRow,
-  type TypedRecord,
 } from '../../src/safety/remembered.js';
-import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision } from '../../src/types.js';
+import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision, TypedRecord } from '../../src/types.js';
 import { button, el, req, safetyCfg, state } from './fixtures.js';
 
 const HOST = 'chat.example.com';

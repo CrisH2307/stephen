@@ -150,6 +150,16 @@ export interface ComposerInfo {
   element: ElementInfo;
 }
 
+/**
+ * The gate's one-per-tab record of the last `type` into a chat box (#547, Send click): set only after a type of at
+ * least one character and no key finished ok, cleared by the next non-read check on that tab.
+ */
+export interface TypedRecord {
+  tab: TabId;
+  ref: Ref;
+  pageUrl: string;
+}
+
 /** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 export interface ElementInfo {
   ref: Ref;

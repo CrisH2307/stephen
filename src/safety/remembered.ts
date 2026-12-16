@@ -3,7 +3,7 @@
  * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
  * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
-import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision, Ref, RememberablePair, TabId } from '../types.js';
+import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision, RememberablePair, TypedRecord } from '../types.js';
 import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
@@ -46,15 +46,6 @@ export type RememberedVerdict = 'allow' | 'block' | 'ask';
  */
 export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key', 'high-risk-click']);
 
-/**
- * The gate's one-per-tab record of the last `type` into a chat box (#547, Send click): set only after a type of at
- * least one character and no key finished ok, cleared by the next non-read check on that tab.
- */
-export interface TypedRecord {
-  tab: TabId;
-  ref: Ref;
-  pageUrl: string;
-}
 
 /**
  * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.

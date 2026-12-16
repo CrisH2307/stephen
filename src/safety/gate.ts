@@ -17,6 +17,7 @@ import type {
   Ref,
   ResolvedConfig,
   TabId,
+  TypedRecord,
 } from '../types.js';
 import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
@@ -37,7 +38,7 @@ import {
   untrustedDestinationHosts,
   untrustedInteractionHosts,
 } from './policy.js';
-import { offerablePairs, readPermissions, rememberedVerdict, type TypedRecord } from './remembered.js';
+import { offerablePairs, readPermissions, rememberedVerdict } from './remembered.js';
 import { clean, digest, redactUrl } from './text.js';
 
 /** Distinct private scopes remembered per session; the oldest is dropped beyond this (others keep the taint armed). */
