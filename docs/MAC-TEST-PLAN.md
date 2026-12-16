@@ -410,13 +410,14 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   setting off again, and set the row to Ask in Settings (step 17.2a) if a choice was saved.
 - [ ] `[hands]` **12.5d Always allow for the Send click (#547).** Use a freshly built Helper app, after 12.5a.
   Do: (1) on gemini.google.com and then on chatgpt.com, say "type hello in the chat box, then click Send". When the
-  card comes, click Always allow. Give the same command again. (2) Open Privacy and permissions. Set the click row to
+  card comes, click Always allow. Give the same command again, then once more on Gemini with a message longer than 200
+  characters (paste a long paragraph into the command). (2) Open Privacy and permissions. Set the click row to
   Block and give the command again. (3) On Gemini, with the click row on Allow, open "Send feedback", have Stephen type
   in it and click its Send; do not send it. Then have Stephen type in the chat box, click Deny on any card, and click
   Send. (4) While Gemini writes a reply, watch the Stop button. (5) On claude.ai too, if you are signed in there. If a
   page shows a connector chip such as "Send email", have Stephen click it.
   See: (1) the click card has the button "Always allow on (site)" and the line "Click Send in the chat box, on
-  (site)". The second time, the message goes with no card. (2) Settings shows two rows for the site, the Enter row
+  (site)". The second time, and with the long message, it goes with no card. (2) Settings shows two rows for the site, the Enter row
   and "Click Send in the chat box"; with Block the click is refused without a card. (3) Both clicks ask. (4) Stephen
   does not click "Stop response". (5) claude.ai is not verified until this runs; if its page gives no tie, the click
   keeps asking. The chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
