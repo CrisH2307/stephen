@@ -523,23 +523,25 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // The command id file goes with the tool log (plan A2): the runner that resets the log also writes the id.
   // Not for `--text`: that is a second process next to a running listener, and it must not relabel its command.
   const commandFile = toolLog && args.text === null ? commandFilePath(home) : null;
-  const mcpConfigPath = await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile);
+  // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
+  const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
+  const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
+  // Spoken replies off (--no-speak or Settings): the serve gets --no-speak, so announce says nothing either (#756).
+  const mcpConfigPath = await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile, false, !cfg.speak);
   // A fresh `serve --instance` per Claude process (R7-1): the config is rewritten before each spawn (one Claude
   // process at a time: the next spawns only after the previous group is gone), and the runner checks the serve's lock.
   // A wake-word conversation's serve also gets `--trust wake` (R7-2: email shows only who and when).
   // A resumed chat's serve also gets `--assume-private-read` (ADR-007 v2, rule 5).
   const serveInstance = async (trust: Trust, assumePrivateRead = false): Promise<ServeInstance> => {
     const id = newServeInstance();
-    return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead) };
+    const speak = talk.get().speak;
+    return { id, lockPath: serveLockPath(home, id), speak, mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead, !speak) };
   };
   if (args.text === null && !args.dryRun) {
     const ended = await endLeftoverServes(home);
     if (ended) console.error(`[stephen] ended ${ended} command(s) a crashed listener left running`);
   }
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
-  // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
-  const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
-  const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
   let defaultBrowser = loaded.defaultBrowser;
   const settings: ClaudeSettings = {
@@ -572,7 +574,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   }
   // Persona (+ aboutMe + memory) in a 0600 file instead of argv when this Claude Code takes the flag (voice.personaFile).
   if (resolvePersonaFile(cfg.personaFile, probe)) settings.personaFile = join(voiceDir, PERSONA_FILE);
-  if (args.dryRun) out(`MCP config (${mcpConfigPath}): ${JSON.stringify(mcpConfig(process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile))}`);
+  if (args.dryRun) out(`MCP config (${mcpConfigPath}): ${JSON.stringify(mcpConfig(process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile, false, !cfg.speak))}`);
   else if (!stephenCliBuilt(cliPath)) err(`Note: ${cliPath} does not exist yet — run \`npm run build\` first, or Claude can't start Stephen's tools.`);
 
   // Memory (memory.enabled): "remember …" / "forget …" are handled before Claude, and the saved texts reach Claude
@@ -622,6 +624,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       warm = new WarmConversationRunner({
         conversation,
         start: (key, trust, assumePrivateRead) => new WarmClaude(warmOpts, key, memoryForTrust(trust, memoryNow), trust, assumePrivateRead),
+        speak: () => talk.get().speak,
         onTiming: (t) => out(formatTiming(t)),
         now: env.now,
         log: err,
