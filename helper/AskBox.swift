@@ -78,24 +78,41 @@ struct AskBoxActions {
 
 /// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes, so a double
 /// click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner hasn't seen (R9-6).
+/// "Always allow" (#547) shows under them only when the question came with an offer (rememberOffer): a quiet button,
+/// click only, behind the same delay. Its text and the lines under it come from the structured pairs, never the body.
 struct ConfirmButtons: View {
   @Environment(\.stephenTheme) var t
   let question: PendingConfirm
   let waiting: Int
   let answer: (Bool) -> Void
+  let always: () -> Void
   /// The main window's ⌘K palette is open: both buttons are off until it closes (UI-V4-IA-PLAN 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
   @State private var armed: String? = nil
 
   var body: some View {
     let live = armed == question.id
-    HStack(spacing: Space.s) {
-      if waiting > 1 { Text(verbatim: "1 of \(waiting)").font(TypeScale.secondary).foregroundColor(t.ink2) }
-      Spacer()
-      // Deny first, so keyboard focus (Full Keyboard Access) lands on it; Return is not bound to Allow.
-      // Same width, so neither looks like the default.
-      QuietButton("Deny", minWidth: 76) { answer(false) }
-      PrimaryButton("Allow", minWidth: 76) { answer(true) }
+    let offer = rememberOffer(question.rememberable)
+    VStack(alignment: .trailing, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        if waiting > 1 { Text(verbatim: "1 of \(waiting)").font(TypeScale.secondary).foregroundColor(t.ink2) }
+        Spacer()
+        // Deny first, so keyboard focus (Full Keyboard Access) lands on it; Return is not bound to Allow.
+        // Same width, so neither looks like the default.
+        QuietButton("Deny", minWidth: 76) { answer(false) }
+        PrimaryButton("Allow", minWidth: 76) { answer(true) }
+      }
+      // After Deny and Allow, on its own row so a long site name fits. No Return, no Esc and no shortcut reach it.
+      if let offer = offer {
+        QuietButton(offer.button, action: always)
+        VStack(alignment: .trailing, spacing: 2) {
+          Text(verbatim: REMEMBER_LEAD).font(TypeScale.secondary).foregroundColor(t.ink2)
+          ForEach(Array(offer.lines.enumerated()), id: \.offset) { item in
+            Text(verbatim: item.element).font(TypeScale.secondary).foregroundColor(t.ink)
+          }
+        }
+        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+      }
     }
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
     .task(id: question.id) {

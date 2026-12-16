@@ -394,6 +394,20 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: the thread clears. Conversations still lists the old chat.
 - [ ] `[hands]` **12.5 Approval in the thread.** Do: ask Stephen to send an email.
   See: the question is a message in the thread. Allow and Deny are dimmed for about a second. Esc denies.
+- [ ] `[hands]` **12.5a Always allow (#547).** Do: type "Open gemini.google.com, type hello in the chat box and press
+  Enter". When the card comes, read it, press Return, then press Esc. Give the same command again and click Always
+  allow on gemini.google.com. Then give the same command a third time.
+  See: the card has Deny and Allow, and under them the button "Always allow on gemini.google.com", the line "Always
+  allow means Stephen does this without asking next time:" and the line "Press Enter to send, on gemini.google.com".
+  All of it fits in the box, with the "Needs your OK" label still in view, and all three buttons are dimmed for
+  about a second. Return does not answer the question. Esc denies, and nothing is saved. After the click, the prompt is sent and
+  the chat says "Saved. Stephen will not ask before this again." The third time, Stephen sends without a card.
+  VoiceOver reads the button with the site name. Afterwards delete `~/.stephen/permissions.json` to undo it.
+- [ ] `[hands]` **12.5b Always allow and the keyboard (#547).** Do: in System Settings, Keyboard, turn on Keyboard
+  navigation. Give the 12.5a command, and when the card comes press Tab until a button has the focus ring.
+  See: note which button gets the ring first and whether Space presses the one in focus. Read from the code and
+  not yet seen on a Mac: Deny is first, then Allow, then Always allow, and Space presses the one in focus. Turn the
+  setting off again and delete `~/.stephen/permissions.json` if a choice was saved.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.

@@ -40,7 +40,11 @@ struct ChatThreadView: View {
             .id("jobs")
           }
           if let q = model.confirms.first {
-            ConfirmMessage(question: q, waiting: model.confirms.count) { model.answerConfirm(q.id, approve: $0) }
+            ConfirmMessage(
+              question: q, waiting: model.confirms.count,
+              answer: { model.answerConfirm(q.id, approve: $0) },
+              always: { model.answerConfirmAlways(q.id) }
+            )
               .modifier(PaperBacking())
               // Esc = Deny, in the Ask box and on Home, even while the text field has focus: a key equivalent runs
               // before the field editor. No 0.75 s delay: Esc can only deny. One card, so one question per press (R10a-5).
@@ -384,6 +388,7 @@ struct ConfirmMessage: View {
   let question: PendingConfirm
   let waiting: Int
   let answer: (Bool) -> Void
+  let always: () -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: Space.s) {
@@ -397,7 +402,7 @@ struct ConfirmMessage: View {
       }
       .frame(maxHeight: 84).fixedSize(horizontal: false, vertical: true)
       .accessibilityLabel(Text(verbatim: "Details: " + question.body))
-      ConfirmButtons(question: question, waiting: waiting, answer: answer)
+      ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)
     }
     .padding(Space.m)
     .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.surface2))
