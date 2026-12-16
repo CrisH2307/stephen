@@ -87,6 +87,8 @@ export interface WarmProcess {
   readonly trust: Trust;
   /** Its serve started with `--assume-private-read` (a resumed chat, ADR-007 v2). */
   readonly assumePrivateRead?: boolean;
+  /** Spoken replies were on when its serve started (else `serve --no-speak`); undefined until the serve is made. */
+  readonly speak?: boolean;
   /** It has exited (or never started). */
   readonly exited: boolean;
   /** Claude Code's session id, from the first line that carried one (null before that). */
@@ -191,6 +193,10 @@ export class WarmClaude implements WarmProcess {
 
   get exited(): boolean {
     return this.done;
+  }
+
+  get speak(): boolean | undefined {
+    return this.inst?.speak;
   }
 
   get pid(): number | null {
