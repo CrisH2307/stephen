@@ -54,6 +54,19 @@ describe.each(PROTOCOLS)('describe() ties a Send control to its chat box over %s
     expect(rememberable(info, 'https://gemini.google.com/app')).toBe(true);
   });
 
+  it('a message longer than 200 characters, with a never word in it, keeps the tie: the typed text is not a label', async () => {
+    const text = `Please delete my old notes. ${'a'.repeat(300)}`;
+    await pe.type(page, ref('Typed box'), text, {});
+    const info = await button('Typed send');
+    expect(info.composer).toMatchObject({ tie: 'near', element: { ref: ref('Typed box'), text: null } });
+    expect(rememberable(info, 'https://gemini.google.com/app')).toBe(true);
+  });
+
+  it('a button that does not say send gets no box', async () => {
+    const info = await pe.describe(page, refIn(snap, /button "Save"/));
+    expect(info.composer ?? null).toBeNull();
+  });
+
   it.each([
     ['two visible editors', 'Two editors send'],
     ['two send controls', 'Two sends send'],
