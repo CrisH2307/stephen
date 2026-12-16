@@ -3,8 +3,8 @@
 Status: revision 3. The owner answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
 (#700) are merged. Revision 3 adds the AI chat host list and settles two points before PR 3. PR 3 wires the gate:
 from then on a saved row changes what Stephen does. PR 4a adds the button in the Ask box: a click on it is the
-first thing in the app that writes a row. The Settings page that lists and removes rows is PR 4b. Until it is
-merged, a row can be removed only by deleting it from `~/.stephen/permissions.json` (or deleting the file).
+first thing in the app that writes a row. PR 4b adds the list in Settings (Privacy and permissions): every saved
+row, a control to set it to Ask, Allow or Block, and "Remove all".
 
 ## For Cris
 
@@ -349,7 +349,8 @@ wire that is shown, and only after the checks below.
   code, not tried on a Mac).
 - A click sends `confirm.answer` with `approve: true, always: true`, and only for a question that is still waiting
   and has an offer. The step is allowed whether or not the row is saved; the listener decides that.
-- One fixed line follows in the chat. Saved: "Saved. Stephen will not ask before this again." Not saved: "Allowed
+- One fixed line follows in the chat. Saved: "Saved. Stephen will not ask before this again. You can change this
+  in Settings." Not saved: "Allowed
   this time. Stephen could not remember it: the saved list is full." (one line per reason the listener can give, and
   a general line for anything else, such as a listener that does not answer with `saved`). The listener's reason
   text only picks the line. It is never shown.
@@ -360,6 +361,37 @@ Permissions page: one row per remembered choice: host, plain rule name, a three-
 Remove button and the date it was set. An empty list says "Nothing remembered yet." A "Remove all" button behind
 one confirm click. Cap: 200 rows; past that a new choice is not saved and the window shows "The saved list is
 full." The button stays (owner decision, 2026-12-11).
+
+As built (PR 4b, `helper/RememberedList.swift` and `RememberedSection` in `helper/SettingsPage.swift`):
+
+- The list is a section of Settings, Privacy and permissions, under the permission table. Its title is "Things
+  Stephen always allows or blocks". It is read (`permissions.list`) when Settings opens and, while that pane is open,
+  when Stephen comes online.
+- One row per saved choice: the site, the step in plain words (the same table as the button) and the date, and one
+  control with Ask, Allow and Block. There is no separate Remove button: Ask removes the row, because asking is the
+  default.
+- A pick sends one `permissions.set`. The list is then redrawn from the answer, which is the whole list. A refused
+  pick springs back, and one fixed line says why. Allow from here goes through the same floor as the button
+  (`canRememberHost`), so a row cannot be made Allow for a step or site the floor refuses.
+- A row is added only by the "Always allow" click on a question. Settings cannot add one.
+- A row the app cannot put in plain words (a rule it has no words for, a site name with other characters or longer
+  than 63, a choice that is not allow or block, a second row for the same site and rule) is not drawn. A line says how many there
+  are. "Remove all" removes those too.
+- "Remove all" opens a question with Cancel and Remove all. Only that second click removes. It sends one
+  `permissions.set` with `ask` per row, one after the other, and stops at the first refusal. It cannot mend a damaged
+  file: the listener never overwrites one, so the line says the list cannot be read and Stephen asks every time.
+- An empty list says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The
+  section also has a line for offline, "Start Stephen to see this list.", but it is not reached today: while Stephen
+  is offline, Settings draws only the offline view and Appearance (`helper/MainWindow.swift`), so the section is not
+  drawn at all.
+- A site name longer than 63 characters is counted, not drawn. It is the same limit as the button, so no row is
+  drawn that the button could not have saved.
+- The row's control is a standard macOS segmented control. With the macOS Keyboard navigation setting on, a key may
+  change the row in focus, and that is sent like a click. That was not yet tried on a Mac (step 17.2b).
+- A double click on Ask may also remove the row below, because the list moves up under the pointer. That can only
+  remove a saved choice, so Stephen asks again. Not yet tried on a Mac (step 17.2b).
+- Every word is fixed in the helper. The listener's refusal text only picks a line (a test keeps the lines in step
+  with `PERMISSION_MESSAGES`), and `helper/RememberedList.swift` is the only file that sends the two requests.
 
 ## Known limits
 
@@ -398,7 +430,7 @@ full." The button stays (owner decision, 2026-12-11).
   name and id on each list host is done together with PR 4's click check (owner decision, 2026-12-11).
 - PR 4 (Sonnet for the Swift, Opus review): Ask box "Always allow" button and the Settings Permissions page. Waits
   on the owner's click check. Split in two (owner decision, 2026-12-11): PR 4a is the button, PR 4b is the page. The
-  Swift is written without a local compiler; the macOS CI job builds it and runs its checks.
+  Swift is written without a local compiler; the macOS CI job builds it and runs its checks. PR 4b builds on PR 4a.
 
 Model rule for every brief: Fable for leads, plans, design and reviews; Opus for safety and helper code; Sonnet for
 normal code; Haiku and free models for read-only checks and drafts. The cheaper the model, the more precise the spec;

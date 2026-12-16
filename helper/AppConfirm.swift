@@ -75,7 +75,7 @@ let REMEMBER_NOT_SAVED: [String: String] = [
   "The safety settings cannot be read. Nothing was changed.": "Allowed this time. Stephen could not remember it: the safety settings cannot be read.",
   "The saved list could not be saved. Nothing was changed.": "Allowed this time. Stephen could not remember it: the saved list could not be saved.",
 ]
-let REMEMBER_SAVED_LINE = "Saved. Stephen will not ask before this again."
+let REMEMBER_SAVED_LINE = "Saved. Stephen will not ask before this again. You can change this in Settings."
 let REMEMBER_NOT_SAVED_LINE = "Allowed this time. Stephen could not remember it."
 
 /**

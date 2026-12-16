@@ -401,13 +401,24 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   allow means Stephen does this without asking next time:" and the line "Press Enter to send, on gemini.google.com".
   All of it fits in the box, with the "Needs your OK" label still in view, and all three buttons are dimmed for
   about a second. Return does not answer the question. Esc denies, and nothing is saved. After the click, the prompt is sent and
-  the chat says "Saved. Stephen will not ask before this again." The third time, Stephen sends without a card.
-  VoiceOver reads the button with the site name. Afterwards delete `~/.stephen/permissions.json` to undo it.
+  the chat says "Saved. Stephen will not ask before this again. You can change this in Settings." The third time,
+  Stephen sends without a card. VoiceOver reads the button with the site name. Undo it in step 17.2a.
 - [ ] `[hands]` **12.5b Always allow and the keyboard (#547).** Do: in System Settings, Keyboard, turn on Keyboard
   navigation. Give the 12.5a command, and when the card comes press Tab until a button has the focus ring.
   See: note which button gets the ring first and whether Space presses the one in focus. Read from the code and
   not yet seen on a Mac: Deny is first, then Allow, then Always allow, and Space presses the one in focus. Turn the
-  setting off again and delete `~/.stephen/permissions.json` if a choice was saved.
+  setting off again, and set the row to Ask in Settings (step 17.2a) if a choice was saved.
+- [ ] `[hands]` **12.5c Always allow, more looks (#547).** Do: (1) with the main window on Home, give the 12.5a
+  command and look at the card there. (2) While that card waits, press ⌘K. (3) In Settings, Appearance, choose Paper,
+  then Text size Large, and get the card again in the Ask box. (4) Click Always allow, then open
+  `~/.stephen/permissions.json`. (5) Set the row to Ask (step 17.2a), write the word junk into that file in place of
+  its text, get the card again and click Always allow. (6) With Keyboard navigation on (12.5b), get the card, press
+  Tab and then Space at once, inside the first second.
+  See: (1) Home shows the same card with the same three buttons and two lines. (2) All three buttons are off while
+  the palette is open. (3) Everything still fits, and the site name on the button is not cut short. (4) The file
+  holds one row, for gemini.google.com. (5) The prompt is still sent, and the chat says "Allowed this time. Stephen
+  could not remember it: the saved list cannot be read." (6) Space does nothing while the buttons are dimmed.
+  Afterwards delete `~/.stephen/permissions.json` and set Text size back.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.
@@ -682,6 +693,10 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen.
   See: three labels, You, Stephen and App, and 8 panes: About you, Connected, Privacy and permissions, Routines; Voice, Model and effort; Appearance, About. Each pane looks like System Settings (grouped rows). No table sits in a box inside another box.
 - [ ] `[hands]` **17.2** Do: open Privacy and permissions. Turn "Save my F5 commands to measure mistakes" on, then off.
   See: the table first, then the switch with the same words as before, then a closed "Where these rules come from". On shows "Recording on" in the sidebar. Off asks "Delete the saved recordings too?". The note says "Read only. These come from Stephen's safety rules."
+- [ ] `[hands]` **17.2a The saved Always allow list (#547).** Do: after step 12.5a, open Privacy and permissions. Find "Things Stephen always allows or blocks". Set the gemini.google.com row to Block, then give the 12.5a command again. Set the row to Allow, then to Ask. Save a choice again (12.5a), click Remove all, press Return, click Cancel if the question is still open, then click Remove all twice. Quit Stephen's listener and open Settings.
+  See: one row, "gemini.google.com", with "Press Enter to send, since (today's date)" under it and a control showing Ask, Allow, Block with Allow picked. The row fits and looks right in the light and the dark theme. With Block, Stephen refuses to send and shows no card. Back on Allow works. Ask removes the row and the section says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The first Remove all opens "Remove all saved choices?" with Cancel and Remove all; Return removes nothing; Cancel changes nothing; Remove all empties the list. With the listener stopped, Settings shows only the offline view and Appearance, so the list is not shown (read from the code, not yet seen on a Mac). VoiceOver reads each control as "Press Enter to send, on gemini.google.com".
+- [ ] `[hands]` **17.2b The saved Always allow list, more looks (#547).** Do: (1) with one row on Allow and Privacy and permissions open, copy `~/.stephen/permissions.json` to another folder, write the word junk into the file in place of its text, then pick Block on the row. Put the copy back afterwards. (2) In System Settings, Keyboard, turn on Keyboard navigation. Press Tab until a row's control has the focus ring, then press the arrow keys and Space. (3) Save a choice on a second site (12.5a on chatgpt.com, for example) so the list has two rows, then double click Ask on the first row. (4) In Appearance choose Text size Large and look at the rows again.
+  See: (1) a red line under the rows says "The saved list cannot be read, so Stephen asks every time. Nothing was changed." Note whether the control goes back to Allow. (2) Note whether a key changes a row. Read from the code and not yet seen on a Mac: the control is a standard macOS segmented control, so with Keyboard navigation on a key may change the row in focus, and that is sent like a click. (3) Note whether the second row is removed too. Read from the code: after Ask the first row goes and the second moves up under the pointer, so the second click may land on its Ask. That can only remove a saved choice, and Stephen then asks again. (4) The site name and the line under it are not cut short. Turn Keyboard navigation off again and set Text size back.
 - [ ] `[hands]` **17.3** Do: open Connected. Click "Open Zen for Stephen". Click "Turn on" on the Phone link row, then "Turn off".
   See: one list with the accounts, Zen and Chrome, and Phone link, each with its state. Zen shows Ready (or Not ready and why). The phone row says On after Turn on and Off after Turn off. "How to connect (Terminal)" is closed.
 - [ ] `[hands]` **17.4** Do: open Voice, then About.

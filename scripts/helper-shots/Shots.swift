@@ -72,6 +72,10 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       """)
       let cfg: AppJSON = dec(#"{"talk":{"length":"brief","tone":"casual","speak":true,"explain":false,"voice":"kokoro","samples":{"brief":{"casual":"Bet, playing lofi beats."}}},"voice":{"wakeWord":"hey stephen","aboutMe":{"name":"Sam"}},"model":"claude-haiku-5-5"}"#)
       model.configJSON = cfg; model.talk = TalkSettings(cfg); model.settingsText = cfg.renderLines().joined(separator: "\n")
+      model.remembered = [
+        RememberedRow(host: "gemini.google.com", rule: "high-risk-key", choice: "allow", since: "2026-12-11"),
+        RememberedRow(host: "chatgpt.com", rule: "high-risk-key", choice: "block", since: "2026-12-12"),
+      ]
       model.personal = dec("""
       {"about":{"name":"Sam","school":"Example College","notes":[],"timeZone":"America/Chicago"},
        "routines":[{"id":"brief","name":"Morning briefing","uses":"Canvas, Notion, Weather","say":"What's my day?","state":"ready"},{"id":"music","name":"Play music","uses":"Browser","say":"Play some lofi","state":"needs_setup","missing":["Browser"]}],
