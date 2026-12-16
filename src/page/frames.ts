@@ -14,6 +14,7 @@ import {
   SECRET_TEXT_FLAGS,
   SECRET_TEXT_SOURCE,
 } from '../lib/secret-fields.js';
+import { SEND_CJK_RE, SEND_TEXT_RE } from '../safety/classify.js';
 import type { Ref } from '../types.js';
 import { PageTextError } from './page-error.js';
 import { bhRuntime, type RtApi, type RtConfig, type RtErr } from './runtime.js';
@@ -213,6 +214,8 @@ function runtimeConfig(seed: number): RtConfig {
     secretAutocomplete: [...SECRET_AUTOCOMPLETE],
     secretAutocompletePrefix: SECRET_AUTOCOMPLETE_PREFIX,
     paymentDomains: [...PAYMENT_FRAME_DOMAINS],
+    sendSource: SEND_TEXT_RE.source,
+    sendCjkSource: SEND_CJK_RE.source,
   };
 }
 

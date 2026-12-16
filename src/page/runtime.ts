@@ -29,6 +29,9 @@ export interface RtConfig {
   secretAutocompletePrefix: string;
   /** src/lib/secret-fields.ts PAYMENT_FRAME_DOMAINS ('d' = d + subdomains, '*.d' = subdomains only). */
   paymentDomains: string[];
+  /** src/safety/classify.ts SEND_TEXT_RE / SEND_CJK_RE sources (#547, Send click). */
+  sendSource: string;
+  sendCjkSource: string;
 }
 
 /** One snapshot node, flattened in document order. Node renders it (format.ts renderNode). */
@@ -137,6 +140,15 @@ export interface RtElementInfo {
   formSendButtons: RtFormButton[] | null;
   /** See ElementInfo.secretHint ('' = none). */
   secretHint: string;
+  /** See ElementInfo.composer. */
+  composer: RtComposer | null;
+}
+
+/** The chat box of a Send control: its existing element number, how it was tied, and its own facts. */
+export interface RtComposer {
+  n: number;
+  tie: 'form' | 'near';
+  info: RtElementInfo;
 }
 
 export interface RtEditInfo {
@@ -255,6 +267,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   const MAX_FORM_SEND_BUTTONS = 12;
   /** A submit control's label longer than this is not read at all: a cut label could hide a risky word (#547). */
   const MAX_FORM_LABEL = 200;
+  /** How many parents a Send control without a form may climb to find its chat box (Gemini needs 5, #547). */
+  const MAX_COMPOSER_UP = 8;
   let findCands: Array<{ el: Element; sig: string }> = [];
 
   // ---- shared secret rules (src/lib/secret-fields.ts) ----
@@ -262,6 +276,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   const SECRET_AC = (CFG.secretAutocomplete || []).map((s) => String(s).toLowerCase());
   const SECRET_AC_PREFIX = String(CFG.secretAutocompletePrefix || '').toLowerCase();
   const PAY_DOMAINS = (CFG.paymentDomains || []).map((s) => String(s).toLowerCase());
+  const SEND_RE = CFG.sendSource ? new RegExp(CFG.sendSource, 'iu') : null;
+  const SEND_CJK_RE = CFG.sendCjkSource ? new RegExp(CFG.sendCjkSource, 'u') : null;
 
   // ---- per-call caches (reset by begin()) ----
   let styles = new Map<Element, CSSStyleDeclaration>();
@@ -1682,6 +1698,86 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     return out;
   }
 
+  // ---- the chat box of a Send control (#547, docs/design/ALWAYS-ALLOW-SEND-CLICK.md) ----
+  function rootAll(root: Node, sel: string): Element[] {
+    if (root instanceof Document) return Array.from(Document.prototype.querySelectorAll.call(root, sel));
+    if (root instanceof DocumentFragment) return Array.from(DocumentFragment.prototype.querySelectorAll.call(root, sel));
+    return Array.from(Element.prototype.querySelectorAll.call(root as Element, sel));
+  }
+  const rootOf = (e: Node): Node => Node.prototype.getRootNode.call(e);
+  /** A textarea or contenteditable host Stephen could have typed into: enabled, visible, focusable. */
+  function isMessageEditor(e: Element): boolean {
+    if (e.localName !== 'textarea' && !isCEHost(e)) return false;
+    if (!isEditableEl(e) || e.getAttribute('tabindex') === '-1') return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+  /** Every label field read whole: none cut, none longer than MAX_FORM_LABEL. */
+  function labelsWhole(e: Element, role: string): boolean {
+    labelCut = false;
+    const vals = [
+      accName(e, role, MAX_FORM_LABEL * 2),
+      textOf(e, MAX_FORM_LABEL * 2, false),
+      labelsOf(e),
+      e.getAttribute('aria-label'),
+      e.getAttribute('placeholder'),
+      e.getAttribute('name'),
+      e.getAttribute('id'),
+      e.localName === 'input' ? (e as HTMLInputElement).value : null,
+    ];
+    if (labelCut) return false;
+    return vals.every((v) => v === null || v.length <= MAX_FORM_LABEL);
+  }
+  function hasSendWord(v: string | null): boolean {
+    return !!v && ((!!SEND_RE && SEND_RE.test(v)) || (!!SEND_CJK_RE && SEND_CJK_RE.test(v)));
+  }
+  /** The number the page already gave e, read by identity. Never mints one. */
+  function existingNumber(e: Element): number {
+    const cur = byEl.get(e);
+    return cur && byN.get(cur.n) === e && e.isConnected ? cur.n : 0;
+  }
+  function composerOf(btn: Element, form: HTMLFormElement | null, isSubmit: boolean, redactAll: boolean): RtComposer | null {
+    if (!SEND_RE || closestUp(btn, DIALOG_SEL)) return null;
+    const root = rootOf(btn);
+    let box: Element | null = null;
+    let tie: RtComposer['tie'];
+    if (form) {
+      if (!isSubmit || (btn as HTMLButtonElement).form !== form) return null;
+      const eds = [
+        ...rootAll(root, 'textarea').filter((e) => (e as HTMLTextAreaElement).form === form),
+        ...rootAll(form, '[contenteditable]').filter((e) => e.localName !== 'textarea' && closestUp(e, 'form') === form),
+      ].filter(isMessageEditor);
+      if (eds.length !== 1) return null;
+      box = eds[0] as Element;
+      tie = 'form';
+    } else {
+      let p: Element | null = btn;
+      for (let i = 0; i < MAX_COMPOSER_UP && !box; i++) {
+        p = p.parentElement;
+        if (!p) return null;
+        const eds = rootAll(p, 'textarea, [contenteditable]').filter(isMessageEditor);
+        if (eds.length === 0) continue;
+        if (eds.length !== 1) return null;
+        box = eds[0] as Element;
+        if ((box as HTMLTextAreaElement).form || closestUp(box, 'form')) return null;
+        for (const c of rootAll(p, 'button, input, a[href], [role="button"], [role="menuitem"]')) {
+          if (btn.contains(c)) continue;
+          const v = c.localName === 'input' ? (c as HTMLInputElement).value : null;
+          if ([c.getAttribute('aria-label'), c.getAttribute('title'), v, collapse(c.textContent || '').slice(0, 400)].some(hasSendWord)) return null;
+        }
+      }
+      if (!box) return null;
+      tie = 'near';
+    }
+    if (rootOf(box) !== root || closestUp(box, DIALOG_SEL)) return null;
+    const n = existingNumber(box);
+    if (!n) return null;
+    if (!labelsWhole(btn, 'button') || !labelsWhole(box, roleOf(box) || 'textbox')) return null;
+    const info = describe({ n, redactAll });
+    if (!info || !info.isEditable) return null;
+    return { n, tie, info };
+  }
+
   function describe(a: { n: number; redactAll: boolean }): RtElementInfo | null {
     const el = lookup(a.n);
     if (!el) return null;
@@ -1721,7 +1817,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     } catch {
       sendButtons = null;
     }
-    return {
+    const out: RtElementInfo = {
       role,
       name: accName(el, role, 200),
       tag,
@@ -1742,7 +1838,16 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       formSummary: summary,
       formSendButtons: sendButtons,
       secretHint: secretHintOf(el),
+      composer: null,
     };
+    if (!editable && (role === 'button' || isSubmit)) {
+      try {
+        out.composer = composerOf(el, form, isSubmit, a.redactAll);
+      } catch {
+        out.composer = null;
+      }
+    }
+    return out;
   }
 
   // ---- editing (finding #2/#11: text is INSERTED, never sent as key presses) ----
