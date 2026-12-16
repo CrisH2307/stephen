@@ -33,6 +33,9 @@ export const SAFETY_PATHS = [
   'helper/AskBox.swift',
   'helper/Components/ChatThread.swift',
   'helper/AppProtocol.swift',
+  // The saved Always allow list in Settings: the requests that set a saved choice to Allow or Block or remove it, and the page that draws the rows and sends them (#547).
+  'helper/RememberedList.swift',
+  'helper/SettingsPage.swift',
   // Memory, timer and job writes: the whole folders, plus the atomic private write they share.
   'src/memory/',
   'src/timers/',
