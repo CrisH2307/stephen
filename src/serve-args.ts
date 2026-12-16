@@ -7,6 +7,8 @@
  *
  * `serve --voice`: the voice listener's server — also registers the `announce` tool (speak a short line before
  * playing sound). It takes no value and grants nothing beyond that tool.
+ * `serve --no-speak`: spoken replies are off in the listener (its --no-speak or the Settings switch), so `announce`
+ * says nothing. Takes no value; it can only take speech away.
  *
  * `serve --session-state <file>`: the voice listener's follow-up conversations. The gate's private reads and
  * approved hosts are loaded from and saved to this file, so they last exactly as long as Claude's conversation
@@ -51,6 +53,8 @@ import { checkCommandFilePath, checkToolLogPath } from './server/tool-log.js';
 export interface ServeArgs {
   confirm?: 'app' | 'dialog' | 'deny';
   voice?: true;
+  /** --no-speak: announce checks and audits the line but says nothing. */
+  noSpeak?: true;
   /** --assume-private-read: taint armed from the start. */
   assumePrivateRead?: true;
   sessionState?: string;
@@ -84,6 +88,8 @@ export function parseServeArgs(argv: string[], ctx: ServeArgsContext = {}): Serv
       out.confirm = v;
     } else if (a === '--voice') out.voice = true;
     else if (a.startsWith('--voice=')) return { error: '--voice takes no value' };
+    else if (a === '--no-speak') out.noSpeak = true;
+    else if (a.startsWith('--no-speak=')) return { error: '--no-speak takes no value' };
     else if (a === '--assume-private-read') out.assumePrivateRead = true;
     else if (a.startsWith('--assume-private-read=')) return { error: '--assume-private-read takes no value' };
     else if (a === '--session-state' || a.startsWith('--session-state=')) {
@@ -139,7 +145,7 @@ export function parseServeArgs(argv: string[], ctx: ServeArgsContext = {}): Serv
   if (fakePage !== undefined && !dry) return { error: '--fake-page only goes with --dry-run' };
   if (dry || record !== undefined) {
     if (!dry || record === undefined) return { error: '--dry-run and --record <file> go together' };
-    if (out.confirm || out.voice || out.sessionState || out.toolLog || out.commandFile || out.assumePrivateRead || out.instance) return { error: '--dry-run cannot be combined with other serve options' };
+    if (out.confirm || out.voice || out.noSpeak || out.sessionState || out.toolLog || out.commandFile || out.assumePrivateRead || out.instance) return { error: '--dry-run cannot be combined with other serve options' };
     out.dryRun = { record, ...(fakePage !== undefined ? { fakePage } : {}) };
   }
   return out;

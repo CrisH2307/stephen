@@ -223,7 +223,7 @@ async function serve(argv: string[] = []): Promise<void> {
     manager,
     engine: pageEngine,
     safetyFactory,
-    ...(opts.voice ? { voice: {} } : {}),
+    ...(opts.voice ? { voice: opts.noSpeak ? { silent: true } : {} } : {}),
     ...(opts.toolLog ? { toolLog: opts.toolLog } : {}),
     ...(commandFile ? { commandFile } : {}),
     ...(opts.instance ? { instance: opts.instance } : {}),
