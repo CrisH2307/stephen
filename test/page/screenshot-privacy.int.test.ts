@@ -169,9 +169,26 @@ describe.each(PROTOCOLS)('#732 screenshots and payment frames over %s', (protoco
         'asking the host page',
       ).catch(() => false);
       const seen = page.frames().some((f) => !f.detached && f.url().startsWith(want));
-      if (said && seen) return page;
+      if (said && seen) return framePainted(page, deadline);
       if (Date.now() > deadline) throw new Error(`frame ${want} did not load (frame said ready: ${said}, browser lists it: ${seen})`);
       await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  /**
+   * A frame's script runs before its first paint, and a frame from another site is painted into the page later still.
+   * A blank frame looks the same as a hidden one, so every picture compare waits until the frame shows in the page.
+   */
+  async function framePainted(page: Page, deadline: number): Promise<Page> {
+    const box = (await page.$('#box'))!;
+    const pic = () => within(box.screenshot(), 10_000, 'a picture of the frame');
+    for (;;) {
+      const shown = await pic();
+      await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.setProperty('visibility', 'hidden'));
+      const hidden = await pic();
+      await page.evaluate(() => (document.getElementById('pay') as HTMLElement).style.removeProperty('visibility'));
+      if (!same(shown, hidden)) return page;
+      if (Date.now() > deadline) throw new Error('the frame never showed in the page');
     }
   }
 
