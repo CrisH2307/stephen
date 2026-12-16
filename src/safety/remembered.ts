@@ -46,7 +46,6 @@ export type RememberedVerdict = 'allow' | 'block' | 'ask';
  */
 export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key', 'high-risk-click']);
 
-
 /**
  * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.
  * The chat already lives with that provider, so a prompt sent there reaches no third person.
@@ -198,7 +197,7 @@ export function canRemember(
 }
 
 /**
- * Owner decision 2026-12-16 (B, R1, send words only): a click on the chat box's own Send button, on an AI chat host,
+ * Owner decision 2026-12-16 (docs/design/ALWAYS-ALLOW-SEND-CLICK.md): a click on the chat box's own Send button, on an AI chat host,
  * right after Stephen typed into that same box with no other step on that tab between. The box must pass the very
  * check Enter into it passes.
  */

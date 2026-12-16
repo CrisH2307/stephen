@@ -835,7 +835,6 @@ export class Hub {
     return okResult(sent ? `${text}\n${ENTER_SENT_NOTE}` : text);
   }
 
-  /** Send click (#547): only a `type` of at least one character, no key, into a message box, on a page that stayed put. */
   private noteTyped(spec: ActionSpec, urlBefore: string, urlAfter: string): void {
     if (spec.tool !== 'type' || spec.kind !== 'type' || spec.key !== undefined || !spec.text || !spec.ref) return;
     if (!spec.element || !isMultilineEditor(spec.element) || urlAfter !== urlBefore) return;
