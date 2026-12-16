@@ -19,7 +19,7 @@ struct PendingConfirm: Identifiable, Equatable {
  * Plain words for each rule an "Always allow" can be saved for. A rule id that is not here is never offered, so the
  * owner always reads what they agree to. Must name every id in REMEMBERABLE_RULES (src/safety/remembered.ts).
  */
-let REMEMBER_RULE_WORDS: [String: String] = ["high-risk-key": "Press Enter to send"]
+let REMEMBER_RULE_WORDS: [String: String] = ["high-risk-key": "Press Enter to send", "high-risk-click": "Click Send in the chat box"]
 /** Most pairs one question may offer. With more, no button shows: the owner could not read them all. */
 let REMEMBER_OFFER_MAX = 3
 /** A site name longer than this is not written on the button. It is still written in the line under it. */
