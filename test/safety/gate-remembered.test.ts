@@ -507,3 +507,92 @@ describe('the gate only reads the saved list (#547)', () => {
     expect(readFileSync(t.path).equals(before)).toBe(true);
   });
 });
+
+describe('the Send click record (#547, owner decision 2026-12-16)', () => {
+  const GEM = 'https://gemini.google.com/app/1';
+  const BOX = 'z1:e4';
+  const box = (tab = 'z1') => el({ ref: `${tab}:e4`, tag: 'div', role: 'textbox', inputType: null, isEditable: true, ariaLabel: 'Enter a prompt', frameUrl: GEM });
+  const click = (tab = 'z1'): ActionRequest =>
+    req({ kind: 'click', tool: 'click', tab, pageUrl: GEM, element: button('Send message', { ref: `${tab}:e7`, text: null, frameUrl: GEM, composer: { tie: 'near', element: box(tab) } }) });
+  const clickRow = row('allow', 'gemini.google.com', 'high-risk-click');
+  const enterThere = (o: Partial<ActionRequest> = {}) => enterInEditor({ pageUrl: GEM, tab: 'z1', ...o }, { frameUrl: GEM, ref: BOX });
+
+  it('one finished type covers one click, and only on its tab', async () => {
+    const t = setup({ rows: [clickRow] });
+    t.gate.noteTyped(BOX.split(':')[0]!, BOX, GEM);
+    const r = await t.gate.check(click());
+    expect(r).toMatchObject({ allowed: true, confirmation: 'approved' });
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(t.audit.entries[0]!.args).toMatchObject({ rules: ['high-risk-click'], remembered: true });
+    // The click's own check used the record up.
+    await t.gate.check(click());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    // A record on z1 does not cover z2, and a check on z2 does not clear z1.
+    t.gate.noteTyped('z1', BOX, GEM);
+    await t.gate.check(click('z2'));
+    expect(t.confirmer.prompts).toHaveLength(2);
+    await t.gate.check(click());
+    expect(t.confirmer.prompts).toHaveLength(2);
+  });
+
+  it('with no record the click asks and offers nothing for the click', async () => {
+    const t = setup();
+    await t.gate.check(click());
+    expect(t.confirmer.prompts).toHaveLength(1);
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    const typed = setup();
+    typed.gate.noteTyped('z1', BOX, GEM);
+    await typed.gate.check(click());
+    expect(typed.confirmer.prompts[0]!.rememberable).toEqual([{ host: 'gemini.google.com', rule: 'high-risk-click' }]);
+  });
+
+  const between: Array<[string, SetupOptions, ActionRequest]> = [
+    ['an approved Enter', {}, enterThere()],
+    ['a declined Enter (the #753 Deny case)', { answer: 'declined' }, enterThere()],
+    ['an Enter with no one to ask', { answer: async () => { throw new Error('gone'); } }, enterThere()],
+    ['an Enter a Block row refuses', { rows: [clickRow, row('block', 'gemini.google.com')] }, enterThere()],
+    ['a step the policy denies', {}, req({ kind: 'type', tool: 'type', tab: 'z1', pageUrl: GEM, text: 'x', element: el({ ref: 'z1:e9', inputType: 'password', frameUrl: GEM }) })],
+    ['a step allowed without asking', {}, req({ kind: 'scroll', tool: 'scroll', tab: 'z1', pageUrl: GEM })],
+    ['a navigation', {}, req({ kind: 'navigate', tool: 'navigate', tab: 'z1', pageUrl: GEM, targetUrl: 'https://gemini.google.com/app/2' })],
+  ];
+  it.each(between)('is cleared by %s on that tab', async (_why, o, step) => {
+    const t = setup({ rows: [clickRow], ...o });
+    t.gate.noteTyped('z1', BOX, GEM);
+    await t.gate.check(step);
+    const before = t.confirmer.prompts.length;
+    const r = await t.gate.check(click());
+    expect(t.confirmer.prompts.length).toBe(before + 1);
+    expect(t.audit.entries.at(-1)!.args).not.toHaveProperty('remembered');
+  });
+
+  it('is not cleared by a read', async () => {
+    const t = setup({ rows: [clickRow] });
+    t.gate.noteTyped('z1', BOX, GEM);
+    await t.gate.check(req({ kind: 'read', tool: 'snapshot', tab: 'z1', pageUrl: GEM }));
+    await t.gate.check(click());
+    expect(t.confirmer.prompts).toHaveLength(0);
+  });
+
+  it('does not cover a click after the page URL changed', async () => {
+    const t = setup({ rows: [clickRow] });
+    t.gate.noteTyped('z1', BOX, 'https://gemini.google.com/app/0');
+    await t.gate.check(click());
+    expect(t.confirmer.prompts).toHaveLength(1);
+  });
+
+  it('is never used by a wake word command or in "deny" mode', async () => {
+    const wake = setup({ rows: [clickRow], trust: 'wake' });
+    wake.gate.noteTyped('z1', BOX, GEM);
+    await wake.gate.check(click());
+    expect(wake.confirmer.prompts).toHaveLength(1);
+    const deny = setup({ rows: [clickRow], kind: 'deny', answer: 'declined' });
+    deny.gate.noteTyped('z1', BOX, GEM);
+    expect(await deny.gate.check(click())).toMatchObject({ allowed: false, confirmation: 'declined' });
+  });
+
+  it('is not part of the session state', () => {
+    const t = setup();
+    t.gate.noteTyped('z1', BOX, GEM);
+    expect(JSON.stringify(t.gate.exportState())).not.toContain(BOX);
+  });
+});
