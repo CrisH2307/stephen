@@ -1,8 +1,9 @@
 # Always allow: the Send click on AI chat sites (#547, design note)
 
-Status: revision 2, 2026-12-14, after the independent review on #755 (D1 to D5, flags A, B, E). No code yet.
-`REMEMBERABLE_RULES` does not change until the owner has answered the questions below. The code then comes in its own `[DEV REVIEW]` PR, apart from
-#753 and #754. Parent note: [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md).
+Status: revision 3, 2026-12-16. Approved as a design note on #755 after the independent review (D1 to D5, flags A,
+B, E). The owner answered the three questions on 2026-12-16 (under "Answers"). #745, #746, #753 and #754 are merged
+into qa (6f68908a), without the click words. No code yet: the code, the helper words included, comes in its own
+`[DEV REVIEW]` PR. Parent note: [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md).
 
 ## For Cris
 
@@ -10,13 +11,14 @@ Status: revision 2, 2026-12-14, after the independent review on #755 (D1 to D5, 
   button instead, it still asks. On 2026-12-14 you said "Cover send".
 - This note says how Stephen can tell that a button is the chat box's own Send button, and offers nothing when it
   cannot tell. It stays on the same four sites: gemini.google.com, chatgpt.com, chat.openai.com, claude.ai.
-- My picks: a Send click is remembered only right after Stephen typed into that same chat box, with no other step
-  on that tab in between. It is a second saved row next to the Enter row, so your existing Enter rows do not quietly grow.
+- Your decision (2026-12-16): a Send click is remembered only right after Stephen typed into that same chat box,
+  with no other step on that tab in between (B). It has its own saved row next to the Enter row, so your existing
+  Enter rows do not quietly grow (R1). Only send words count, so "Submit" or "Post" next to the box still asks.
 - Every other rule stays: never words, money words, payment frames, other sites, and "asks again after reading your
   mail" all still apply.
 - What it adds for you: fewer cards when the model clicks Send instead of pressing Enter. #754 already tells the
   model to use Enter, so this is the fallback, not the main path.
-- Three choices need your yes or no. They are under "Questions for Cris".
+- What is left for this note is only your merge yes. The code comes later in its own PR.
 
 ## Requirement
 
@@ -101,7 +103,7 @@ Choice 1: how tight is the tie?
 | Option | What it lets through | Cost |
 |---|---|---|
 | A. Structure only (the tie above) | a click on the provider's own Send next to a box, whatever is in the box: a draft the site restored, or text a link put there (`chatgpt.com/?q=...` fills the box) | least code |
-| **B. Structure plus session link (my pick)** | only a click right after Stephen typed text into that same box, with no other step on that tab between | the gate keeps one small record per tab; a "send what I typed earlier" command asks |
+| **B. Structure plus session link (chosen, 2026-12-16)** | only a click right after Stephen typed text into that same box, with no other step on that tab between | the gate keeps one small record per tab; a "send what I typed earlier" command asks |
 | C. Per-site markers (`data-testid="send-button"` and the like) | the same as A on the sites it knows | breaks when a site changes its markup, and every redesign needs a `[DEV REVIEW]` PR. Rejected |
 
 The session link in B, exactly:
@@ -135,7 +137,7 @@ A page that reloads itself, which the gate does not see, therefore gets new numb
 in it, and the click asks.
 
 Option 0, not picked: leave the rule as it is and rely on #754 telling the model to press Enter. It lets nothing new
-through. A click still asks. It is the fallback if the review finds the tie too weak.
+through. A click still asks. It stays the fallback if the code shows the tie too weak.
 
 ### (b) Never checks (all of them run on the live request at every use)
 
@@ -163,7 +165,7 @@ Choice 2: one row or two?
 
 | Option | What Settings shows | What an existing Enter-only row does | What it lets through |
 |---|---|---|---|
-| **R1. Two rows, `(host, high-risk-key)` and `(host, high-risk-click)` (my pick)** | two rows for a site: "Press Enter to send" and "Click Send in the chat box" | stays Enter only. The first Send click on that site asks and offers its own Always allow | only what the owner clicked, per row |
+| **R1. Two rows, `(host, high-risk-key)` and `(host, high-risk-click)` (chosen, 2026-12-16)** | two rows for a site: "Press Enter to send" and "Click Send in the chat box" | stays Enter only. The first Send click on that site asks and offers its own Always allow | only what the owner clicked, per row |
 | R2. The Enter row covers the Send click too | one row, renamed "Send a message" | grows to cover clicks with no new click from the owner | a click on rows saved when the card said "Press Enter to send" |
 | R3. A new rule id, `chat-send`, that covers both | one row "Send a message" for new saves; old Enter rows stay Enter only | stays Enter only | the same as R1 for new saves; adds a rule id that the policy never fires, mapped in the matcher |
 
@@ -175,19 +177,19 @@ The write-time floor changes with it. `canRememberHost` today accepts every rule
 that is not private. For `high-risk-click` it must accept only the four `AI_CHAT_HOSTS`, with no sensitive entry
 matching. Otherwise a lying gate could get a click row saved for a public shop. A test pins this.
 
-### (d) Wording that changes (listed only; the helper strings belong to #745 and #746)
+### (d) Wording that changes (all in the code PR; #745, #746 and #754 are merged without the click words)
 
-- `helper/AppConfirm.swift` (#745): `REMEMBER_RULE_WORDS` gains `"high-risk-click": "Click Send in the chat box"`. The
+- `helper/AppConfirm.swift` (from #745): `REMEMBER_RULE_WORDS` gains `"high-risk-click": "Click Send in the chat box"`. The
   card line reads "Click Send in the chat box, on gemini.google.com". Today an unknown rule gets no offer, so until
-  the helper knows the words the card shows two buttons: safe order is helper first or both in one release.
+  the helper knows the words the card shows two buttons, so the words ship in the same code PR as the matcher.
 - The Settings list file added by #746: the Settings row reads "Click Send in the chat box, since (date)", and
   VoiceOver reads the same. Today a row with an unknown rule is counted, not drawn.
-- `src/server/instructions.ts` (#754): the clause "an Always allow the user saved for that site covers Enter only"
+- `src/server/instructions.ts` (from #754): the clause "an Always allow the user saved for that site covers Enter only"
   is deleted in the code PR, and "use Enter, not a click on Send" stays. The model does not need the exact condition
   under which no card shows. Until the code PR lands the clause is true and stays. The Stop sentence stays.
 - `docs/design/ALWAYS-ALLOW.md`: the "For Cris" bullet on the AI chat exception, the `high-risk-click` row of the
   rule table, "What a list host may remember", and the write-time floor paragraph.
-- `docs/design/REQUIREMENTS.md` F8 row (edited in #746): "Always allow for Enter to send" becomes "Always allow for
+- `docs/design/REQUIREMENTS.md` F8 row (as #746 left it): "Always allow for Enter to send" becomes "Always allow for
   Enter to send, or for a Send click right after typing".
 - The saved line "Saved. Stephen will not ask before this again." does not change.
 
@@ -252,7 +254,7 @@ Mac step 12.5b (owner, with a freshly built Helper app, after 12.5a):
 
 ## Build order
 
-One `[DEV REVIEW]` PR (Opus, safety and page code), after this note's review and the owner's answers:
+One `[DEV REVIEW]` PR (Opus, safety, page and helper code); the review and the owner's answers are in:
 `SEND_WORDS` (word and substring parts), the `composer` field (types, runtime `describe` with the ref read by
 identity, the dialog rule, page tests), the session record in the gate (set after a finished type, cleared by every
 non-read check), the click branch in `canRemember` with the shape check, the per-rule floor in `canRememberHost`,
@@ -260,18 +262,20 @@ non-read check), the click branch in `canRemember` with the shape check, the per
 (`recheckElement` in `src/server/hub.ts`) compares `IDENTITY_FIELDS` only, so the composer is outside it today:
 the code PR adds the composer's ref and tie to what is re-checked, or runs the tie again at click time, so the box
 cannot change between the gate's check and the click. `MAX_COMPOSER_UP` stays as low as the three sites need. A contract change and a safety path: full local suite with the load average in the PR body. The
-helper words go in #745 and #746 or a small follow-up to them. Fable or Opus reviews.
+helper words from (d) ("Click Send in the chat box" on the card and in Settings) go in the same PR, because #745 and
+#746 are merged without them. Fable or Opus reviews.
 
 Model rule for every brief: Fable for leads, plans, design and reviews; Opus for safety and helper code; Sonnet for
 normal code; Haiku and free models for read-only checks and drafts. The cheaper the model, the more precise the spec;
 the strong model reviews every result. Every brief names this requirement and how it is verified; UI work needs a
 real Mac run.
 
-## Questions for Cris
+## Answers (Cris, 2026-12-16: "Yes, all three")
 
-1. How tight is the tie? A (structure only), B (structure, and only right after Stephen typed into that same box)
-   or C (per-site markers). Recommended: B.
-2. One row or two? R1 (a separate "Click Send in the chat box" row), R2 (the Enter row covers clicks too) or R3 (a new
-   "Send a message" row for both). Recommended: R1, so a saved row never covers more than the card said.
-3. Should only "send" words count (Send, Envoyer, Enviar, 送信 and the like), so a button labelled "Submit" or "Post"
-   next to the box still asks? Recommended: yes.
+A design and build go, not a merge yes.
+
+1. How tight is the tie: B. A Send click is covered only right after Stephen typed into that same chat box, with no
+   other step on that tab in between.
+2. One row or two: R1. "Click Send in the chat box" is its own saved row; existing Enter rows stay Enter only.
+3. Only send words count (Send, Envoyer, Enviar, 送信 and the like): yes. A button labelled "Submit" or "Post" next to
+   the box still asks.
