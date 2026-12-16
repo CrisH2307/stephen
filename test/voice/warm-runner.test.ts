@@ -689,10 +689,12 @@ function realHarness(env: (statePath: string) => Record<string, string>, opts: {
   const mcpConfigPath = join(voiceDir, 'mcp.json');
   writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig('/usr/bin/node', '/x/cli.js', conv.statePath, toolLog)));
   const locks: string[] = [];
+  let speak = true;
   const serveInstance = async (trust: Trust): Promise<ServeInstance> => {
     const id = newServeInstance();
     locks.push(serveLockPath(home, id));
-    return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, '/usr/bin/node', '/x/cli.js', conv.statePath, toolLog, id, trust) };
+    const on = speak;
+    return { id, lockPath: serveLockPath(home, id), speak: on, mcpConfigPath: await writeMcpConfig(voiceDir, '/usr/bin/node', '/x/cli.js', conv.statePath, toolLog, id, trust, null, false, !on) };
   };
   const o: WarmClaudeOptions = {
     claudePath: fakeClaudePath(),
@@ -707,10 +709,10 @@ function realHarness(env: (statePath: string) => Record<string, string>, opts: {
     mcpPollMs: 20,
     ...(opts.instance ? { serveInstance } : {}),
   };
-  const runner = new WarmConversationRunner({ conversation: conv, start: (key, trust) => new WarmClaude(o, key, [], trust) });
+  const runner = new WarmConversationRunner({ conversation: conv, start: (key, trust) => new WarmClaude(o, key, [], trust), speak: () => speak });
   const procs = (): { claude: number; child: number } => JSON.parse(readFileSync(pids, 'utf8'));
   const transcriptFiles = () => readdirSync(transcripts);
-  return { conv, runner, toolLog, procs, spawned: () => existsSync(pids), o, locks, transcriptFiles };
+  return { conv, runner, toolLog, procs, spawned: () => existsSync(pids), o, locks, transcriptFiles, setSpeak: (on: boolean) => (speak = on) };
 }
 
 describe('WarmConversationRunner with the real fake claude', () => {
@@ -775,6 +777,25 @@ describe('WarmConversationRunner with the real fake claude', () => {
     expect(h.locks).toHaveLength(2);
     await h.runner.shutdown();
     expect(h.locks.every((l) => !existsSync(l))).toBe(true);
+  });
+
+  it('#756: spoken replies switched off between two commands: a new serve with --no-speak and a fresh session', async () => {
+    const h = realHarness(() => ({}), { instance: true });
+    const configArgs = () => (JSON.parse(readFileSync(join(h.conv.statePath, '..', 'mcp-config.json'), 'utf8')).mcpServers.stephen.args as string[]);
+    expect(await h.runner.run('play lofi')).toMatchObject({ kind: 'ok' });
+    expect(configArgs()).not.toContain('--no-speak');
+    const first = h.procs().claude;
+    const firstSession = h.conv.current();
+    expect(firstSession).toBe(`sess-${first}`);
+    h.setSpeak(false); // Settings > How Stephen talks, while Stephen runs
+    expect(await h.runner.run('play jazz')).toMatchObject({ kind: 'ok' });
+    expect(configArgs()).toContain('--no-speak');
+    expect(h.procs().claude).not.toBe(first);
+    expect(isAlive(first)).toBe(false);
+    expect(h.locks).toHaveLength(2);
+    expect(h.conv.current()).toBe(`sess-${h.procs().claude}`);
+    expect(h.conv.current()).not.toBe(firstSession);
+    await h.runner.shutdown();
   });
 
   it('R7-2: a wake-word conversation\'s serve is started with --trust wake; a trusted one without it', async () => {
