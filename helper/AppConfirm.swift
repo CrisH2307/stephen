@@ -120,6 +120,8 @@ extension AppModel {
         return
       }
       self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))
+      // An open Settings page must show the new row, and its "Remove all" must reach it.
+      if msg.saved == true { self?.refreshRemembered() }
     }
   }
 
