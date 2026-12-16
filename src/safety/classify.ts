@@ -121,6 +121,16 @@ export const HIGH_RISK_CJK_NEVER: readonly string[] = [
 ];
 export const HIGH_RISK_CJK: readonly string[] = [...HIGH_RISK_CJK_CAN_REMEMBER, ...HIGH_RISK_CJK_NEVER];
 
+/**
+ * Send words (#547, owner decision 2026-12-16): the only words a remembered Send click may fire on. Subsets of the two
+ * can-remember lists, in the same split. Not submit, post, publish, comment, forward or reply all.
+ */
+export const SEND_WORDS: readonly string[] = [
+  'send', 'send now', 'envoyer', 'enviar', 'invia', 'inviare', 'senden', 'absenden', 'versenden', 'verzenden',
+  'versturen', 'отправить',
+];
+export const SEND_CJK: readonly string[] = ['送信', '发送', '傳送', '전송', '보내기'];
+
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -154,6 +164,31 @@ export function highRiskReason(el: ElementInfo): string | null {
   }
   if (el.isSubmit) return 'form submit';
   return null;
+}
+
+export const SEND_TEXT_RE = wordsRe(SEND_WORDS);
+export const SEND_CJK_RE = substringRe(SEND_CJK);
+const HIGH_RISK_ALL_RE = new RegExp(HIGH_RISK_TEXT_RE.source, 'giu');
+const SEND_ONLY_RE = new RegExp(`^(?:${SEND_TEXT_RE.source})$`, 'iu');
+const NOT_SEND_CJK = HIGH_RISK_CJK.filter((w) => !SEND_CJK.includes(w));
+
+/**
+ * True when the labels highRiskReason reads have at least one high-risk word and every one of them is a send word
+ * ("Send message" yes; "Send and publish", "Submit" or a word-less submit control no).
+ */
+export function firesOnlyOnSendWords(el: ElementInfo): boolean {
+  let any = false;
+  for (const v of [el.name, el.text, el.ariaLabel]) {
+    if (!v) continue;
+    const flat = stripUnsafe(v);
+    for (const m of flat.matchAll(HIGH_RISK_ALL_RE)) {
+      if (!SEND_ONLY_RE.test(m[0])) return false;
+      any = true;
+    }
+    if (NOT_SEND_CJK.some((w) => flat.includes(w))) return false;
+    if (SEND_CJK_RE.test(flat)) any = true;
+  }
+  return any;
 }
 
 /** contenteditable / textarea: Enter there usually sends (chat composers) rather than adding a line. */
