@@ -1712,12 +1712,12 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     const r = e.getBoundingClientRect();
     return r.width > 1 && r.height > 1;
   }
-  /** Every label field read whole: none cut, none longer than MAX_FORM_LABEL. */
   function labelsWhole(e: Element, role: string): boolean {
     labelCut = false;
     const vals = [
       accName(e, role, MAX_FORM_LABEL * 2),
-      textOf(e, MAX_FORM_LABEL * 2, false),
+      // The text of an editable box is the message Stephen typed, not a label (describe reports it as null).
+      isEditableEl(e) ? null : textOf(e, MAX_FORM_LABEL * 2, false),
       labelsOf(e),
       e.getAttribute('aria-label'),
       e.getAttribute('placeholder'),
@@ -1738,6 +1738,9 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   }
   function composerOf(btn: Element, form: HTMLFormElement | null, isSubmit: boolean, redactAll: boolean): RtComposer | null {
     if (!SEND_RE || closestUp(btn, DIALOG_SEL)) return null;
+    // Only a control that says send gets a box, so any other button keeps the plain re-check.
+    const own = [btn.getAttribute('aria-label'), accName(btn, 'button', MAX_FORM_LABEL * 2), textOf(btn, MAX_FORM_LABEL * 2, false)];
+    if (!own.some(hasSendWord)) return null;
     const root = rootOf(btn);
     let box: Element | null = null;
     let tie: RtComposer['tie'];
