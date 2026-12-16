@@ -793,6 +793,7 @@ markdown are removed). It returns only once the line has been spoken, or after 8
 talking), so the voice never talks over the music. Each server allows 3 a minute, and every call is in the audit
 log (`tool: "announce"`, the text, the voice used). A normal Claude Code session (`stephen serve` without
 `--voice`) never has this tool.
+With spoken replies off (`--no-speak` or the Settings switch), `announce` says nothing and returns at once.
 
 ### Measured here (Linux, 2 shared vCPU)
 
