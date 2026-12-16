@@ -1,6 +1,7 @@
 # New chat starts a new conversation (#757, design note)
 
-Status: draft, 2026-12-16, read at qa `6f68908a`. No code until an independent review and the owner's answers.
+Status: reviewed, and the owner said yes to all three questions on 2026-12-16. Read at qa `6f68908a`. Code comes in its
+own `[DEV REVIEW]` PR.
 
 ## For Cris
 
@@ -115,10 +116,8 @@ word?": Stephen does not know. (2) The same in the Ask box with Cmd+N. (3) Click
 runs: it finishes and its reply shows; the next message is fresh. (4) With an Allow card waiting, click New chat:
 the card stays and works. (5) Jobs, timers and the old chat in Conversations are unchanged.
 
-## Questions for Cris
+## Answered by the owner (2026-12-16)
 
-1. Build the `chat.new` message as above? The other option is doing nothing: today's mix-up goes the careful way.
-   My pick: yes.
-2. Allow New chat while a command runs, with the new chat starting when it is done? The other option is a greyed-out
-   button while busy. My pick: yes.
-3. Should New chat also end a voice follow-up (the 3 minutes after a spoken command)? My pick: yes.
+1. Build the `chat.new` message as above: yes.
+2. Allow New chat while a command runs, with the new chat starting when it is done: yes.
+3. New chat also ends a voice follow-up (the 3 minutes after a spoken command): yes.
