@@ -6,7 +6,7 @@
 
 // Wording seen in Claude Code 2.1.319 ("Usage limit reached · limit resets 3pm"), earlier builds ("You've hit your limit · resets 3pm")
 // and 2.1.332 ("You've hit your monthly spend limit", "You're out of usage credits", "Usage credits ran out before ...").
-const PLAN_LIMIT_RE = /\b(?:usage|plan|session|weekly|5-hour) limit reached\b|\bhit your (?:[a-z0-9-]+ ){0,2}limit\b|\bout of usage credits\b|\busage credits ran out\b/i;
+const PLAN_LIMIT_RE = /\b(?:usage|plan|session|weekly|5-hour) limit reached\b|\bhit your (?:[a-z0-9-]+ ){0,2}limit\b|\bout of usage credits\b|\bout of extra usage\b|\busage credits ran out\b/i;
 const LIMIT_RESET_RE = /\bresets?\s+(?:at\s+)?([^·|(\n]+)/i;
 
 /** The plain message for "plan limit reached" CLI text (with the reset time when the text carries one), else null. Pure. */
@@ -23,13 +23,13 @@ export const CLAUDE_FAILURES = ['claude_missing', 'claude_signed_out', 'claude_u
 export type ClaudeFailure = (typeof CLAUDE_FAILURES)[number];
 
 // Fixed markers only, first match wins. The text is never copied anywhere: it only picks one of these words.
-// ponytail: markers seen in Claude Code 2.1.316 to 2.1.332 and Node's network errors; a new wording falls to claude_other.
+// ponytail: markers seen in Claude Code 2.1.316 to 2.1.346 and Node's network errors; a new wording falls to claude_other.
 const FAILURE_MARKERS: readonly [ClaudeFailure, RegExp][] = [
   ['claude_missing', /\bClaude Code was not found\b/],
   ['claude_usage_limit', new RegExp(`${PLAN_LIMIT_RE.source}|\\breached your Claude plan limit\\b`, 'i')],
   ['claude_signed_out', /\bfailed to authenticate\b|\bnot logged in\b|\bplease run \/login\b|\binvalid api key\b|\bauthentication_error\b|\boauth token has expired\b|\boauth session expired\b|\bAPI Error: 401\b/i],
-  ['claude_busy', /\boverloaded(?:_error)?\b|\brate_limit_error\b|\brate limited\b|\bAPI Error: (?:429|529)\b/i],
-  ['claude_offline', /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|ETIMEDOUT)\b|\bgetaddrinfo\b|\bfetch failed\b|\bunable to connect to api\b|\bconnection error\b/i],
+  ['claude_busy', /\boverloaded(?:_error)?\b|\brate_limit_error\b|\brate limited\b|\bAPI Error: (?:429|529)\b|\btemporarily limiting requests\b|\bRequest rejected \(429\)|\bAPI is temporarily unavailable\b/i],
+  ['claude_offline', /\b(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ENETUNREACH|ENETDOWN|EHOSTUNREACH|EHOSTDOWN|ETIMEDOUT|FailedToOpenSocket|ConnectionRefused)\b|\bgetaddrinfo\b|\bfetch failed\b|\bunable to connect to api\b|\bconnection error\b|\breach the API server\b|\bno internet route\b|\bconnection lost while your computer was asleep\b|\brequest timed out\. check your internet\b/i],
 ];
 
 /** One failed run's message (a ClaudeOutcome error) → a failure code word, by fixed markers. Pure. */
