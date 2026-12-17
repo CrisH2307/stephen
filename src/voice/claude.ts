@@ -231,6 +231,8 @@ export interface ServeInstance {
   mcpConfigPath: string;
   /** `<home>/run/serve-<id>.lock` (src/server/instance.ts). */
   lockPath: string;
+  /** Spoken replies were on when it was made (else its serve has `--no-speak`). */
+  speak?: boolean;
 }
 
 /** Per-run options for buildClaudeArgs. */
@@ -367,6 +369,7 @@ export function mcpConfig(
   trust: Trust = 'trusted',
   commandFilePath: string | null = null,
   assumePrivateRead = false,
+  noSpeak = false,
 ): { mcpServers: Record<string, { command: string; args: string[] }> } {
   // --confirm app: nobody watches a headless chat, so confirmations go to the Ask box, else the macOS dialog (R9-2).
   // --voice: registers the `announce` tool (speak first, then act; mcp__stephen__announce is covered by ALLOWED_TOOLS).
@@ -377,11 +380,13 @@ export function mcpConfig(
   // --command-file: the command id file; serve stamps the id on tool-log records and audit entries (a label only).
   // It also carries the local addresses the owner said at full trust; the gate does not ask about those (#713).
   // --assume-private-read: a resumed chat (ADR-007 rule 5): the gate acts as if private data was read from the start.
+  // --no-speak: spoken replies are off, so announce says nothing (#756).
   const args = [
     cliPath, 'serve', '--confirm', trust === 'phone' ? 'deny' : 'app', '--voice',
     ...(instance ? ['--instance', instance] : []),
     ...(trust !== 'trusted' ? ['--trust', 'wake'] : []),
     ...(assumePrivateRead ? ['--assume-private-read'] : []),
+    ...(noSpeak ? ['--no-speak'] : []),
     ...toolLogServeArgs(toolLogPath),
     ...commandFileServeArgs(commandFilePath),
     ...(sessionStatePath ? ['--session-state', sessionStatePath] : []),
@@ -419,8 +424,9 @@ export async function writeMcpConfig(
   trust: Trust = 'trusted',
   commandFilePath: string | null = null,
   assumePrivateRead = false,
+  noSpeak = false,
 ): Promise<string> {
-  return writePrivateFile(dir, MCP_CONFIG_FILE, JSON.stringify(mcpConfig(nodePath, cliPath, sessionStatePath, toolLogPath, instance, trust, commandFilePath, assumePrivateRead), null, 2) + '\n');
+  return writePrivateFile(dir, MCP_CONFIG_FILE, JSON.stringify(mcpConfig(nodePath, cliPath, sessionStatePath, toolLogPath, instance, trust, commandFilePath, assumePrivateRead, noSpeak), null, 2) + '\n');
 }
 
 /** <home>/voice/persona.txt: the persona file of file mode (ClaudeSettings.personaFile). */

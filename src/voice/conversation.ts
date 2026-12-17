@@ -325,6 +325,8 @@ export interface WarmRunnerOptions {
    * (ADR-007 v2), its serve runs with `--assume-private-read`.
    */
   start: (memoryKey: string | undefined, trust: Trust, assumePrivateRead: boolean) => WarmProcess;
+  /** Spoken replies on now? A process whose serve started with the other answer is replaced (#756). */
+  speak?: () => boolean;
   /** Called after every OK command with where the time went. */
   onTiming?: (t: ClaudeTiming) => void;
   now?: () => number;
@@ -341,6 +343,7 @@ const CANCELLED: ClaudeOutcome = { kind: 'cancelled' };
  * and the next serve would import that old taint. A conversation ends on:
  *  - the follow-up window running out (a timer after each command and touch(), checked again before a command);
  *  - a memory change (endConversation() from the router, or a memory key that differs from the process's);
+ *  - spoken replies switched on or off since its serve started (that serve's announce still had the old answer);
  *  - a command or pre-warm of another trust than the process's (R7-2: a wake-word command never continues an F5
  *    conversation, nor the other way round; a typed command after a wake-word pre-warm replaces that process);
  *  - a cancel (cancel() / endConversation(): Esc, "Stephen stop", wake word while running, F5 while busy, Ctrl-C);
@@ -383,6 +386,7 @@ export class WarmConversationRunner implements CommandRunner {
     if (assumePrivateRead && !p.assumePrivateRead) return false;
     const key = this.conversation.currentMemoryKey();
     if (key === 'unreadable' || key !== p.memoryKey) return false;
+    if (this.o.speak && p.speak !== undefined && p.speak !== this.o.speak()) return false;
     const age = this.now() - p.spawnedAt;
     if (this.commands >= MAX_WARM_COMMANDS || age >= MAX_WARM_AGE_MS) return false;
     if (this.commands === 0) return age < PREWARM_UNUSED_MS;
