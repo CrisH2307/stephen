@@ -15,8 +15,10 @@ row, a control to set it to Ask, Allow or Block, and "Remove all".
   private data to another site always ask. So does every step on mail, bank and other private sites. The card does not
   offer "Always allow" for them.
 - One exception, your decision of 2026-12-09: on a short list of AI chat sites (gemini.google.com, chatgpt.com,
-  chat.openai.com, claude.ai), "press Enter to send" in the chat box can be remembered. Every other step there still asks. Once
-  Stephen has read your mail or another private site in the same conversation, Enter there asks again.
+  chat.openai.com, claude.ai), "press Enter to send" in the chat box can be remembered. Your decision of 2026-12-16
+  adds "click Send in the chat box", as its own saved row, only right after Stephen typed into that same box
+  ([ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md)). Every other step there still asks. Once Stephen has read
+  your mail or another private site in the same conversation, Enter and the Send click there ask again.
 - The risk that is left: injected text on a chat page can make Stephen send a prompt you did not ask for, and an AI
   connected to your mail or files could act there. You can set that site back to Ask at any time.
 - Wake-word and phone commands, and the "never ask, always decline" mode, never use an Allow row. Push to talk
@@ -72,7 +74,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 | Rule | Always allow offered | Why |
 |---|---|---|
 | `high-risk-key` (Enter or Cmd+Enter in a text box) | only into a message editor that is not in a form, or on an AI chat site in a form whose submit buttons Stephen can read (below) | The Gemini case: sending a message you asked for |
-| `high-risk-click` | not yet (Cris, 2026-12-06: Enter only at first). Proposed for the chat box's Send on the AI chat sites: [ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md) | Send, Post, Comment on a site you chose |
+| `high-risk-click` | only on the four AI chat sites, only a click on the chat box's own Send button right after Stephen typed into that box, and only send words (Cris, 2026-12-16; [ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md)) | Send in the chat box you just typed into |
 | `first-interaction`, `first-destination` | never | They guard the steps after a private read. They stay per session, as today |
 | `sensitive-domain` | never | Banks, payments, password sites |
 | `local-address` | never | This Mac and devices on the local network (#713) |
@@ -95,8 +97,10 @@ A short, fixed list of AI chat sites may remember `high-risk-key`. Nothing else 
 - More AI chat sites (DeepSeek and others) may be added later, one small `[DEV REVIEW]` PR each, only after a real
   run shows the exact host and that its message box fits the rule (a message editor, not in a form). Agents never
   sign in; if a check needs a signed-in page, Cris signs in.
-- What a list host may remember: only `high-risk-key`, only Enter or Cmd/Ctrl+Enter into a message editor that is
-  not in a form, or that is in a form whose submit buttons pass the check under "Enter into a form" below. Every
+- What a list host may remember: `high-risk-key`, only Enter or Cmd/Ctrl+Enter into a message editor that is
+  not in a form, or that is in a form whose submit buttons pass the check under "Enter into a form" below; and
+  `high-risk-click`, only a click on a Send button tied to a chat box that passes that same Enter check, right after
+  Stephen typed text into that box with no other step on that tab between (a row of its own). Every
   other never check still applies: a frame from another host, a payment frame, a never word, a
   secret-looking field, a submit control. Every other rule on a list host stays never. Every other private host stays
   never.
@@ -257,9 +261,9 @@ on a request from the window (`isWindow(sock)` in `src/app/server.ts`, the same 
   listener side; the gate fills it in PR 3.
 - `confirm.answer` gets an optional `always: true`. The server honours it only with `approve: true` from the window.
   It uses no fact from the gate's request at write time, because the gate may lie: each pair must pass
-  `canRememberHost(host, rule, lists)` in `src/safety/remembered.ts` (host and rule only). That floor allows only
-  `high-risk-key`, an exact host, and no host on the mail, private app or sensitive lists, except the four AI chat
-  hosts. It refuses every host on this Mac or the local network (#713), which the gate never uses a saved Allow on,
+  `canRememberHost(host, rule, lists)` in `src/safety/remembered.ts` (host and rule only). That floor allows
+  `high-risk-key` on an exact host that is on no mail, private app or sensitive list, except the four AI chat
+  hosts, and `high-risk-click` on the four AI chat hosts only. It refuses every host on this Mac or the local network (#713), which the gate never uses a saved Allow on,
   also on one of Stephen's own test pages. The AI chat hosts are refused too when any sensitive entry matches the
   host, built-in or the user's `sensitiveDomains`, as a host, a parent domain or a path entry. The lists are read
   from `config.json` on every save, so a new

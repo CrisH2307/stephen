@@ -409,6 +409,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(click).not.toMatch(/confirmNote\((?!rememberResultLine\()/);
     // A refused answer (the question is gone) logs and stops: no line says the step was allowed.
     expect(click).toMatch(/if msg\.type == "error" \{\n\s+self\?\.log\([^\n]*\)\n\s+return\n\s+\}\n\s+self\?\.confirmNote\(/);
+    // A saved Always allow reads the list again, so an open Settings page shows the row and Remove all reaches it.
+    expect(click).toContain('self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))\n      // An open Settings page must show the new row, and its "Remove all" must reach it.\n      if msg.saved == true { self?.refreshRemembered() }');
     const result = confirm.match(/func rememberResultLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(result).toContain('if saved == true { return REMEMBER_SAVED_LINE }');
     expect(result.match(/\breturn\b[^\n]*/g)).toEqual(['return REMEMBER_SAVED_LINE }', 'return line }', 'return REMEMBER_NOT_SAVED_LINE']);

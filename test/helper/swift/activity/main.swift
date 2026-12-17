@@ -456,7 +456,10 @@ check(zen(#"{"id":"a","type":"ok","rememberable":[{"host":"gemini.google.com","r
 // No button: no pairs, an unknown rule, a site name that cannot be shown, or more than three pairs.
 func alwaysPair(_ host: String, _ rule: String = "high-risk-key") -> RememberPair { return RememberPair(host: host, rule: rule) }
 check(rememberOffer([]) == nil, "no pairs: no offer")
-check(rememberOffer([alwaysPair("gemini.google.com", "high-risk-click")]) == nil, "unknown rule: no offer")
+check(rememberOffer([alwaysPair("gemini.google.com", "upload")]) == nil, "unknown rule: no offer")
+let clickOffer = rememberOffer([alwaysPair("gemini.google.com", "high-risk-click")])
+check(clickOffer?.button == "Always allow on gemini.google.com", "a Send click pair is offered on its site")
+check((clickOffer?.lines ?? []) == ["Click Send in the chat box, on gemini.google.com"], "the Send click line says the step in plain words")
 check(rememberOffer([alwaysPair("gemini.google.com"), alwaysPair("gemini.google.com", "other-rule")]) == nil, "one unknown rule hides the whole offer")
 for badHost in ["", "Gemini.google.com", "gemini google.com", "gemini.google.com/x", "gem\u{0456}ni.google.com", "a_b.example", "x\ny", String(repeating: "a", count: 254)] {
   check(rememberOffer([alwaysPair(badHost)]) == nil, "site name not shown: \(badHost.prefix(30))")
@@ -522,6 +525,10 @@ if let r = oneRow.rows.first {
   check(r.detail == "Press Enter to send, since 2026-12-11", "the row says the step in plain words and the date")
   check(r.label == "Press Enter to send, on gemini.google.com", "the control is named by the step and the site")
 }
+let twoRows = rememberedShown([savedRow("gemini.google.com"), savedRow("gemini.google.com", "high-risk-click")])
+check(twoRows.hidden == 0 && twoRows.rows.count == 2, "the Enter row and the Send click row of one site are both drawn")
+check(twoRows.rows.last?.detail == "Click Send in the chat box, since 2026-12-11", "the Send click row says its step and date")
+check(twoRows.rows.last?.label == "Click Send in the chat box, on gemini.google.com", "the Send click control is named by the step and the site")
 let blockRow = rememberedShown([savedRow("chatgpt.com", "high-risk-key", "block")])
 check(blockRow.rows.first?.choice == "block" && blockRow.hidden == 0, "a block row is drawn as block")
 for since in ["", "2026-12-1", "2026/12/11", "11-12-2026x", "2026-12-11 ", "tomorrow!!!", "2026-1२-11"] {

@@ -144,6 +144,22 @@ export interface FormButtonInfo {
   formAction: string | null;
 }
 
+/** See ElementInfo.composer. `element.ref` is the box's ref. */
+export interface ComposerInfo {
+  tie: 'form' | 'near';
+  element: ElementInfo;
+}
+
+/**
+ * The gate's one-per-tab record of the last `type` into a chat box (#547, Send click): set only after a type of at
+ * least one character and no key finished ok, cleared by the next non-read check on that tab.
+ */
+export interface TypedRecord {
+  tab: TabId;
+  ref: Ref;
+  pageUrl: string;
+}
+
 /** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 export interface ElementInfo {
   ref: Ref;
@@ -183,6 +199,14 @@ export interface ElementInfo {
    * check (src/safety/remembered.ts) reads it.
    */
   formSendButtons?: FormButtonInfo[] | null;
+  /**
+   * For a button-like control that is not editable (#547, Send click): the chat box it belongs to. 'form' = the
+   * control is a submit control of the form that holds the one box; 'near' = neither is in a form and the nearest
+   * parent with a box holds exactly one, and no other send control. The box's ref is the number the page already
+   * gave it. null/absent when no tie holds or anything is in doubt. Only the Always allow never check reads it: it
+   * stays out of the audit line and the card.
+   */
+  composer?: ComposerInfo | null;
   /**
    * Page-computed evidence that this field holds a secret even when its attributes don't say so
    * (review #2 finding 10/13): 'text-security' (CSS-masked, -webkit-text-security), 'otp-digit-group'
@@ -403,6 +427,11 @@ export interface ISafetyGate {
   wasRead(url: string): boolean;
   /** Hosts whose private content was read this session (page reads and Stephen's own account tools). Empty = no taint. */
   taintedHosts(): string[];
+  /**
+   * A `type` of at least one character and no key into the box `ref` finished ok (#547, Send click). The next
+   * non-read check on that tab clears it, whatever its outcome. Optional so test fakes need not have it.
+   */
+  noteTyped?(tab: TabId, ref: Ref, pageUrl: string): void;
 }
 
 export interface AuditEntry {

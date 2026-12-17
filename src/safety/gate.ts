@@ -14,7 +14,10 @@ import type {
   IAuditLog,
   ISafetyGate,
   PolicyDecision,
+  Ref,
   ResolvedConfig,
+  TabId,
+  TypedRecord,
 } from '../types.js';
 import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
@@ -161,6 +164,8 @@ export class SafetyGate implements ISafetyGate {
   private mutationTimes: number[] = [];
   private readonly privateReads = new Map<string, PrivateRead>();
   private readonly trustedHosts = new Set<string>();
+  /** Send click (#547): the last finished type into a box, per tab. Never written to the session state file. */
+  private readonly typed = new Map<TabId, TypedRecord>();
   /** Called synchronously after the private reads or trusted hosts changed (session-state persistence). */
   private stateListener: ((state: GateState) => void) | null = null;
 
@@ -229,6 +234,10 @@ export class SafetyGate implements ISafetyGate {
 
   isSecretField(el: ElementInfo): boolean {
     return isSecretField(el);
+  }
+
+  noteTyped(tab: TabId, ref: Ref, pageUrl: string): void {
+    this.typed.set(tab, { tab, ref, pageUrl });
   }
 
   noteRead(url: string, tool?: string): void {
@@ -335,6 +344,9 @@ export class SafetyGate implements ISafetyGate {
   }
 
   async check(req: ActionRequest): Promise<GateResult> {
+    // Every non-read check on the tab uses up the record, whatever its outcome: one type covers at most one click.
+    const typed = req.kind === 'read' ? null : (this.typed.get(req.tab) ?? null);
+    if (req.kind !== 'read') this.typed.delete(req.tab);
     const decision = this.evaluate(req);
     let confirmation: GateResult['confirmation'] = 'not-needed';
     let allowed = decision.verdict === 'allow';
@@ -349,7 +361,7 @@ export class SafetyGate implements ISafetyGate {
       const reads = [...this.privateReads.values()];
       // Always allow (#547): the saved list is read for every question, so a change in Settings applies at once.
       const rows = this.permissionsPath ? readPermissions(this.permissionsPath) : [];
-      const saved = rememberedVerdict(req, decision, rows, this.lists, reads);
+      const saved = rememberedVerdict(req, decision, rows, this.lists, reads, typed);
       const fullTrust = this.trust === 'trusted';
       const ctx: PromptContext = {};
       if (decision.rules.includes('first-interaction') || decision.rules.includes('first-destination')) {
@@ -372,7 +384,7 @@ export class SafetyGate implements ISafetyGate {
         remembered = true;
       } else {
         const prompt = buildPrompt(req, decision, ctx);
-        const offer = fullTrust ? offerablePairs(req, decision, this.lists, reads) : [];
+        const offer = fullTrust ? offerablePairs(req, decision, this.lists, reads, typed) : [];
         if (offer.length > 0) prompt.rememberable = offer;
         try {
           confirmation = await this.confirmer.confirm(prompt);

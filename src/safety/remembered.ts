@@ -3,10 +3,11 @@
  * matcher that says whether a `confirm` step is allowed, blocked or asked. writePermissions has one caller, the
  * window path in `stephen listen` (src/app/server.ts), which runs canRememberHost before it saves an allow row.
  */
-import type { ActionRequest, ElementInfo, FormButtonInfo, PolicyDecision, RememberablePair } from '../types.js';
+import type { ActionRequest, ComposerInfo, ElementInfo, FormButtonInfo, PolicyDecision, RememberablePair, TypedRecord } from '../types.js';
 import { readPrivateJsonFile, writePrivateJsonFileSync } from '../lib/fs.js';
 import { textLooksSecret, wordsOf } from '../lib/secret-fields.js';
 import {
+  firesOnlyOnSendWords,
   HIGH_RISK_CJK_NEVER,
   HIGH_RISK_NEVER,
   isEnterKey,
@@ -39,8 +40,11 @@ export interface RememberedRow {
 
 export type RememberedVerdict = 'allow' | 'block' | 'ask';
 
-/** Owner answer 2026-12-06: Enter in a message editor only at first; `high-risk-click` may join later. */
-export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key']);
+/**
+ * Owner answers 2026-12-06 and 2026-12-16: Enter in a message editor, and a click on the chat box's own Send button
+ * right after Stephen typed into that box (its own row).
+ */
+export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key', 'high-risk-click']);
 
 /**
  * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.
@@ -171,18 +175,77 @@ function isSendKey(key: string | undefined): boolean {
  * The gate runs it on the live request at every use (#547). The window writer has no request it can trust,
  * so it runs canRememberHost instead.
  */
-export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists, reads: readonly PrivateRead[]): boolean {
+export function canRemember(
+  req: ActionRequest,
+  rule: string,
+  lists: PolicyLists,
+  reads: readonly PrivateRead[],
+  typed: TypedRecord | null = null,
+): boolean {
   if (!REMEMBERABLE_RULES.has(rule)) return false;
   const host = rowHost(req);
   if (host === null || isNeverHost(req, host, lists, reads)) return false;
   const el = req.element;
   if (!el || isPaymentFrame(req.pageUrl) || isPaymentFrame(el.frameUrl)) return false;
+  if (rule === 'high-risk-click') return canRememberSendClick(req, el, host, lists, reads, typed);
   if (req.kind === 'press' ? req.focus !== 'element' : req.kind !== 'type') return false;
   if (!isSendKey(req.key)) return false;
   if (!isMultilineEditor(el) || el.isSubmit) return false;
   // Stephen sees the focused field, not the button Enter presses: in a form that button may say "Delete".
   if (el.inForm && !formSendIsPlain(el, host)) return false;
   return secretFieldReason(el) === null && !hasNeverWord(el);
+}
+
+/**
+ * Owner decision 2026-12-16 (docs/design/ALWAYS-ALLOW-SEND-CLICK.md): a click on the chat box's own Send button, on an AI chat host,
+ * right after Stephen typed into that same box with no other step on that tab between. The box must pass the very
+ * check Enter into it passes.
+ */
+function canRememberSendClick(
+  req: ActionRequest,
+  el: ElementInfo,
+  host: string,
+  lists: PolicyLists,
+  reads: readonly PrivateRead[],
+  typed: TypedRecord | null,
+): boolean {
+  if (req.kind !== 'click' || !AI_CHAT_HOSTS.has(host) || el.isEditable) return false;
+  if (!firesOnlyOnSendWords(el) || hasNeverWord(el) || secretFieldReason(el) !== null) return false;
+  const c: unknown = el.composer;
+  if (!isComposer(c)) return false;
+  const box = c.element;
+  if (box.frameUrl !== el.frameUrl || isPaymentFrame(box.frameUrl)) return false;
+  if (c.tie === 'form') {
+    if (!el.isSubmit || !el.inForm || !box.inForm || !postsToHost(el.formAction, host)) return false;
+  } else if (el.inForm || box.inForm) return false;
+  if (!typed || typed.tab !== req.tab || typed.ref !== box.ref || typed.pageUrl !== req.pageUrl) return false;
+  const enter: ActionRequest = { ...req, kind: 'type', key: 'Enter', element: box };
+  delete enter.text;
+  delete enter.focus;
+  return canRemember(enter, 'high-risk-key', lists, reads);
+}
+
+/** A composer of the shape the page layer makes. Anything else makes the rule say no instead of throwing. */
+function isComposer(c: unknown): c is ComposerInfo {
+  if (typeof c !== 'object' || c === null) return false;
+  const o = c as Record<string, unknown>;
+  if (o.tie !== 'form' && o.tie !== 'near') return false;
+  const e = o.element;
+  if (typeof e !== 'object' || e === null) return false;
+  const b = e as Record<string, unknown>;
+  return (
+    typeof b.ref === 'string' &&
+    typeof b.tag === 'string' &&
+    typeof b.role === 'string' &&
+    typeof b.name === 'string' &&
+    typeof b.frameUrl === 'string' &&
+    typeof b.isEditable === 'boolean' &&
+    typeof b.inForm === 'boolean' &&
+    typeof b.isSubmit === 'boolean' &&
+    strOrNull(b.formAction) &&
+    ['inputType', 'autocomplete', 'nameAttr', 'idAttr', 'placeholder', 'labelText', 'ariaLabel', 'text'].every((k) => strOrNull(b[k])) &&
+    (b.composer === undefined || b.composer === null)
+  );
 }
 
 /**
@@ -193,8 +256,11 @@ export function canRemember(req: ActionRequest, rule: string, lists: PolicyLists
  */
 export function canRememberHost(host: string, rule: string, lists: PolicyLists): boolean {
   if (!REMEMBERABLE_RULES.has(rule) || !isRowHost(host) || localAddressKind(host) !== null) return false;
+  const sensitive = lists.sensitive.some((p) => hostMatches(host, p));
+  // A Send click row is for the four AI chat hosts only, whatever the private list says (#547).
+  if (rule === 'high-risk-click') return AI_CHAT_HOSTS.has(host) && !sensitive;
   if (!lists.privateSources.some((p) => hostMatches(host, p))) return true;
-  return AI_CHAT_HOSTS.has(host) && !lists.sensitive.some((p) => hostMatches(host, p));
+  return AI_CHAT_HOSTS.has(host) && !sensitive;
 }
 
 /**
@@ -207,10 +273,11 @@ export function offerablePairs(
   decision: PolicyDecision,
   lists: PolicyLists,
   reads: readonly PrivateRead[],
+  typed: TypedRecord | null = null,
 ): RememberablePair[] {
   const host = rowHost(req);
   if (host === null || decision.rules.length === 0) return [];
-  if (!decision.rules.every((rule) => canRemember(req, rule, lists, reads) && canRememberHost(host, rule, lists))) return [];
+  if (!decision.rules.every((rule) => canRemember(req, rule, lists, reads, typed) && canRememberHost(host, rule, lists))) return [];
   return decision.rules.map((rule) => ({ host, rule }));
 }
 
@@ -224,13 +291,14 @@ export function rememberedVerdict(
   rows: readonly RememberedRow[],
   lists: PolicyLists,
   reads: readonly PrivateRead[],
+  typed: TypedRecord | null = null,
 ): RememberedVerdict {
   if (decision.verdict !== 'confirm' || decision.rules.length === 0) return 'ask';
   const host = rowHost(req);
   if (host === null) return 'ask';
   const has = (rule: string, choice: RememberedChoice) => rows.some((r) => r.host === host && r.rule === rule && r.choice === choice);
   if (decision.rules.some((rule) => has(rule, 'block'))) return 'block';
-  return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists, reads)) ? 'allow' : 'ask';
+  return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists, reads, typed)) ? 'allow' : 'ask';
 }
 
 const ROW_KEYS = 'choice,host,rule,since';

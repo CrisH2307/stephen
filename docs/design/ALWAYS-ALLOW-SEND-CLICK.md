@@ -2,8 +2,7 @@
 
 Status: revision 3, 2026-12-16. Approved as a design note on #755 after the independent review (D1 to D5, flags A,
 B, E). The owner answered the three questions on 2026-12-16 (under "Answers"). #745, #746, #753 and #754 are merged
-into qa (6f68908a), without the click words. No code yet: the code, the helper words included, comes in its own
-`[DEV REVIEW]` PR. Parent note: [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md).
+into qa (6f68908a), without the click words. Parent note: [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md).
 
 ## For Cris
 
@@ -18,7 +17,6 @@ into qa (6f68908a), without the click words. No code yet: the code, the helper w
   mail" all still apply.
 - What it adds for you: fewer cards when the model clicks Send instead of pressing Enter. #754 already tells the
   model to use Enter, so this is the fallback, not the main path.
-- What is left for this note is only your merge yes. The code comes later in its own PR.
 
 ## Requirement
 
@@ -28,7 +26,7 @@ and Always allow are clicks only; payments, passwords, deleting and sending mone
 shows in Settings and can be undone.
 
 How it is verified: unit tests in `test/safety/` and `test/page/` (listed under "Tests"), the full local suite (a
-safety path and a contract change), and one real Mac run (step 12.5b below).
+safety path and a contract change), and one real Mac run (step 12.5d below).
 
 ## What happens today
 
@@ -236,7 +234,7 @@ declined, Block row, unavailable, policy deny), by a navigation and by a URL cha
 cover another tab. Re-check case: the composer changes between the gate's check and the click, and the click does
 not go ahead on the old answer.
 
-Mac step 12.5b (owner, with a freshly built Helper app, after 12.5a):
+Mac step 12.5d (owner, with a freshly built Helper app, after 12.5a):
 
 1. On gemini.google.com and on chatgpt.com: "type hello in the chat box, then click Send". The click card shows
    "Always allow on (site)" with the line "Click Send in the chat box, on (site)". Click it. The second time, the

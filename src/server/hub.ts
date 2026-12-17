@@ -156,7 +156,12 @@ const IDENTITY_FIELDS = ['role', 'name', 'tag', 'inputType', 'href', 'frameUrl',
 
 /** Names of identity fields that differ between two descriptions ([] = same element). */
 export function identityDiff(a: ElementInfo, b: ElementInfo): string[] {
-  return IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
+  const diff: string[] = IDENTITY_FIELDS.filter((k) => (a[k] ?? null) !== (b[k] ?? null));
+  // A Send click the gate let through on its chat box (#547) needs that same box, tied the same way, at the click.
+  const ca = a.composer;
+  const cb = b.composer;
+  if (ca && (!cb || ca.tie !== cb.tie || ca.element.ref !== cb.element.ref || identityDiff(ca.element, cb.element).length > 0)) diff.push('chat box');
+  return diff;
 }
 
 /** What a command the lock stopped hears (owner, 2026-12-10). Hub.lockedNow says which refusals get it. */
@@ -818,6 +823,7 @@ export class Hub {
       return okResult(this.dialogNotice(tab, r.dialog, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}`));
     }
     await this.audit({ ...base, urlAfter, outcome: 'ok' });
+    this.noteTyped(spec, urlBefore, urlAfter);
     const detail = r.value ? ` ${r.value}` : '';
     const facts = [...(spec.facts ?? [])];
     if (spec.element) {
@@ -827,6 +833,12 @@ export class Hub {
     const text = await this.outcomeText(tab, page, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}${detail}`, urlBefore, spec.includeSnapshot, facts);
     const sent = g.decision.rules.includes('high-risk-key') && spec.element !== undefined && isMultilineEditor(spec.element);
     return okResult(sent ? `${text}\n${ENTER_SENT_NOTE}` : text);
+  }
+
+  private noteTyped(spec: ActionSpec, urlBefore: string, urlAfter: string): void {
+    if (spec.tool !== 'type' || spec.kind !== 'type' || spec.key !== undefined || !spec.text || !spec.ref) return;
+    if (!spec.element || !isMultilineEditor(spec.element) || urlAfter !== urlBefore) return;
+    this.safety().gate.noteTyped?.(spec.tab, spec.ref, urlAfter);
   }
 
   /**

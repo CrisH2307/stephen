@@ -27,8 +27,19 @@ describe('canRememberHost (the write-time floor)', () => {
     for (const host of ['chat.example.com', ...AI_CHAT_HOSTS]) expect(canRememberHost(host, 'high-risk-key', lists), host).toBe(true);
   });
 
-  it('refuses every rule but high-risk-key', () => {
-    for (const rule of ['high-risk-click', 'upload', 'paste', 'evaluate', 'sensitive-domain', 'first-interaction', 'cross-site-typing', 'secret-field']) {
+  it('accepts the Send click only on the four AI chat hosts, and not with a sensitive entry (#547)', () => {
+    for (const host of AI_CHAT_HOSTS) {
+      expect(canRememberHost(host, 'high-risk-click', lists), host).toBe(true);
+      expect(canRememberHost(host, 'high-risk-click', mine([host])), host).toBe(false);
+    }
+    for (const host of ['chat.example.com', 'shop.example.com', 'mail.google.com', 'x.gemini.google.com', 'localhost']) {
+      expect(canRememberHost(host, 'high-risk-click', lists), host).toBe(false);
+    }
+  });
+
+  it('refuses every rule but high-risk-key and the Send click', () => {
+    expect(canRememberHost('chat.example.com', 'high-risk-click', lists)).toBe(false);
+    for (const rule of ['upload', 'paste', 'evaluate', 'sensitive-domain', 'first-interaction', 'cross-site-typing', 'secret-field']) {
       expect(canRememberHost('chat.example.com', rule, lists), rule).toBe(false);
       expect(canRememberHost('gemini.google.com', rule, lists), rule).toBe(false);
     }

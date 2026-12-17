@@ -14,6 +14,7 @@ import { timed } from '../lib/step-timer.js';
 import { assertRefInTab, makeRef, parseRef } from '../refs.js';
 import { isPaymentFrame } from '../safety/classify.js';
 import type {
+  ComposerInfo,
   ElementInfo,
   FormButtonInfo,
   FindMatch,
@@ -534,6 +535,30 @@ export function formButtons(v: unknown): FormButtonInfo[] | null {
   return out;
 }
 
+const COMPOSER_LABELS = ['name', 'text', 'ariaLabel', 'labelText', 'placeholder', 'nameAttr', 'idAttr'] as const;
+
+/** Every label of a Send control or its box is kept whole: one cleaning would cut could hide a never word (#547). */
+function labelsWhole(info: Record<string, unknown>): boolean {
+  return COMPOSER_LABELS.every((k) => {
+    const v = info[k];
+    return v === null || v === undefined || (typeof v === 'string' && v.length <= MAX_FORM_LABEL && cleanText(v).length <= MAX_FORM_LABEL);
+  });
+}
+
+/** The page's chat box of a Send control, or null when anything about it is off (#547). Same frame as the control. */
+export function composerFacts(ref: Ref, button: RtElementInfo, frameUrl: string): ComposerInfo | null {
+  const v: unknown = button.composer;
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const { n, tie, info } = o;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || (tie !== 'form' && tie !== 'near')) return null;
+  if (typeof info !== 'object' || info === null) return null;
+  const p = parseRef(ref);
+  if (n === p.n || !labelsWhole(button as unknown as Record<string, unknown>) || !labelsWhole(info as Record<string, unknown>)) return null;
+  const box = toInfo(makeRef(p.tab, p.frame, n), { ...(info as RtElementInfo), composer: null }, frameUrl);
+  return box.isEditable ? { tie, element: box } : null;
+}
+
 /** Page facts → ElementInfo with every page-supplied string escaped (findings #9, R1). */
 function toInfo(ref: Ref, info: RtElementInfo, frameUrl: string): ElementInfo {
   const tag = typeof info.tag === 'string' && TAG_RE.test(info.tag) ? info.tag : 'unknown';
@@ -561,6 +586,7 @@ function toInfo(ref: Ref, info: RtElementInfo, frameUrl: string): ElementInfo {
     formSummary: optText(info.formSummary, 600),
     formSendButtons: formButtons(info.formSendButtons),
     secretHint: typeof info.secretHint === 'string' && SECRET_HINTS.has(info.secretHint) ? info.secretHint : null,
+    composer: composerFacts(ref, info, frameUrl),
   };
 }
 

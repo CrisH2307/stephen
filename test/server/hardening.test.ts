@@ -113,6 +113,18 @@ describe('#8 re-describe after approval (TOCTOU)', () => {
     ]);
   });
 
+  it('identityDiff also holds the chat box the gate saw for a Send click (#547)', () => {
+    const box = element('z1:e4');
+    const a = { ...element('z1:e7'), composer: { tie: 'near' as const, element: box } };
+    expect(identityDiff(a, { ...a, composer: { tie: 'near', element: { ...box } } })).toEqual([]);
+    for (const composer of [null, undefined, { tie: 'form' as const, element: box }, { tie: 'near' as const, element: { ...box, ref: 'z1:e5' } }, { tie: 'near' as const, element: { ...box, name: 'Other' } }]) {
+      expect(identityDiff(a, { ...a, composer }), JSON.stringify(composer)).toEqual(['chat box']);
+    }
+    // No box when the gate looked: a box that shows up later does not matter (that click asked).
+    const { composer: _c, ...plain } = a;
+    expect(identityDiff(plain, a)).toEqual([]);
+  });
+
   it('aborts with STALE_REF when the element changed while the human was approving', async () => {
     const h = await setup();
     // First describe: "Save draft". By the time the human approves, the same ref resolves to "Send".
