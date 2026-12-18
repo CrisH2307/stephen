@@ -191,6 +191,20 @@ export function firesOnlyOnSendWords(el: ElementInfo): boolean {
   return any;
 }
 
+/**
+ * First word of an AI chat's Stop control: Gemini and Claude "Stop response", ChatGPT "Stop streaming" (#768).
+ * Start of the label only, so "Send, or stop later" and "Stopwatch" do not count.
+ */
+export const STOP_WORDS: readonly string[] = ['stop', 'arrêter', 'detener', 'parar', 'interrompi'];
+export const STOP_CJK: readonly string[] = ['停止'];
+const STOP_START_RE = new RegExp(`^(?:${wordsRe(STOP_WORDS).source}|${substringRe(STOP_CJK).source})`, 'iu');
+
+/** A button-like control whose label starts with a stop word. Links and text fields never count. */
+export function isStopControl(el: ElementInfo): boolean {
+  if (!isActivatable(el) || el.isEditable || el.role === 'link' || el.href) return false;
+  return [el.name, el.text, el.ariaLabel].some((v) => !!v && STOP_START_RE.test(stripUnsafe(v).trimStart()));
+}
+
 /** contenteditable / textarea: Enter there usually sends (chat composers) rather than adding a line. */
 export function isMultilineEditor(el: ElementInfo): boolean {
   const tag = el.tag.toLowerCase();
