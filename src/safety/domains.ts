@@ -204,6 +204,12 @@ export function hostOf(raw: string): string {
   return parseUrl(raw)?.host ?? '';
 }
 
+/**
+ * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.
+ * The chat already lives with that provider, so a prompt sent there reaches no third person.
+ */
+export const AI_CHAT_HOSTS: ReadonlySet<string> = new Set(['gemini.google.com', 'chatgpt.com', 'chat.openai.com', 'claude.ai']);
+
 // ───────────────────────────── Patterns ─────────────────────────────
 
 /**
