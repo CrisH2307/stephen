@@ -22,6 +22,8 @@
  *                                 mutation on such a page (#713)
  *   high-risk-click      confirm  click (or Enter/Space on a focused control) whose label matches the
  *                                 multilingual high-risk words, or a submit control
+ *   stop-reply           confirm  click (or Enter/Space on a focused control) on an AI chat host whose label starts
+ *                                 with a stop word: it cuts the reply short (#768)
  *   high-risk-key        confirm  Meta/Ctrl+Enter anywhere; Enter (press, or type with key 'Enter' = submit) in a
  *                                 single-line field (not a search box) or a textarea/contenteditable
  *   destructive-shortcut confirm  Delete/Backspace/'#'/'!' when no text field has focus (web-app shortcuts)
@@ -53,6 +55,7 @@ import {
   isPasteKey,
   isSearchField,
   isSingleLineField,
+  isStopControl,
   isTextEntry,
   isTextInsertingKey,
   isTextProducingKey,
@@ -64,6 +67,7 @@ import {
   secretFieldReason,
 } from './classify.js';
 import {
+  AI_CHAT_HOSTS,
   BUILTIN_BLOCKED_DOMAINS,
   BUILTIN_MAIL_DOMAINS,
   BUILTIN_PRIVATE_APP_DOMAINS,
@@ -519,6 +523,13 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
       const how = kind === 'click' ? 'Clicking' : `Pressing ${clean(req.key, 20)} on`;
       fire('high-risk-click', 'confirm', 'high', `${how} ${elementRef(el)} ${what}.`);
     }
+  }
+
+  // ── stop-reply (confirm): the Stop control of an AI chat cuts the reply short (#768). It sits where Send was, so a
+  // model that means Send can hit it. Asks rather than denies: the gate does not see whether the person said "stop".
+  if (clickLike && el && AI_CHAT_HOSTS.has(hostOf(frameUrl ?? req.pageUrl)) && isStopControl(el)) {
+    const how = kind === 'click' ? 'Pressing' : `Pressing ${clean(req.key, 20)} on`;
+    fire('stop-reply', 'confirm', 'high', `${how} ${elementRef(el)} stops the AI's answer and cuts it off. It does not send anything: a message sent just before is already sent.`);
   }
 
   // ── high-risk-key (confirm)
