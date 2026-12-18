@@ -240,7 +240,9 @@ export function buildPrompt(req: ActionRequest, decision: PolicyDecision, ctx: P
     title = `Stephen has read private content (${ctx.readSources ?? 'a private site'}). Allow it to ${verb} ${trust} for the rest of this session?`;
   } else {
     const on = req.kind === 'navigate' || req.kind === 'tab_open' ? displayHost(req.pageUrl) : where;
-    title = `${on}: Stephen wants to ${titleAction(req)}`;
+    title = decision.rules.includes('stop-reply')
+      ? `${on}: Stephen wants to press the Stop button, which cuts the AI's answer off`
+      : `${on}: Stephen wants to ${titleAction(req)}`;
     if (flags.length > 0) title += ` (uses ${flags.join(', ')})`;
   }
   title = clean(title, 200);

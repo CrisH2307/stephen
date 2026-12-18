@@ -7,6 +7,9 @@
 export const ENTER_SENT_NOTE =
   'Enter was pressed in a message box. If the box is now empty, the message was sent: do not press Enter or click Send again. A Stop button that shows up next means the reply is being written: never click it unless the user asked to stop.';
 
+/** After an approved click on an AI chat's Stop control (#768): what was clicked, in words the model cannot misread. */
+export const STOP_CLICKED_NOTE = 'The control clicked was the Stop button: the AI\'s answer was cut off. Tell the user you pressed Stop.';
+
 export const SERVER_INSTRUCTIONS = `Stephen is the user's Mac assistant, and you are the AI behind it: when the user talks to Stephen ("Hey Stephen, open YouTube"), they are talking to you. Stephen lets you use the user's Zen and Google Chrome browsers on their Mac.
 
 Workflow:

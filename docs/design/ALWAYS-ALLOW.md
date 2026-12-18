@@ -80,6 +80,7 @@ Only `allow` needs a list. `block` is safe for any rule.
 | `local-address` | never | This Mac and devices on the local network (#713) |
 | `cross-site-typing`, `cross-site-navigate` | never | They stop private data leaving for another site |
 | `upload`, `paste`, `evaluate`, `dialog-accept`, `destructive-shortcut` | never | Files, clipboard (may hold a password), page code, deleting |
+| `stop-reply` (a Stop control on an AI chat site, #768) | never | It cuts the reply short; only the person can say they want that |
 | every `deny` rule (`secret-field`, `blocked-url`, `rate-limit` and the rest) | never | They are refusals, not asks |
 
 Never hosts: no Allow row for any private source host (mail, private apps, sensitive sites, the user's
