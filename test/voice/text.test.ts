@@ -63,6 +63,20 @@ describe('normalizeTranscript', () => {
     expect(normalizeTranscript('so anyway hey stephen open youtube', ALL)).toEqual({ text: 'open youtube', hadWake: true });
   });
 
+  it('anyLetters keeps letters outside a to z; without it they are cut (issue #712)', () => {
+    expect(plainWords('Quel temps fait-il à Montréal ?')).toBe('quel temps fait il montr al');
+    expect(plainWords('Quel temps fait-il à Montréal ?', true)).toBe('quel temps fait il à montréal');
+    expect(plainWords('Какая погода?')).toBe('');
+    expect(plainWords('Какая погода?', true)).toBe('какая погода');
+    expect(plainWords("C'est l'été, 25 degrés!", true)).toBe("c'est l'été 25 degrés");
+    expect(plainWords('cafe\u0301', true)).toBe('caf\u00e9');
+    expect(plainWords("  What's   on 'my' screen?! ", true)).toBe("what's on my screen");
+    const said = 'Hey Stephen, ¿qué tiempo hace en Málaga?';
+    expect(normalizeTranscript(said, 'hey stephen', { anyLetters: true })).toEqual({ text: 'qué tiempo hace en málaga', hadWake: true });
+    expect(normalizeTranscript(said, 'hey stephen')).toEqual({ text: 'qu tiempo hace en m laga', hadWake: true });
+    expect(normalizeTranscript('Hey Stephen, open YouTube.', 'hey stephen', { anyLetters: true })).toEqual({ text: 'open youtube', hadWake: true });
+  });
+
   it('plainWords keeps inner apostrophes only', () => {
     expect(plainWords("  What's   on 'my' screen?! ")).toBe("what's on my screen");
     expect(plainWords('It’s 5 o’clock')).toBe("it's 5 o'clock");

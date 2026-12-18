@@ -176,6 +176,7 @@ These models are not in the repo. The app downloads each one on first run, check
 | kws-gigaspeech-3.3M | Keyword spotting (wake word) | `kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2` | Apache-2.0 |
 | silero-vad | Voice activity detection | `asr-models/silero_vad.onnx` | MIT |
 | parakeet-tdt-0.6b-v2 | Speech to text | `asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2` | CC-BY-4.0 (needs attribution) |
+| parakeet-tdt-0.6b-v3 | Speech to text (multilingual, only when chosen) | `asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2` | CC-BY-4.0 (needs attribution) |
 | whisper-tiny.en | Speech to text | `asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2` | MIT |
 | whisper-base.en | Speech to text | `asr-models/sherpa-onnx-whisper-base.en.tar.bz2` | MIT |
 | whisper-small.en | Speech to text | `asr-models/sherpa-onnx-whisper-small.en.tar.bz2` | MIT |
@@ -184,4 +185,4 @@ These models are not in the repo. The app downloads each one on first run, check
 | moonshine-base-v2 | Speech to text | `asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2` | MIT |
 | kokoro-int8-en-v0_19 | Text to speech | `tts-models/kokoro-int8-en-v0_19.tar.bz2` | Apache-2.0 |
 
-The parakeet model is marked CC-BY-4.0. That license needs credit to the model authors in the app and in this file.
+The two parakeet models are marked CC-BY-4.0. That license needs credit to the model authors (NVIDIA) in the app and in this file.
