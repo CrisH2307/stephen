@@ -1,0 +1,12 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Stop swap</title></head>
+<body>
+<!-- Gemini shape (#768): one button element reads Send, and the same element reads Stop once a message goes. -->
+<div contenteditable="true" role="textbox" aria-label="Enter a prompt"></div>
+<button id="b" aria-label="Send message">➤</button>
+<script>
+  window.sendNow = () => document.getElementById('b').setAttribute('aria-label', 'Stop response');
+</script>
+</body>
+</html>
