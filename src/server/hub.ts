@@ -27,7 +27,7 @@ import type {
 import { DialogTracker, type PendingDialog } from './dialogs.js';
 import type { ServerDeps } from './index.js';
 import { TabLocks, type TabAccess } from './locks.js';
-import { ENTER_SENT_NOTE } from './instructions.js';
+import { ENTER_SENT_NOTE, STOP_CLICKED_NOTE } from './instructions.js';
 import { noteGateCheck } from './registry.js';
 import {
   NoticeError,
@@ -832,6 +832,7 @@ export class Hub {
     }
     const text = await this.outcomeText(tab, page, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}${detail}`, urlBefore, spec.includeSnapshot, facts);
     const sent = g.decision.rules.includes('high-risk-key') && spec.element !== undefined && isMultilineEditor(spec.element);
+    if (g.decision.rules.includes('stop-reply')) return okResult(`${text}\n${STOP_CLICKED_NOTE}`);
     return okResult(sent ? `${text}\n${ENTER_SENT_NOTE}` : text);
   }
 

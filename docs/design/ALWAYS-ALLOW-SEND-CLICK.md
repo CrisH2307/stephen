@@ -152,10 +152,9 @@ through. A click still asks. It stays the fallback if the code shows the tie too
   (`taintFromOtherHosts(reads, host)` is empty). The Gemini sign-in frame exemption applies as it does for Enter.
 - Only full-trust commands use a row (the window, F5, a chat client). Wake word and phone never do. With
   `safety.confirm = "deny"` no Allow row applies. Block rows refuse, as today.
-- A Stop or Delete style control never matches. "Delete" is a never word, so it asks. "Stop response" has no high-risk
-  word, so no rule fires at all and no row is read; it also fails point 3. A stale ref that now points at Stop is
-  described again right before the click, so the live label decides. (Clicking Stop without asking is today's
-  behaviour and #754's subject, not this note's.)
+- A Stop or Delete style control never matches. "Delete" is a never word, so it asks. "Stop response" fires
+  `stop-reply` (#768), which is never remembered, so it always asks; it also fails point 3. A stale ref that now
+  points at Stop is described again right before the click, so the live label decides.
 
 ### (c) Row shape
 

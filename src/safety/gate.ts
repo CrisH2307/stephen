@@ -57,6 +57,9 @@ export interface GateState {
   trustedHosts: string[];
 }
 
+/** The model must not report a Stop it did not press, nor click Send again for a message already sent (#768). */
+export const STOP_NOT_CLICKED = 'Nothing was clicked: the AI is still writing its answer. A message sent just before is already sent, so do not click Send again.';
+
 export const GATE_STATE_VERSION = 1;
 /** Imported timestamps may be at most this far in the future (clock adjustments), never more. */
 export const GATE_STATE_MAX_SKEW_MS = 5 * 60_000;
@@ -397,7 +400,7 @@ export class SafetyGate implements ISafetyGate {
         message =
           this.confirmer.kind === 'deny'
             ? `Not performed: "${what}" needs the user's confirmation (${decision.reason}) and Stephen is configured to decline such actions automatically (safety.confirm = "deny"). Ask the user to do this step themselves.`
-            : `The user declined: did not ${what}. Do not retry this action; ask the user how they want to proceed.`;
+            : `The user declined: did not ${what}. Do not retry this action; ask the user how they want to proceed.${decision.rules.includes('stop-reply') ? ` ${STOP_NOT_CLICKED}` : ''}`;
       } else if (confirmation === 'unavailable') {
         message =
           `Not performed: "${what}" needs the user's confirmation (${decision.reason}), but no confirmation channel is available, so it was denied. ` +

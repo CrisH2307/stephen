@@ -18,7 +18,7 @@ import {
   substringRe,
   wordsRe,
 } from './classify.js';
-import { hostMatches, localAddressKind, normalizeHost, parseUrl, type ParsedUrl } from './domains.js';
+import { AI_CHAT_HOSTS, hostMatches, localAddressKind, normalizeHost, parseUrl, type ParsedUrl } from './domains.js';
 import { taintFromOtherHosts } from './egress.js';
 import { isPrivateUrl, type PolicyLists, type PrivateRead } from './policy.js';
 import { stripUnsafe } from './text.js';
@@ -46,11 +46,7 @@ export type RememberedVerdict = 'allow' | 'block' | 'ask';
  */
 export const REMEMBERABLE_RULES: ReadonlySet<string> = new Set(['high-risk-key', 'high-risk-click']);
 
-/**
- * Owner decision 2026-12-09: the only private hosts where Enter to send may be remembered. Exact hosts, code only.
- * The chat already lives with that provider, so a prompt sent there reaches no third person.
- */
-export const AI_CHAT_HOSTS: ReadonlySet<string> = new Set(['gemini.google.com', 'chatgpt.com', 'chat.openai.com', 'claude.ai']);
+export { AI_CHAT_HOSTS };
 
 /** Money words missing from HIGH_RISK_WORDS. Only the never check uses them, so what asks today does not change. */
 export const MONEY_WORDS: readonly string[] = [
