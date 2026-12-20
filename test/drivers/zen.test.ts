@@ -441,7 +441,8 @@ describe('ZenDriver real mode', () => {
   it('explains how to set zen.profilePath when no profile is found', async () => {
     tc = makeTestConfig();
     const h = harness({ resolveRealProfile: async () => null });
-    await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /about:profiles.*zen\.profilePath/);
+    const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /about:profiles.*zen\.profilePath/);
+    expect(e.message).toMatch(/ask whether Stephen may use its own Zen profile instead, where they are not signed in/);
   });
 
   it('rejects a configured profile path that does not exist', async () => {

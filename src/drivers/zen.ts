@@ -544,7 +544,7 @@ export class ZenDriver extends DriverBase {
       throw new HubError(
         'NEEDS_USER',
         `Could not find your Zen profile (no usable profiles.ini in ${this.#cfg.zen.zenAppSupportDir}). ` +
-          `In Zen open about:profiles, copy the "Root Directory" of the profile marked "in use", and set "zen.profilePath" to it in ${configFileDisplay()}. Or use mode "agent".`,
+          `In Zen open about:profiles, copy the "Root Directory" of the profile marked "in use", and set "zen.profilePath" to it in ${configFileDisplay()}. Do not move to Stephen's own Zen profile by yourself. Tell the user this, and ask whether Stephen may use its own Zen profile instead, where they are not signed in.`,
       );
     }
     if (!(await isDir(dir))) {

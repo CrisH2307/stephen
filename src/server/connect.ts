@@ -3,7 +3,7 @@
  *
  * The profile is the person's choice. The real profile holds their logins, so the model (which may be
  * prompt-injected by a web page) must never escalate to it; and moving off the profile they chose to the
- * not signed-in agent profile is theirs to decide too (#778, owner decision 2026-12-20). Rules for browser_connect:
+ * not signed-in agent profile is theirs to decide too (#778). Rules for browser_connect:
  *   - the model may connect in the mode configured in config.json without asking;
  *   - asking for 'real' when the config says 'agent' is refused: only the user can change the config;
  *   - when the config says 'real', SWITCHING a connected browser from 'agent' to 'real', or moving to 'agent',
