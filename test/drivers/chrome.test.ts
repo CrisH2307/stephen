@@ -1,6 +1,6 @@
 import type { SpawnOptions } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ConnectOptions } from 'puppeteer-core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -165,7 +165,54 @@ describe('ChromeDriver real mode', () => {
   });
 });
 
+describe('ChromeDriver real mode, DevToolsActivePort there but unreadable (#778)', () => {
+  const asRoot = process.getuid?.() === 0;
+
+  it.skipIf(asRoot)('says macOS refused the read, not that remote debugging is off', async () => {
+    tc = makeTestConfig();
+    const dir = tc.cfg.chrome.userDataDir;
+    writePortFile(dir, 9222);
+    chmodSync(join(dir, 'DevToolsActivePort'), 0o000);
+    const h = harness();
+    const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /macOS refused the read \(EACCES\)/);
+    expect(e.message).toMatch(/Remote debugging may already be on/);
+    expect(e.message).toMatch(/Stephen Helper may need access in System Settings, Privacy & Security/);
+    expect(e.message).not.toMatch(/not accepting remote control yet|chrome:\/\/inspect/);
+    expect(h.driver.status().detail).toMatch(/Could not read DevToolsActivePort .*EACCES/);
+    expect(h.driver.status().detail).not.toMatch(/not enabled/);
+    expect(h.connects).toHaveLength(0);
+  });
+
+  it('names other read errors without blaming macOS', async () => {
+    tc = makeTestConfig();
+    mkdirSync(join(tc.cfg.chrome.userDataDir, 'DevToolsActivePort'), { recursive: true });
+    const h = harness();
+    const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /the read failed \(EISDIR\)/);
+    expect(e.message).not.toMatch(/macOS refused|System Settings|chrome:\/\/inspect/);
+    expect(h.driver.status().detail).not.toMatch(/not enabled/);
+  });
+
+  it('keeps the "not enabled" steps for a malformed file', async () => {
+    tc = makeTestConfig();
+    mkdirSync(tc.cfg.chrome.userDataDir, { recursive: true });
+    writeFileSync(join(tc.cfg.chrome.userDataDir, 'DevToolsActivePort'), 'garbage\n');
+    const h = harness();
+    await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /chrome:\/\/inspect\/#remote-debugging/);
+    expect(h.driver.status().detail).toMatch(/remote debugging is not enabled/);
+  });
+});
+
 describe('ChromeDriver agent mode', () => {
+  it.skipIf(process.getuid?.() === 0)('treats an unreadable DevToolsActivePort as stale and relaunches', async () => {
+    tc = makeTestConfig();
+    writePortFile(tc.cfg.chrome.agentProfileDir, 7001, '/devtools/browser/locked');
+    chmodSync(join(tc.cfg.chrome.agentProfileDir, 'DevToolsActivePort'), 0o000);
+    const h = harness();
+    await h.driver.connect('agent');
+    expect(h.spawns).toHaveLength(1);
+    expect(h.connects.map((c) => c.browserWSEndpoint)).toEqual(['ws://127.0.0.1:5555/devtools/browser/fresh']);
+  });
+
   it('spawns detached with the agent profile and connects via the fresh DevToolsActivePort', async () => {
     tc = makeTestConfig({ chrome: { extraArgs: ['--headless=new'] } });
     const h = harness();
