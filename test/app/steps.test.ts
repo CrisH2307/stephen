@@ -68,6 +68,26 @@ describe('commandSteps (the action chain under a reply)', () => {
     expect(commandSteps(audit, [], T0, T1, A).map((s) => s.text)).toEqual(['navigate page', 'click button "Mine, late"']);
   });
 
+  it('#779 a gate approval and its outcome show once, as the outcome; open_app and open_url lines have no kind', () => {
+    const gate = (s: number, tool: string, kind: AuditEntry['kind']): AuditEntry => ({ ts: at(s), tool, kind, verdict: 'allow', risk: 'low', outcome: 'ok' });
+    const audit: AuditEntry[] = [
+      gate(11, 'open_app', 'tab_open'),
+      { ts: at(11), tool: 'open_app', verdict: 'allow', risk: 'low', outcome: 'ok' },
+      gate(12, 'open_url', 'tab_open'),
+      { ts: at(12), tool: 'open_url', verdict: 'allow', outcome: 'ok' },
+      gate(13, 'click', 'click'),
+      { ts: at(13), tool: 'click', kind: 'click', element: 'button "Go"', verdict: 'allow', urlAfter: 'https://example.com/', outcome: 'ok' },
+      gate(14, 'tab_open', 'tab_open'),
+      { ts: at(14), tool: 'tab_open', kind: 'tab_open', outcome: 'error' },
+    ];
+    expect(commandSteps(audit, [], T0, T1)).toEqual([
+      { text: 'open_app', status: 'ok' },
+      { text: 'open_url', status: 'ok' },
+      { text: 'click button "Go"', status: 'ok' },
+      { text: 'Tried tab_open, it failed', status: 'failed' },
+    ]);
+  });
+
   it('nothing ran: no steps', () => {
     expect(commandSteps([], [], T0, T1)).toEqual([]);
   });
