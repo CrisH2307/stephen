@@ -121,6 +121,7 @@ describe('#5 browser_connect cannot escalate to the real profile', () => {
 
   it('Zen on its everyday profile (not attach-only) asks too, with Zen words', async () => {
     const h = await setup({ overrides: { zen: { mode: 'real', launch: 'auto' } } });
+    h.manager.connected.zen = false;
     h.confirmer.answer = 'declined';
     expect((await h.call('browser_connect', { browser: 'zen', mode: 'agent' })).isError).toBe(true);
     expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to use its own Zen profile, where you are not signed in');
