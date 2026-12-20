@@ -33,10 +33,11 @@ import { createBrowserManager } from './drivers/index.js';
 import { securePrivateDirs } from './drivers/util.js';
 import { purgeSavedOutput } from './lib/saved-output.js';
 import {
+  devToolsReadErrorAdvice,
   findZenExecutable,
   getBrowserVersion,
   isProcessRunning,
-  readDevToolsActivePort,
+  readDevToolsActivePortResult,
   resolveZenRealProfile,
 } from './drivers/macos.js';
 import { LEGACY_ZEN_LAUNCHER_APP_NAME, ZEN_ATTACH_ONLY_LABEL, ZEN_LAUNCHER_APP_NAME, ZEN_WHY_LAUNCHER, ZenDriver, isZenAttachOnly } from './drivers/zen.js';
@@ -413,12 +414,18 @@ export async function doctor(network = false, json = false): Promise<number> {
         detail: chromeVersion ?? 'version unknown',
         fix: 'Update Chrome (Chrome menu → Help → About Google Chrome), or set "chrome": {"mode": "agent"}.',
       });
-      const port = await tryCall(() => readDevToolsActivePort(cfg!.chrome.userDataDir));
+      const port = await tryCall(() => readDevToolsActivePortResult(cfg!.chrome.userDataDir));
+      const found = port.value?.port;
+      const readError = port.value?.readError;
       add({
-        ok: !!port.value,
+        ok: !!found,
         label: 'Chrome remote debugging enabled',
-        detail: port.value ? `DevToolsActivePort → port ${port.value.port}` : (port.error ?? `no DevToolsActivePort in ${cfg.chrome.userDataDir}`),
-        fix: 'Open chrome://inspect/#remote-debugging in Chrome, turn on "Allow remote debugging for this browser instance", keep Chrome open, and click Allow when Chrome asks the first time Stephen connects.',
+        detail: found
+          ? `DevToolsActivePort → port ${found.port}`
+          : readError
+            ? `could not read DevToolsActivePort in ${cfg.chrome.userDataDir} (${readError})`
+            : (port.error ?? `no DevToolsActivePort in ${cfg.chrome.userDataDir}`),
+        fix: readError ? devToolsReadErrorAdvice(readError) : 'Open chrome://inspect/#remote-debugging in Chrome, turn on "Allow remote debugging for this browser instance", keep Chrome open, and click Allow when Chrome asks the first time Stephen connects.',
       });
     } else if (cfg.chrome.mode === 'agent') {
       add({ ok: true, info: true, label: 'Chrome agent profile', detail: `${cfg.chrome.agentProfileDir}${existsSync(cfg.chrome.agentProfileDir) ? '' : ' (created on first use)'}` });

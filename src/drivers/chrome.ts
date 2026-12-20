@@ -15,7 +15,7 @@ import type { Browser } from 'puppeteer-core';
 import { configFileDisplay } from '../config.js';
 import { HubError } from '../errors.js';
 import type { ProfileMode, ResolvedConfig } from '../types.js';
-import { readDevToolsActivePort } from './macos.js';
+import { devToolsReadErrorAdvice, readDevToolsActivePort, readDevToolsActivePortResult } from './macos.js';
 import {
   type Clock,
   type ConnectFn,
@@ -121,7 +121,16 @@ export class ChromeDriver extends DriverBase {
 
   async #connectReal(): Promise<Browser> {
     const dir = this.#cfg.chrome.userDataDir;
-    const port = await readDevToolsActivePort(dir);
+    const { port, readError } = await readDevToolsActivePortResult(dir);
+    if (readError) {
+      // The file can exist and still be unreadable; the "turn remote debugging on" steps would then be wrong.
+      this.detail = `Could not read DevToolsActivePort in ${dir} (${readError}). Remote debugging may already be on in Chrome.`;
+      throw new HubError(
+        'NEEDS_USER',
+        `Stephen could not read Chrome's DevToolsActivePort file in ${dir}. ${devToolsReadErrorAdvice(readError)} ` +
+          `Alternatively use mode "agent" for a separate Stephen Chrome profile.`,
+      );
+    }
     if (!port) {
       this.detail = `No DevToolsActivePort in ${dir}: remote debugging is not enabled in Chrome.`;
       throw new HubError(

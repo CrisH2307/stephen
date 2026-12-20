@@ -105,6 +105,25 @@ describe('doctor output', () => {
     expect(labels.filter((l) => /Stephen Helper|Xcode|macOS SDK|ElevenLabs|Kokoro|Voice output/.test(l))).toEqual([]);
   });
 
+  it('Chrome line: an unreadable DevToolsActivePort gets the read error advice, not "turn remote debugging on" (#778)', async () => {
+    const chromeDir = mkdtempSync(join(tmpdir(), 'bh-chrome-'));
+    const exe = join(chromeDir, 'fake-chrome');
+    writeFileSync(exe, '');
+    const userDataDir = join(chromeDir, 'data');
+    mkdirSync(join(userDataDir, 'DevToolsActivePort'), { recursive: true });
+    try {
+      const out = JSON.parse((await runDoctor({ chrome: { mode: 'real', executablePath: exe, userDataDir } }, true)).out) as {
+        checks: { label: string; ok: boolean; detail?: string; fix?: string }[];
+      };
+      const line = out.checks.find((c) => c.label === 'Chrome remote debugging enabled');
+      expect(line).toMatchObject({ ok: false, detail: expect.stringContaining('(EISDIR)') });
+      expect(line?.fix).toMatch(/The read failed \(EISDIR\)\. Remote debugging may already be on/);
+      expect(line?.fix).not.toMatch(/chrome:\/\/inspect/);
+    } finally {
+      rmSync(chromeDir, { recursive: true, force: true });
+    }
+  });
+
   it('an unknown key line never prints its value', async () => {
     const r = await runDoctor({ voice: { stray: 'plain-value-XYZ' } }, false);
     expect(r.out).toContain('voice.stray');
