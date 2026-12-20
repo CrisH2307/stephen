@@ -88,6 +88,18 @@ describe('commandSteps (the action chain under a reply)', () => {
     ]);
   });
 
+  it('#779 a connect that works, then a refused connect: both steps show; a lock refusal after an approval is the outcome', () => {
+    const connect: AuditEntry = { ts: at(11), tool: 'browser_connect', kind: 'connect', verdict: 'allow', risk: 'low', outcome: 'ok' };
+    const refused: AuditEntry = { ts: at(12), tool: 'browser_connect', outcome: 'denied', error: 'the Mac is locked' };
+    expect(commandSteps([connect, refused], [], T0, T1)).toEqual([
+      { text: 'connect', status: 'ok' },
+      { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
+    ]);
+    expect(commandSteps([connect, { ...refused, confirmation: 'approved' }], [], T0, T1)).toEqual([
+      { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
+    ]);
+  });
+
   it('nothing ran: no steps', () => {
     expect(commandSteps([], [], T0, T1)).toEqual([]);
   });
