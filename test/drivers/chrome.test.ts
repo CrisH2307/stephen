@@ -187,7 +187,7 @@ describe('ChromeDriver real mode, DevToolsActivePort there but unreadable (#778)
     tc = makeTestConfig();
     mkdirSync(join(tc.cfg.chrome.userDataDir, 'DevToolsActivePort'), { recursive: true });
     const h = harness();
-    const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /the read failed \(EISDIR\)/);
+    const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /The read failed \(EISDIR\)/);
     expect(e.message).not.toMatch(/macOS refused|System Settings|chrome:\/\/inspect/);
     expect(h.driver.status().detail).not.toMatch(/not enabled/);
   });

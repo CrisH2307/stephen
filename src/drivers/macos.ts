@@ -33,6 +33,16 @@ export async function readDevToolsActivePortResult(
   return { port: parseDevToolsActivePort(text) };
 }
 
+/** Plain words for a DevToolsActivePort read error: shared by the Chrome driver and doctor (#778). */
+export function devToolsReadErrorAdvice(code: string): string {
+  const refused = code === 'EPERM' || code === 'EACCES';
+  return (
+    (refused ? `macOS refused the read (${code}).` : `The read failed (${code}).`) +
+    ' Remote debugging may already be on in Chrome, so turning it on again will not help.' +
+    (refused ? ' Stephen Helper may need access in System Settings, Privacy & Security.' : '')
+  );
+}
+
 function parseDevToolsActivePort(text: string): DevToolsActivePort | null {
   const lines = text
     .split(/\r?\n/)

@@ -15,7 +15,7 @@ import type { Browser } from 'puppeteer-core';
 import { configFileDisplay } from '../config.js';
 import { HubError } from '../errors.js';
 import type { ProfileMode, ResolvedConfig } from '../types.js';
-import { readDevToolsActivePort, readDevToolsActivePortResult } from './macos.js';
+import { devToolsReadErrorAdvice, readDevToolsActivePort, readDevToolsActivePortResult } from './macos.js';
 import {
   type Clock,
   type ConnectFn,
@@ -124,14 +124,10 @@ export class ChromeDriver extends DriverBase {
     const { port, readError } = await readDevToolsActivePortResult(dir);
     if (readError) {
       // Seen when Stephen Helper starts the listener: macOS can refuse the read while Chrome has the port open (#778).
-      const refused = readError === 'EPERM' || readError === 'EACCES';
-      const what = refused ? `macOS refused the read (${readError})` : `the read failed (${readError})`;
-      this.detail = `Could not read DevToolsActivePort in ${dir}: ${what}. Remote debugging may already be on in Chrome.`;
+      this.detail = `Could not read DevToolsActivePort in ${dir} (${readError}). Remote debugging may already be on in Chrome.`;
       throw new HubError(
         'NEEDS_USER',
-        `Stephen could not read Chrome's DevToolsActivePort file in ${dir}: ${what}. Remote debugging may already be on in Chrome, ` +
-          `so turning it on again will not help. ` +
-          (refused ? `Stephen Helper may need access in System Settings, Privacy & Security. ` : '') +
+        `Stephen could not read Chrome's DevToolsActivePort file in ${dir}. ${devToolsReadErrorAdvice(readError)} ` +
           `Alternatively use mode "agent" for a separate Stephen Chrome profile.`,
       );
     }
