@@ -154,7 +154,7 @@ export async function startConfigCheck(env: NodeJS.ProcessEnv = process.env): Pr
   if (ignored.length) console.error(ignoredKeysNotice(ignored));
 }
 
-/** listen start: one log line when Chrome's DevToolsActivePort exists but cannot be read, else null. Never throws. */
+/** Never throws: a bad read must not stop `listen` from starting. */
 export async function listenChromeReadLine(
   cfg: Pick<ResolvedConfig, 'defaultBrowser'> & { chrome: Pick<ResolvedConfig['chrome'], 'mode' | 'userDataDir'> },
   read: typeof readDevToolsActivePortResult = readDevToolsActivePortResult,
