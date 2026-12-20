@@ -123,7 +123,7 @@ export class ChromeDriver extends DriverBase {
     const dir = this.#cfg.chrome.userDataDir;
     const { port, readError } = await readDevToolsActivePortResult(dir);
     if (readError) {
-      // Seen when Stephen Helper starts the listener: macOS can refuse the read while Chrome has the port open (#778).
+      // The file can exist and still be unreadable; the "turn remote debugging on" steps would then be wrong.
       this.detail = `Could not read DevToolsActivePort in ${dir} (${readError}). Remote debugging may already be on in Chrome.`;
       throw new HubError(
         'NEEDS_USER',

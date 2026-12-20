@@ -33,7 +33,7 @@ export async function readDevToolsActivePortResult(
   return { port: parseDevToolsActivePort(text) };
 }
 
-/** Plain words for a DevToolsActivePort read error: shared by the Chrome driver and doctor (#778). */
+/** Plain words for a DevToolsActivePort read error, shared by the Chrome driver and doctor. */
 export function devToolsReadErrorAdvice(code: string): string {
   const refused = code === 'EPERM' || code === 'EACCES';
   return (
