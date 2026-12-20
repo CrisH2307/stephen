@@ -34,6 +34,7 @@ What changed in each release, in plain words for the people who use Stephen.
 - "Play" starts a paused YouTube video, and Stephen says so when it cannot confirm that it is playing.
 - With spoken replies off, Stephen no longer says a short line before it acts.
 - On an AI chat site, Stephen asks before it clicks a Stop button, so it cannot cut a reply short by mistake.
+- When macOS stops Stephen from reading Chrome's remote debugging file, Stephen says so, instead of saying remote debugging is off.
 - A misheard name no longer changes an ordinary word, and Stephen knows the names of the apps on your Mac.
 - When a page could not be read to the end, Stephen says so instead of saying that nothing matched.
 - Stephen refuses an upload to the wrong part of a page before it asks you, not after.
