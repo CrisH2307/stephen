@@ -154,6 +154,20 @@ export async function startConfigCheck(env: NodeJS.ProcessEnv = process.env): Pr
   if (ignored.length) console.error(ignoredKeysNotice(ignored));
 }
 
+/** listen start: one log line when Chrome's DevToolsActivePort exists but cannot be read, else null. Never throws. */
+export async function listenChromeReadLine(
+  chrome: Pick<ResolvedConfig['chrome'], 'mode' | 'userDataDir'>,
+  read: typeof readDevToolsActivePortResult = readDevToolsActivePortResult,
+): Promise<string | null> {
+  if (chrome.mode !== 'real') return null;
+  try {
+    const { readError } = await read(chrome.userDataDir);
+    return readError ? `Chrome: cannot read DevToolsActivePort. ${devToolsReadErrorAdvice(readError)}` : null;
+  } catch {
+    return null;
+  }
+}
+
 async function serve(argv: string[] = []): Promise<void> {
   // stdout carries MCP JSON-RPC only: route all console output to stderr before anything can log.
   console.log = console.error.bind(console);
@@ -725,6 +739,13 @@ export async function main(argv: string[]): Promise<number> {
     case 'listen':
       // Loaded on demand: `stephen serve` (the process Claude talks to) never loads memory, app or history code.
       await startConfigCheck();
+      try {
+        // The helper writes this stdout to listen.log; the serve process's own errors never reach it.
+        const line = await listenChromeReadLine(loadConfig().chrome);
+        if (line) console.log(line);
+      } catch {
+        // A config problem is reported by the listener itself.
+      }
       return (await import('./voice/index.js')).runListen(rest);
     case 'eval':
       return (await import('./eval/cli.js')).runEvalCli(rest);
