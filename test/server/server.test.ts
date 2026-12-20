@@ -107,6 +107,8 @@ describe('server surface', () => {
     // introduces the assistant as Stephen, with Claude (the model) as the AI behind it
     expect(ins).toMatch(/^Stephen is the user's Mac assistant, and you are the AI behind it/);
     expect(ins).not.toContain('browser-hub');
+    // #778: the model never moves to Stephen's own profile by itself.
+    expect(ins).toContain('Never move to Stephen\'s own "agent" profile by yourself either: if the everyday profile fails, tell the user why and ask first.');
   });
 
   it('creates safety lazily on the first tool call, once', async () => {
