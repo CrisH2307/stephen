@@ -93,7 +93,9 @@ export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], start
   const shown = inside.filter((a, i) => {
     if (!isGateLine(a)) return true;
     const next = inside.slice(i + 1).find((b) => b.tool === a.tool);
-    return next === undefined || isGateLine(next);
+    // A refusal is this action's outcome only when it is the lock refusal after an approval; else it is a later call's.
+    const isOutcome = next !== undefined && !isGateLine(next) && (next.outcome !== 'denied' || next.confirmation === 'approved');
+    return !isOutcome;
   });
   for (const a of shown) {
     auditTools.add(a.tool);
