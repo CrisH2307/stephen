@@ -98,6 +98,13 @@ describe('commandSteps (the action chain under a reply)', () => {
     expect(commandSteps([connect, { ...refused, confirmation: 'approved' }], [], T0, T1)).toEqual([
       { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
     ]);
+    const declined: AuditEntry = { ts: at(12), tool: 'browser_connect', confirmation: 'declined', outcome: 'denied' };
+    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: browser_connect. Stephen\'s safety rules', status: 'refused' }]);
+    const close: AuditEntry = { ts: at(11), tool: 'tab_close', kind: 'tab_close', verdict: 'allow', risk: 'low', outcome: 'ok' };
+    const ownTab: AuditEntry = { ...close, ts: at(12), confirmation: 'declined', outcome: 'denied' };
+    const gateRefusal: AuditEntry = { ...close, ts: at(12), verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
+    expect(commandSteps([close, ownTab], [], T0, T1)).toHaveLength(1);
+    expect(commandSteps([close, gateRefusal], [], T0, T1)).toHaveLength(2);
   });
 
   it('nothing ran: no steps', () => {

@@ -93,8 +93,11 @@ export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], start
   const shown = inside.filter((a, i) => {
     if (!isGateLine(a)) return true;
     const next = inside.slice(i + 1).find((b) => b.tool === a.tool);
-    // A refusal is this action's outcome only when it is the lock refusal after an approval; else it is a later call's.
-    const isOutcome = next !== undefined && !isGateLine(next) && (next.outcome !== 'denied' || next.confirmation === 'approved');
+    // A refusal is this action's outcome after an approval or the tool's own question (a confirmation, and no kind or an
+    // allow verdict); a gate refusal (kind, verdict deny or confirm) or a lock refusal before the gate is a later call's.
+    const ownRefusal =
+      next?.confirmation === 'approved' || (next?.confirmation !== undefined && (next.kind === undefined || next.verdict === 'allow'));
+    const isOutcome = next !== undefined && !isGateLine(next) && (next.outcome !== 'denied' || ownRefusal);
     return !isOutcome;
   });
   for (const a of shown) {
