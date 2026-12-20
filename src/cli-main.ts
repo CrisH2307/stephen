@@ -33,6 +33,7 @@ import { createBrowserManager } from './drivers/index.js';
 import { securePrivateDirs } from './drivers/util.js';
 import { purgeSavedOutput } from './lib/saved-output.js';
 import {
+  devToolsReadErrorAdvice,
   findZenExecutable,
   getBrowserVersion,
   isProcessRunning,
@@ -422,9 +423,9 @@ export async function doctor(network = false, json = false): Promise<number> {
         detail: found
           ? `DevToolsActivePort → port ${found.port}`
           : readError
-            ? `could not read DevToolsActivePort in ${cfg.chrome.userDataDir} (${readError}); remote debugging may already be on`
+            ? `could not read DevToolsActivePort in ${cfg.chrome.userDataDir} (${readError})`
             : (port.error ?? `no DevToolsActivePort in ${cfg.chrome.userDataDir}`),
-        fix: 'Open chrome://inspect/#remote-debugging in Chrome, turn on "Allow remote debugging for this browser instance", keep Chrome open, and click Allow when Chrome asks the first time Stephen connects.',
+        fix: readError ? devToolsReadErrorAdvice(readError) : 'Open chrome://inspect/#remote-debugging in Chrome, turn on "Allow remote debugging for this browser instance", keep Chrome open, and click Allow when Chrome asks the first time Stephen connects.',
       });
     } else if (cfg.chrome.mode === 'agent') {
       add({ ok: true, info: true, label: 'Chrome agent profile', detail: `${cfg.chrome.agentProfileDir}${existsSync(cfg.chrome.agentProfileDir) ? '' : ' (created on first use)'}` });
