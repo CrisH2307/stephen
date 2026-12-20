@@ -14,14 +14,26 @@ export interface DevToolsActivePort {
   wsEndpoint: string;
 }
 
-/** Reads `<userDataDir>/DevToolsActivePort` (line 1 port, line 2 path). null if missing/malformed. */
+/** Reads `<userDataDir>/DevToolsActivePort` (line 1 port, line 2 path). null if missing/malformed/unreadable. */
 export async function readDevToolsActivePort(userDataDir: string): Promise<DevToolsActivePort | null> {
+  return (await readDevToolsActivePortResult(userDataDir)).port;
+}
+
+/** Like readDevToolsActivePort, plus the error code when the file exists but could not be read (not ENOENT). */
+export async function readDevToolsActivePortResult(
+  userDataDir: string,
+): Promise<{ port: DevToolsActivePort | null; readError?: string }> {
   let text: string;
   try {
     text = await readFile(join(userDataDir, 'DevToolsActivePort'), 'utf8');
-  } catch {
-    return null;
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? 'UNKNOWN';
+    return code === 'ENOENT' ? { port: null } : { port: null, readError: code };
   }
+  return { port: parseDevToolsActivePort(text) };
+}
+
+function parseDevToolsActivePort(text: string): DevToolsActivePort | null {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
