@@ -9,7 +9,7 @@ import type { KeywordHit, Transcriber } from '../../src/voice/engine.js';
 import { CANNOT_TELL, HelperBridge, MAKING_SOUND, assistantHooks } from '../../src/voice/helper-link.js';
 import { Listener, type ListenerOptions } from '../../src/voice/listener.js';
 import { HOLD_F5, mediaCommand, soundControl, type MediaCommand, type SoundControl } from '../../src/voice/media-command.js';
-import { CAPPED_NOTE, MAX_VOLUME, PLAYERS_JXA, VOLUME_JXA } from '../../src/desktop/sound.js';
+import { PLAYERS_JXA, VOLUME_JXA } from '../../src/desktop/sound.js';
 import { LOCKED_LINE } from '../../src/desktop/system.js';
 import { standardMac, type FakeMac } from '../desktop/fakes.js';
 import { FakeHelper, FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSource, ScriptedSpotter, frames } from './fakes.js';
@@ -352,11 +352,12 @@ describe('"play" never pauses what is already playing (R45)', () => {
     }
   });
 
-  it('a spoken volume above the cap is held there, unlocked (issue #555)', async () => {
+  it('a spoken "volume 100" sets 100 with no note (owner decision on #555)', async () => {
     const mac = standardMac();
     const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE' }, texts: ['hey stephen volume 100'], mac });
     await t.listener.run();
-    expect(t.lines).toContain(`Volume ${MAX_VOLUME}%. ${CAPPED_NOTE}`);
+    expect(t.lines).toContain('Volume 100%.');
+    expect(mac.volumeState.volume).toBe(100);
   });
 
   it('wake word "play" with Spotify running and paused: Spotify plays, no key', async () => {
