@@ -1235,7 +1235,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           if (g.confirmation === 'approved') await hub.refuseLocked(lockEntry);
         } else {
           // A dismiss is the safe direction: the gate is not asked. This allow is the tool's gate decision.
-          noteGateCheck('dialog');
+          noteGateCheck({ kind: 'dialog', browser: hub.manager.browserOf(tab), tab }, true);
           g = {
             allowed: true,
             decision: { verdict: 'allow', risk: 'low', rules: [], reason: 'dismiss dialog' },
