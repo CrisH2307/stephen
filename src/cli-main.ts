@@ -156,10 +156,12 @@ export async function startConfigCheck(env: NodeJS.ProcessEnv = process.env): Pr
 
 /** listen start: one log line when Chrome's DevToolsActivePort exists but cannot be read, else null. Never throws. */
 export async function listenChromeReadLine(
-  chrome: Pick<ResolvedConfig['chrome'], 'mode' | 'userDataDir'>,
+  cfg: Pick<ResolvedConfig, 'defaultBrowser'> & { chrome: Pick<ResolvedConfig['chrome'], 'mode' | 'userDataDir'> },
   read: typeof readDevToolsActivePortResult = readDevToolsActivePortResult,
 ): Promise<string | null> {
-  if (chrome.mode !== 'real') return null;
+  // Only for Chrome users: reading Chrome's folder can make macOS ask a privacy question.
+  if (cfg.defaultBrowser !== 'chrome' || cfg.chrome.mode !== 'real') return null;
+  const chrome = cfg.chrome;
   try {
     const { readError } = await read(chrome.userDataDir);
     return readError ? `Chrome: cannot read DevToolsActivePort. ${devToolsReadErrorAdvice(readError)}` : null;
@@ -741,7 +743,7 @@ export async function main(argv: string[]): Promise<number> {
       await startConfigCheck();
       try {
         // The helper writes this stdout to listen.log; the serve process's own errors never reach it.
-        const line = await listenChromeReadLine(loadConfig().chrome);
+        const line = await listenChromeReadLine(loadConfig());
         if (line) console.log(line);
       } catch {
         // A config problem is reported by the listener itself.
