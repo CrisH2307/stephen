@@ -25,7 +25,11 @@ describe('#5 browser_connect cannot escalate to the real profile', () => {
     expect(decideConnect('zen', 'agent', 'real', off)).toMatchObject({ verdict: 'refuse' });
     expect(decideConnect('zen', 'agent', undefined, off)).toEqual({ verdict: 'connect', mode: 'agent', confirm: false });
     expect(decideConnect('zen', 'agent', 'agent', off)).toEqual({ verdict: 'connect', mode: 'agent', confirm: false });
-    expect(decideConnect('chrome', 'real', 'agent', { connected: true, mode: 'real' })).toEqual({ verdict: 'connect', mode: 'agent', confirm: false });
+    // #778: the person chose their everyday profile, so a move to Stephen's own profile asks them.
+    expect(decideConnect('chrome', 'real', 'agent', { connected: true, mode: 'real' })).toEqual({ verdict: 'confirm', mode: 'agent', confirm: true, from: 'real' });
+    expect(decideConnect('chrome', 'real', 'agent', off)).toEqual({ verdict: 'confirm', mode: 'agent', confirm: true, from: 'real' });
+    expect(decideConnect('zen', 'real', 'agent', off)).toMatchObject({ verdict: 'confirm', mode: 'agent' });
+    expect(decideConnect('chrome', 'real', 'agent', { connected: true, mode: 'agent' })).toEqual({ verdict: 'connect', mode: 'agent', confirm: false });
     expect(decideConnect('chrome', 'real', 'real', off)).toEqual({ verdict: 'connect', mode: 'real', confirm: false });
     expect(decideConnect('chrome', 'real', 'real', { connected: true, mode: 'real' })).toEqual({ verdict: 'connect', mode: 'real', confirm: false });
     expect(decideConnect('chrome', 'real', 'real', { connected: true, mode: 'agent' })).toMatchObject({ verdict: 'confirm', from: 'agent' });
@@ -56,16 +60,72 @@ describe('#5 browser_connect cannot escalate to the real profile', () => {
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'browser_connect', outcome: 'denied' });
   });
 
-  it('allows the configured mode and a downgrade to agent without asking', async () => {
+  it('allows the configured mode without asking', async () => {
     const h = await setup({ overrides: { chrome: { mode: 'real' } } });
     h.manager.connected.chrome = false;
     await h.call('browser_connect', { browser: 'chrome', mode: 'real' });
-    await h.call('browser_connect', { browser: 'chrome', mode: 'agent' });
-    expect(h.manager.connectCalls).toEqual([
-      ['chrome', 'real'],
+    const agent = await setup({ overrides: { chrome: { mode: 'agent' } } });
+    agent.manager.connected.chrome = false;
+    await agent.call('browser_connect', { browser: 'chrome', mode: 'agent' });
+    await agent.call('browser_connect', { browser: 'chrome' });
+    expect(h.manager.connectCalls).toEqual([['chrome', 'real']]);
+    expect(agent.manager.connectCalls).toEqual([
+      ['chrome', 'agent'],
       ['chrome', 'agent'],
     ]);
     expect(h.confirmer.prompts).toEqual([]);
+    expect(agent.confirmer.prompts).toEqual([]);
+  });
+
+  // #778, owner decision 2026-12-20: "May Stephen switch to its own Chrome profile without asking?" "No".
+  it('everyday profile configured: a move to Stephen\'s own profile asks; a no keeps the everyday profile', async () => {
+    const h = await setup({ overrides: { chrome: { mode: 'real' } } });
+    h.manager.connected.chrome = false;
+    h.confirmer.answer = 'declined';
+    const res = await h.call('browser_connect', { browser: 'chrome', mode: 'agent', intent: 'Chrome refused the read' });
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toContain("The user said no to Stephen's own chrome profile. Do not retry.");
+    expect(h.manager.connectCalls).toEqual([]);
+    expect(h.confirmer.prompts).toHaveLength(1);
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to use its own Chrome profile, where you are not signed in');
+    expect(h.confirmer.prompts[0]!.body).toContain('It has none of your logins, cookies or history');
+    expect(h.confirmer.prompts[0]!.body).toContain('Claude says (unverified): Chrome refused the read');
+    expect(h.audit.entries.filter((e) => e.tool === 'browser_connect' && e.outcome !== undefined).at(-1)).toMatchObject({
+      tool: 'browser_connect',
+      args: { mode: 'agent', from: 'real' },
+      confirmation: 'declined',
+      outcome: 'denied',
+    });
+  });
+
+  it('a yes moves to Stephen\'s own profile, once; it does not ask again while there', async () => {
+    const h = await setup({ overrides: { chrome: { mode: 'real' } } });
+    h.manager.modes.chrome = 'real';
+    const ok = await h.call('browser_connect', { browser: 'chrome', mode: 'agent' });
+    expect(ok.isError, textOf(ok)).toBeFalsy();
+    expect(h.manager.connectCalls).toEqual([['chrome', 'agent']]);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'browser_connect', args: { mode: 'agent' }, confirmation: 'approved', outcome: 'ok' });
+    await h.call('browser_connect', { browser: 'chrome', mode: 'agent' });
+    expect(h.confirmer.prompts).toHaveLength(1);
+  });
+
+  it('no approval channel (a job or the phone with nobody there) means no move', async () => {
+    const h = await setup({ overrides: { chrome: { mode: 'real' } } });
+    h.manager.connected.chrome = false;
+    h.confirmer.answer = 'unavailable';
+    const res = await h.call('browser_connect', { browser: 'chrome', mode: 'agent' });
+    expect(res.isError).toBe(true);
+    expect(textOf(res)).toContain("Moving chrome to Stephen's own profile needs the user's yes, and no approval channel is available.");
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+
+  it('Zen on its everyday profile (not attach-only) asks too, with Zen words', async () => {
+    const h = await setup({ overrides: { zen: { mode: 'real', launch: 'auto' } } });
+    h.confirmer.answer = 'declined';
+    expect((await h.call('browser_connect', { browser: 'zen', mode: 'agent' })).isError).toBe(true);
+    expect(h.confirmer.prompts[0]!.title).toBe('Stephen wants to use its own Zen profile, where you are not signed in');
+    expect(h.confirmer.prompts[0]!.body).toContain('Stephen will start its own separate Zen window.');
+    expect(h.manager.connectCalls).toEqual([]);
   });
 
   it('switching a connected agent browser to real asks the human; declined → nothing happens', async () => {
