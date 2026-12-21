@@ -76,7 +76,7 @@ if (at('--input-format') === 'stream-json') {
     if (startup + (duration ?? 0) > 0) await new Promise((r) => setTimeout(r, startup + (duration ?? 0)));
     const timing = duration !== undefined ? { duration_ms: duration, duration_api_ms: Number(process.env.FAKE_CLAUDE_API_MS ?? 0) } : {};
     const prompt = at('-p') ?? '';
-    const reply = process.env.FAKE_CLAUDE_REPLY ?? `**Done!** I opened [YouTube](https://www.youtube.com/) for "${prompt}".`;
+    const reply = process.env.FAKE_CLAUDE_REPLY ?? `**Done!** I opened [YouTube](https://www.youtube.com/) for "${prompt.replace(/^Local time now: [^\n]*\n/, '')}".`;
     process.stdout.write(
       JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: at('--resume') ?? `sess-${n}`, total_cost_usd: 0.01, num_turns: 2, ...timing }) + '\n',
     );

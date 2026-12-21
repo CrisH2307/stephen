@@ -32,12 +32,16 @@ export interface FakeRun {
   persona?: { text: string; mode: number } | null;
 }
 
+/** The listener puts a "Local time now: …" line in front of each request (#776); these tests read the request itself. */
+export const withoutTimeLine = (s: string): string => s.replace(/^Local time now: [^\n]*\n/, '');
+
 export function readFakeLog(path: string): FakeRun[] {
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
     .split('\n')
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as FakeRun);
+    .map((l) => JSON.parse(l) as FakeRun)
+    .map((r) => (r.argv[0] === '-p' && r.argv[1] !== undefined ? { ...r, argv: [r.argv[0], withoutTimeLine(r.argv[1]), ...r.argv.slice(2)] } : r));
 }
 
 /** One command the warm (stream-json) fake received: `<FAKE_CLAUDE_LOG>.turns`. */
@@ -56,7 +60,8 @@ export function readFakeTurns(log: string): FakeTurn[] {
   return readFileSync(p, 'utf8')
     .split('\n')
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as FakeTurn);
+    .map((l) => JSON.parse(l) as FakeTurn)
+    .map((t) => ({ ...t, prompt: withoutTimeLine(t.prompt) }));
 }
 
 /** Every prompt that reached the fake claude: one-shot runs (`-p <prompt>`) and warm-process commands. */
