@@ -2,6 +2,7 @@
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
+import AppKit
 import Foundation
 
 var failed = 0
@@ -578,6 +579,37 @@ check(refusedLine(#""confirmation":"declined""#) == "Refused: tab_close. you did
 check(refusedLine(#""verdict":"confirm""#) == "Refused: tab_close. you did not allow it", "gate question, error hidden")
 check(refusedLine(#""verdict":"deny","confirmation":"not-needed""#) == "Refused: tab_close. Stephen's safety rules", "rule refusal")
 check(refusedLine(#""confirmation":"declined","error":"screen locked""#) == "Refused: tab_close. screen locked", "own error kept")
+
+// #785: the Edit menu is there at launch, before any window, so Cmd+V and friends work in the Ask box. The window then
+// adds the Stephen menu in front: the same menu in either order, never doubled.
+MainActor.assumeIsolated {
+  _ = NSApplication.shared
+  func describe(_ m: NSMenu?) -> [String] {
+    return (m?.items ?? []).flatMap { top in
+      [top.title] + (top.submenu?.items ?? []).map { i in
+        i.isSeparatorItem ? "  -" : "  \(i.title) \(i.action.map(NSStringFromSelector) ?? "nil") \(i.keyEquivalent) \(i.keyEquivalentModifierMask.rawValue)"
+      }
+    }
+  }
+  let cmd = NSEvent.ModifierFlags.command.rawValue
+  let edit = ["Edit", "  Undo undo: z \(cmd)", "  Redo redo: z \(NSEvent.ModifierFlags([.command, .shift]).rawValue)", "  -",
+              "  Cut cut: x \(cmd)", "  Copy copy: c \(cmd)", "  Paste paste: v \(cmd)", "  Select All selectAll: a \(cmd)"]
+  NSApp.mainMenu = nil
+  installLaunchMenu()
+  check(describe(NSApp.mainMenu) == edit, "launch menu is the Edit menu: \(describe(NSApp.mainMenu))")
+  let w = AppWindowController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }), control: StephenControl(home: "/nonexistent", log: { _ in }))
+  w.installEditMenuIfNeeded()
+  let launchFirst = describe(NSApp.mainMenu)
+  w.installEditMenuIfNeeded()
+  check(describe(NSApp.mainMenu) == launchFirst, "a second show() doubles nothing: \(describe(NSApp.mainMenu))")
+  NSApp.mainMenu = nil
+  w.installEditMenuIfNeeded()
+  installLaunchMenu()
+  check(describe(NSApp.mainMenu) == launchFirst, "window first: the same menu: \(describe(NSApp.mainMenu))")
+  let stephen = ["Stephen", "  Ask Stephen askClicked:   \(NSEvent.ModifierFlags([.control, .option, .command]).rawValue)",
+                 "  Search and actions… paletteClicked: k \(cmd)", "  Settings… settingsClicked: , \(cmd)", "  Close Window performClose: w \(cmd)"]
+  check(launchFirst == stephen + edit, "window menu as before: \(launchFirst)")
+}
 
 if failed > 0 { exit(1) }
 print("ok")
