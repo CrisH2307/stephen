@@ -1,14 +1,15 @@
 /**
  * Who may choose a browser's profile mode.
  *
- * The real profile holds the user's logins, so the model (which may be prompt-injected by a web
- * page) must never be able to escalate to it. Rules for browser_connect:
- *   - the model may connect in the mode configured in config.json, or downgrade to 'agent';
- *   - asking for 'real' when the config says 'agent' is refused — only the user can change the config;
- *   - even when the config allows 'real', SWITCHING a connected browser from 'agent' to 'real' through
- *     the tool needs the human's approval (a plain connect in the configured mode does not — that is
- *     exactly what other tools do lazily);
- *   - attach-only Zen (`zen.launch: "never"`): only the configured mode — a "downgrade" to agent would
+ * The profile is the person's choice. The real profile holds their logins, so the model (which may be
+ * prompt-injected by a web page) must never escalate to it; and moving off the profile they chose to the
+ * not signed-in agent profile is theirs to decide too (#778). Rules for browser_connect:
+ *   - the model may connect in the mode configured in config.json without asking;
+ *   - asking for 'real' when the config says 'agent' is refused: only the user can change the config;
+ *   - when the config says 'real', SWITCHING a connected browser from 'agent' to 'real', or moving to 'agent',
+ *     needs the human's approval (a plain connect in the configured mode does not: that is exactly what other
+ *     tools do lazily);
+ *   - attach-only Zen (`zen.launch: "never"`): only the configured mode; a "downgrade" to agent would
  *     start a separate Zen window, which attach-only never does.
  */
 import { configFileDisplay } from '../config.js';
@@ -17,7 +18,7 @@ import type { BrowserName, BrowserStatus, ProfileMode } from '../types.js';
 
 export type ConnectDecision =
   | { verdict: 'connect'; mode: ProfileMode; confirm: false }
-  | { verdict: 'confirm'; mode: 'real'; confirm: true; from: ProfileMode }
+  | { verdict: 'confirm'; mode: ProfileMode; confirm: true; from: ProfileMode }
   | { verdict: 'refuse'; message: string };
 
 const NICE: Record<BrowserName, string> = { chrome: 'Chrome', zen: 'Zen' };
@@ -39,7 +40,10 @@ export function decideConnect(
         `user's ${NICE[browser]} (tab_open opens a new tab there), or use Chrome. Do not edit ${configFileDisplay()} yourself.`,
     };
   }
-  if (mode === 'agent') return { verdict: 'connect', mode, confirm: false };
+  if (mode === 'agent') {
+    if (configured === 'agent' || (current.connected && current.mode === 'agent')) return { verdict: 'connect', mode, confirm: false };
+    return { verdict: 'confirm', mode: 'agent', confirm: true, from: 'real' };
+  }
   if (configured !== 'real') {
     return {
       verdict: 'refuse',
@@ -56,7 +60,19 @@ export function decideConnect(
   return { verdict: 'connect', mode: 'real', confirm: false };
 }
 
-export function switchPrompt(browser: BrowserName, intent: string | undefined): { title: string; body: string } {
+export function switchPrompt(browser: BrowserName, intent: string | undefined, to: ProfileMode = 'real'): { title: string; body: string } {
+  const claude = intent ? [`Claude says (unverified): ${intent.replace(/\s+/g, ' ').slice(0, 300)}`] : [];
+  if (to === 'agent') {
+    const what = browser === 'zen' ? 'Stephen will start its own separate Zen window.' : 'Stephen will open its own separate Chrome.';
+    return {
+      title: `Stephen wants to use its own ${NICE[browser]} profile, where you are not signed in`,
+      body: [
+        `${what} It has none of your logins, cookies or history, so sites will not know you.`,
+        `Only allow this if you want Stephen to work outside your everyday ${NICE[browser]}.`,
+        ...claude,
+      ].join('\n'),
+    };
+  }
   const what =
     browser === 'zen'
       ? 'Zen will be relaunched on your everyday profile with remote control enabled (Zen must be quit first).'
@@ -66,7 +82,7 @@ export function switchPrompt(browser: BrowserName, intent: string | undefined): 
     body: [
       `Your real ${NICE[browser]} profile has your logins, cookies and history. ${what}`,
       'Only allow this if you asked Stephen to work in your everyday browser.',
-      ...(intent ? [`Claude says (unverified): ${intent.replace(/\s+/g, ' ').slice(0, 300)}`] : []),
+      ...claude,
     ].join('\n'),
   };
 }

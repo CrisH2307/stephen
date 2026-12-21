@@ -128,7 +128,7 @@ export class ChromeDriver extends DriverBase {
       throw new HubError(
         'NEEDS_USER',
         `Stephen could not read Chrome's DevToolsActivePort file in ${dir}. ${devToolsReadErrorAdvice(readError)} ` +
-          `Alternatively use mode "agent" for a separate Stephen Chrome profile.`,
+          `Do not move to Stephen's own Chrome profile by yourself. Tell the user this, and ask whether Stephen may use its own Chrome profile instead, where they are not signed in.`,
       );
     }
     if (!port) {
@@ -136,7 +136,7 @@ export class ChromeDriver extends DriverBase {
       throw new HubError(
         'NEEDS_USER',
         `Chrome is not accepting remote control yet (no DevToolsActivePort in ${dir}). ${CHROME_ENABLE_STEPS} ` +
-          `Alternatively use mode "agent" for a separate Stephen Chrome profile.`,
+          `Do not move to Stephen's own Chrome profile by yourself. Tell the user this, and ask whether Stephen may use its own Chrome profile instead, where they are not signed in.`,
       );
     }
     const timeout = this.#deps.realConnectTimeoutMs;

@@ -318,10 +318,10 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
     'browser_connect',
     'action',
     'Connect a browser',
-    'Connect to Chrome or Zen explicitly (other tools also connect on demand), in the profile mode the user configured. mode "agent" (a separate Stephen profile) is always allowed. mode "real" (the user\'s everyday profile) is only possible if the user configured it; switching a connected browser from agent to real asks the user first. Returns the browser status and its open tabs. If it fails, relay the error\'s instructions to the user. Refused while the Mac is locked.',
+    'Connect to Chrome or Zen explicitly (other tools also connect on demand), in the profile mode the user configured. mode "agent" (a separate Stephen profile, not signed in) asks the user first when they configured their everyday profile. mode "real" (the user\'s everyday profile) is only possible if the user configured it; switching a connected browser from agent to real asks the user first. Returns the browser status and its open tabs. If it fails, relay the error\'s instructions to the user. Refused while the Mac is locked.',
     {
       browser: browserArg.describe('Which browser.'),
-      mode: z.enum(['real', 'agent']).optional().describe('Profile mode; defaults to the configured mode. "real" only works if the user configured it.'),
+      mode: z.enum(['real', 'agent']).optional().describe('Profile mode; defaults to the configured mode. "real" only works if the user configured it. "agent" asks the user first unless they configured it.'),
       intent: intentArg.optional(),
     },
     ACT,
@@ -338,15 +338,20 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
       await checkConnect(lockEntry, intent ?? '');
       let confirmation: AuditEntry['confirmation'] = 'not-needed';
       if (d.verdict === 'confirm') {
-        const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent));
+        const outcome = await hub.confirmer().confirm(switchPrompt(browser, intent, d.mode));
         confirmation = outcome;
         if (outcome !== 'approved') {
-          await hub.audit({ tool: 'browser_connect', browser, args: { mode: 'real', from: d.from }, confirmation, outcome: 'denied', ...(intent ? { intent } : {}) });
+          await hub.audit({ tool: 'browser_connect', browser, args: { mode: d.mode, from: d.from }, confirmation, outcome: 'denied', ...(intent ? { intent } : {}) });
+          const declined = outcome === 'declined';
           throw new HubError(
             'DENIED',
-            outcome === 'declined'
-              ? `The user declined switching ${browser} to their real profile. Do not retry; keep working in the ${d.from} profile or ask the user.`
-              : `Switching ${browser} to the real profile needs the user's approval, and no approval channel is available. Do not retry; ask the user.`,
+            d.mode === 'agent'
+              ? declined
+                ? `The user said no to Stephen's own ${browser} profile. Do not retry. Tell the user why their everyday profile could not be used, and stop.`
+                : `Moving ${browser} to Stephen's own profile needs the user's yes, and no approval channel is available. Do not retry; tell the user why their everyday profile could not be used.`
+              : declined
+                ? `The user declined switching ${browser} to their real profile. Do not retry; keep working in the ${d.from} profile or ask the user.`
+                : `Switching ${browser} to the real profile needs the user's approval, and no approval channel is available. Do not retry; ask the user.`,
           );
         }
         await hub.refuseLocked({ ...lockEntry, confirmation });
