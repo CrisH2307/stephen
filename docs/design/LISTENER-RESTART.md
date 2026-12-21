@@ -130,10 +130,22 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 
 ## Limits
 
-- If the helper itself crashes, its listener keeps running with no supervisor. A later exit of that listener is not
-  seen as an exit, but the 2 s rule (#656) catches it: `<home>/run/want-listening` is there, nothing answers
-  app.sock, the helper has no child and no restart waiting, and it has not given up, so it starts a new child. Every
-  exit after that goes through the restart rule and its give-up count.
+- If the helper itself crashes (or is killed without its quit path, like the relaunch macOS does after Input
+  Monitoring is granted), its listener keeps running with no supervisor. The next helper takes it over (#792):
+  `<home>/run/listen.pid` names it and `isStephenListen` confirms it, so it counts as ours (`adoptedListener`). While
+  it runs, no second listener starts, the state is `.starting` until app.sock answers, and Stop and Quit reach it.
+  Every signal to it goes only right after that check, so a pid reused by another program is never signalled.
+- The new helper is not that listener's parent, so it sees no exit. The next look (the 2 s tick, or any refresh)
+  notices the pid is no longer a listener, logs `stephen listen pid N (from an earlier helper) is gone` once and
+  removes listen.pid. Then the 2 s rule (#656) starts a new child, and every exit after that goes through the restart
+  rule and its give-up count. The adopted exit itself is not counted.
+- An adopted listener that stays alive and never answers app.sock keeps the state at `.starting`, like a child that
+  hangs while starting. Stop is the way out.
+- A helper that died without its quit path leaves the old build's listener running until its next exit. An update
+  through `stephen install-helper` uses the quit path, so it is not affected.
+- Each click on Start or Stop writes one line to helper.log (#792), from `StephenControl.start` and `stop`: the button
+  and what came of it, for example `Start pressed: already running` or `Stop pressed: stopping pid N`. Onboarding's
+  Continue writes `Setup Continue pressed: ...`. The Stop that ends the running command (`stopWork`) writes no line.
 - A phone link child left by a SIGKILLed listener is not stopped (`stopOurPhone` runs only on a normal exit).
 - A listener that hangs without exiting is not restarted. A watchdog on app.sock answers is a separate issue if hangs
   are ever seen.
