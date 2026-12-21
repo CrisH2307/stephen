@@ -29,6 +29,8 @@ What changed in each release, in plain words for the people who use Stephen.
 - On AI chat sites, Stephen types your message first and asks before it sends.
 - Setup starts Stephen when you click Continue.
 - Doctor counts a missing Accessibility permission as a problem that blocks Stephen, and says when today's conversation history is full.
+- Stephen asks before it moves from your everyday Chrome profile to its own Chrome profile, where you are not signed in.
+- Stephen can set the volume up to 100%.
 
 ### Fixed
 - "Play" starts a paused YouTube video, and Stephen says so when it cannot confirm that it is playing.
@@ -40,11 +42,15 @@ What changed in each release, in plain words for the people who use Stephen.
 - Stephen refuses an upload to the wrong part of a page before it asks you, not after.
 - The Parakeet speech model can be installed again, if you chose it.
 - Messages about the settings file name the file that Stephen really reads.
+- When Stephen cannot open a tab or reach the browser, the step shows as failed, not as done. A step that worked shows once, not twice.
 
 ### Security
 - While the Mac is locked, Stephen only reads pages. It does not click, type, open tabs, start a browser, play media or change the volume. If the Mac locks during a request, the rest of that request stops.
 - Stephen asks before it opens or changes anything on this Mac's own addresses or on your home network.
 - Screenshots hide filled password, card and code fields and payment forms. If a part cannot be hidden, no picture is taken.
+
+### Known limits
+- On some Macs, macOS stops Stephen from using your everyday Chrome. To fix it, turn on Full Disk Access for Stephen Helper in System Settings, Privacy and Security.
 
 ## 0.1.3 (2026-12-01)
 
