@@ -70,6 +70,29 @@ describe('R5: plain reasons when Claude fails', () => {
     expect(plainFailureLine(text)).toBe(code === 'claude_usage_limit' ? "You've reached your Claude plan limit." : FAILURE_LINES.claude_signed_out);
   });
 
+  // Claude Code 2.1.346 wording (release step 4c): the offline, busy and extra usage lines, read from the installed CLI.
+  it.each([
+    ['claude_offline', "Can't reach the API server - check your internet or DNS (FailedToOpenSocket)"],
+    ['claude_offline', 'Connection refused - a firewall or proxy may be blocking it (ConnectionRefused)'],
+    ['claude_offline', 'No internet route - check your connection or VPN (ENETDOWN)'],
+    ['claude_offline', 'Connection lost while your computer was asleep'],
+    ['claude_offline', 'Request timed out. Check your internet connection and proxy settings'],
+    ['claude_busy', 'Server is temporarily limiting requests (not your usage limit)'],
+    ['claude_busy', 'Request rejected (429)'],
+    ['claude_busy', 'The API is temporarily unavailable'],
+    ['claude_usage_limit', "You're out of extra usage"],
+  ] as const)('2.1.346 wording: %s from "%s"', (code, line) => {
+    const text = `API Error: ${line}`;
+    expect(claudeFailure(text)).toBe(code);
+    expect(plainFailureLine(text)).toBe(code === 'claude_usage_limit' ? "You've reached your Claude plan limit." : FAILURE_LINES[code]);
+  });
+
+  it('near misses of the 2.1.346 lines stay claude_other', () => {
+    for (const text of ['Request rejected (400)', 'The tool timed out', 'The page is temporarily unavailable', 'It lists the internet routes of the city']) {
+      expect(claudeFailure(text), text).toBe('claude_other');
+    }
+  });
+
   it('the subtype decides first: limit wording in a max-turns or budget result (a page can steer it) is ignored', () => {
     for (const [subtype, line] of [['error_max_turns', 'I ran out of steps before finishing.'], ['error_max_budget_usd', 'That would cost more than allowed, so I stopped.']]) {
       const o = parseClaudeOutput(result(subtype!, "You've hit your limit · resets 3pm"), 1);

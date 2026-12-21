@@ -19,7 +19,7 @@ export const INSTALL_HELPER_USAGE = 'stephen install-helper [--dry-run] [--force
 export const HELPER_SOURCES = [
   'Core.swift', 'Theme.swift',
   'Components/Sidebar.swift', 'Components/Controls.swift', 'Components/Lists.swift', 'Components/ChatThread.swift',
-  'AppProtocol.swift', 'AppConnection.swift', 'AppClient.swift', 'AppConfirm.swift', 'StephenControl.swift', 'AppWindow.swift', 'AskBox.swift', 'MainWindow.swift', 'OnboardingSheet.swift', 'HomeView.swift', 'Palette.swift', 'MemoryPage.swift', 'ConversationsPage.swift', 'ActivityPage.swift', 'JobsPage.swift', 'AppearanceSettings.swift', 'SettingsPage.swift', 'main.swift',
+  'AppProtocol.swift', 'AppConnection.swift', 'AppClient.swift', 'AppConfirm.swift', 'StephenControl.swift', 'AppWindow.swift', 'AskBox.swift', 'MainWindow.swift', 'OnboardingSheet.swift', 'HomeView.swift', 'Palette.swift', 'MemoryPage.swift', 'ConversationsPage.swift', 'ActivityPage.swift', 'JobsPage.swift', 'AppearanceSettings.swift', 'RememberedList.swift', 'SettingsPage.swift', 'main.swift',
 ] as const;
 export const HELPER_FRAMEWORKS = ['AppKit', 'AVFoundation', 'CoreAudio', 'CoreGraphics', 'ServiceManagement', 'SwiftUI'] as const;
 /** The start of the line install-helper prints when it skipped the build. update and setup match it to tell a skip from a rebuild. */
@@ -269,6 +269,9 @@ export interface InstallHelperDeps {
   fallbackSdks?: (defaultSdk: string | null) => string[];
 }
 
+/** Longer than the helper's Quit, which may wait 3 s for its listener to stop (#592), so the new app never starts beside it. */
+export const HELPER_QUIT_WAIT_MS = 5_000;
+
 export async function quitRunningHelper(stephenHome: string): Promise<boolean> {
   const sock = helperSocketPath(stephenHome);
   if (!existsSync(sock)) return false;
@@ -277,7 +280,7 @@ export async function quitRunningHelper(stephenHome: string): Promise<boolean> {
   if (r.ok) c.send({ type: 'quit' });
   c.close();
   if (!r.ok) return false;
-  for (let i = 0; i < 20 && existsSync(sock); i++) await new Promise((res) => setTimeout(res, 100));
+  for (let i = 0; i < HELPER_QUIT_WAIT_MS / 100 && existsSync(sock); i++) await new Promise((res) => setTimeout(res, 100));
   return true;
 }
 

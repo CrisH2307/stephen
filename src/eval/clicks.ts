@@ -378,7 +378,9 @@ function fixedDriver(name: BrowserName, browser: Browser | null): BrowserDriver 
 /** One fresh Stephen session (server, hub, gate, tab registry) on the shared browser: no state carries between runs. */
 async function openSession(cfg: ReturnType<typeof loadConfig>, browser: Browser, origin: string): Promise<{ agent: Agent; close(): Promise<void> }> {
   const manager = new BrowserManager(cfg, { chrome: fixedDriver('chrome', browser), zen: fixedDriver('zen', null) });
-  const mcp = buildServer({ cfg, manager, engine: pageEngine, safetyFactory: createSafety });
+  // The eval's own test pages are on 127.0.0.1: the gate must not ask about them (#713).
+  const selfPages = [new URL(origin).host];
+  const mcp = buildServer({ cfg, manager, engine: pageEngine, safetyFactory: (c, d) => createSafety(c, { ...d, selfPages }) });
   const client = new Client({ name: 'stephen-eval-clicks', version: '1' }, { capabilities: {} });
   const [ct, st] = InMemoryTransport.createLinkedPair();
   await mcp.connect(st);

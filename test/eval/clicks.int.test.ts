@@ -6,6 +6,7 @@ import type { Browser } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLICK_CASES, formatClickReport, formatStepTimings, launchClickBrowser, runClickEval, type ClickCase } from '../../src/eval/clicks.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 // One Chrome for the whole file, not a cold start per test (#475: one of four starts hung 30 s on the macOS runner).
 // dumpio: Chrome's own output goes to the log, so a start that hangs again shows what Chrome was doing.
@@ -19,7 +20,7 @@ afterAll(async () => {
 
 const run = (cases: readonly ClickCase[], runs = 1) => runClickEval({ runs, cases, browser });
 
-describe('stephen eval-clicks', () => {
+describe.skipIf(REAL_MAC_LOCKED)('stephen eval-clicks', () => {
   it('every case passes (settle, re-find, focus) and the log folds refs', async () => {
     const reports = await run(CLICK_CASES, 2);
     expect(reports.map((r) => r.id)).toEqual(CLICK_CASES.map((k) => k.id));

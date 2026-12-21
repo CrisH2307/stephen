@@ -14,11 +14,16 @@ import type {
   IAuditLog,
   ISafetyGate,
   PolicyDecision,
+  Ref,
   ResolvedConfig,
+  TabId,
+  TypedRecord,
 } from '../types.js';
+import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
 import { buildPrompt, describeAction, type PromptContext, redactValue } from './confirm.js';
 import { normalizeHost } from './domains.js';
+import { validSaidAddresses } from './said-address.js';
 import { describeSources, privateDataHost, taintScope, type PrivateDataSource } from './egress.js';
 import {
   compileLists,
@@ -33,6 +38,7 @@ import {
   untrustedDestinationHosts,
   untrustedInteractionHosts,
 } from './policy.js';
+import { offerablePairs, readPermissions, rememberedVerdict } from './remembered.js';
 import { clean, digest, redactUrl } from './text.js';
 
 /** Distinct private scopes remembered per session; the oldest is dropped beyond this (others keep the taint armed). */
@@ -50,6 +56,9 @@ export interface GateState {
   privateReads: PrivateRead[];
   trustedHosts: string[];
 }
+
+/** The model must not report a Stop it did not press, nor click Send again for a message already sent (#768). */
+export const STOP_NOT_CLICKED = 'Nothing was clicked: the AI is still writing its answer. A message sent just before is already sent, so do not click Send again.';
 
 export const GATE_STATE_VERSION = 1;
 /** Imported timestamps may be at most this far in the future (clock adjustments), never more. */
@@ -103,8 +112,20 @@ export interface SafetyGateOptions {
   now?: () => number;
   /** Where audit-write failures are reported (never stdout: that is the MCP channel). */
   onAuditError?: (e: unknown) => void;
-  /** `serve --trust wake`: the trust tier written on private-read audit lines (absent = trusted). */
+  /**
+   * `serve --trust wake`: the trust tier written on private-read audit lines (absent = trusted). A wake gate never
+   * uses a saved Allow and never offers to remember (#547).
+   */
   trust?: 'wake';
+  /** Always allow (#547): `<home>/permissions.json`, read for every `confirm` decision. Absent = no saved rows. */
+  permissionsPath?: string;
+  /**
+   * The local addresses the owner said in the command that is running (#713), asked on every check.
+   * Ignored under `trust: 'wake'`: anyone in the room can say an address after the wake word.
+   */
+  ownerAddresses?: () => unknown;
+  /** Test pages this process serves itself (selftest, click eval), as `host:port`: not local addresses here. */
+  selfPages?: readonly string[];
 }
 
 /** 'button "Send"' — role + accessible name, never values. */
@@ -141,19 +162,25 @@ export class SafetyGate implements ISafetyGate {
   private readonly now: () => number;
   private readonly onAuditError: (e: unknown) => void;
   private readonly trust: 'wake' | 'trusted';
+  private readonly permissionsPath: string | undefined;
+  private readonly ownerAddresses: (() => unknown) | null;
   private mutationTimes: number[] = [];
   private readonly privateReads = new Map<string, PrivateRead>();
   private readonly trustedHosts = new Set<string>();
+  /** Send click (#547): the last finished type into a box, per tab. Never written to the session state file. */
+  private readonly typed = new Map<TabId, TypedRecord>();
   /** Called synchronously after the private reads or trusted hosts changed (session-state persistence). */
   private stateListener: ((state: GateState) => void) | null = null;
 
   constructor(opts: SafetyGateOptions) {
     this.safety = opts.safety;
-    this.lists = compileLists(opts.safety);
+    this.lists = { ...compileLists(opts.safety), selfPages: validSaidAddresses(opts.selfPages ?? []) };
     this.confirmer = opts.confirmer;
     this.audit = opts.audit;
     this.now = opts.now ?? Date.now;
     this.trust = opts.trust ?? 'trusted';
+    this.permissionsPath = opts.permissionsPath;
+    this.ownerAddresses = this.trust === 'trusted' ? (opts.ownerAddresses ?? null) : null;
     this.onAuditError =
       opts.onAuditError ??
       ((e) => {
@@ -171,7 +198,18 @@ export class SafetyGate implements ISafetyGate {
       mutationTimes: this.mutationTimes,
       privateReads: [...this.privateReads.values()],
       trustedHosts: [...this.trustedHosts],
+      ownerAddresses: this.saidNow(),
     });
+  }
+
+  /** The owner's said addresses for this check. A failed or malformed read gives none, so the gate asks. */
+  private saidNow(): string[] {
+    if (!this.ownerAddresses) return [];
+    try {
+      return validSaidAddresses(this.ownerAddresses());
+    } catch {
+      return [];
+    }
   }
 
   isPrivate(url: string): boolean {
@@ -199,6 +237,10 @@ export class SafetyGate implements ISafetyGate {
 
   isSecretField(el: ElementInfo): boolean {
     return isSecretField(el);
+  }
+
+  noteTyped(tab: TabId, ref: Ref, pageUrl: string): void {
+    this.typed.set(tab, { tab, ref, pageUrl });
   }
 
   noteRead(url: string, tool?: string): void {
@@ -305,6 +347,9 @@ export class SafetyGate implements ISafetyGate {
   }
 
   async check(req: ActionRequest): Promise<GateResult> {
+    // Every non-read check on the tab uses up the record, whatever its outcome: one type covers at most one click.
+    const typed = req.kind === 'read' ? null : (this.typed.get(req.tab) ?? null);
+    if (req.kind !== 'read') this.typed.delete(req.tab);
     const decision = this.evaluate(req);
     let confirmation: GateResult['confirmation'] = 'not-needed';
     let allowed = decision.verdict === 'allow';
@@ -312,12 +357,17 @@ export class SafetyGate implements ISafetyGate {
     const what = describeAction(req);
 
     let trustHosts: string[] = [];
+    let remembered = false;
     if (decision.verdict === 'deny') {
       message = `Blocked by Stephen's safety policy — did not ${what}. ${decision.reason}`;
     } else if (decision.verdict === 'confirm') {
+      const reads = [...this.privateReads.values()];
+      // Always allow (#547): the saved list is read for every question, so a change in Settings applies at once.
+      const rows = this.permissionsPath ? readPermissions(this.permissionsPath) : [];
+      const saved = rememberedVerdict(req, decision, rows, this.lists, reads, typed);
+      const fullTrust = this.trust === 'trusted';
       const ctx: PromptContext = {};
       if (decision.rules.includes('first-interaction') || decision.rules.includes('first-destination')) {
-        const reads = [...this.privateReads.values()];
         const trusted = [...this.trustedHosts];
         trustHosts = [
           ...new Set([
@@ -328,22 +378,33 @@ export class SafetyGate implements ISafetyGate {
         ctx.trustHosts = trustHosts;
         ctx.readSources = describeSources(reads);
       }
-      const prompt = buildPrompt(req, decision, ctx);
-      try {
-        confirmation = await this.confirmer.confirm(prompt);
-      } catch {
-        confirmation = 'unavailable';
+      if (saved === 'block') {
+        // A saved Block answers like a Deny click, at every trust level and in every confirm mode.
+        confirmation = 'declined';
+        remembered = true;
+      } else if (saved === 'allow' && fullTrust && this.confirmer.kind !== 'deny') {
+        confirmation = 'approved';
+        remembered = true;
+      } else {
+        const prompt = buildPrompt(req, decision, ctx);
+        const offer = fullTrust ? offerablePairs(req, decision, this.lists, reads, typed) : [];
+        if (offer.length > 0) prompt.rememberable = offer;
+        try {
+          confirmation = await this.confirmer.confirm(prompt);
+        } catch {
+          confirmation = 'unavailable';
+        }
       }
       allowed = confirmation === 'approved';
       if (confirmation === 'declined') {
         message =
           this.confirmer.kind === 'deny'
             ? `Not performed: "${what}" needs the user's confirmation (${decision.reason}) and Stephen is configured to decline such actions automatically (safety.confirm = "deny"). Ask the user to do this step themselves.`
-            : `The user declined: did not ${what}. Do not retry this action; ask the user how they want to proceed.`;
+            : `The user declined: did not ${what}. Do not retry this action; ask the user how they want to proceed.${decision.rules.includes('stop-reply') ? ` ${STOP_NOT_CLICKED}` : ''}`;
       } else if (confirmation === 'unavailable') {
         message =
           `Not performed: "${what}" needs the user's confirmation (${decision.reason}), but no confirmation channel is available, so it was denied. ` +
-          'To enable confirmations, use an MCP client that supports elicitation, or run Stephen on macOS with "safety": {"confirm": "auto"} or "dialog" in ~/.stephen/config.json. Until then, ask the user to do this step themselves.';
+          `To enable confirmations, use an MCP client that supports elicitation, or run Stephen on macOS with "safety": {"confirm": "auto"} or "dialog" in ${configFileDisplay()}. Until then, ask the user to do this step themselves.`;
       }
     }
 
@@ -374,7 +435,12 @@ export class SafetyGate implements ISafetyGate {
         confirmation,
         outcome: allowed ? 'ok' : 'denied',
         intent: clean(req.intent, 200),
-        args: { ...redactedArgs(req), rules: decision.rules, ...(allowed && trustHosts.length > 0 ? { trustedHosts: trustHosts } : {}) },
+        args: {
+          ...redactedArgs(req),
+          rules: decision.rules,
+          ...(allowed && trustHosts.length > 0 ? { trustedHosts: trustHosts } : {}),
+          ...(remembered ? { remembered: true } : {}),
+        },
       };
       if (req.element) entry.element = elementSummary(req.element);
       if (!allowed) entry.error = message;

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { errorMessage } from '../errors.js';
@@ -9,12 +8,14 @@ import { Hub } from './hub.js';
 import { SERVER_INSTRUCTIONS } from './instructions.js';
 import { withRestartRefusal } from './instance.js';
 import { readCommandId } from '../lib/command-id.js';
+import { packageVersion } from '../lib/version.js';
 import { fileToolLogger, withToolLog } from './tool-log.js';
 import { registerTools } from './tools.js';
 import { log, withTimeout } from './util.js';
 
 export { SERVER_INSTRUCTIONS } from './instructions.js';
 export { normalizeUrl } from './util.js';
+export { packageVersion } from '../lib/version.js';
 
 export interface ServerDeps {
   cfg: ResolvedConfig;
@@ -33,8 +34,12 @@ export interface ServerDeps {
   actionTimeoutMs?: number;
   /** `serve --tool-log <file>`: append `{tool,isError,ms}` per call (never arguments or results; see tool-log.ts). */
   toolLog?: string;
-  /** `serve --command-file <file>`: the command id stamped as `cmd` on each tool-log record (a label only). */
+  /** `serve --command-file <file>`: the command id, stamped as `cmd` on each tool-log record and the lock latch key. */
   commandFile?: string;
+  /** `serve --instance <id>`: with no command id, the lock latch keys on it (#697). */
+  instance?: string;
+  /** A plain MCP client serve (no command file, no instance): its first locked refusal stops the whole serve (#739). */
+  latchWholeServe?: true;
   /**
    * `serve --instance` found its lock taken (Claude Code restarted serve, docs/REVIEW-7.md R7-1): every tool answers
    * RESTARTED_NOTICE and nothing runs; this is called after each refusal (serve exits non-zero).
@@ -54,16 +59,6 @@ export interface ServerDeps {
  * prefix), and `stephen install` registers the server under this name.
  */
 export const SERVER_NAME = 'stephen';
-
-/** package.json version (works from src/ and dist/, both two levels below the root). */
-export function packageVersion(): string {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: string };
-    return pkg.version ?? '0.0.0';
-  } catch {
-    return '0.0.0';
-  }
-}
 
 /** Build the MCP server with every tool registered. Not yet connected to a transport. */
 export function buildServer(deps: ServerDeps): McpServer {

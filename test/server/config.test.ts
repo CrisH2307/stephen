@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   ZEN_EXECUTABLE_CANDIDATES,
+  configFileDisplay,
   configFilePath,
   detectZenExecutable,
   expandPath,
@@ -288,5 +289,36 @@ describe('detectZenExecutable', () => {
     expect(detectZenExecutable(() => false)).toBe('/Applications/Zen.app/Contents/MacOS/zen');
     expect(detectZenExecutable((p) => p.includes('Zen Twilight'))).toBe('/Applications/Zen Twilight.app/Contents/MacOS/zen');
     expect(detectZenExecutable((p) => p !== ZEN_EXECUTABLE_CANDIDATES[0])).toBe('/Applications/Zen Browser.app/Contents/MacOS/zen');
+  });
+});
+
+describe('configFileDisplay', () => {
+  it('the default file reads ~/.stephen/config.json', () => {
+    expect(configFileDisplay({ HOME })).toBe('~/.stephen/config.json');
+  });
+
+  it('the legacy folder is named while ~/.browser-hub exists and ~/.stephen does not', () => {
+    mkdirSync(join(HOME, '.browser-hub'));
+    expect(configFileDisplay({ HOME })).toBe('~/.browser-hub/config.json');
+    mkdirSync(join(HOME, '.stephen'));
+    expect(configFileDisplay({ HOME })).toBe('~/.stephen/config.json');
+  });
+
+  it('STEPHEN_HOME and BROWSER_HUB_HOME move the file; a folder outside the home folder is shown in full', () => {
+    expect(configFileDisplay({ HOME, STEPHEN_HOME: '~/custom-hub' })).toBe('~/custom-hub/config.json');
+    expect(configFileDisplay({ HOME, BROWSER_HUB_HOME: join(HOME, 'old-hub') })).toBe('~/old-hub/config.json');
+    const outside = mkdtempSync(join(tmpdir(), 'bh-out-'));
+    expect(configFileDisplay({ HOME, STEPHEN_HOME: outside })).toBe(join(outside, 'config.json'));
+  });
+
+  it('STEPHEN_CONFIG and BROWSER_HUB_CONFIG name the file itself', () => {
+    expect(configFileDisplay({ HOME, STEPHEN_CONFIG: '~/cfgs/bh.json' })).toBe('~/cfgs/bh.json');
+    expect(configFileDisplay({ HOME, BROWSER_HUB_CONFIG: join(HOME, 'cfgs/old.json') })).toBe('~/cfgs/old.json');
+    const outside = join(mkdtempSync(join(tmpdir(), 'bh-out-')), 'c.json');
+    expect(configFileDisplay({ HOME, STEPHEN_CONFIG: outside, STEPHEN_HOME: '~/custom-hub' })).toBe(outside);
+  });
+
+  it('a folder that only starts with the home folder name is not shortened', () => {
+    expect(configFileDisplay({ HOME, STEPHEN_HOME: `${HOME}-other` })).toBe(join(`${HOME}-other`, 'config.json'));
   });
 });

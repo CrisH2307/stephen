@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
@@ -14,6 +14,7 @@ import {
   readAppBundleInfo,
   parseProfilesIni,
   readDevToolsActivePort,
+  readDevToolsActivePortResult,
   resolveZenRealProfile,
 } from '../../src/drivers/macos.js';
 import { probeWsEndpoint } from '../../src/drivers/util.js';
@@ -56,6 +57,36 @@ describe('readDevToolsActivePort', () => {
     tc = makeTestConfig();
     writeFileSync(join(tc.home, 'DevToolsActivePort'), content);
     expect(await readDevToolsActivePort(tc.home)).toBeNull();
+  });
+});
+
+describe('readDevToolsActivePortResult', () => {
+  const asRoot = process.getuid?.() === 0;
+
+  it('gives no read error for a missing file', async () => {
+    tc = makeTestConfig();
+    expect(await readDevToolsActivePortResult(join(tc.home, 'nope'))).toEqual({ port: null });
+  });
+
+  it('gives no read error for a malformed file', async () => {
+    tc = makeTestConfig();
+    writeFileSync(join(tc.home, 'DevToolsActivePort'), 'abc\n');
+    expect(await readDevToolsActivePortResult(tc.home)).toEqual({ port: null });
+  });
+
+  it.skipIf(asRoot)('gives the error code when the file is there but unreadable', async () => {
+    tc = makeTestConfig();
+    const file = join(tc.home, 'DevToolsActivePort');
+    writeFileSync(file, '9222\n/devtools/browser/x\n');
+    chmodSync(file, 0o000);
+    expect(await readDevToolsActivePortResult(tc.home)).toEqual({ port: null, readError: 'EACCES' });
+    expect(await readDevToolsActivePort(tc.home)).toBeNull();
+  });
+
+  it('gives the error code for other read errors', async () => {
+    tc = makeTestConfig();
+    mkdirSync(join(tc.home, 'DevToolsActivePort'));
+    expect(await readDevToolsActivePortResult(tc.home)).toEqual({ port: null, readError: 'EISDIR' });
   });
 });
 

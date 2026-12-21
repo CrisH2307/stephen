@@ -41,12 +41,12 @@ const WRITE_STORES: Record<string, string[]> = {
   'src/memory/proposals.ts': ['src/app/protocol.ts', 'src/voice/index.ts'],
   'src/timers/store.ts': ['src/app/data-export.ts', 'src/voice/index.ts'],
   'src/jobs/manager.ts': ['src/voice/index.ts'],
-  'src/jobs/state.ts': ['src/cli.ts (dynamic)', 'src/voice/index.ts', 'src/voice/job-rows.ts'],
+  'src/jobs/state.ts': ['src/cli-main.ts (dynamic)', 'src/voice/index.ts', 'src/voice/job-rows.ts'],
   // Writes job state when a job finishes.
   'src/jobs/finish.ts': ['src/voice/index.ts'],
   // The owner-only CLIs, loaded on demand by `stephen memory` and `stephen jobs`.
-  'src/memory/cli.ts': ['src/cli.ts (dynamic)'],
-  'src/jobs/cli.ts': ['src/cli.ts (dynamic)'],
+  'src/memory/cli.ts': ['src/cli-main.ts (dynamic)'],
+  'src/jobs/cli.ts': ['src/cli-main.ts (dynamic)'],
 };
 
 const WRITE_BUILDERS: { name: string; re: RegExp; own: string; files: string[] }[] = [

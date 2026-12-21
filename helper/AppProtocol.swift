@@ -141,7 +141,7 @@ struct AppRequest: Encodable {
   /** replay.set: the replay recorder switch (Settings > Privacy and permissions, the owner's click only). */
   var enabled: Bool? = nil
   /**
-   * chat.resume: the conversation id ("c_" + 16 hex) of the Conversations row whose Open in chat was clicked.
+   * chat.resume and history.conversation: the conversation id ("c_" + 16 hex) of the opened earlier chat.
    * chat.edit (ADR-010): the conversation of the version on screen; the listener refuses a line outside that branch.
    */
   var conv: String? = nil
@@ -150,6 +150,14 @@ struct AppRequest: Encodable {
   var oldHash: String? = nil
   /** history.versions / history.deleteVersion (ADR-010): a history entry id. */
   var entryId: String? = nil
+  /** browser.set (#576): "zen" or "chrome", the owner's pick in Settings or setup. */
+  var browser: String? = nil
+  /** permissions.set (#547): an exact host, a rule id, and "ask", "allow" or "block". */
+  var host: String? = nil
+  var rule: String? = nil
+  var choice: String? = nil
+  /** confirm.answer (#547): Always allow. The listener saves a row only for the window, and checks the host itself. */
+  var always: Bool? = nil
 
   static func hello(_ id: String) -> AppRequest {
     return AppRequest(id: id, type: "hello", version: APP_PROTOCOL_VERSION, confirms: true)
@@ -162,12 +170,14 @@ struct AppRequest: Encodable {
     return AppRequest(id: id, type: "chat.send", text: text)
   }
   static func chatStop(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.stop") }
-  /** ADR-007 v2: only the Open in chat button on a Conversations row sends this (AppModel.resumeConversation). It arms; it sends nothing to the model. */
+  /** ADR-007 rule 1: only the owner's first Send after opening an earlier chat sends this (AppModel.sendChat). It arms; it sends nothing to the model. */
   static func chatResume(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume", conv: conv) }
-  /** Cancel on Home and New chat: drop the armed resume. */
+  /** Read one conversation's branch view (AppModel.openConversation). Read only. */
+  static func historyConversation(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "history.conversation", conv: conv) }
+  /** New chat: drop the armed resume. */
   static func chatResumeCancel(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume.cancel") }
   /**
-   * ADR-010, [DEV REVIEW]: only Send (or Return) in a Conversations row's inline editor sends this
+   * ADR-010, [DEV REVIEW]: only Send (or Return) in the editor under your message in an opened chat sends this
    * (AppModel.editMessage). The text is what the owner typed or checked; the listener builds the rest from the store.
    */
   static func chatEdit(_ id: String, oldId: String, oldHash: String, conv: String, text: String) -> AppRequest {
@@ -200,6 +210,16 @@ struct AppRequest: Encodable {
   /** Settings > Privacy and permissions (issue #48): the owner's switch and its Delete. Nothing else sends these. */
   static func replaySet(_ id: String, enabled: Bool) -> AppRequest {
     return AppRequest(id: id, type: "replay.set", enabled: enabled)
+  }
+  static func browserSet(_ id: String, browser: String) -> AppRequest {
+    return AppRequest(id: id, type: "browser.set", browser: browser)
+  }
+  static func confirmAlwaysAllow(_ id: String, confirmId: String) -> AppRequest {
+    return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)
+  }
+  static func permissionsList(_ id: String) -> AppRequest { return AppRequest(id: id, type: "permissions.list") }
+  static func permissionsSet(_ id: String, host: String, rule: String, choice: String) -> AppRequest {
+    return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)
   }
   static func replayDelete(_ id: String) -> AppRequest { return AppRequest(id: id, type: "replay.delete") }
   static func auditRecent(_ id: String, limit: Int) -> AppRequest {
@@ -298,6 +318,25 @@ struct PersonalSummary: Decodable, Equatable {
   let about: About
   let routines: [Routine]
   let permissions: Permissions
+}
+
+/**
+ * One (site, rule) pair a `confirm` push offers to remember (#547). Structured data from the gate, never prompt text:
+ * the "Always allow" button and its lines are built from these in AppConfirm.swift.
+ */
+struct RememberPair: Decodable, Equatable {
+  let host: String
+  let rule: String
+}
+
+/** One remembered choice of the `permissions` answer (#547, src/safety/remembered.ts). Not the personal table. */
+struct RememberedRow: Decodable, Equatable {
+  let host: String
+  let rule: String
+  /** "allow" | "block" */
+  let choice: String
+  /** YYYY-MM-DD */
+  let since: String
 }
 
 /** One bar of the `usage` answer (src/app/usage.ts): context has tokens/window, memory has bytes/budget. */
@@ -565,6 +604,10 @@ struct AppMessage: Decodable {
   var memory: UsageBar? = nil
   // personal (the whole answer)
   var personal: PersonalSummary? = nil
+  /** permissions (#547): the whole remembered list. */
+  var rememberedRows: [RememberedRow]? = nil
+  /** ok after an Always allow (#547): whether the row was saved; `reason` says why not. */
+  var saved: Bool? = nil
   // Memory page: suggestions / graph
   var suggestions: [MemoryProposal]? = nil
   var nodes: [GraphNode]? = nil
@@ -577,11 +620,14 @@ struct AppMessage: Decodable {
   var confirmId: String? = nil
   var title: String? = nil
   var body: String? = nil
+  var reason: String? = nil
+  /** confirm push (#547): the pairs this step may be remembered for. nil when absent or when any pair is malformed. */
+  var rememberable: [RememberPair]? = nil
 
   enum CodingKeys: String, CodingKey {
     case id, type, version, listening, model, entryId, reply, outcome, tools, ms, steps, message, entries, items, config,
       configPath, state, text, source, accounts, note, jobs, job, on, lines, ok, checks, problems, blocking, context, memory,
-      confirmId, title, body, suggestions, nodes, links, armed, expired
+      confirmId, title, body, reason, suggestions, nodes, links, armed, expired, rows, saved, rememberable
   }
 
   init(localError: String, id: String?) {
@@ -634,12 +680,17 @@ struct AppMessage: Decodable {
       memory = try? c.decodeIfPresent(UsageBar.self, forKey: .memory)
     }
     if type == "personal" { personal = try? PersonalSummary(from: decoder) }
+    if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }
+    saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)
     state = try? c.decodeIfPresent(String.self, forKey: .state)
     text = try? c.decodeIfPresent(String.self, forKey: .text)
     source = try? c.decodeIfPresent(String.self, forKey: .source)
     confirmId = try? c.decodeIfPresent(String.self, forKey: .confirmId)
     title = try? c.decodeIfPresent(String.self, forKey: .title)
     body = try? c.decodeIfPresent(String.self, forKey: .body)
+    reason = try? c.decodeIfPresent(String.self, forKey: .reason)
+    // All or nothing: one pair with a missing or non-text field drops the whole list, so no button shows.
+    if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }
   }
 }
 
@@ -705,4 +756,10 @@ func aboutMeName(_ config: AppJSON?) -> String {
     case .string(let n)? = a["name"]
   else { return "" }
   return n
+}
+
+/** settings.get config.defaultBrowser: "chrome" or "zen". The listener's own default is Zen, so anything else is Zen. */
+func savedBrowser(_ config: AppJSON?) -> String {
+  guard case .object(let c)? = config, case .string("chrome")? = c["defaultBrowser"] else { return "zen" }
+  return "chrome"
 }

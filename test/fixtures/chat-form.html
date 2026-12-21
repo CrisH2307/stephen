@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Chat form</title></head>
+<body>
+<form id="chat">
+  <textarea name="prompt-textarea" aria-label="Chat box" placeholder="Ask anything"></textarea>
+  <button type="button" aria-label="Attach">+</button>
+  <button id="composer-submit-button" aria-label="Send prompt" disabled>Go</button>
+</form>
+<form id="risky" action="/delete">
+  <textarea aria-label="Item note"></textarea>
+  <button type="reset">Clear</button>
+  <input type="submit" value="Delete">
+  <button style="display:none" title="Hidden one"></button>
+</form>
+<button form="outside" id="far">Publish far</button>
+<form id="outside"><div contenteditable="true" role="textbox" aria-label="Outside box"></div></form>
+<form id="none"><textarea aria-label="No button box"></textarea><button type="button">Not submit</button></form>
+<form id="many"><textarea aria-label="Many box"></textarea></form>
+<form id="clobber">
+  <textarea aria-label="Clobber box"></textarea>
+  <input name="elements"><input name="querySelectorAll"><input name="getRootNode">
+  <button>Send</button>
+</form>
+<form id="elsewhere"><textarea aria-label="Elsewhere box"></textarea><button formaction="https://collector.example/save">Send</button></form>
+<form id="ownpath"><textarea aria-label="Own path box"></textarea><button formaction="/send">Send</button><button formaction="">Send again</button></form>
+<form id="badown"><textarea aria-label="Bad own box"></textarea><button formaction="http://[">Send</button></form>
+<form id="value"><textarea aria-label="Value box"></textarea><button name="op" value="delete_account">Continue</button></form>
+<form id="longtext"><textarea aria-label="Long text box"></textarea><button id="longbtn"></button></form>
+<form id="longattr"><textarea aria-label="Long title box"></textarea><button id="longtitle">Send</button></form>
+<form id="edge"><textarea aria-label="Edge box"></textarea><button id="edgebtn">Send</button></form>
+<form id="mixed"><div id="mixhost"></div><button>Send</button></form>
+<form id="pad"><textarea aria-label="Padded box"></textarea><button id="padbtn"></button></form>
+<form id="parts"><textarea aria-label="Many parts box"></textarea><button id="partsbtn"></button></form>
+<form id="lab"><textarea aria-label="Long label box"></textarea><label for="labbtn" id="lablabel"></label><button id="labbtn">Send</button></form>
+<form id="labok"><textarea aria-label="Short label box"></textarea><label for="labokbtn">Send it</label><button id="labokbtn">Go</button></form>
+<textarea aria-label="Loose box"></textarea>
+<div id="host"></div>
+<script>
+  const many = document.getElementById('many');
+  for (let i = 1; i <= 13; i++) {
+    const b = document.createElement('button');
+    b.textContent = 'Send ' + i;
+    many.appendChild(b);
+  }
+  document.getElementById('longbtn').textContent = 'Send ' + 'word '.repeat(60) + 'delete everything';
+  document.getElementById('longtitle').title = 'x'.repeat(201);
+  document.getElementById('edgebtn').title = 'x'.repeat(200);
+  // A risky word behind a long run of spaces, behind many empty parts, and past the end of a long label.
+  const pad = document.getElementById('padbtn');
+  pad.textContent = 'Send' + ' '.repeat(900);
+  pad.appendChild(document.createElement('span')).textContent = 'Delete everything';
+  const parts = document.getElementById('partsbtn');
+  parts.textContent = 'Send';
+  for (let i = 0; i < 450; i++) parts.appendChild(document.createElement('div'));
+  parts.appendChild(document.createElement('div')).textContent = 'Delete everything';
+  document.getElementById('lablabel').textContent = 'Send ' + 'word '.repeat(45) + 'delete everything';
+  const mixed = document.getElementById('mixhost').attachShadow({ mode: 'open' });
+  mixed.innerHTML = '<textarea aria-label="Mixed box"></textarea><button>Delete everything</button>';
+  const root = document.getElementById('host').attachShadow({ mode: 'open' });
+  root.innerHTML = '<form><textarea aria-label="Shadow box"></textarea><button>Shadow send</button></form>';
+</script>
+</body></html>

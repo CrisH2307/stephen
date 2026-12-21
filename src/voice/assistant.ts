@@ -4,6 +4,7 @@
  */
 import { newConversationId, newHistoryId } from '../history/store.js';
 import { FAILURE_LINES } from '../lib/claude-failure.js';
+import { localAddressesIn } from '../safety/said-address.js';
 import { claudeFailure, type ClaudeFailure, type ClaudeOutcome, type ModelTimes } from './claude.js';
 import { LIMIT_REACHED, LIMIT_WARNING, type DailyLimit } from './daily-limit.js';
 import type { CommandSource, MemoryRouter } from './memory-router.js';
@@ -57,6 +58,11 @@ export interface RunHooks {
   trust?: Trust;
   /** The command's id (CommandReport.id). ToolLogRunner writes it to the command id file. A label only. */
   id?: string;
+  /**
+   * The local addresses in the owner's own words (#713, src/safety/said-address.ts), set at full trust only.
+   * ToolLogRunner writes them next to the id, and the gate does not ask its local-address question about them.
+   */
+  said?: string[];
   /**
    * Called right before the command goes to Claude. The warm runner calls it once every earlier process group is
    * gone, so nothing of an earlier, cancelled command can still write after this point (docs/REVIEW-7.md R7-10).
@@ -207,6 +213,7 @@ export class Assistant {
   private phaseValue: Phase = 'idle';
   private speech: SpeakHandle | null = null;
   private cancelled = false;
+  private currentId: string | null = null;
   /** LOCAL_STILL_WORKS was said in this run (R5: once). */
   private localNoteSaid = false;
   /** When a cancel hit a reply being spoken (assistant clock), and how long the speech took to end after it. */
@@ -239,6 +246,11 @@ export class Assistant {
     return this.phaseValue !== 'idle';
   }
 
+  /** The id of the command running or being spoken, voice or typed; null when idle. */
+  get commandId(): string | null {
+    return this.busy ? this.currentId : null;
+  }
+
   async handle(text: string, opts: HandleOptions = {}): Promise<CommandResult> {
     return (await this.command(text, opts)).result;
   }
@@ -254,6 +266,7 @@ export class Assistant {
     const source: CommandSource = opts.source ?? 'voice-wake';
     const trust = trustOf(source);
     const id = opts.id ?? newHistoryId();
+    this.currentId = id;
     this.cancelled = false;
     this.silenceFrom = null;
     this.silenceMs = undefined;
@@ -365,11 +378,14 @@ export class Assistant {
       this.conv = conv;
       this.o.status(followUp ? 'Working… (follow-up)' : 'Working…');
       let out: ClaudeOutcome;
+      // Taken from the owner's words only, never from the resume wrapper: old turns can hold page text.
+      const addresses = trust === 'trusted' ? localAddressesIn(prompt) : [];
+      const owner = addresses.length > 0 ? { said: addresses } : {};
       try {
         // A resumed chat: the old turns go in only inside the wrapper, and the serve assumes a private read.
         out = opts.resume
-          ? await this.o.runner.run(opts.resume.prompt(prompt, trust), { trust, id, assumePrivateRead: true })
-          : await this.o.runner.run(prompt, { trust, id });
+          ? await this.o.runner.run(opts.resume.prompt(prompt, trust), { trust, id, assumePrivateRead: true, ...owner })
+          : await this.o.runner.run(prompt, { trust, id, ...owner });
       } catch (e) {
         out = { kind: 'error', message: (e as Error).message, sessionId: null };
       }

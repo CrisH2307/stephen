@@ -31,6 +31,7 @@ import type { LatencyOutcome, LatencyTrace } from '../telemetry/latency.js';
 import type { AuditEntry, IAuditLog } from '../types.js';
 import type { Assistant, CommandReport, CommandResult } from './assistant.js';
 import type { AudioSource } from './audio.js';
+import { LockedError } from '../desktop/system.js';
 import { DEFAULT_DUCK_VOLUME, HOLD_F5, mediaCommand, type SoundControl } from './media-command.js';
 import { correctNames } from './names.js';
 import type { KeywordHit, Spotter, Transcriber, Vad } from './engine.js';
@@ -200,6 +201,8 @@ export class Listener {
   private sawHelperUp = false;
   private lastCommandEndMs: number | null = null;
   private ignoredWakes = 0;
+  /** The voice command being transcribed: the assistant has no id for it yet (cmdId is cleared when processing starts). */
+  private busyId: string | null = null;
   /** The wake that started the current capture was a bare "Stephen" (stricter transcript check). */
   private bareWake = false;
   /** Command id of the capture or recording in progress (minted at the trigger); null once it is being processed. */
@@ -257,6 +260,12 @@ export class Listener {
   private traceEnd(outcome: LatencyOutcome): void {
     if (this.cmdId) this.d.latency?.end(this.cmdId, outcome);
     this.cmdId = null;
+  }
+
+  /** Say on the open row what cancelled it. Code words only (LATENCY_CANCEL_BY), so a cancelled row is never a mystery. */
+  private noteCancel(id: string | null, reason: string): void {
+    const by = { 'stop phrase': 'stop_phrase', 'wake word': 'wake_word', Esc: 'esc', 'push-to-talk': 'ptt', app: 'app', 'Ctrl-C': 'ctrl_c' }[reason];
+    if (id) this.d.latency?.note(id, { cancelBy: by ?? 'other' });
   }
 
   /** A wake word that was heard but not acted on still gets a row (trigger failures, plan 7.0). */
@@ -330,6 +339,7 @@ export class Listener {
    */
   cancel(reason: string): boolean {
     this.d.assistant.endConversation();
+    this.noteCancel(this.state === 'busy' ? (this.d.assistant.commandId ?? this.busyId) : this.cmdId, reason);
     if (this.state === 'capturing' || this.state === 'recording') {
       const pressed = this.state === 'recording';
       this.d.status(`Cancelled (${reason}).`);
@@ -486,8 +496,9 @@ export class Listener {
         void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, 'ok');
       },
       (e: unknown) => {
-        this.d.status(`Couldn't pause (${(e as Error).message}).`);
-        void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, 'error', (e as Error).message);
+        const locked = e instanceof LockedError;
+        this.d.status(locked ? e.message : `Couldn't pause (${(e as Error).message}).`);
+        void this.auditMedia({ verb: 'pause', via: 'stop_phrase' }, locked ? 'denied' : 'error', (e as Error).message);
       },
     );
   }
@@ -604,6 +615,7 @@ export class Listener {
     if (this.exitRequested || this.state === 'recording') return;
     // A new press cancels whatever is running (Claude or the spoken reply) or an unfinished wake-word capture.
     if (this.state === 'busy') this.cancel('push-to-talk');
+    this.noteCancel(this.cmdId, 'push-to-talk');
     this.traceEnd('cancelled'); // an unfinished wake-word capture
     this.soundWake = false;
     void this.unduck();
@@ -616,7 +628,7 @@ export class Listener {
     this.d.vad.reset();
     this.state = 'recording';
     this.d.chimes.play('wake');
-    this.d.assistant.prewarm('trusted'); // a no-op while the runner is still busy (right after the cancel above)
+    this.d.assistant.prewarm('trusted'); // after the cancel above, the runner starts it once the old process is gone
     this.menu('recording');
     this.d.status('Recording… (release F5 to send)');
   }
@@ -733,6 +745,7 @@ export class Listener {
     this.state = 'busy';
     this.menu('working');
     const id = this.cmdId ?? newHistoryId();
+    this.busyId = id;
     this.cmdId = null;
     this.d.latency?.mark(id, 'captureEnd');
     if (ptt) this.d.spotter.restart(); // "hey stephen" said while holding the keys must not cancel this command
@@ -902,14 +915,16 @@ export class Listener {
     if (cmd.verb === 'volume' || cmd.verb === 'mute' || cmd.verb === 'unmute') await this.unduck();
     let result: CommandResult = 'ok';
     let error: string | undefined;
+    let denied = false;
     try {
       this.d.status(await this.d.sound!.media(cmd));
     } catch (e) {
       result = 'error';
       error = (e as Error).message;
-      this.d.status(`Couldn't do that (${error}).`);
+      denied = e instanceof LockedError;
+      this.d.status(denied ? error : `Couldn't do that (${error}).`);
     }
-    await this.auditMedia({ ...cmd }, result === 'ok' ? 'ok' : 'error', error, id);
+    await this.auditMedia({ ...cmd }, denied ? 'denied' : result === 'ok' ? 'ok' : 'error', error, id);
     await this.unduck();
     this.d.chimes.play('done');
     lat?.end(id, result);

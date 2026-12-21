@@ -90,7 +90,8 @@ Listening for "hey stephen"…
   kept in `<home>/voice/conversation.json` (0600), so `stephen listen --text` follow-ups work across runs too.
 - **Warm Claude (phase 3, `voice.warm`, on by default).** The live listener keeps ONE long-lived
   `claude -p --input-format stream-json` (and with it one `stephen serve`) per conversation, started the moment the
-  wake word fires or F5 goes down, so Claude Code's start-up runs while you are still talking. Follow-ups go to the
+  wake word fires or F5 goes down, so Claude Code's start-up runs while you are still talking. When F5 or the wake
+  word interrupts a running command, the new process starts as soon as the old one is gone. Follow-ups go to the
   same process; there is no `--resume` and no start-up at all. It has exactly the lock-down flags of the one-shot run.
   The conversation ends (the process group is killed, then the state file and session id are deleted) on the same
   triggers as above, plus: a memory change, any error, an unused pre-warm after 60 s, 25 commands or 30 minutes in
@@ -626,8 +627,10 @@ to a transducer model later, `OfflineRecognizer.createStream("…hotwords…")` 
 
 **Names after the fact (P7, `src/voice/names.ts`).** Because no engine here takes hints, the command text is checked
 against names taken from the capitalised words in the owner's memory items (read fresh per command; the first word of
-an item is skipped, it is capitalised by grammar). A word is fixed only if it is not an ordinary English word (built-in
-list), the name has 5+ letters, and it is one edit away from exactly one name. Anything unsure is left as heard: a
+an item is skipped, it is capitalised by grammar) and the installed `.app` file names (R49, #615: plain names of at most
+3 words only, re-read in the background every 10 minutes, kept in memory only). A word is fixed only if it is not an
+ordinary English word (built-in list plus the Mac's word list), the name has 5+ letters, and it is one edit away from
+exactly one name; 2 or 3 words are joined only when they spell a name exactly ("text edit" to TextEdit). Anything unsure is left as heard: a
 command is never blocked or questioned over a name (review 9, R9-1). No contacts (Stephen has no access), and Canvas course names
 are not used (nothing caches them; fetching at listen time would be a network call). The list only changes spelling;
 it is never sent as instructions.
@@ -790,6 +793,7 @@ markdown are removed). It returns only once the line has been spoken, or after 8
 talking), so the voice never talks over the music. Each server allows 3 a minute, and every call is in the audit
 log (`tool: "announce"`, the text, the voice used). A normal Claude Code session (`stephen serve` without
 `--voice`) never has this tool.
+With spoken replies off (`--no-speak` or the Settings switch), `announce` says nothing and returns at once.
 
 ### Measured here (Linux, 2 shared vCPU)
 

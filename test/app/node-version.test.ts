@@ -1,7 +1,7 @@
 /** `stephen doctor`'s Node check (#249): the same range as package.json engines. Node 21 fails clearly. */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { NODE_RANGE, nodeSupported } from '../../src/cli.js';
+import { NODE_RANGE, nodeSupported } from '../../src/cli-main.js';
 
 describe('nodeSupported', () => {
   it.each(['20.19.0', 'v20.20.1', '22.12.0', '22.20.1', '23.9.0', '24.20.0', '26.0.0'])('%s is supported', (v) => expect(nodeSupported(v)).toBe(true));

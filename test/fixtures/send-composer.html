@@ -1,0 +1,134 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Send composer</title>
+<style>
+  section { margin: 8px; padding: 4px; border: 1px solid #ccc; }
+  [contenteditable] { min-height: 20px; border: 1px solid #999; }
+  .ql-clipboard { position: absolute; left: -10000px; width: 0; height: 1px; overflow: hidden; }
+</style>
+</head>
+<body>
+<!-- ChatGPT shape: a form, a textarea, one submit control. -->
+<section>
+  <form action="/unauth-mweb/conversation" method="post">
+    <div><div><textarea aria-label="Form box"></textarea></div></div>
+    <div><div><div><button type="submit" aria-label="Form send"><svg width="10" height="10"></svg></button></div></div></div>
+  </form>
+</section>
+
+<!-- Gemini shape: no form, the box five levels above the button, Quill's hidden clipboard beside it. -->
+<section>
+  <div class="input-area">
+    <div class="ql-container">
+      <div class="ql-editor" contenteditable="true" role="textbox" aria-label="Near box"></div>
+      <div class="ql-clipboard" contenteditable="true" tabindex="-1"></div>
+    </div>
+    <div><div><div><div><button aria-label="Near send"><span>➤</span></button></div></div></div></div>
+    <button aria-label="Add files">+</button>
+  </div>
+</section>
+
+<!-- The Gemini shape again, for a long typed message. -->
+<section>
+  <div>
+    <div><div contenteditable="true" role="textbox" aria-label="Typed box"></div></div>
+    <div><div><button aria-label="Typed send"><span>➤</span></button></div></div>
+  </div>
+</section>
+
+<!-- A button that does not say send, next to a box. -->
+<section>
+  <div><textarea aria-label="Comment box"></textarea><button>Save</button></div>
+</section>
+
+<!-- Two visible editors under the first parent that has one. -->
+<section>
+  <div>
+    <textarea aria-label="Two box A"></textarea>
+    <textarea aria-label="Two box B"></textarea>
+    <button aria-label="Two editors send">Send</button>
+  </div>
+</section>
+
+<!-- Two send controls under that parent. -->
+<section>
+  <div>
+    <textarea aria-label="Two sends box"></textarea>
+    <button aria-label="Two sends send">Send</button>
+    <button>Send email</button>
+  </div>
+</section>
+
+<!-- The box is further up than MAX_COMPOSER_UP parents. -->
+<section>
+  <textarea aria-label="Far box"></textarea>
+  <div><div><div><div><div><div><div><div><div><button aria-label="Far send">Send</button></div></div></div></div></div></div></div></div></div>
+</section>
+
+<!-- The button in a shadow root, the box in the page. -->
+<section>
+  <textarea aria-label="Shadow page box"></textarea>
+  <div id="shadow-host"></div>
+</section>
+
+<!-- A label too long to read whole. -->
+<section>
+  <div>
+    <textarea aria-label="Long label box"></textarea>
+    <button id="long-send">Send</button>
+  </div>
+</section>
+
+<!-- Feedback dialogs: never tied. -->
+<dialog open>
+  <textarea aria-label="Dialog box"></textarea>
+  <button aria-label="Dialog send">Send</button>
+</dialog>
+<section role="dialog">
+  <div><textarea aria-label="Role dialog box"></textarea><button aria-label="Role dialog send">Send</button></div>
+</section>
+<section role="alertdialog">
+  <div><textarea aria-label="Alert dialog box"></textarea><button aria-label="Alert dialog send">Send</button></div>
+</section>
+<section aria-modal="true">
+  <div><textarea aria-label="Modal box"></textarea><button aria-label="Modal send">Send</button></div>
+</section>
+
+<!-- Only the button in a dialog, the box outside it. -->
+<section>
+  <div><textarea aria-label="Outside dialog box"></textarea><div role="dialog"><button aria-label="Inside dialog send">Send</button></div></div>
+</section>
+<!-- Only the box in a dialog, the button outside it. -->
+<section>
+  <div><div role="dialog"><textarea aria-label="Dialog only box"></textarea></div><button aria-label="Outside dialog send">Send</button></div>
+</section>
+
+<!-- A visible text too long to read whole, with no aria-label. -->
+<section>
+  <div>
+    <textarea aria-label="Long text box"></textarea>
+    <button id="long-text-send">Send</button>
+  </div>
+</section>
+
+<!-- A box whose name changes after it got its number. -->
+<section>
+  <div>
+    <div contenteditable="true" role="textbox" aria-label="Renamed box"></div>
+    <button aria-label="Renamed send">Send</button>
+  </div>
+</section>
+
+<div id="late"></div>
+
+<script>
+  const host = document.getElementById('shadow-host');
+  const root = host.attachShadow({ mode: 'open' });
+  root.innerHTML = '<div><div><button aria-label="Shadow send">Send</button></div></div>';
+  document.getElementById('long-send').setAttribute('aria-label', 'Send ' + 'x'.repeat(240));
+  document.getElementById('long-text-send').textContent = 'Send ' + 'y'.repeat(240);
+</script>
+</body>
+</html>

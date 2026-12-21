@@ -20,7 +20,7 @@ import type { LATENCY_MODEL_FIELDS as LatencyModelFields, LatencyModelTimes, Lat
 
 /** The latency stages and model fields (latency.ts), copied so serve stays light. The checks below catch drift. */
 const STAGES = ['speechEnd', 'captureEnd', 'asrDone', 'commandStart', 'replyReady', 'firstAudio', 'done', 'chime'] as const satisfies readonly LatencyStage[];
-const MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs'] as const satisfies readonly (typeof LatencyModelFields)[number][];
+const MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs', 'tailMs'] as const satisfies readonly (typeof LatencyModelFields)[number][];
 const stagesCovered: [Exclude<LatencyStage, (typeof STAGES)[number]>] extends [never] ? true : never = true;
 const fieldsCovered: [Exclude<(typeof LatencyModelFields)[number], (typeof MODEL_FIELDS)[number]>] extends [never] ? true : never = true;
 void stagesCovered;
@@ -68,6 +68,7 @@ export interface IncidentRecord {
   modelMs?: number;
   toolMs?: number;
   firstTokenMs?: number;
+  tailMs?: number;
 }
 
 /** What a caller passes. Strings are loose on purpose: the parser turns anything unknown into 'other'. */

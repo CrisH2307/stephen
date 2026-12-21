@@ -12,9 +12,10 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Browser } from 'puppeteer-core';
+import { configFileDisplay } from '../config.js';
 import { HubError } from '../errors.js';
 import type { ProfileMode, ResolvedConfig } from '../types.js';
-import { readDevToolsActivePort } from './macos.js';
+import { devToolsReadErrorAdvice, readDevToolsActivePort, readDevToolsActivePortResult } from './macos.js';
 import {
   type Clock,
   type ConnectFn,
@@ -120,13 +121,22 @@ export class ChromeDriver extends DriverBase {
 
   async #connectReal(): Promise<Browser> {
     const dir = this.#cfg.chrome.userDataDir;
-    const port = await readDevToolsActivePort(dir);
+    const { port, readError } = await readDevToolsActivePortResult(dir);
+    if (readError) {
+      // The file can exist and still be unreadable; the "turn remote debugging on" steps would then be wrong.
+      this.detail = `Could not read DevToolsActivePort in ${dir} (${readError}). Remote debugging may already be on in Chrome.`;
+      throw new HubError(
+        'NEEDS_USER',
+        `Stephen could not read Chrome's DevToolsActivePort file in ${dir}. ${devToolsReadErrorAdvice(readError)} ` +
+          `Do not move to Stephen's own Chrome profile by yourself. Tell the user this, and ask whether Stephen may use its own Chrome profile instead, where they are not signed in.`,
+      );
+    }
     if (!port) {
       this.detail = `No DevToolsActivePort in ${dir}: remote debugging is not enabled in Chrome.`;
       throw new HubError(
         'NEEDS_USER',
         `Chrome is not accepting remote control yet (no DevToolsActivePort in ${dir}). ${CHROME_ENABLE_STEPS} ` +
-          `Alternatively use mode "agent" for a separate Stephen Chrome profile.`,
+          `Do not move to Stephen's own Chrome profile by yourself. Tell the user this, and ask whether Stephen may use its own Chrome profile instead, where they are not signed in.`,
       );
     }
     const timeout = this.#deps.realConnectTimeoutMs;
@@ -199,7 +209,7 @@ export class ChromeDriver extends DriverBase {
       this.detail = `Chrome binary not found at ${executablePath}.`;
       throw new HubError(
         'NOT_CONNECTED',
-        `Google Chrome was not found at ${executablePath}. Install Chrome, or set "chrome.executablePath" in ~/.stephen/config.json to your Chrome binary.`,
+        `Google Chrome was not found at ${executablePath}. Install Chrome, or set "chrome.executablePath" in ${configFileDisplay()} to your Chrome binary.`,
       );
     }
     const args = buildChromeAgentArgs(dir, extraArgs);

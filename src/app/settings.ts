@@ -10,6 +10,7 @@ import { DEFAULT_ASR_MODEL, type VoiceConfig } from '../voice/config.js';
 import { TALK_SAMPLES, type TalkState } from '../voice/talk.js';
 import type { AppConfig } from './config.js';
 import type { ModelPrefs } from './model.js';
+import type { BrowserName } from '../types.js';
 import { talkFromConfig } from './talk.js';
 
 export interface AppSettings {
@@ -17,7 +18,7 @@ export interface AppSettings {
   configPath: string;
 }
 
-export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; history: HistoryConfig; app: AppConfig; configPath: string; talk?: TalkState; model?: ModelPrefs; replay?: boolean }): AppSettings {
+export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; history: HistoryConfig; app: AppConfig; configPath: string; talk?: TalkState; model?: ModelPrefs; replay?: boolean; defaultBrowser?: BrowserName }): AppSettings {
   const v = o.voice;
   const talk = o.talk ?? talkFromConfig(v);
   return {
@@ -45,6 +46,7 @@ export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; histo
       app: { enabled: o.app.enabled, speakReplies: o.app.speakReplies },
       // The replay recorder switch (issue #48), read live from config.json like the recorder does.
       replay: { enabled: o.replay ?? v.replay.enabled },
+      ...(o.defaultBrowser ? { defaultBrowser: o.defaultBrowser } : {}),
     },
     configPath: o.configPath,
   };

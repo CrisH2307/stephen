@@ -266,6 +266,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
   private let menu = NSMenu()
   private let header: NSMenuItem
   private let permission: NSMenuItem
+  private let gaveUpItem = NSMenuItem(title: LISTEN_GAVE_UP, action: nil, keyEquivalent: "")
   private var state: UIState = .idle
   private var granted = false
   private var problem: String?
@@ -313,6 +314,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     permission.action = #selector(openSettings(_:))
     permission.isEnabled = true
     menu.addItem(permission)
+    gaveUpItem.isEnabled = false
+    gaveUpItem.isHidden = true
+    menu.addItem(gaveUpItem)
     recordingItem.isEnabled = false
     recordingItem.isHidden = true
     menu.addItem(recordingItem)
@@ -351,11 +355,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     item.button?.action = #selector(buttonClicked(_:))
     item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     granted = checkPermission()
-    render()
+    look()
   }
 
   func setState(_ s: UIState) {
     state = s
+    render()
+  }
+
+  /** #656: the helper looks by itself, so a listener that is gone shows with nothing opened. */
+  func look() {
+    control.refresh()
     render()
   }
 
@@ -450,18 +460,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
   private func render() {
     // Words first: a problem, then a missing permission, then the state.
-    let status = problem ?? (granted ? state.label : "Input Monitoring is off")
+    let look = menuLook(
+      state: state, listener: control.listener, stopPressed: control.stopPressed, gaveUp: control.gaveUp,
+      startingFor: control.startingFor)
+    let status = problem ?? (granted ? look.notice ?? look.word : "Input Monitoring is off")
+    let line = status == LISTEN_GAVE_UP ? status : "Stephen: \(status)"
     if let button = item.button {
-      let image = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
+      let image = NSImage(systemSymbolName: look.symbol, accessibilityDescription: nil)
       image?.isTemplate = true  // the menu bar tints it for light and dark
       button.image = image
       button.imagePosition = .imageLeading
       button.contentTintColor = state == .recording ? .systemRed : nil
-      button.title = problem != nil || !granted ? "!" : ""
-      button.toolTip = "Stephen: \(status)"
-      button.setAccessibilityLabel("Stephen, \(status == state.label ? status.lowercased() : status)")
+      button.title = problem != nil || !granted ? "!" : look.notice != nil ? WORD_NOT_LISTENING : ""
+      button.toolTip = line
+      button.setAccessibilityLabel("Stephen, \(status == look.word ? status.lowercased() : status)")
     }
-    header.title = "Stephen: \(status)"
+    header.title = line
+    gaveUpItem.isHidden = !control.gaveUp || header.title.hasSuffix(LISTEN_GAVE_UP)
     // The fix sits right under the header, and only while it is needed.
     permission.title = "Open Input Monitoring settings…"
     permission.isHidden = granted
@@ -524,7 +539,9 @@ func showStephenWindow(page: Page? = nil) {
   appWindow?.show(page: page)
 }
 
-func shutdownAndExit(_ code: Int32) {
+/** `byClick`: the person chose Quit (menu or Ask box). A socket quit or a signal keeps want-listening (#656). */
+func shutdownAndExit(_ code: Int32, byClick: Bool = false) {
+  stephenControl.stopForQuit(byClick: byClick)
   keyTap.remove()
   core.stop()
   log("exiting (\(code))")
@@ -561,7 +578,7 @@ func postMediaKey(_ key: String) -> String? {
 core.readAudio = { audioWatcher.isPlaying() }
 core.readPostEvents = { CGPreflightPostEventAccess() }
 core.onMediaKey = { key in MainActor.assumeIsolated { postMediaKey(key) } }
-core.onUIState = { s in MainActor.assumeIsolated { statusMenu?.setState(s) } }
+core.onUIState = { s in MainActor.assumeIsolated { if s == .idle { stephenControl.refresh() }; statusMenu?.setState(s) } }
 core.onQuit = { shutdownAndExit(0) }
 core.onOpenWindow = { MainActor.assumeIsolated { showStephenWindow() } }
 // The Ask box's mic shows "Listening" only while the helper's press is really down (F5 can end a press the box started).
@@ -585,7 +602,11 @@ watchdog.schedule(deadline: .now() + .seconds(2), repeating: .seconds(2))
 watchdog.setEventHandler {
   let granted = CGPreflightListenEventAccess()
   core.setInputMonitoring(granted)
-  MainActor.assumeIsolated { statusMenu?.setGranted(granted) }
+  MainActor.assumeIsolated {
+    stephenControl.startIfWanted()  // also the launch-time start: the first tick runs only after core.start succeeded
+    statusMenu?.setGranted(granted)
+    statusMenu?.look()
+  }
   if !keyTap.isInstalled {
     if granted && keyTap.install() { log("Input Monitoring available; listening for Fn+Option and Esc") }
   } else if !keyTap.isEnabled {
@@ -604,15 +625,14 @@ MainActor.assumeIsolated {
     checkPermission: { CGPreflightListenEventAccess() }, openWindow: { showStephenWindow() },
     click: { askBox?.toggle() }, control: stephenControl, recordingOn: { appModel?.recordingOn ?? false },
     working: { appModel?.canStop ?? false }, stopWork: { appModel?.stopChat() },
-    quit: { shutdownAndExit(0) })
+    quit: { shutdownAndExit(0, byClick: true) })
   let model = sharedAppModel()
   model.opened("askbox")
   stephenControl.onStart = { [weak model] in model?.resetRetry() }
-  let box = AskBoxController(model: model)
+  let box = AskBoxController(model: model, control: stephenControl)
   box.anchor = { statusMenu?.button }
   box.openWindow = { page in showStephenWindow(page: page) }
-  box.quit = { shutdownAndExit(0) }
-  box.start = { done in stephenControl.start(done) }
+  box.quit = { shutdownAndExit(0, byClick: true) }
   box.ptt = { down in
     if down { core.handleKeyDown(keyCode: KEYCODE_F5, isRepeat: false) } else { core.handleKeyUp(keyCode: KEYCODE_F5) }
   }

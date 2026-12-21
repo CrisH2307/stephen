@@ -29,6 +29,9 @@ export interface RtConfig {
   secretAutocompletePrefix: string;
   /** src/lib/secret-fields.ts PAYMENT_FRAME_DOMAINS ('d' = d + subdomains, '*.d' = subdomains only). */
   paymentDomains: string[];
+  /** src/safety/classify.ts SEND_TEXT_RE / SEND_CJK_RE sources (#547, Send click). */
+  sendSource: string;
+  sendCjkSource: string;
 }
 
 /** One snapshot node, flattened in document order. Node renders it (format.ts renderNode). */
@@ -101,6 +104,19 @@ export interface RtReadResult {
   cut: RtCut;
 }
 
+/** One submit control of a form, as the page gives it. See FormButtonInfo. */
+export interface RtFormButton {
+  name: string;
+  text: string | null;
+  ariaLabel: string | null;
+  title: string | null;
+  nameAttr: string | null;
+  idAttr: string | null;
+  valueAttr: string | null;
+  /** The control's own `formaction`, resolved; null = it has none, so the form's address applies. */
+  formAction: string | null;
+}
+
 export interface RtElementInfo {
   role: string;
   name: string;
@@ -120,8 +136,19 @@ export interface RtElementInfo {
   inForm: boolean;
   formAction: string | null;
   formSummary: string | null;
+  /** See ElementInfo.formSendButtons. */
+  formSendButtons: RtFormButton[] | null;
   /** See ElementInfo.secretHint ('' = none). */
   secretHint: string;
+  /** See ElementInfo.composer. */
+  composer: RtComposer | null;
+}
+
+/** The chat box of a Send control: its existing element number, how it was tied, and its own facts. */
+export interface RtComposer {
+  n: number;
+  tie: 'form' | 'near';
+  info: RtElementInfo;
 }
 
 export interface RtEditInfo {
@@ -203,6 +230,13 @@ export interface RtApi {
   frameOrigin(n: number): { x: number; y: number } | null;
   /** Refs of all (rendered) iframe elements of this document. */
   iframeRefs(a: null): number[];
+  /**
+   * on: hide, until called with false, every filled secret field (every field, filled or not, on a payment page) and
+   * every payment iframe, so a screenshot shows them as empty space. Returns how many are hidden.
+   */
+  veil(on: boolean): number;
+  /** Hide iframe element n with the next veil(false): its frame has moved to a payment site. 1 = newly hidden, 0 = already, null = gone. */
+  veilRef(n: number): number | null;
   docInfo(a: null): RtDocInfo;
   /** arm: watch for a mousedown whose target is element n (or inside it); !arm: report and disarm. */
   probe(a: { n: number; arm: boolean }): boolean;
@@ -229,6 +263,12 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   /** What each issued number pointed at, kept after the element is gone so refind can look for its twin. */
   const meta = new Map<number, { sig: string; tag: string; href: string | null }>();
   const MAX_META = 5000;
+  /** A form with more submit controls than this is reported as unreadable (#547). */
+  const MAX_FORM_SEND_BUTTONS = 12;
+  /** A submit control's label longer than this is not read at all: a cut label could hide a risky word (#547). */
+  const MAX_FORM_LABEL = 200;
+  /** How many parents a Send control without a form may climb to find its chat box (Gemini needs 5, #547). */
+  const MAX_COMPOSER_UP = 8;
   let findCands: Array<{ el: Element; sig: string }> = [];
 
   // ---- shared secret rules (src/lib/secret-fields.ts) ----
@@ -236,6 +276,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   const SECRET_AC = (CFG.secretAutocomplete || []).map((s) => String(s).toLowerCase());
   const SECRET_AC_PREFIX = String(CFG.secretAutocompletePrefix || '').toLowerCase();
   const PAY_DOMAINS = (CFG.paymentDomains || []).map((s) => String(s).toLowerCase());
+  const SEND_RE = CFG.sendSource ? new RegExp(CFG.sendSource, 'iu') : null;
+  const SEND_CJK_RE = CFG.sendCjkSource ? new RegExp(CFG.sendCjkSource, 'u') : null;
 
   // ---- per-call caches (reset by begin()) ----
   let styles = new Map<Element, CSSStyleDeclaration>();
@@ -293,9 +335,13 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   function collapse(s: string): string {
     return s.replace(/\s+/g, ' ').trim();
   }
+  /** Set when a label was cut or its text was not read to the end. formSendButtons() clears it and checks it (#547). */
+  let labelCut = false;
   function clip(s: string, max: number): string {
     const c = collapse(s);
-    return c.length > max ? c.slice(0, Math.max(1, max - 1)).trimEnd() + '…' : c;
+    if (c.length <= max) return c;
+    labelCut = true;
+    return c.slice(0, Math.max(1, max - 1)).trimEnd() + '…';
   }
   function kids(node: Node): Node[] {
     if (node.nodeType === 1) {
@@ -583,7 +629,10 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       len += s.length;
     };
     const rec = (n: Node): void => {
-      if (len > max * 2 + 40) return;
+      if (len > max * 2 + 40) {
+        labelCut = true; // the rest of the text is not read
+        return;
+      }
       if (n.nodeType === 3) {
         const v = n.nodeValue || '';
         if (!v.trim()) {
@@ -1118,13 +1167,14 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
   function nodesOf(items: Item[]): ONode[] {
     return items.filter((x): x is ONode => typeof x !== 'string');
   }
-  function optionKids(el: Element, c: SnapCtx): ONode[] {
+  /** `hidden`: the select's value is redacted, so no option may say it is the chosen one. */
+  function optionKids(el: Element, c: SnapCtx, hidden: boolean): ONode[] {
     const opts = Array.from((el as HTMLSelectElement).options);
     if (opts.length > 20 && el !== c.root) return [];
     return opts.slice(0, 200).map((o) => {
       charge(c.b, 16 + Math.min(80, (o.label || o.text).length));
       const st: string[] = [];
-      if (o.selected) st.push('selected');
+      if (o.selected && !hidden) st.push('selected');
       if (o.disabled) st.push('disabled');
       return { k: 'option' as const, role: 'option', name: clip(o.label || o.text, 80), n: 0, st, v: null, red: false, kids: [] };
     });
@@ -1195,7 +1245,7 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       const name = accName(el, r0, 80);
       const r = refFor(el, sigOf(r0, name));
       const node = elNode(r0, name, r, statesOf(el, r0, name, c.redact), c.b);
-      node.kids = tag === 'select' ? optionKids(el, c) : nodesOf(sub);
+      node.kids = tag === 'select' ? optionKids(el, c, node.red) : nodesOf(sub);
       out.push(node);
       return true;
     }
@@ -1605,6 +1655,132 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     return s.length > 600 ? s.slice(0, 599) + '…' : s;
   }
 
+  /**
+   * Every submit control of a form (#547): the buttons Enter in the form can press, hidden and disabled ones too.
+   * null when they cannot all be listed or a label is too long to read whole. Reads through the prototypes, because a field named "elements" or
+   * "querySelectorAll" hides that property on its form and on the document.
+   */
+  function formSendButtons(form: HTMLFormElement): RtFormButton[] | null {
+    const root = Node.prototype.getRootNode.call(form);
+    let all: NodeListOf<Element>;
+    if (root instanceof Document) all = Document.prototype.querySelectorAll.call(root, 'button, input');
+    else if (root instanceof DocumentFragment) all = DocumentFragment.prototype.querySelectorAll.call(root, 'button, input');
+    else return null;
+    const out: RtFormButton[] = [];
+    for (const e of Array.from(all)) {
+      if ((e as HTMLButtonElement).form !== form) continue;
+      const submit = e.localName === 'button' ? (e as HTMLButtonElement).type === 'submit' : /^(submit|image)$/.test(inputType(e));
+      if (!submit) continue;
+      if (out.length >= MAX_FORM_SEND_BUTTONS) return null;
+      // A submit control can send the form to an address of its own. One that cannot be read makes the list unreadable.
+      const own = e.getAttribute('formaction');
+      const ownUrl = own === null ? null : absUrl(own || document.URL);
+      if (own !== null && ownUrl === null) return null;
+      // Every label is read whole or not at all: one that is too long, was cut, or was not read to its end
+      // makes the list unreadable.
+      labelCut = false;
+      const b: RtFormButton = {
+        name: accName(e, 'button', MAX_FORM_LABEL * 2),
+        text: (e.localName === 'input' ? (e as HTMLInputElement).value : textOf(e, MAX_FORM_LABEL * 2, false)) || null,
+        ariaLabel: e.getAttribute('aria-label'),
+        title: e.getAttribute('title'),
+        nameAttr: e.getAttribute('name'),
+        idAttr: e.getAttribute('id'),
+        valueAttr: e.getAttribute('value'),
+        formAction: ownUrl,
+      };
+      if (labelCut) return null;
+      for (const v of [b.name, b.text, b.ariaLabel, b.title, b.nameAttr, b.idAttr, b.valueAttr]) {
+        if (v !== null && v.length > MAX_FORM_LABEL) return null;
+      }
+      out.push(b);
+    }
+    return out;
+  }
+
+  // ---- the chat box of a Send control (#547, docs/design/ALWAYS-ALLOW-SEND-CLICK.md) ----
+  function rootAll(root: Node, sel: string): Element[] {
+    if (root instanceof Document) return Array.from(Document.prototype.querySelectorAll.call(root, sel));
+    if (root instanceof DocumentFragment) return Array.from(DocumentFragment.prototype.querySelectorAll.call(root, sel));
+    return Array.from(Element.prototype.querySelectorAll.call(root as Element, sel));
+  }
+  const rootOf = (e: Node): Node => Node.prototype.getRootNode.call(e);
+  /** A textarea or contenteditable host Stephen could have typed into: enabled, visible, focusable. */
+  function isMessageEditor(e: Element): boolean {
+    if (e.localName !== 'textarea' && !isCEHost(e)) return false;
+    if (!isEditableEl(e) || e.getAttribute('tabindex') === '-1') return false;
+    const r = e.getBoundingClientRect();
+    return r.width > 1 && r.height > 1;
+  }
+  function labelsWhole(e: Element, role: string): boolean {
+    labelCut = false;
+    const vals = [
+      accName(e, role, MAX_FORM_LABEL * 2),
+      // The text of an editable box is the message Stephen typed, not a label (describe reports it as null).
+      isEditableEl(e) ? null : textOf(e, MAX_FORM_LABEL * 2, false),
+      labelsOf(e),
+      e.getAttribute('aria-label'),
+      e.getAttribute('placeholder'),
+      e.getAttribute('name'),
+      e.getAttribute('id'),
+      e.localName === 'input' ? (e as HTMLInputElement).value : null,
+    ];
+    if (labelCut) return false;
+    return vals.every((v) => v === null || v.length <= MAX_FORM_LABEL);
+  }
+  function hasSendWord(v: string | null): boolean {
+    return !!v && ((!!SEND_RE && SEND_RE.test(v)) || (!!SEND_CJK_RE && SEND_CJK_RE.test(v)));
+  }
+  /** The number the page already gave e, read by identity. Never mints one. */
+  function existingNumber(e: Element): number {
+    const cur = byEl.get(e);
+    return cur && byN.get(cur.n) === e && e.isConnected ? cur.n : 0;
+  }
+  function composerOf(btn: Element, form: HTMLFormElement | null, isSubmit: boolean, redactAll: boolean): RtComposer | null {
+    if (!SEND_RE || closestUp(btn, DIALOG_SEL)) return null;
+    // Only a control that says send gets a box, so any other button keeps the plain re-check.
+    const own = [btn.getAttribute('aria-label'), accName(btn, 'button', MAX_FORM_LABEL * 2), textOf(btn, MAX_FORM_LABEL * 2, false)];
+    if (!own.some(hasSendWord)) return null;
+    const root = rootOf(btn);
+    let box: Element | null = null;
+    let tie: RtComposer['tie'];
+    if (form) {
+      if (!isSubmit || (btn as HTMLButtonElement).form !== form) return null;
+      const eds = [
+        ...rootAll(root, 'textarea').filter((e) => (e as HTMLTextAreaElement).form === form),
+        ...rootAll(form, '[contenteditable]').filter((e) => e.localName !== 'textarea' && closestUp(e, 'form') === form),
+      ].filter(isMessageEditor);
+      if (eds.length !== 1) return null;
+      box = eds[0] as Element;
+      tie = 'form';
+    } else {
+      let p: Element | null = btn;
+      for (let i = 0; i < MAX_COMPOSER_UP && !box; i++) {
+        p = p.parentElement;
+        if (!p) return null;
+        const eds = rootAll(p, 'textarea, [contenteditable]').filter(isMessageEditor);
+        if (eds.length === 0) continue;
+        if (eds.length !== 1) return null;
+        box = eds[0] as Element;
+        if ((box as HTMLTextAreaElement).form || closestUp(box, 'form')) return null;
+        for (const c of rootAll(p, 'button, input, a[href], [role="button"], [role="menuitem"]')) {
+          if (btn.contains(c)) continue;
+          const v = c.localName === 'input' ? (c as HTMLInputElement).value : null;
+          if ([c.getAttribute('aria-label'), c.getAttribute('title'), v, collapse(c.textContent || '').slice(0, 400)].some(hasSendWord)) return null;
+        }
+      }
+      if (!box) return null;
+      tie = 'near';
+    }
+    if (rootOf(box) !== root || closestUp(box, DIALOG_SEL)) return null;
+    const n = existingNumber(box);
+    if (!n) return null;
+    if (!labelsWhole(btn, 'button') || !labelsWhole(box, roleOf(box) || 'textbox')) return null;
+    const info = describe({ n, redactAll });
+    if (!info || !info.isEditable) return null;
+    return { n, tie, info };
+  }
+
   function describe(a: { n: number; redactAll: boolean }): RtElementInfo | null {
     const el = lookup(a.n);
     if (!el) return null;
@@ -1638,7 +1814,13 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     } catch {
       summary = null;
     }
-    return {
+    let sendButtons: RtFormButton[] | null = null;
+    try {
+      sendButtons = form && editable ? formSendButtons(form) : null;
+    } catch {
+      sendButtons = null;
+    }
+    const out: RtElementInfo = {
       role,
       name: accName(el, role, 200),
       tag,
@@ -1657,8 +1839,18 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
       inForm: !!form,
       formAction,
       formSummary: summary,
+      formSendButtons: sendButtons,
       secretHint: secretHintOf(el),
+      composer: null,
     };
+    if (!editable && (role === 'button' || isSubmit)) {
+      try {
+        out.composer = composerOf(el, form, isSubmit, a.redactAll);
+      } catch {
+        out.composer = null;
+      }
+    }
+    return out;
   }
 
   // ---- editing (finding #2/#11: text is INSERTED, never sent as key presses) ----
@@ -2142,6 +2334,48 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     rec(document);
     return out;
   }
+  const veiled = new Map<HTMLElement, [string, string]>();
+  function srcIsPayment(el: Element): boolean {
+    try {
+      return hostIsPayment(new URL((el as HTMLIFrameElement).src).hostname);
+    } catch {
+      return false;
+    }
+  }
+  function hide(el: Element): boolean {
+    const s = (el as HTMLElement).style;
+    if (!s || veiled.has(el as HTMLElement)) return false;
+    veiled.set(el as HTMLElement, [s.getPropertyValue('visibility'), s.getPropertyPriority('visibility')]);
+    s.setProperty('visibility', 'hidden', 'important');
+    return true;
+  }
+  function veilRef(n: number): number | null {
+    const el = lookup(n);
+    if (!el || (el.localName !== 'iframe' && el.localName !== 'frame')) return null;
+    return hide(el) ? 1 : 0;
+  }
+  function veil(on: boolean): number {
+    if (!on) {
+      for (const [el, [v, p]] of veiled) {
+        if (v) el.style.setProperty('visibility', v, p);
+        else el.style.removeProperty('visibility');
+      }
+      veiled.clear();
+      return 0;
+    }
+    const rec = (root: Document | ShadowRoot): void => {
+      for (const el of Array.from(root.querySelectorAll('input, textarea, select, iframe, frame, [contenteditable]'))) {
+        if (el.localName === 'iframe' || el.localName === 'frame') {
+          if (srcIsPayment(el)) hide(el);
+        } else if (PAYMENT_HERE || (valueOf(el) && isSecret(el, accName(el, roleOf(el) || 'textbox', 200)))) {
+          hide(el);
+        }
+      }
+      for (const e of Array.from(root.querySelectorAll('*'))) if (e.shadowRoot) rec(e.shadowRoot);
+    };
+    rec(document);
+    return veiled.size;
+  }
   function docInfo(): RtDocInfo {
     const de = document.documentElement;
     const vp = viewportBox();
@@ -2211,6 +2445,8 @@ export function bhRuntime(KEY: string, VERSION: string, CFG: RtConfig): boolean 
     rectOf,
     frameOrigin,
     iframeRefs,
+    veil,
+    veilRef,
     docInfo,
     probe,
     platform,

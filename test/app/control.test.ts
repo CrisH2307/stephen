@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { appControl, cliRunner, launchInfoPath, PHONE_UNTRUSTED, writeLaunchInfo, ZEN_OPEN_FAILED, type RunCli } from '../../src/app/control.js';
-import { urlHost } from '../../src/cli.js';
+import { urlHost } from '../../src/cli-main.js';
 import type { PhoneCliEnv } from '../../src/phone/cli.js';
 import { phoneConfigDir, phoneDir, phoneOnPath } from '../../src/phone/setup.js';
 

@@ -68,6 +68,8 @@ export interface LatencyRecord {
   toolMs?: number;
   /** Model run only: prompt sent → first streamed token, ms. Only when Claude Code streams partial messages. */
   firstTokenMs?: number;
+  /** Model run only: first text after the last tool result → the final reply's message ends, ms. Tool turns with partial messages only. */
+  tailMs?: number;
   /** Time from the owner's cancel to the spoken reply actually stopping, ms (Esc, "stephen stop", barge-in). */
   silenceMs?: number;
   /** Speech-to-text model that handled the command (a code word). */
@@ -82,6 +84,8 @@ export interface LatencyRecord {
   ignored?: (typeof LATENCY_IGNORED)[number];
   /** no_wake only: why. */
   noWake?: (typeof LATENCY_NO_WAKE)[number];
+  /** cancelled only: what cancelled it. */
+  cancelBy?: (typeof LATENCY_CANCEL_BY)[number];
   /** Model run only: what the run cost in USD, as Claude Code reports it (0 to 100, 6 decimals). A number, never text. */
   costUsd?: number;
   /** 1 = the replay recorder was on for this F5 command (issue #48). Never anything about the clip itself. */
@@ -102,13 +106,14 @@ export interface LatencyNote {
   start?: string;
   ignored?: string;
   noWake?: string;
+  cancelBy?: string;
   replay?: 0 | 1;
   silenceMs?: number;
   tools?: { name: string; ms: number }[];
 }
 
 /** The model-run numbers of a record (LatencyRecord's optional fields). */
-export const LATENCY_MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs'] as const;
+export const LATENCY_MODEL_FIELDS = ['modelMs', 'toolMs', 'firstTokenMs', 'tailMs'] as const;
 export type LatencyModelTimes = Partial<Record<(typeof LATENCY_MODEL_FIELDS)[number], number>>;
 
 /**
@@ -126,6 +131,7 @@ export const LATENCY_IGNORED = ['sound_playing', 'audio_unknown', 'cooldown', 'o
  * but not the wake phrase; long_capture = the capture ran to the longest command length (sound kept it open).
  */
 export const LATENCY_NO_WAKE = ['empty', 'no_phrase', 'long_capture', 'other'] as const;
+export const LATENCY_CANCEL_BY = ['stop_phrase', 'wake_word', 'esc', 'ptt', 'app', 'ctrl_c', 'other'] as const;
 /** The classifier's reason codes (src/voice/grammar/classify.ts, shadow mode). Only these are ever recorded. */
 export const LATENCY_REASONS = [
   'empty', 'question', 'compound', 'no_verb', 'leftover_words', 'ambiguous_entity', 'unknown_entity',
@@ -197,6 +203,8 @@ export function parseLatencyRecord(v: unknown): LatencyRecord | null {
   if (ignored) extra.ignored = ignored;
   const noWake = code(LATENCY_NO_WAKE, o.noWake);
   if (noWake) extra.noWake = noWake;
+  const cancelBy = code(LATENCY_CANCEL_BY, o.cancelBy);
+  if (cancelBy) extra.cancelBy = cancelBy;
   if (o.replay === 0 || o.replay === 1) extra.replay = o.replay;
   const reason = oneOf(LATENCY_REASONS, o.reason);
   if (reason) extra.reason = reason;

@@ -15,7 +15,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileS
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { configUnknownKeys, doctor } from '../src/cli.js';
+import { configUnknownKeys, doctor } from '../src/cli-main.js';
 import { loadConfig, userConfigUnknownKeys } from '../src/config.js';
 import { parseHistoryEntry } from '../src/history/store.js';
 import { readJobState } from '../src/jobs/state.js';

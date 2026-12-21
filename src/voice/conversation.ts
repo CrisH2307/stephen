@@ -325,6 +325,8 @@ export interface WarmRunnerOptions {
    * (ADR-007 v2), its serve runs with `--assume-private-read`.
    */
   start: (memoryKey: string | undefined, trust: Trust, assumePrivateRead: boolean) => WarmProcess;
+  /** Spoken replies on now? A process whose serve started with the other answer is replaced (#756). */
+  speak?: () => boolean;
   /** Called after every OK command with where the time went. */
   onTiming?: (t: ClaudeTiming) => void;
   now?: () => number;
@@ -341,6 +343,7 @@ const CANCELLED: ClaudeOutcome = { kind: 'cancelled' };
  * and the next serve would import that old taint. A conversation ends on:
  *  - the follow-up window running out (a timer after each command and touch(), checked again before a command);
  *  - a memory change (endConversation() from the router, or a memory key that differs from the process's);
+ *  - spoken replies switched on or off since its serve started (that serve's announce still had the old answer);
  *  - a command or pre-warm of another trust than the process's (R7-2: a wake-word command never continues an F5
  *    conversation, nor the other way round; a typed command after a wake-word pre-warm replaces that process);
  *  - a cancel (cancel() / endConversation(): Esc, "Stephen stop", wake word while running, F5 while busy, Ctrl-C);
@@ -358,6 +361,8 @@ export class WarmConversationRunner implements CommandRunner {
   private sessionId: string | null = null;
   private busy = false;
   private cancelRequested = false;
+  /** A pre-warm asked for while a cancelled command was still ending; run() starts it on its way out. */
+  private warmAfterCancel: Trust | null = null;
   private ending: Promise<void> = Promise.resolve();
   private unusedTimer: NodeJS.Timeout | null = null;
   private windowTimer: NodeJS.Timeout | null = null;
@@ -381,6 +386,7 @@ export class WarmConversationRunner implements CommandRunner {
     if (assumePrivateRead && !p.assumePrivateRead) return false;
     const key = this.conversation.currentMemoryKey();
     if (key === 'unreadable' || key !== p.memoryKey) return false;
+    if (this.o.speak && p.speak !== undefined && p.speak !== this.o.speak()) return false;
     const age = this.now() - p.spawnedAt;
     if (this.commands >= MAX_WARM_COMMANDS || age >= MAX_WARM_AGE_MS) return false;
     if (this.commands === 0) return age < PREWARM_UNUSED_MS;
@@ -392,9 +398,14 @@ export class WarmConversationRunner implements CommandRunner {
    * take the command is up. An unused pre-warm of another trust is replaced. A conversation that already ran
    * commands is left alone: a false wake word (a video) must not cost the owner the follow-up; if a command of the
    * other trust really comes, run() ends the conversation then (kill, wait, reset) and starts cold.
+   * While a command runs this does nothing, except right after a cancel (F5 or the wake word interrupted it): then
+   * the process starts as soon as the cancelled one is gone, so the interrupt does not cost a cold start (#704).
    */
   prewarm(trust: Trust = DEFAULT_TRUST): void {
-    if (this.busy) return;
+    if (this.busy) {
+      if (this.cancelRequested) this.warmAfterCancel = trust;
+      return;
+    }
     if (this.proc && this.reusable(trust)) return;
     if (this.proc && this.commands > 0 && this.reusable(this.proc.trust)) return;
     if (this.proc) void this.endProcess();
@@ -473,11 +484,15 @@ export class WarmConversationRunner implements CommandRunner {
       return out;
     } finally {
       this.busy = false;
+      const warm = this.warmAfterCancel;
+      this.warmAfterCancel = null;
+      if (warm) this.prewarm(warm);
     }
   }
 
   /** Kill the running command's process group; the conversation ends with it. */
   cancel(): boolean {
+    this.warmAfterCancel = null;
     if (!this.busy) return false;
     this.cancelRequested = true;
     void this.endProcess();
@@ -486,6 +501,7 @@ export class WarmConversationRunner implements CommandRunner {
 
   /** Esc, "Stephen stop", a memory change, the app's "new conversation": kill the process (if any), then reset. */
   endConversation(): void {
+    this.warmAfterCancel = null;
     void this.endProcess();
   }
 
@@ -501,6 +517,7 @@ export class WarmConversationRunner implements CommandRunner {
 
   /** Listener exit: end the conversation (kill → close → reset). */
   shutdown(): Promise<void> {
+    this.warmAfterCancel = null;
     return this.endProcess();
   }
 

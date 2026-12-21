@@ -179,6 +179,18 @@ describe('stephen listen --text', () => {
     expect(existsSync(join(zhome, 'voice', 'conversation.json'))).toBe(false);
   });
 
+  it('#756: spoken replies off, by --no-speak or by the setting: the serve gets --no-speak; on: it does not', async () => {
+    const serveArgs = async (name: string, argv: string[], voice: Record<string, unknown>): Promise<string[]> => {
+      const home = join(tmp, `home-756-${name}`);
+      const t = env({ claudePath: fakeClaudePath(), ...voice }, { env: { ...process.env, FAKE_CLAUDE_LOG: join(tmp, `756-${name}.log`) } }, home);
+      expect(await runListen(['--text', 'play lofi', ...argv], t.e)).toBe(0);
+      return JSON.parse(readFileSync(join(home, 'voice', 'mcp-config.json'), 'utf8')).mcpServers.stephen.args as string[];
+    };
+    expect(await serveArgs('flag', ['--no-speak'], {})).toContain('--no-speak');
+    expect(await serveArgs('setting', [], { speak: false })).toContain('--no-speak');
+    expect(await serveArgs('on', [], {})).not.toContain('--no-speak');
+  });
+
   it('--text next to a running listener: no --command-file for its serve, and the listener\'s command.json is untouched', async () => {
     const home = join(tmp, 'home-text-command-file');
     const file = join(home, 'voice', 'command.json');

@@ -45,13 +45,11 @@ enum AskBoxMode: Equatable {
 }
 
 /// The Ask box strip's state word (S9): is Stephen ready, listening or busy, in words with a dot (never colour alone).
-/// The box can't tell a stopped listener from an unreachable one, so offline says only "Offline".
-func askBoxStateWord(connection: AppConnectionState, state: String, listening: Bool, working: Bool) -> (word: String, kind: StatusKind) {
-  switch connection {
-  case .offline: return ("Offline", .bad)
-  case .connecting: return ("Connecting", .warn)
-  case .online: break
-  }
+/// Off the link it is the sidebar's word (#656), so "Offline" means a listener runs but can't be reached.
+func askBoxStateWord(connection: AppConnectionState, state: String, listening: Bool, working: Bool, listener: ListenerStatus)
+  -> (word: String, kind: StatusKind)
+{
+  if connection != .online { return listenerWord(connection: connection, listening: listening, listener: listener) }
   if state == "recording" { return ("Listening", .ok) }
   if working { return ("Working", .idle) }
   if state == "speaking" { return ("Speaking", .idle) }
@@ -61,7 +59,7 @@ func askBoxStateWord(connection: AppConnectionState, state: String, listening: B
 struct AskBoxActions {
   var close: () -> Void
   var micDown: () -> Void
-  var micUp: () -> Void
+  var stop: () -> Void
   /** Esc while the box's mic is on: cancel through the helper's Esc path (never sends). */
   var micCancel: () -> Void
   var openApp: () -> Void
@@ -80,24 +78,41 @@ struct AskBoxActions {
 
 /// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes, so a double
 /// click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner hasn't seen (R9-6).
+/// "Always allow" (#547) shows under them only when the question came with an offer (rememberOffer): a quiet button,
+/// click only, behind the same delay. Its text and the lines under it come from the structured pairs, never the body.
 struct ConfirmButtons: View {
   @Environment(\.stephenTheme) var t
   let question: PendingConfirm
   let waiting: Int
   let answer: (Bool) -> Void
+  let always: () -> Void
   /// The main window's ⌘K palette is open: both buttons are off until it closes (UI-V4-IA-PLAN 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
   @State private var armed: String? = nil
 
   var body: some View {
     let live = armed == question.id
-    HStack(spacing: Space.s) {
-      if waiting > 1 { Text(verbatim: "1 of \(waiting)").font(TypeScale.secondary).foregroundColor(t.ink2) }
-      Spacer()
-      // Deny first, so keyboard focus (Full Keyboard Access) lands on it; Return is not bound to Allow.
-      // Same width, so neither looks like the default.
-      QuietButton("Deny", minWidth: 76) { answer(false) }
-      PrimaryButton("Allow", minWidth: 76) { answer(true) }
+    let offer = rememberOffer(question.rememberable)
+    VStack(alignment: .trailing, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        if waiting > 1 { Text(verbatim: "1 of \(waiting)").font(TypeScale.secondary).foregroundColor(t.ink2) }
+        Spacer()
+        // Deny first, so keyboard focus (Full Keyboard Access) lands on it; Return is not bound to Allow.
+        // Same width, so neither looks like the default.
+        QuietButton("Deny", minWidth: 76) { answer(false) }
+        PrimaryButton("Allow", minWidth: 76) { answer(true) }
+      }
+      // After Deny and Allow, on its own row so a long site name fits. No Return, no Esc and no shortcut reach it.
+      if let offer = offer {
+        QuietButton(offer.button, action: always)
+        VStack(alignment: .trailing, spacing: 2) {
+          Text(verbatim: REMEMBER_LEAD).font(TypeScale.secondary).foregroundColor(t.ink2)
+          ForEach(Array(offer.lines.enumerated()), id: \.offset) { item in
+            Text(verbatim: item.element).font(TypeScale.secondary).foregroundColor(t.ink)
+          }
+        }
+        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+      }
     }
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
     .task(id: question.id) {
@@ -113,6 +128,7 @@ struct AskBoxView: View {
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @ObservedObject var model: AppModel
   @ObservedObject var box: AskBoxState
+  @ObservedObject var control: StephenControl
   let actions: AskBoxActions
   /// The card's shown height. It follows the content's own height with one ease, so the card opens and closes like a
   /// drawer; the content itself switches at once and is clipped to the card while it moves.
@@ -122,8 +138,6 @@ struct AskBoxView: View {
     let mode = AskBoxMode.of(model, box)
     VStack(alignment: .leading, spacing: Space.s) {
       topStrip
-      // ADR-007 v2: a send from here also continues the armed earlier chat; Cancel is on Home.
-      if model.resumeArmed { Text(verbatim: "Continuing an earlier chat").font(TypeScale.secondary).foregroundColor(t.ink2) }
       content(mode)
     }
     .padding(.horizontal, Space.l).padding(.bottom, Space.l).padding(.top, Space.xs)
@@ -150,7 +164,9 @@ struct AskBoxView: View {
   /// its clicks (that was the "can't open the menu" bug). The state word sits next to ... (S9); the chat title is in
   /// the ... menu (R7).
   private var topStrip: some View {
-    let s = askBoxStateWord(connection: model.connection, state: model.state, listening: model.listening, working: model.isWorking)
+    let s = askBoxStateWord(
+      connection: model.connection, state: model.state, listening: model.listening, working: model.isWorking,
+      listener: control.listener)
     return HStack(spacing: Space.xs) {
       ZStack {
         DragStrip(onEnd: actions.dragEnded)
@@ -164,7 +180,7 @@ struct AskBoxView: View {
       }
       menu
       Button(action: actions.close) {
-        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundColor(t.ink2)
+        Image(systemName: "xmark").font(TypeScale.size(13, weight: .semibold)).foregroundColor(t.ink2)
           .frame(width: 28, height: 28).contentShape(Rectangle())
       }
       .buttonStyle(.plain).help("Close (Esc)").accessibilityLabel("Close")
@@ -176,29 +192,26 @@ struct AskBoxView: View {
   @ViewBuilder
   private func content(_ mode: AskBoxMode) -> some View {
     switch mode {
-    case .chat:
-      if !model.thread.isEmpty || !model.confirms.isEmpty || model.isWorking {
+    case .chat, .listening:
+      let listening = mode == .listening
+      if !listening, !model.thread.isEmpty || !model.confirms.isEmpty || model.isWorking {
         // Fixed height once the chat has started (owner, 2026-11-09): the box keeps one size and a long chat scrolls,
         // instead of growing with every message.
         ChatThreadView(model: model, links: ChatLinks(permissions: actions.openPermissions)).frame(height: 340)
       }
-      AskField(text: $box.draft, onMic: actions.micDown, onSubmit: send)
-    case .listening:
-      // No live words or level from the listener yet (`heard` arrives once the words are final), so this names the
-      // state in words. Tapping sends when the box's mic started it.
-      Button { if box.micHeld { actions.micUp() } } label: {
-        Text(verbatim: "Listening…").font(TypeScale.body).foregroundColor(t.ink2)
-          .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(box.micHeld ? "Listening. Activate to send." : "Listening")
-      if box.keysOff {
-        Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: click to send, Esc to cancel.")
+      // One field in both modes, so the mic turns into Stop in place (#545). Stop and Return never send the typed draft.
+      // Return ends only the box's own press: on wake word or F5 listening it would be Esc and drop the words.
+      AskField(listening ? "Listening…" : "Ask Stephen", text: $box.draft,
+               onMic: listening ? actions.stop : actions.micDown, listening: listening,
+               onSubmit: listening ? { if box.micHeld { actions.stop() } } : send)
+      if listening, box.keysOff {
+        Text(verbatim: "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel.")
           .font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
     case .offline:
-      // The box can't tell stopped from unreachable, so it says only what is true; Start explains if it is running.
-      Text(verbatim: "Can't reach Stephen.").font(TypeScale.body).foregroundColor(t.ink)
+      // The window's words for the same state (OfflineView.title); Start explains if a listener already runs.
+      Text(verbatim: control.listener == .stopped ? "\(WORD_NOT_LISTENING)." : control.listener == .starting ? "Stephen is starting…" : "Can't reach Stephen.")
+        .font(TypeScale.body).foregroundColor(t.ink)
       if let p = box.startProblem {
         Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
@@ -227,7 +240,7 @@ struct AskBoxView: View {
       Divider()
       Button("Quit  ⌘Q") { actions.quit() }
     } label: {
-      Image(systemName: "ellipsis").font(.system(size: 16)).foregroundColor(t.ink2)
+      Image(systemName: "ellipsis").font(TypeScale.size(16)).foregroundColor(t.ink2)
     }
     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
     .frame(width: 28, height: 28)
@@ -318,6 +331,7 @@ final class AskPanel: NSPanel {
 @MainActor
 final class AskBoxController: NSObject {
   let model: AppModel
+  let control: StephenControl
   let box = AskBoxState()
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
@@ -330,11 +344,10 @@ final class AskBoxController: NSObject {
   var ptt: (Bool) -> Void = { _ in }
   /** The Esc key's path in the helper (esc, then the press ends): Esc in the box cancels, never sends. */
   var cancelTalk: () -> Void = {}
-  /** Start the listener (main.swift wires StephenControl.start). */
-  var start: (@escaping (String?) -> Void) -> Void = { $0("Stephen Helper can't start Stephen from here.") }
 
-  init(model: AppModel) {
+  init(model: AppModel, control: StephenControl) {
     self.model = model
+    self.control = control
     super.init()
     // A question from the gate opens the box (focused, so Esc works, but no button is the default).
     confirmWatch = model.$confirms.receive(on: DispatchQueue.main).sink { [weak self] list in
@@ -374,9 +387,9 @@ final class AskBoxController: NSObject {
     panel?.orderOut(nil)
   }
 
-  /** Home's Talk button: open the box and start talking; press it again (or tap the box) to send. */
+  /** Home's mic: open the box and start listening. Its Stop ends listening the same way as the box's Stop. */
   func talk() {
-    if box.micHeld { return micUp() }
+    if box.micHeld || model.state == "recording" { return stop() }
     show(focus: true, selectField: false)
     micDown()
   }
@@ -389,6 +402,14 @@ final class AskBoxController: NSObject {
   private func micUp() {
     box.micHeld = false
     ptt(false)
+  }
+
+  /// Stop ends the box's own press the F5 key-up way, which sends what was heard. Listening started elsewhere (a
+  /// held F5, the wake word) is cancelled like Esc: a key-up only ends a press the helper saw start.
+  func stop() {
+    // ponytail: model.state can lag the listener by a push, so an Esc sent just as a capture ends can cancel the
+    // command it became. A listener-side "cancel the capture only" request would close that gap.
+    if box.micHeld { micUp() } else { cancelTalk() }
   }
 
   /// The card, and the fixed transparent panel around it. The panel is as tall as the card can get (strip, a 340 pt
@@ -423,7 +444,7 @@ final class AskBoxController: NSObject {
     let actions = AskBoxActions(
       close: { [weak self] in self?.close() },
       micDown: { [weak self] in self?.micDown() },
-      micUp: { [weak self] in self?.micUp() },
+      stop: { [weak self] in self?.stop() },
       micCancel: { [weak self] in self?.box.micHeld = false; self?.cancelTalk() },
       openApp: { [weak self] in self?.openWindow(nil) },
       reviewMemory: { [weak self] in self?.openWindow(.memory) },
@@ -431,8 +452,8 @@ final class AskBoxController: NSObject {
       quit: { [weak self] in self?.quit() },
       dragEnded: { [weak self] in self?.savePosition() },
       resetPosition: { [weak self] in self?.resetPosition() },
-      start: { [weak self] done in self?.start(done) })
-    let root = AskBoxView(model: model, box: box, actions: actions)
+      start: { [weak self] done in self?.control.start(done) })
+    let root = AskBoxView(model: model, box: box, control: control, actions: actions)
       .stephenThemedBySettings()
       .padding(Self.margin)
       .frame(width: Self.panelSize.width, height: Self.panelSize.height, alignment: .top)

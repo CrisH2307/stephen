@@ -5,6 +5,9 @@
  */
 import type { RtCtx, RtNode } from './runtime.js';
 
+/** Stephen's own words, never page text: an empty read must not pass for an empty page (R53). */
+export const STOPPED_EARLY = 'page read stopped early: nothing on this page could be read, try a screenshot';
+
 // ───────────────────────────── escaping (findings #9, R1) ─────────────────────────────
 
 /**

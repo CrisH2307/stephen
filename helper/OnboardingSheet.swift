@@ -1,5 +1,5 @@
 // F9 first-run setup in the Stephen window (docs/ARCHITECTURE-PLAN.md F9). F9a: Claude Code present and signed in.
-// F9b: the voice models, downloaded with progress and Retry (`stephen voice-setup --json-progress`).
+// F9b: the voice models, downloaded with progress and Try again (`stephen voice-setup --json-progress`).
 // F9c: the three Mac permissions, read live from macOS, with Open Settings; then the first command to try.
 // Every line here is Stephen's own fixed text, chosen by a code word from `stephen setup --status`; nothing from Claude
 // Code, a page or the network is shown (#382, #390). Installing is the person's: the sheet only opens the official page
@@ -35,7 +35,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
       case "keywords": return "The voice models are in place, but Stephen can't use your wake phrase with them. Change it in Settings, Voice, then press Check again."
       case "busy": return "Another download of the voice models is running. Wait for it to finish, then press Check again."
       case "config": return "Stephen's settings file has a problem. Run stephen doctor in Terminal, then press Check again."
-      default: return "The download stopped. Check the internet, then press Retry. What was already downloaded is kept."
+      default: return "The download stopped. Check the internet, then press Try again. What was already downloaded is kept."
       }
     default: break
     }
@@ -51,6 +51,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
 struct OnboardingSheet: View {
   @Environment(\.stephenTheme) var t
   let control: StephenControl
+  @ObservedObject var model: AppModel
   /// Setup is finished: don't show this again.
   let finish: () -> Void
   /// Not now: close for this time only.
@@ -61,6 +62,7 @@ struct OnboardingSheet: View {
   @State private var downloading = false
   @State private var copied = false
   @State private var permissions: [String: Bool] = [:]
+  @State private var startProblem: String? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: Space.m) {
@@ -72,14 +74,18 @@ struct OnboardingSheet: View {
           step
           modelsStep
           PermissionsStep(on: $permissions)
+          BrowserSetupStep(model: model)
           if ready { doneStep }
         }
+      }
+      if let p = startProblem {
+        Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
       }
       HStack(spacing: Space.s) {
         QuietButton("Check again") { check() }
         Spacer()
         QuietButton("Later") { later() }
-        PrimaryButton("Continue") { finish() }.disabled(!ready).opacity(ready ? 1 : 0.5)
+        PrimaryButton("Continue") { continueSetup() }.disabled(!ready).opacity(ready ? 1 : 0.5)
       }
     }
     .padding(Space.xl)
@@ -120,7 +126,7 @@ struct OnboardingSheet: View {
         ProgressView(value: Double(p.event == "installed" ? p.index : p.index - 1), total: Double(p.total)).tint(t.accent)
       }
       if models == "missing" && !downloading && (progress?.event != "failed" || progress?.reason == "download" || progress?.reason == "") {
-        PrimaryButton(progress?.event == "failed" ? "Retry" : "Download") { download() }
+        PrimaryButton(progress?.event == "failed" ? "Try again" : "Download") { download() }
       }
     }
     .padding(Space.m)
@@ -162,14 +168,46 @@ struct OnboardingSheet: View {
     .background(RoundedRectangle(cornerRadius: Corner.button).stroke(t.line))
   }
 
+  /** #622: the first command needs a listener, so Continue starts one; on failure the sheet stays with the reason. */
+  private func continueSetup() {
+    startProblem = nil
+    control.refresh()
+    guard setupContinueStarts(control.listener) else { return finish() }
+    control.start { why in
+      if let why = why { startProblem = why } else { finish() }
+    }
+  }
+
   private func check() {
     if downloading { return }
     claude = "checking"
     models = "checking"
     progress = nil
     copied = false
+    startProblem = nil
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
+  }
+}
+
+/** Step 4: the same browser choice as Settings > Connected (#576). */
+struct BrowserSetupStep: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        Image(systemName: "4.circle").foregroundColor(t.ink2).accessibilityHidden(true)
+        Text(verbatim: "Browser").font(TypeScale.section).foregroundColor(t.ink)
+      }
+      BrowserPicker(model: model)
+      Text(verbatim: "You can change it later in Settings, Connected.").font(TypeScale.secondary).foregroundColor(t.ink2)
+    }
+    .padding(Space.m)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
+    .onAppear { if model.connection == .online { model.refreshSettings() } }
   }
 }
 
@@ -194,10 +232,13 @@ let SETUP_PERMISSIONS: [PermissionRow] = [
  * The last card of the sheet. "You're set" only when macOS says every permission above is on; a permission that is off
  * (or not read yet) is named, so the person is not sent to hold F5 with nothing listening for it.
  */
+/** Continue starts the listener only when none runs or is starting (a Terminal one counts as running). Pure. */
+func setupContinueStarts(_ s: ListenerStatus) -> Bool { s == .stopped }
+
 func setupDone(_ on: [String: Bool]) -> (title: String, line: String) {
   let off = SETUP_PERMISSIONS.filter { on[$0.id] != true }.map(\.title)
   if off.isEmpty {
-    return ("You're set", "Press Continue, start Stephen from the menu bar, then try your first command: hold F5 and say \"what time is it\".")
+    return ("You're set", "Press Continue. Stephen starts listening. Then hold F5 and say \"what time is it\".")
   }
   return ("Almost set", "Still off: \(off.joined(separator: ", ")). Turn \(off.count == 1 ? "it" : "them") on in step 3, then press Check again. You can also press Continue and do it later.")
 }

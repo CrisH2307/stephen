@@ -17,7 +17,7 @@
  *  - Turn: `mcp_status` must still say connected, then ONE line `JSON.stringify({type:'user',…})`; the turn ends at the
  *    next `result` line. `duration_api_ms` and `total_cost_usd` are cumulative per process, so the outcome carries the
  *    difference from the previous result. `assistant`, `user` and `stream_event` lines are only timed (ModelTimes:
- *    when they arrive, never what they say). Every other line type is ignored.
+ *    when they arrive and a delta's kind, never what they say). Every other line type is ignored.
  *  - Anything that isn't a JSON line, or an exit before the result, is an error. One turn at a time.
  * Cancel = kill the whole process group (never the stream `interrupt`: an interrupted tool keeps running).
  * WarmConversationRunner (conversation.ts) owns when a process lives and dies; this class only drives one.
@@ -87,6 +87,8 @@ export interface WarmProcess {
   readonly trust: Trust;
   /** Its serve started with `--assume-private-read` (a resumed chat, ADR-007 v2). */
   readonly assumePrivateRead?: boolean;
+  /** Spoken replies were on when its serve started (else `serve --no-speak`); undefined until the serve is made. */
+  readonly speak?: boolean;
   /** It has exited (or never started). */
   readonly exited: boolean;
   /** Claude Code's session id, from the first line that carried one (null before that). */
@@ -151,7 +153,7 @@ export class WarmClaude implements WarmProcess {
   private readonly pending = new Map<string, { resolve: (r: Record<string, unknown>) => void; reject: (e: Error) => void }>();
   private current: ((o: ClaudeOutcome) => void) | null = null;
   /** The running turn's clock (ModelTimes): `mark` is when the model or a tool started working. */
-  private timing: { sentAt: number; mark: number; phase: 'model' | 'tool'; times: ModelTimes } | null = null;
+  private timing: { sentAt: number; mark: number; phase: 'model' | 'tool'; times: ModelTimes; afterTool?: boolean; textAt?: number } | null = null;
   private prevApiMs = 0;
   private prevCostUsd = 0;
   private contextTokens: number | null = null;
@@ -191,6 +193,10 @@ export class WarmClaude implements WarmProcess {
 
   get exited(): boolean {
     return this.done;
+  }
+
+  get speak(): boolean | undefined {
+    return this.inst?.speak;
   }
 
   get pid(): number | null {
@@ -425,14 +431,23 @@ export class WarmClaude implements WarmProcess {
       this.onResult(msg as ResultJson);
     } else if (msg.type === 'assistant') {
       this.contextTokens = contextTokensOf(msg) ?? this.contextTokens;
+      const t = this.timing;
+      if (t?.textAt !== undefined && t.times.tailMs === undefined) t.times.tailMs = Math.max(0, Math.round(this.now() - t.textAt));
       this.clock('tool');
     } else if (msg.type === 'user') {
       this.clock('model'); // a tool result went back to the model
+      if (this.timing) {
+        this.timing.afterTool = true;
+        delete this.timing.textAt;
+        delete this.timing.times.tailMs;
+      }
     } else if (msg.type === 'stream_event') {
-      // Only with --include-partial-messages. The first one of a turn is the first token; its text is never read.
+      // Only with --include-partial-messages. The first one of a turn is the first token. Text is never read.
       const t = this.timing;
-      if (t && t.times.firstTokenMs === undefined && (msg.event as { type?: unknown } | undefined)?.type === 'content_block_delta') {
-        t.times.firstTokenMs = Math.max(0, Math.round(this.now() - t.sentAt));
+      const ev = msg.event as { type?: unknown; delta?: { type?: unknown } } | undefined;
+      if (t && ev?.type === 'content_block_delta') {
+        if (t.times.firstTokenMs === undefined) t.times.firstTokenMs = Math.max(0, Math.round(this.now() - t.sentAt));
+        if (t.afterTool && t.textAt === undefined && ev.delta?.type === 'text_delta') t.textAt = this.now();
       }
     }
     // system/*, rate_limit_event…: ignored.

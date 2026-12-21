@@ -22,6 +22,7 @@ import { isProcessRunning, readDevToolsActivePort } from '../../src/drivers/maco
 import { isPidAlive } from '../../src/lib/process.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
 import { writeFakeZen } from '../helpers/fake-zen.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 // The owner's own Zen open on a dev Mac makes zen-launch rightly refuse (exit 2), so the no-Zen flow can't run then.
@@ -100,11 +101,12 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
     // The DEFAULT zen settings (no mode, no launch) → real profile, attach-only.
     writeFileSync(
       join(home, 'config.json'),
-      JSON.stringify({ defaultBrowser: 'zen', zen: { executablePath: fakeZen, profilePath: profile, extraArgs: chromiumArgs() }, safety: { confirm: 'deny' } }),
+      JSON.stringify({ defaultBrowser: 'zen', zen: { executablePath: fakeZen, profilePath: profile, extraArgs: [...chromiumArgs(), '--host-resolver-rules=MAP site.test 127.0.0.1'] }, safety: { confirm: 'deny' } }),
     );
     http = createServer((_q, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE));
     await new Promise<void>((r) => http.listen(0, '127.0.0.1', r));
-    url = `http://127.0.0.1:${(http.address() as { port: number }).port}/`;
+    // A public-looking name for the local test page: Stephen asks before a local address (#713), and "deny" says no.
+    url = `http://site.test:${(http.address() as { port: number }).port}/`;
     // No other "zen" may be running for the not-running case to be meaningful.
     expect(pids(fakeZen)).toEqual([]);
   }, 180_000);
@@ -164,7 +166,7 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
 
       // 4) The same server now attaches (nothing restarted) and works in the user's tab.
       const tabs = text(await srv.call('tabs_list', { browser: 'zen' }));
-      const m = /- (z\d+) "Say So" http:\/\/127\.0\.0\.1:\d+\//.exec(tabs);
+      const m = /- (z\d+) "Say So" http:\/\/site\.test:\d+\//.exec(tabs);
       expect(m, tabs).not.toBeNull();
       const tab = m![1]!;
       const snap = text(await srv.call('snapshot', { tab }));
@@ -207,7 +209,7 @@ describe('attach-only Zen: zen-launch + serve (fake zen on real Chromium)', () =
     }
   }, 240_000);
 
-  it('a Zen opened normally (no Stephen access): zen-launch exits 2, serve says to reopen it with the app; nothing is quit or spawned', async () => {
+  it.skipIf(REAL_MAC_LOCKED)('a Zen opened normally (no Stephen access): zen-launch exits 2, serve says to reopen it with the app; nothing is quit or spawned', async () => {
     // Stop the Stephen-ready one from the previous test (test cleanup only — Stephen itself never kills Zen).
     try {
       execFileSync('pkill', ['-TERM', '-f', fakeZen], { stdio: 'ignore' });

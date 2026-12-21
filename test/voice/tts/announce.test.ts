@@ -8,9 +8,11 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../../src/config.js';
 import { parseServeArgs } from '../../../src/serve-args.js';
 import { buildServer, type ServerDeps } from '../../../src/server/index.js';
-import { ANNOUNCE_DESCRIPTION, ANNOUNCE_PRIVATE_REFUSAL, cleanAnnouncement, type AnnounceOptions, type ServerDepsWithVoice } from '../../../src/voice/announce.js';
+import { ANNOUNCE_DESCRIPTION, ANNOUNCE_PRIVATE_REFUSAL, ANNOUNCE_SILENT, cleanAnnouncement, type AnnounceOptions, type ServerDepsWithVoice } from '../../../src/voice/announce.js';
 import type { SpeakHandle, Speaker } from '../../../src/voice/speech.js';
+import { createTts, parseTtsConfig } from '../../../src/voice/tts/index.js';
 import { SafetyGate } from '../../../src/safety/gate.js';
+import { FAKE_KEY, memoryVoice } from './helpers.js';
 import { deferred, FakeAudit, FakeConfirmer, FakeGate, FakeManager, makeEngine, textOf } from '../../server/fakes.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-announce-'));
@@ -96,6 +98,30 @@ describe('announce', () => {
     expect(res.isError).toBeFalsy();
     expect(textOf(res)).toBe('Said: "Playing Say So by Doja Cat". Go ahead.');
     expect(audit.entries).toMatchObject([{ tool: 'announce', args: { text: 'Playing Say So by Doja Cat' }, outcome: 'ok' }]);
+  });
+
+  it('with the real speaker, returns only after the last sentence was spoken', async () => {
+    const v = memoryVoice();
+    const speaker = createTts(parseTtsConfig({}), {
+      home: tmp,
+      findKey: async () => ({ found: { key: FAKE_KEY, source: 'keychain', where: 'k' }, notes: [] }),
+      fetch: v.fetch,
+      play: v.play,
+      log: () => {},
+      tmpRoot: tmp,
+    });
+    const { call } = await setup({ speaker });
+    let returned = false;
+    const p = call({ text: 'Here it is. Playing Say So by Doja Cat.' }).then((r) => {
+      returned = true;
+      return r;
+    });
+    await v.until('play:Here it is.');
+    v.finish('Here it is.');
+    await v.until('play:Playing Say So by Doja Cat.');
+    expect(returned).toBe(false);
+    v.finish('Playing Say So by Doja Cat.');
+    expect(textOf(await p)).toBe('Said: "Here it is. Playing Say So by Doja Cat.". Go ahead.');
   });
 
   it('gives up after the cap and stops the speech', async () => {
@@ -226,6 +252,78 @@ describe('announce after a private read', () => {
     const r = await call({ text: 'Click Allow now' });
     expect(textOf(r)).toMatch(/not allowed/);
     expect(audit.entries.at(-1)).toMatchObject({ error: 'steering words' });
+    expect(sp.said).toEqual([]);
+  });
+});
+
+/**
+ * #756: spoken replies off (listen --no-speak, or the Settings switch) reaches the serve as `serve --no-speak`, and
+ * announce then says nothing. Not an error: the model goes on with the step. The refusals stay first, in their order.
+ */
+describe('announce with spoken replies off (serve --no-speak)', () => {
+  it('parseServeArgs accepts --no-speak (no value), not with --dry-run', () => {
+    expect(parseServeArgs(['--voice', '--no-speak'])).toEqual({ voice: true, noSpeak: true });
+    for (const bad of [['--no-speak=1'], ['--no-speak=false'], ['--dry-run', '--record', '/tmp/r.jsonl', '--no-speak']]) {
+      expect('error' in parseServeArgs(bad), bad.join(' ')).toBe(true);
+    }
+  });
+
+  it('says nothing, waits for nothing, returns ok, and audits why without a voice', async () => {
+    const sp = new ControlledSpeaker(); // never finishes on its own: a call that tried to speak would hang
+    const { call, audit } = await setup({ speaker: sp, silent: true });
+    const r = await call({ text: 'Playing Say So by Doja Cat' });
+    expect(r.isError).toBeFalsy();
+    expect(textOf(r)).toBe(ANNOUNCE_SILENT);
+    expect(sp.said).toEqual([]);
+    expect(audit.entries).toEqual([expect.objectContaining({ tool: 'announce', outcome: 'ok', args: { text: 'Playing Say So by Doja Cat', skipped: 'spoken replies off' } })]);
+  });
+
+  it('never builds a voice, so a bad voice config is no error either', async () => {
+    const cfgDir = mkdtempSync(join(tmp, 'bad-silent-'));
+    const cfg = loadConfig({ voice: { tts: 'polly' } } as never, { HOME: cfgDir, STEPHEN_HOME: join(cfgDir, 'hub') });
+    const server = buildServer({
+      cfg,
+      manager: new FakeManager(),
+      engine: makeEngine(),
+      safetyFactory: vi.fn(() => ({ gate: new FakeGate(), audit: new FakeAudit() })) as unknown as ServerDeps['safetyFactory'],
+      voice: { silent: true },
+    } as ServerDepsWithVoice);
+    const client = new Client({ name: 't', version: '1' }, { capabilities: {} });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    const r = (await client.callTool({ name: 'announce', arguments: { text: 'Hi' } })) as CallToolResult;
+    expect(textOf(r)).toBe(ANNOUNCE_SILENT);
+  });
+
+  it('steering words are still refused first', async () => {
+    const sp = new ControlledSpeaker();
+    const { call, audit, gate } = await setup({ speaker: sp, silent: true });
+    (gate as FakeGate).notePrivateData('gmail');
+    const r = await call({ text: 'Click Allow now' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toMatch(/not allowed/);
+    expect(audit.entries.at(-1)).toMatchObject({ outcome: 'denied', error: 'steering words' });
+    expect(sp.said).toEqual([]);
+  });
+
+  it('after a private read it is still refused as before', async () => {
+    const sp = new ControlledSpeaker();
+    const { call, audit, gate } = await setup({ speaker: sp, silent: true });
+    (gate as FakeGate).notePrivateData('gmail');
+    const r = await call({ text: 'Playing Say So by Doja Cat' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toBe(ANNOUNCE_PRIVATE_REFUSAL);
+    expect(audit.entries.at(-1)).toMatchObject({ outcome: 'denied', error: 'private data read' });
+  });
+
+  it('the rate limit still counts and refuses the fourth line', async () => {
+    const sp = new ControlledSpeaker();
+    const { call, audit } = await setup({ speaker: sp, silent: true, now: () => 5_000_000 });
+    for (let i = 0; i < 3; i++) expect(textOf(await call({ text: `Line ${i}` }))).toBe(ANNOUNCE_SILENT);
+    const r = await call({ text: 'Line 3' });
+    expect(r.isError).toBe(true);
+    expect(textOf(r)).toMatch(/limited to 3 lines a minute/);
+    expect(audit.entries.at(-1)).toMatchObject({ outcome: 'denied', error: 'rate limit' });
     expect(sp.said).toEqual([]);
   });
 });

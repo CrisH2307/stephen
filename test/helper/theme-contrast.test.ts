@@ -78,6 +78,14 @@ describe('theme colours are readable (#184)', () => {
     expect(failures, `${theme} theme`).toEqual([]);
   });
 
+  // Links are lines on the graph's surface and need 3:1 (#148). PAIRS above holds ink2 on surface to 4.5:1.
+  it('memory graph links are drawn in full ink2 on the surface', () => {
+    const graph = readFileSync(join(helperSourceDir(), 'MemoryPage.swift'), 'utf8').match(/private var graph: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
+    const links = graph.match(/for l in model\.graphLinks \{[\s\S]*?\n        \}\n        \.stroke\(([^\n]*)\)\n/)?.[1];
+    expect(links).toBe('t.ink2, lineWidth: 1');
+    expect(graph).toContain('.background(RoundedRectangle(cornerRadius: Corner.list).fill(t.surface))');
+  });
+
   it('paper: text on the lavender Ask box and the sky details block reaches 4.5:1', () => {
     for (const bg of ['lavender', 'sky']) {
       for (const fg of ['ink', 'ink2', 'accent', 'warn', 'bad']) {

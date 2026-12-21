@@ -1,8 +1,10 @@
 // Safety layer entry point — owned by worktree wt-safety. Export signatures are a frozen contract.
+import { join } from 'node:path';
 import type { ConfirmPrompt, Confirmer, IAuditLog, ISafetyGate, ResolvedConfig } from '../types.js';
 import { AuditLog } from './audit.js';
 import { buildConfirmer, redactValue as redact } from './confirm.js';
 import { SafetyGate } from './gate.js';
+import { PERMISSIONS_FILE } from './remembered.js';
 import { escapeUntrustedTags } from './text.js';
 import type { LandingVerdict } from './policy.js';
 
@@ -24,13 +26,30 @@ export interface SafetyDeps {
    * A label only. It goes to the audit log and nowhere else: the gate is built without it.
    */
   commandId?: () => string | undefined;
+  /**
+   * `serve --command-file`: the local addresses the owner said in the running command (#713). The gate does not ask
+   * the local-address question about them. It ignores them under `trust: 'wake'`.
+   */
+  ownerAddresses?: () => unknown;
+  /** Test pages the caller serves itself (selftest, click eval), as `host:port`: the gate does not treat them as local. */
+  selfPages?: readonly string[];
 }
 
 export function createSafety(cfg: ResolvedConfig, deps?: SafetyDeps): { gate: ISafetyGate; audit: IAuditLog } {
   const audit = new AuditLog({ path: cfg.auditLogPath, ...(deps?.commandId ? { commandId: deps.commandId } : {}) });
   const confirmer =
     deps?.confirmer ?? buildConfirmer(cfg.safety, { elicit: deps?.elicit, platform: deps?.platform, home: cfg.home });
-  const gate = new SafetyGate({ safety: cfg.safety, confirmer, audit, now: deps?.now, ...(deps?.trust ? { trust: deps.trust } : {}) });
+  const gate = new SafetyGate({
+    safety: cfg.safety,
+    confirmer,
+    audit,
+    now: deps?.now,
+    ...(deps?.trust ? { trust: deps.trust } : {}),
+    ...(deps?.ownerAddresses ? { ownerAddresses: deps.ownerAddresses } : {}),
+    ...(deps?.selfPages ? { selfPages: deps.selfPages } : {}),
+    // Always allow (#547): the gate only reads this file. Only the window path in `stephen listen` writes it.
+    permissionsPath: join(cfg.home, PERMISSIONS_FILE),
+  });
   return { gate, audit };
 }
 

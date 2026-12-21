@@ -20,19 +20,22 @@ import { appControl } from '../app/control.js';
 import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
+import { writeDefaultBrowser } from '../app/browser.js';
 import { configFilePath, loadConfig } from '../config.js';
 import { HistoryConfigError, parseHistoryConfig, type HistoryConfig } from '../history/config.js';
 import { HistoryStore, localDate } from '../history/store.js';
 import { ResumeArm, conversationEntries, quotePrompt } from '../history/resume.js';
 import { branchView } from '../history/branch.js';
 import { MemoryConfigError, parseMemoryConfig, type MemoryConfig } from '../memory/config.js';
-import { buildNameList } from './names.js';
+import { buildNameList, plainAppNames } from './names.js';
 import { MemoryStore } from '../memory/store.js';
 import { ProposalStore } from '../memory/proposals.js';
 import { AuditLog } from '../safety/audit.js';
 import { compileLists, isPrivateUrl, type PolicyLists } from '../safety/policy.js';
+import { PERMISSIONS_FILE } from '../safety/remembered.js';
 import { DialogConfirmer } from '../safety/confirm.js';
 import { ALREADY_LISTENING, LISTEN_LOCK_FAILED, claimListenLock } from './listen-lock.js';
+import { endLeftoverServes } from './leftover-serves.js';
 import { newServeInstance, serveLockPath, sweepServeLocks } from '../server/instance.js';
 import { commandFilePath, toolLogPath } from '../server/tool-log.js';
 import { buildReport, formatReport } from '../telemetry/cli.js';
@@ -43,7 +46,7 @@ import { defaultDesktopDeps } from '../desktop/system.js';
 import { listApps } from '../desktop/resolve.js';
 import { classify } from './grammar/classify.js';
 import { builtinLists } from './grammar/sites.js';
-import type { Confirmer } from '../types.js';
+import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
@@ -122,6 +125,7 @@ export interface ListenEnv {
     accounts?: Record<string, unknown>;
     jobs?: Record<string, unknown>;
     auditLogPath?: string;
+    defaultBrowser?: BrowserName;
     /** The owner's safety lists (T6: private fields hidden in audit.recent). Absent = the built-in lists only. */
     safety?: { blockedDomains: string[]; sensitiveDomains: string[] };
   };
@@ -263,10 +267,14 @@ interface LoadedVoice {
   jobs: JobsConfig;
   /** Raw "accounts" section (accounts.status). */
   accounts: unknown;
+  defaultBrowser: BrowserName;
   auditLogPath: string | null;
   /** The safety lists (built-in plus the owner's), for hiding private fields in audit.recent (T6). */
   lists: PolicyLists;
 }
+
+const safetyLists = (c: ReturnType<NonNullable<ListenEnv['loadConfig']>>): PolicyLists =>
+  compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] });
 
 function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null {
   try {
@@ -280,8 +288,9 @@ function loadVoice(env: ListenEnv, err: (l: string) => void): LoadedVoice | null
       app: parseAppConfig(c.app),
       jobs: parseJobsConfig(c.jobs),
       accounts: c.accounts ?? {},
+      defaultBrowser: c.defaultBrowser ?? 'zen',
       auditLogPath: c.auditLogPath ?? null,
-      lists: compileLists({ blockedDomains: c.safety?.blockedDomains ?? [], sensitiveDomains: c.safety?.sensitiveDomains ?? [] }),
+      lists: safetyLists(c),
     };
   } catch (e) {
     const known = e instanceof VoiceConfigError || e instanceof MemoryConfigError || e instanceof HistoryConfigError || e instanceof AppConfigError || e instanceof JobsConfigError;
@@ -514,20 +523,27 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // The command id file goes with the tool log (plan A2): the runner that resets the log also writes the id.
   // Not for `--text`: that is a second process next to a running listener, and it must not relabel its command.
   const commandFile = toolLog && args.text === null ? commandFilePath(home) : null;
-  const mcpConfigPath = await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile);
+  // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
+  const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
+  const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
+  // Spoken replies off (--no-speak or Settings): the serve gets --no-speak, so announce says nothing either (#756).
+  const mcpConfigPath = await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile, false, !cfg.speak);
   // A fresh `serve --instance` per Claude process (R7-1): the config is rewritten before each spawn (one Claude
   // process at a time: the next spawns only after the previous group is gone), and the runner checks the serve's lock.
   // A wake-word conversation's serve also gets `--trust wake` (R7-2: email shows only who and when).
   // A resumed chat's serve also gets `--assume-private-read` (ADR-007 v2, rule 5).
   const serveInstance = async (trust: Trust, assumePrivateRead = false): Promise<ServeInstance> => {
     const id = newServeInstance();
-    return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead) };
+    const speak = talk.get().speak;
+    return { id, lockPath: serveLockPath(home, id), speak, mcpConfigPath: await writeMcpConfig(voiceDir, process.execPath, cliPath, sessionStatePath, toolLog, id, trust, commandFile, assumePrivateRead, !speak) };
   };
+  if (args.text === null && !args.dryRun) {
+    const ended = await endLeftoverServes(home);
+    if (ended) console.error(`[stephen] ended ${ended} command(s) a crashed listener left running`);
+  }
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
-  // Settings > How Stephen talks: changed live by app.sock settings.set, read at the next command (persona, speak, voice).
-  const configPath = env.configPath ?? configFilePath(env.env ?? process.env);
-  const talk = new TalkStore(configPath, { ...talkFromConfig(cfg), speak: cfg.speak && !args.dryRun });
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
+  let defaultBrowser = loaded.defaultBrowser;
   const settings: ClaudeSettings = {
     claudePath: cfg.claudePath,
     maxTurns: cfg.maxTurns,
@@ -558,7 +574,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   }
   // Persona (+ aboutMe + memory) in a 0600 file instead of argv when this Claude Code takes the flag (voice.personaFile).
   if (resolvePersonaFile(cfg.personaFile, probe)) settings.personaFile = join(voiceDir, PERSONA_FILE);
-  if (args.dryRun) out(`MCP config (${mcpConfigPath}): ${JSON.stringify(mcpConfig(process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile))}`);
+  if (args.dryRun) out(`MCP config (${mcpConfigPath}): ${JSON.stringify(mcpConfig(process.execPath, cliPath, sessionStatePath, toolLog, null, 'trusted', commandFile, false, !cfg.speak))}`);
   else if (!stephenCliBuilt(cliPath)) err(`Note: ${cliPath} does not exist yet — run \`npm run build\` first, or Claude can't start Stephen's tools.`);
 
   // Memory (memory.enabled): "remember …" / "forget …" are handled before Claude, and the saved texts reach Claude
@@ -608,6 +624,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       warm = new WarmConversationRunner({
         conversation,
         start: (key, trust, assumePrivateRead) => new WarmClaude(warmOpts, key, memoryForTrust(trust, memoryNow), trust, assumePrivateRead),
+        speak: () => talk.get().speak,
         onTiming: (t) => out(formatTiming(t)),
         now: env.now,
         log: err,
@@ -638,8 +655,15 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // Shadow mode (plan 2.5, E6a): the classifier only labels the latency row with its tier and reason code. Its text
   // outputs never leave this function, and nothing it says changes what Stephen does. Sites: the code-owned built-in list
   // (no owner aliases exist yet).
+  // The same app list feeds name correction (R49). It stays in memory only: never written, logged or sent as a list.
   let ownerApps: string[] = [];
-  if (latency) void listApps(defaultDesktopDeps()).then((l) => (ownerApps = l.map((a) => a.name))).catch(() => undefined);
+  let appsReadAt = -Infinity;
+  const refreshApps = () => {
+    if (Date.now() - appsReadAt < 10 * 60_000) return;
+    appsReadAt = Date.now();
+    void listApps(defaultDesktopDeps()).then((l) => (ownerApps = l.map((a) => a.name))).catch(() => undefined);
+  };
+  refreshApps();
   const shadowTier = (id: string, said: string) => {
     try {
       const k = classify(said, builtinLists(ownerApps));
@@ -846,13 +870,19 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       history,
       audit,
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
-      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on() }),
+      // Always allow (#547): config.json is read again on every save, so a new sensitiveDomains entry counts at once.
+      permissions: { path: join(home, PERMISSIONS_FILE), lists: () => safetyLists((env.loadConfig ?? loadConfig)()) },
+      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
       ...(jobManager && jobRouter ? { jobs: appJobs(jobManager, jobRouter) } : {}),
       speakReplies: loaded.app.speakReplies,
       setTalk: (c) => void talk.set(c),
       setModel: (c) => void modelStore.set(c),
+      setBrowser: (b) => {
+        writeDefaultBrowser(configPath, b);
+        defaultBrowser = b;
+      },
       // The owner's Settings switch (app.sock replay.set / replay.delete, issue #48 PR 2).
       ...(rec.recorder ? { replay: { set: (on: boolean) => writeReplaySwitch(configPath, on), deleteAll: () => rec.recorder!.deleteAll(), on: rec.on } } : {}),
       openWindow: () => (b?.openWindow() ? null : "Stephen Helper isn't connected to stephen listen"),
@@ -1042,7 +1072,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         // A wake word over playing sound (issue #205). Tests with a fake helper never touch the real volume.
         audit,
         sound: env.sound !== undefined ? env.sound : !args.dryRun && !env.helper && process.platform === 'darwin' ? soundControl(defaultDesktopDeps(), () => bridge) : null,
-        names: memoryStore ? () => buildNameList(memoryStore.listSync().map((m) => m.text)) : undefined,
+        names: () => {
+          refreshApps(); // in the background, never awaited on the command path
+          return [...(memoryStore ? buildNameList(memoryStore.listSync().map((m) => m.text)) : []), ...plainAppNames(ownerApps)];
+        },
         status: out,
         onTranscript: env.onTranscript,
         helper: bridge,

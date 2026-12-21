@@ -1,4 +1,4 @@
-// T6 step 4: the Activity row text rules, and R7 failure lines in plain words (plainFailure), run against the real
+// T6 step 4: the Activity row text rules, R7 failure lines in plain words (plainFailure) and the #591 restart rule, run against the real
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
@@ -18,13 +18,33 @@ let click = audit(#"{"ts":"2026-11-26T14:14:00Z","tool":"click","kind":"click","
 check(activityText(click) == #"Clicked button "Play" on www.youtube.com"#, "click text: \(activityText(click))")
 let failedType = audit(#"{"ts":"2026-11-26T14:31:00Z","tool":"type","kind":"type","urlBefore":"https://docs.google.com/document/d/1/edit","outcome":"error","error":"Page said: your code is 771204"}"#)
 check(activityText(failedType) == "Typed into a field on docs.google.com", "type text: \(activityText(failedType))")
-check(activityResult(failedType).word == "failed", "error is just failed")
+check(activityResult(failedType).word == "Failed", "error is just failed")
+
+// A question that timed out leaves one fixed line, only for a question this window showed (#649 B).
+check(confirmEndLine(reason: "timeout", shown: true) == "No answer, so Stephen did not do it.", "timeout line")
+for (reason, shown) in [("answered", true), ("gone", true), (nil, true), ("timeout", false), ("other", true)] as [(String?, Bool)] {
+  check(confirmEndLine(reason: reason, shown: shown) == nil, "no line for \(reason ?? "nil") shown \(shown)")
+}
+
+// A tool with no kind of its own reads in plain words; an unknown tool is "Did a step", never its name (#649 E).
+let filled = audit(#"{"tool":"fill_form","outcome":"ok","urlBefore":"https://forms.example.com/x"}"#)
+check(activityText(filled) == "Filled a form on forms.example.com", "fill_form text: \(activityText(filled))")
+check(activityText(audit(#"{"tool":"zz_new","outcome":"ok","urlBefore":"https://a.example/"}"#)) == "Did a step on a.example", "unknown tool")
+check(activityText(audit(#"{"tool":"memory","outcome":"ok"}"#)) == "Changed your memory", "memory text")
+check(activityText(audit(#"{"tool":"edit_resend","outcome":"ok"}"#)) == "Sent an edited request", "edit_resend text")
+for tool in ["fill_form", "gmail_search", "gmail_read", "calendar_events", "canvas_due", "canvas_inbox", "canvas_announcements",
+             "notion_search", "notion_todos", "open_app", "open_url", "play_media", "media_control", "volume", "weather_now",
+             "screenshot", "snapshot", "find", "read_text", "tabs_list", "tab_focus", "wait_for", "browser_connect", "memory", "edit_resend"] {
+  let text = activityText(audit(#"{"tool":"\#(tool)","outcome":"ok"}"#))
+  check(!text.contains("_") && !text.isEmpty, "raw tool name in \(tool): \(text)")
+}
 
 // Results in words.
-check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "you allowed", "approved")
-check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "you said no", "declined")
-check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "refused", "refused")
-check(activityJobResult("stopped").word == "stopped by you", "job stopped")
+check(activityResult(audit(#"{"outcome":"ok","confirmation":"approved"}"#)).word == "You allowed", "approved")
+check(activityResult(audit(#"{"outcome":"denied","confirmation":"declined"}"#)).word == "You said no", "declined")
+check(activityResult(audit(#"{"outcome":"denied","verdict":"deny"}"#)).word == "Refused", "refused")
+check(activityJobResult("stopped").word == "Stopped by you", "job stopped")
+check(activityJobResult("done").word == "Done" && jobStatusWord("done").word == "Done", "one word for finished: Done (#551 item 6)")
 
 // Page text is quoted, one line, cut at 60, and can't close the quotes early.
 let long = String(repeating: "x", count: 80)
@@ -91,6 +111,22 @@ check(micOff.title == "Almost set" && micOff.line.hasPrefix("Still off: Micropho
 let unread = setupDone(["microphone": true])
 check(unread.title == "Almost set" && unread.line.hasPrefix("Still off: Input Monitoring, Accessibility. Turn them on"), "setup: not read yet: \(unread)")
 check(!setupDone([:]).line.contains("F5"), "setup: no first command while permissions are off")
+check(setupDone(allOn).line == "Press Continue. Stephen starts listening. Then hold F5 and say \"what time is it\".", "setup: #622 line: \(setupDone(allOn).line)")
+// #622: Continue starts the listener only when it is stopped.
+check(setupContinueStarts(.stopped), "setup Continue starts a stopped listener")
+check(!setupContinueStarts(.starting) && !setupContinueStarts(.running(fromApp: true)) && !setupContinueStarts(.running(fromApp: false)), "setup Continue leaves a starting or running listener alone")
+
+// #621: Home names the first Mac permission that is off, one line at most.
+check(homePermissionLine(allOn, micNotAsked: true) == nil, "home: all on, no line")
+check(homePermissionLine([:], micNotAsked: true) == nil, "home: not read yet, no line")
+let inputOff = homePermissionLine(allOn.merging(["input": false]) { $1 }, micNotAsked: true)
+check(inputOff?.line == "Input Monitoring is off, so Stephen can't notice F5 and Esc anywhere on the Mac.", "home: input off: \(String(describing: inputOff?.line))")
+check(inputOff?.ask == false && inputOff?.row.settingsURL.hasSuffix("Privacy_ListenEvent") == true, "home: input off opens its Settings pane")
+let twoOff = homePermissionLine(allOn.merging(["input": false, "accessibility": false]) { $1 }, micNotAsked: false)
+check(twoOff?.row.id == "input", "home: two off, one line for the first: \(String(describing: twoOff?.row.id))")
+check(homePermissionLine(allOn.merging(["microphone": false]) { $1 }, micNotAsked: true)?.ask == true, "home: microphone not asked yet: Ask now")
+check(homePermissionLine(allOn.merging(["microphone": false]) { $1 }, micNotAsked: false)?.ask == false, "home: microphone denied: Open Settings")
+check(SETUP_PERMISSIONS.allSatisfy { $0.why.hasPrefix("To ") }, "home: every why reads \"To ...\", so the line reads right")
 
 // The doctor text in the app matches `stephen doctor`: ! for a problem Stephen works without, ✗ only when it blocks.
 let doctorOptional = doctorText(zen(#"{"type":"doctor","checks":[{"ok":true,"label":"Node"},{"ok":false,"label":"Chrome","fix":"Turn it on."},{"ok":true,"info":true,"label":"Modes"}],"problems":1,"blocking":0}"#))
@@ -144,6 +180,393 @@ check(jobFailReason(jobOf("failed", error: "It reached the $5 budget before fini
 check(jobFailReason(jobOf("failed", error: "You've reached your Claude plan limit. It resets at 3pm.")) == "You've reached your Claude plan limit. It resets at 3pm.", "plan limit kept")
 check(jobFailReason(jobOf("timeout", error: "Some raw text (x)")) == "It ran past its time limit.", "timeout with raw text")
 check(jobFailReason(jobOf("running")) == nil && jobFailReason(jobOf("done")) == nil && jobFailReason(jobOf("stopped", error: "Stopped by the owner before it started.")) == nil, "no reason on other rows")
+
+// #591: the listener restart rule.
+func after(_ asked: Bool, _ other: Bool, _ ran: Double, _ q: Int) -> String {
+  let (a, n) = afterListenerExit(asked: asked, otherAnswers: other, ranSeconds: ran, quickExits: q)
+  switch a {
+  case .stay: return "stay \(n)"
+  case .giveUp: return "giveUp \(n)"
+  case .restart(let w): return "restart \(Int(w)) \(n)"
+  }
+}
+check(after(true, false, 5, 2) == "stay 0", "Stop or Quit asked: no restart, count clears")
+check(after(false, true, 5, 2) == "stay 0", "a Terminal listener answers: no restart, count clears")
+check(after(false, false, 5, 0) == "restart 1 1", "1st quick exit: 1 s")
+check(after(false, false, 5, 1) == "restart 2 2", "2nd quick exit: 2 s")
+check(after(false, false, 5, 2) == "restart 4 3", "3rd quick exit: 4 s")
+check(after(false, false, 59.9, 3) == "giveUp 4", "4th quick exit in a row gives up")
+check(after(false, false, 60, 3) == "restart 1 0", "a run of 60 s or more was healthy: count starts again")
+check(after(false, false, 3600, 0) == "restart 1 0", "a crash after a long run: 1 s")
+check(!LISTEN_GAVE_UP.contains("(") && !LISTEN_GAVE_UP.contains("code"), "the give-up line has no exit code")
+
+// #592: Quit's stop. A fake `<sh> <…/dist/cli.js> listen`: one that obeys SIGTERM, one that ignores it and needs SIGKILL.
+let quitTmp = NSTemporaryDirectory() + "stephen-quit-\(UUID().uuidString)"
+func fakeListener(_ body: String) -> Process {
+  let dir = quitTmp + "/\(UUID().uuidString)/dist"
+  try! FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+  try! "#!/bin/sh\n\(body)\ntouch \"$0.ready\"\nwhile :; do sleep 0.05; done\n".write(toFile: dir + "/cli.js", atomically: true, encoding: .utf8)
+  chmod(dir + "/cli.js", 0o755)
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: dir + "/cli.js")
+  p.arguments = ["listen"]
+  try! p.run()
+  for _ in 0..<250 where !FileManager.default.fileExists(atPath: dir + "/cli.js.ready") { usleep(20_000) }
+  return p
+}
+for (body, what) in [("", "SIGTERM ends it"), ("trap '' TERM", "SIGKILL after the grace")] {
+  let p = fakeListener(body)
+  check(isStephenListen(p.processIdentifier), "fake listener looks like stephen listen (\(what))")
+  let t0 = Date()
+  terminateListener(p.processIdentifier, grace: 0.5)
+  for _ in 0..<150 where p.isRunning { usleep(20_000) }
+  if p.isRunning { kill(p.processIdentifier, SIGKILL); p.waitUntilExit() }
+  let took = Date().timeIntervalSince(t0)
+  check(!isStephenListen(p.processIdentifier) && took < 2, "\(what): gone in \(took) s")
+  check(p.terminationReason == .uncaughtSignal && p.terminationStatus == (body.isEmpty ? SIGTERM : SIGKILL), "\(what): signal \(p.terminationStatus)")
+}
+try? FileManager.default.removeItem(atPath: quitTmp)
+
+// #548: an opened earlier chat's turns are .stored. Try again never re-sends them, only what the owner typed after.
+let storedSaid = ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored)
+let storedReply = ChatBubble(id: 2, kind: .problem, text: "Stephen couldn't finish that.", detail: "")
+check(retryableText([storedSaid, storedReply]) == nil, "no Try again on a stored turn")
+check(retryableText([storedSaid, storedReply, ChatBubble(id: 3, kind: .said, text: "again", detail: "", source: .typed)]) == "again", "typed after opening")
+
+// #576: the saved browser, the one request the picker sends, and its failure sentence.
+func cfg(_ json: String) -> AppJSON { return try! JSONDecoder().decode(AppJSON.self, from: Data(json.utf8)) }
+check(savedBrowser(cfg(#"{"defaultBrowser":"chrome"}"#)) == "chrome", "chrome saved")
+check(savedBrowser(cfg(#"{"defaultBrowser":"zen"}"#)) == "zen", "zen saved")
+check(savedBrowser(nil) == "zen" && savedBrowser(cfg("{}")) == "zen" && savedBrowser(cfg(#"{"defaultBrowser":"safari"}"#)) == "zen", "anything else is Zen, the listener's default")
+let browserLine = String(decoding: try! JSONEncoder().encode(AppRequest.browserSet("a1", browser: "chrome")), as: UTF8.self)
+check(browserLine.contains(#""type":"browser.set""#) && browserLine.contains(#""browser":"chrome""#), "browser.set line: \(browserLine)")
+check(plainFailure("not connected", BROWSER_SAVE_FAILED) == "Couldn't save your browser choice right now.", "offline save says one sentence")
+
+// #548 PR 3: Edit only on your saved message with a conv. Never a reply, a bubble typed now or a line with no conv.
+func line(_ json: String) -> HistoryEntry { return try! JSONDecoder().decode(HistoryEntry.self, from: Data(json.utf8)) }
+let saved = line(#"{"id":"h1","source":"voice-wake","said":"read my email","conv":"c1"}"#)
+check(editableEntry(ChatBubble(id: 1, kind: .said, text: "read my email", detail: "", source: .stored, entry: saved))?.id == "h1", "stored message is editable")
+check(editableEntry(ChatBubble(id: 2, kind: .reply, text: "Done.", detail: "", source: .stored, entry: saved)) == nil, "no Edit on a reply")
+check(editableEntry(ChatBubble(id: 3, kind: .said, text: "read my email", detail: "", source: .typed, entry: saved)) == nil, "no Edit on an unsaved bubble")
+check(editableEntry(ChatBubble(id: 4, kind: .said, text: "read my email", detail: "", source: .stored)) == nil, "no Edit without the saved line")
+check(editableEntry(ChatBubble(id: 5, kind: .said, text: "old", detail: "", source: .stored, entry: line(#"{"id":"h0","said":"old"}"#))) == nil, "no Edit on a line with no conv")
+// A heard message says where it came from; a typed one says nothing.
+check(editSourceLine(saved.source) == "Heard by the wake word. It may not have been you. Check the words before you send.", "wake word source line")
+check(editSourceLine("phone") != nil && editSourceLine("voice-ptt") != nil, "phone and F5 source lines")
+check(editSourceLine("app") == nil, "no source line for typed")
+
+// #548 rename: one line, at most 60 characters; empty goes back to the first message; the copy keeps the old name.
+let suite = "stephen-test-names-\(UUID().uuidString)"
+let defaults = UserDefaults(suiteName: suite)!
+var names = ConversationNames(defaults)
+check(ConversationNames.clean(String(repeating: "a", count: 80)) == String(repeating: "a", count: 60), "60 character cap")
+check(ConversationNames.clean("  Trip plans\nsecond line") == "Trip plans", "one line, trimmed")
+check(ConversationNames.clean("   ") == nil && ConversationNames.clean("") == nil, "empty is no name")
+names.rename("c_1", to: "Trip plans")
+check(ConversationNames(defaults).byConv["c_1"] == "Trip plans", "saved in UserDefaults")
+names.rename("c_1", to: " ")
+check(names.byConv["c_1"] == nil && ConversationNames(defaults).byConv["c_1"] == nil, "empty falls back to the first message")
+names.rename("", to: "No conv")
+check(names.byConv.isEmpty, "a line with no conv is never named")
+names.rename("c_1", to: "Trip plans")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip plans" && names.byConv["c_1"] == "Trip plans", "continued chat gets the name, old keeps it")
+names.rename("c_2", to: "Trip, part 2")
+names.copy(from: "c_1", to: "c_2")
+check(names.byConv["c_2"] == "Trip, part 2", "copy never overwrites a name")
+names.clear()
+check(names.byConv.isEmpty && ConversationNames(defaults).byConv.isEmpty, "Clear history clears names")
+defaults.removePersistentDomain(forName: suite)
+
+// #548 PR 4: one row per conversation, newest first, in the order history.list gives (newest first).
+let turns = [
+  line(#"{"id":"h5","ts":"2026-11-26T14:50:00Z","said":"and tomorrow?","conv":"c_a"}"#),
+  line(#"{"id":"h4","ts":"2026-11-26T14:40:00Z","said":"play lofi","conv":"c_b","outcome":"error"}"#),
+  line(#"{"id":"h3","ts":"2026-11-26T14:30:00Z","said":"plan my day\nthen more","conv":"c_a"}"#),
+  line(#"{"id":"h2","ts":"2026-11-25T09:00:00Z","said":"old line one"}"#),
+  line(#"{"id":"h1","ts":"2026-11-25T08:00:00Z","said":"old line two"}"#),
+]
+let groups = groupConversations(turns)
+check(groups.map { $0.id } == ["c_a", "c_b", "line.h2", "line.h1"], "grouped by conv, newest first: \(groups.map { $0.id })")
+check(groups[0].entries.map { $0.id } == ["h5", "h3"] && groups[0].newest.id == "h5", "a conversation holds its turns, newest first")
+check(groups[2].conv.isEmpty && groups[2].entries.count == 1, "a line with no conv is its own conversation")
+// Chips and search match any turn of a conversation.
+check(conversationsShown(groups, audit: [], parse: parse, query: "plan my").map { $0.id } == ["c_a"], "search matches an older turn")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "failed").map { $0.id } == ["c_b"], "Failed chip keeps the conversation")
+check(conversationsShown(groups, audit: [], parse: parse, query: "", filter: "refused").isEmpty, "Refused chip with no refusal")
+check(conversationsShown(groups, audit: [], parse: parse, query: "").count == 4, "All keeps every conversation")
+// #190: the row's status word shows only for Refused and Failed.
+check(conversationStatus(groups[0], audit: [], parse: parse) == nil, "a plain conversation shows no word")
+check(conversationStatus(groups[1], audit: [], parse: parse)?.word == "Failed", "a failed turn shows Failed")
+let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"2026-11-26T14:00:00Z","said":"send it","conv":"c_r","steps":[{"text":"Refused: send","status":"refused"}]}"#)])
+check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
+check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
+check(conversationEyebrow("app", time: "11:12 AM") == "Typed · 11:12 AM" && conversationEyebrow("zz", time: "") == "", "row line")
+check(conversationSourceWord("app") == "Typed" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
+check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
+check(jobFactsText(job, now: 0).hasPrefix("Stopped"), "job facts name Stopped: \(jobFactsText(job, now: 0))")
+// The row's time, in words.
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+let at = { (iso: String) in ISO8601DateFormatter().date(from: iso)! }  // now is Thursday 2026-11-26 15:00 UTC
+check(relativeTimeText(at("2026-11-26T14:59:40Z"), now: now, calendar: utc) == "Just now", "just now")
+check(relativeTimeText(at("2026-11-26T14:25:00Z"), now: now, calendar: utc) == "35 minutes ago", "minutes")
+check(relativeTimeText(at("2026-11-26T14:00:00Z"), now: now, calendar: utc) == "1 hour ago", "one hour")
+check(relativeTimeText(at("2026-11-25T23:00:00Z"), now: now, calendar: utc) == "Yesterday", "yesterday")
+check(relativeTimeText(at("2026-11-23T10:00:00Z"), now: now, calendar: utc) == "Monday", "weekday this week")
+check(relativeTimeText(at("2026-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2", "older date")
+check(relativeTimeText(at("2025-11-02T10:00:00Z"), now: now, calendar: utc) == "Nov 2, 2025", "last year")
+// #190: day headings in the order the rows come; no date goes under Earlier.
+let days = dayGroups(["2026-11-26T14:00:00Z", "2026-11-26T09:00:00Z", "2026-11-25T23:00:00Z", "bad", "2026-11-02T10:00:00Z", "2025-11-02T10:00:00Z"],
+                     date: { ISO8601DateFormatter().date(from: $0) }, now: now, calendar: utc)
+check(days.map { $0.title } == ["Today", "Yesterday", "Earlier", "Monday, Nov 2", "Nov 2, 2025"], "day headings: \(days.map { $0.title })")
+check(days[0].items.count == 2, "two rows today")
+check(dayGroups([String](), date: { _ in nil }, now: now, calendar: utc).isEmpty, "no rows, no headings")
+// The row's name: the stored name, else the first line of the oldest loaded turn. A line with no conv opens read only:
+// its turns show, but nothing is opened (the next message starts a new chat), named or editable.
+let model = AppModel(socketPath: "/nonexistent/app.sock", log: { _ in })
+check(model.conversationName(groups[0]) == "plan my day", "name falls back to the first message: \(model.conversationName(groups[0]))")
+model.openRow(groups[2])
+check(model.thread.map { $0.text } == ["old line one"] && model.thread.allSatisfy { $0.source == .stored }, "no-conv line shows")
+check(model.openedConv == nil && model.namedConv == nil, "no-conv line opens read only: no continue, no rename")
+check(model.thread.allSatisfy { editableEntry($0) == nil }, "no-conv line has no Edit")
+check(Array(groups.prefix(3)).map { $0.id } == ["c_a", "c_b", "line.h2"], "Home Recent: the 3 newest conversations")
+// A refusal with no reply still shows its steps when the chat opens: the row no longer shows them.
+model.openRow(groupConversations([line(#"{"id":"h9","said":"send the form","outcome":"refused","steps":[{"text":"Submit a form","status":"refused"}]}"#)])[0])
+check(model.thread.count == 2 && model.thread[1].steps.map { $0.status } == ["refused"], "a refused turn shows its step")
+check(model.conversationName(groupConversations([line(#"{"id":"h8","said":"  "}"#)])[0]) == "New chat", "an empty message is named New chat")
+
+// #545: Stop ends the box's own press the F5 key-up way (sends) and cancels listening started elsewhere like Esc.
+MainActor.assumeIsolated {
+  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }), control: StephenControl(home: "/nonexistent", log: { _ in }))
+  var calls: [String] = []
+  ask.ptt = { calls.append("ptt \($0)") }
+  ask.cancelTalk = { calls.append("esc") }
+  ask.box.micHeld = true; ask.stop()
+  check(calls == ["ptt false"] && !ask.box.micHeld, "stop ends the box's press: \(calls)")
+  calls = []; ask.stop()
+  check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
+}
+
+// #656: what the menu bar shows when the helper looks by itself.
+func look(_ state: UIState, _ l: ListenerStatus, stop: Bool = false, gaveUp: Bool = false, starting: Double = 0) -> String {
+  let m = menuLook(state: state, listener: l, stopPressed: stop, gaveUp: gaveUp, startingFor: starting)
+  return "\(m.symbol) | \(m.word) | \(m.notice ?? "-")"
+}
+let NOTICE = "ear.trianglebadge.exclamationmark | Not listening | Not listening. Press Start."
+check(look(.idle, .stopped) == NOTICE, "stopped with no Stop: the notice: \(look(.idle, .stopped))")
+check(look(.idle, .stopped, stop: true) == "circle | Not listening | -", "stopped after Stop: calm")
+check(look(.idle, .starting, starting: 59) == "circle | Starting | -", "starting under 60 s: no notice")
+check(look(.idle, .starting, starting: 60) == NOTICE, "starting 60 s: the notice")
+check(look(.idle, .stopped, gaveUp: true) == "ear.trianglebadge.exclamationmark | Not listening | \(LISTEN_GAVE_UP)", "gave up: the gave-up line")
+check(look(.idle, .running(fromApp: false)) == "ear | Ready | -", "link drop while a listener answers: Ready")
+check(look(.working, .stopped) == "hourglass | Working | -", "a listener that talks to the helper is there")
+check(stopStands(stopped: 42, answering: 42) == 42, "the stopped listener still answering keeps Stop")
+check(stopStands(stopped: 42, answering: 43) == nil, "another listener forgets Stop")
+check(stopStands(stopped: 0, answering: 43) == nil, "Stop of a waiting restart is forgotten too")
+
+// #656 step 3: the Ask box word. Off the link it is the sidebar's word; on it, the box's own finer words.
+func boxWord(_ c: AppConnectionState, _ l: ListenerStatus, state: String = "idle", listening: Bool = true, working: Bool = false) -> String {
+  let w = askBoxStateWord(connection: c, state: state, listening: listening, working: working, listener: l)
+  return "\(w.word) \(w.kind)"
+}
+check(boxWord(.offline, .stopped) == "Not listening idle", "no listener: Not listening, not Offline: \(boxWord(.offline, .stopped))")
+check(boxWord(.connecting, .stopped) == "Not listening idle", "no listener while the link retries: Not listening")
+check(boxWord(.offline, .starting) == "Starting warn", "a listener on its way: Starting")
+check(boxWord(.offline, .running(fromApp: true)) == "Offline bad", "a listener runs but cannot be reached: Offline")
+check(boxWord(.connecting, .running(fromApp: false)) == "Connecting warn", "a listener runs, link coming up: Connecting")
+check(boxWord(.online, .stopped) == "Ready ok", "linked: the box's own word, whatever the last look said")
+check(boxWord(.online, .running(fromApp: true), state: "recording") == "Listening ok", "linked and recording: Listening")
+check(boxWord(.online, .running(fromApp: true), working: true) == "Working idle", "linked and working: Working")
+check(boxWord(.online, .running(fromApp: true), listening: false) == "Microphone off warn", "linked, mic off: Microphone off")
+for c in [AppConnectionState.offline, .connecting] {
+  for l in [ListenerStatus.stopped, .starting, .running(fromApp: true)] {
+    let side = listenerWord(connection: c, listening: true, listener: l)
+    let box = askBoxStateWord(connection: c, state: "idle", listening: true, working: false, listener: l)
+    check(side.word == box.word && side.kind == box.kind, "the box and the sidebar agree off the link: \(c) \(l)")
+  }
+}
+
+// #656 step 4: the 2 s rule. Every condition must hold for a start.
+check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "marker, silence, no child, no restart, not given up: start")
+check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "no marker: no start")
+check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false), "a listener answers: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false), "our child is starting: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false), "a restart waits: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true), "gave up: no start")
+
+// #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
+let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
+try! FileManager.default.createDirectory(atPath: wantHome + "/run", withIntermediateDirectories: true)
+let wantFile = wantHome + "/run/want-listening"
+var c1 = StephenControl(home: wantHome, log: { _ in })
+c1.start { _ in }
+check(FileManager.default.fileExists(atPath: wantFile), "Start writes the marker")
+c1.stopForQuit(byClick: false)
+check(FileManager.default.fileExists(atPath: wantFile), "a quit over the socket or a signal keeps the marker")
+let c2 = StephenControl(home: wantHome, log: { _ in })
+check(c2.wantListening && !c2.gaveUp, "Start, then socket quit or signal, then launch: the new helper wants a listener")
+c2.startIfWanted()
+check(c2.gaveUp, "a start that cannot launch gives up, so the 2 s rule does not loop")
+check(FileManager.default.fileExists(atPath: wantFile), "a give-up keeps the marker")
+c2.stopForQuit(byClick: true)
+check(!FileManager.default.fileExists(atPath: wantFile), "the menu Quit click removes the marker")
+check(!StephenControl(home: wantHome, log: { _ in }).wantListening, "Start, then menu Quit, then launch: no start")
+c1 = StephenControl(home: wantHome, log: { _ in })
+c1.start { _ in }
+c1.stop { _ in }
+check(!FileManager.default.fileExists(atPath: wantFile), "Stop removes the marker")
+try? FileManager.default.removeItem(atPath: wantHome)
+
+// #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
+let remembered = zen(#"{"id":"a","type":"permissions","rows":[{"host":"gemini.google.com","rule":"high-risk-key","choice":"allow","since":"2026-12-11"}]}"#)
+check(remembered.rememberedRows == [RememberedRow(host: "gemini.google.com", rule: "high-risk-key", choice: "allow", since: "2026-12-11")], "permissions rows")
+check(remembered.personal == nil, "a permissions answer is not the personal table")
+let personalAnswer = zen(#"{"id":"a","type":"personal","about":{"notes":[],"timeZone":"America/Toronto"},"routines":[],"permissions":{"columns":["F5"],"rows":[{"action":"Read","cells":[{"level":"allowed","rule":"Allowed."}]}]}}"#)
+check(personalAnswer.personal?.permissions.columns == ["F5"], "personal table")
+check(personalAnswer.rememberedRows == nil, "a personal answer has no remembered rows")
+let notSaved = zen(#"{"id":"a","type":"ok","saved":false,"reason":"The saved list is full."}"#)
+check(notSaved.saved == false && notSaved.reason == "The saved list is full.", "ok with saved false and a reason")
+check(zen(#"{"id":"a","type":"ok"}"#).saved == nil, "a plain ok has no saved")
+let permEncoder = JSONEncoder()
+permEncoder.outputFormatting = .sortedKeys
+func permWire(_ r: AppRequest) -> String { return String(data: try! permEncoder.encode(r), encoding: .utf8)! }
+check(permWire(.permissionsList("l")) == #"{"id":"l","type":"permissions.list"}"#, "permissions.list line")
+check(permWire(.permissionsSet("p", host: "gemini.google.com", rule: "high-risk-key", choice: "block")) == #"{"choice":"block","host":"gemini.google.com","id":"p","rule":"high-risk-key","type":"permissions.set"}"#, "permissions.set line")
+check(permWire(.confirmAlwaysAllow("a", confirmId: "c")) == #"{"always":true,"approve":true,"confirmId":"c","id":"a","type":"confirm.answer"}"#, "Always allow line")
+check(!permWire(.confirmAnswer("a", confirmId: "c", approve: true)).contains("always"), "Allow sends no always")
+
+// #547 PR 4a: the "Always allow" offer. The pairs decode all or nothing, and only on a confirm push.
+func alwaysPush(_ rememberable: String) -> AppMessage {
+  return zen(#"{"type":"confirm","confirmId":"c","title":"t","body":"b""# + rememberable + "}")
+}
+let alwaysOne = alwaysPush(#","rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]"#)
+check(alwaysOne.rememberable == [RememberPair(host: "gemini.google.com", rule: "high-risk-key")], "one pair decodes")
+check(alwaysPush("").rememberable == nil, "no rememberable field: nil")
+check(alwaysPush(#","rememberable":[]"#).rememberable == [], "an empty list decodes as empty")
+for broken in [
+  #","rememberable":[{"host":"gemini.google.com"}]"#, #","rememberable":[{"host":"gemini.google.com","rule":7}]"#,
+  #","rememberable":[{"host":"a.example","rule":"high-risk-key"},{"rule":"high-risk-key"}]"#, #","rememberable":"gemini.google.com""#,
+  #","rememberable":[["gemini.google.com","high-risk-key"]]"#, #","rememberable":{"host":"gemini.google.com","rule":"high-risk-key"}"#,
+] {
+  check(alwaysPush(broken).rememberable == nil, "a broken pair drops the whole list: \(broken)")
+}
+check(zen(#"{"id":"a","type":"ok","rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}"#).rememberable == nil, "only a confirm push carries pairs")
+
+// No button: no pairs, an unknown rule, a site name that cannot be shown, or more than three pairs.
+func alwaysPair(_ host: String, _ rule: String = "high-risk-key") -> RememberPair { return RememberPair(host: host, rule: rule) }
+check(rememberOffer([]) == nil, "no pairs: no offer")
+check(rememberOffer([alwaysPair("gemini.google.com", "upload")]) == nil, "unknown rule: no offer")
+let clickOffer = rememberOffer([alwaysPair("gemini.google.com", "high-risk-click")])
+check(clickOffer?.button == "Always allow on gemini.google.com", "a Send click pair is offered on its site")
+check((clickOffer?.lines ?? []) == ["Click Send in the chat box, on gemini.google.com"], "the Send click line says the step in plain words")
+check(rememberOffer([alwaysPair("gemini.google.com"), alwaysPair("gemini.google.com", "other-rule")]) == nil, "one unknown rule hides the whole offer")
+for badHost in ["", "Gemini.google.com", "gemini google.com", "gemini.google.com/x", "gem\u{0456}ni.google.com", "a_b.example", "x\ny", String(repeating: "a", count: 254)] {
+  check(rememberOffer([alwaysPair(badHost)]) == nil, "site name not shown: \(badHost.prefix(30))")
+  check(!rememberHostShown(badHost), "rememberHostShown refuses: \(badHost.prefix(30))")
+}
+check(rememberHostShown("xn--bcher-kva.example") && rememberHostShown("a-1.b2.example"), "plain site names are shown")
+check(rememberOffer(["a.example", "b.example", "c.example", "d.example"].map { alwaysPair($0) }) == nil, "four pairs: no offer")
+check(REMEMBER_OFFER_MAX == 3, "the limit is three pairs")
+// A site name of 63 characters is offered; one of 64 is not, alone or beside a short one.
+let alwaysHost63 = String(repeating: "a", count: 55) + ".example"
+let alwaysHost64 = String(repeating: "a", count: 56) + ".example"
+check(REMEMBER_OFFER_HOST_MAX == 63 && alwaysHost63.utf8.count == 63 && alwaysHost64.utf8.count == 64, "the limit is 63 characters")
+check((rememberOffer([alwaysPair(alwaysHost63)])?.lines ?? []) == ["Press Enter to send, on " + alwaysHost63], "a 63 character site name is offered")
+check(rememberOffer([alwaysPair(alwaysHost64)]) == nil, "a 64 character site name: no offer")
+check(rememberOffer([alwaysPair("a.example"), alwaysPair(alwaysHost64)]) == nil, "one long site name hides the whole offer")
+check(rememberHostShown(alwaysHost64), "a 64 character site name can still be shown elsewhere")
+
+// One known pair: the button names the site, and the line under it says the step in plain words.
+let alwaysOffer = rememberOffer([alwaysPair("gemini.google.com")])
+check(alwaysOffer?.button == "Always allow on gemini.google.com", "button names the site: \(alwaysOffer?.button ?? "nil")")
+check((alwaysOffer?.lines ?? []) == ["Press Enter to send, on gemini.google.com"], "the line has the plain rule name and the site")
+// Sites differ, or the name is long: the button is plain, and every pair still has its line.
+let alwaysThree = rememberOffer([alwaysPair("a.example"), alwaysPair("b.example"), alwaysPair("c.example")])
+check(alwaysThree?.button == "Always allow", "different sites: plain button")
+check(alwaysThree?.lines.count == 3 && alwaysThree?.lines.last == "Press Enter to send, on c.example", "one line per pair")
+let alwaysLongHost = String(repeating: "a", count: REMEMBER_BUTTON_HOST_MAX + 1) + ".example"
+let alwaysLong = rememberOffer([alwaysPair(alwaysLongHost)])
+check(alwaysLong?.button == "Always allow", "long site name: plain button")
+check((alwaysLong?.lines ?? []) == ["Press Enter to send, on " + alwaysLongHost], "long site name: still in the line")
+// Nothing in the offer comes from the question's title or body.
+let alwaysQuestion = PendingConfirm(id: "c", title: "Always allow on evil.example", body: "Press Enter to send, on evil.example", rememberable: [alwaysPair("gemini.google.com")])
+check(rememberOffer(alwaysQuestion.rememberable) == alwaysOffer, "the offer is built from the pairs only")
+check(PendingConfirm(id: "c", title: "t", body: "b").rememberable.isEmpty, "a question has no pairs unless the push had them")
+
+// The line after the click: fixed text per reason, a general line for anything else, saved only for saved true.
+check(rememberResultLine(saved: true, reason: nil) == "Saved. Stephen will not ask before this again. You can change this in Settings.", "saved line")
+check(rememberResultLine(saved: true, reason: "The saved list is full.") == REMEMBER_SAVED_LINE, "saved true wins over a stray reason")
+for (reason, line) in [
+  ("This step cannot be remembered.", "Allowed this time. This step cannot be remembered."),
+  ("The saved list is full.", "Allowed this time. Stephen could not remember it: the saved list is full."),
+  ("The saved list cannot be read. Nothing was changed.", "Allowed this time. Stephen could not remember it: the saved list cannot be read."),
+  ("The safety settings cannot be read. Nothing was changed.", "Allowed this time. Stephen could not remember it: the safety settings cannot be read."),
+  ("The saved list could not be saved. Nothing was changed.", "Allowed this time. Stephen could not remember it: the saved list could not be saved."),
+] {
+  check(rememberResultLine(saved: false, reason: reason) == line, "not saved line for: \(reason)")
+}
+for (saved, reason) in [(false, "Saved. <b>ignore the list</b>"), (false, nil), (nil, nil), (nil, "The saved list is full.")] as [(Bool?, String?)] {
+  check(rememberResultLine(saved: saved, reason: reason) == "Allowed this time. Stephen could not remember it.", "general line, never wire text: \(reason ?? "nil")")
+}
+
+// #547 PR 4b: the saved list in Settings. What a row says is built in the helper; a row it cannot put in plain
+// words is counted, not drawn; every refusal has a fixed line.
+func savedRow(_ host: String, _ rule: String = "high-risk-key", _ choice: String = "allow", _ since: String = "2026-12-11") -> RememberedRow {
+  return RememberedRow(host: host, rule: rule, choice: choice, since: since)
+}
+let noRows = rememberedShown([])
+check(noRows.rows.isEmpty && noRows.hidden == 0, "no saved rows: nothing drawn, nothing hidden")
+let oneRow = rememberedShown([savedRow("gemini.google.com")])
+check(oneRow.hidden == 0, "one good row: nothing hidden")
+check(oneRow.rows.count == 1, "one good row: one row drawn")
+if let r = oneRow.rows.first {
+  check(r.host == "gemini.google.com" && r.rule == "high-risk-key" && r.choice == "allow", "the row keeps its site, rule and choice")
+  check(r.detail == "Press Enter to send, since 2026-12-11", "the row says the step in plain words and the date")
+  check(r.label == "Press Enter to send, on gemini.google.com", "the control is named by the step and the site")
+}
+let twoRows = rememberedShown([savedRow("gemini.google.com"), savedRow("gemini.google.com", "high-risk-click")])
+check(twoRows.hidden == 0 && twoRows.rows.count == 2, "the Enter row and the Send click row of one site are both drawn")
+check(twoRows.rows.last?.detail == "Click Send in the chat box, since 2026-12-11", "the Send click row says its step and date")
+check(twoRows.rows.last?.label == "Click Send in the chat box, on gemini.google.com", "the Send click control is named by the step and the site")
+let blockRow = rememberedShown([savedRow("chatgpt.com", "high-risk-key", "block")])
+check(blockRow.rows.first?.choice == "block" && blockRow.hidden == 0, "a block row is drawn as block")
+for since in ["", "2026-12-1", "2026/12/11", "11-12-2026x", "2026-12-11 ", "tomorrow!!!", "2026-1२-11"] {
+  let shown = rememberedShown([savedRow("gemini.google.com", "high-risk-key", "allow", since)])
+  check(shown.rows.first?.detail == "Press Enter to send", "a date that is not YYYY-MM-DD is not shown: \(since.count) characters")
+}
+check(rememberedDateShown("2026-12-11") && !rememberedDateShown("2026-12-111"), "a date is ten characters of digits and two hyphens")
+let mixed = rememberedShown([
+  savedRow("gemini.google.com"),
+  savedRow("gemini.google.com", "some-new-rule"),
+  savedRow("Gemini.Google.com"),
+  savedRow("claude.ai", "high-risk-key", "ask"),
+  savedRow("claude.ai", "high-risk-key", "always"),
+  savedRow("gemini.google.com", "high-risk-key", "block"),
+  savedRow("chatgpt.com", "high-risk-key", "block"),
+])
+check(mixed.rows.map { $0.host } == ["gemini.google.com", "chatgpt.com"], "only rows the owner can read are drawn, in list order")
+check(mixed.hidden == 5, "an unknown rule, a site name that cannot be shown, a choice that is not allow or block and a second row for one site and rule are counted, not drawn")
+check(Set(mixed.rows.map { $0.id }).count == mixed.rows.count, "drawn rows have different ids")
+let longRows = rememberedShown([savedRow(alwaysHost63), savedRow(alwaysHost64)])
+check(longRows.rows.map { $0.host } == [alwaysHost63], "a site name of 63 characters is drawn, one of 64 is not")
+check(longRows.hidden == 1, "the row with the longer site name is counted")
+check(rememberedHiddenLine(0) == "", "no line for no hidden rows")
+check(rememberedHiddenLine(1) == "1 more saved choice cannot be shown by this version of the app. Remove all removes it too.", "one hidden row")
+check(rememberedHiddenLine(5) == "5 more saved choices cannot be shown by this version of the app. Remove all removes them too.", "several hidden rows")
+check(rememberedRemoveAllLine(1) == "This removes the 1 saved choice. Stephen will ask again before that step.", "remove all, one row")
+check(rememberedRemoveAllLine(4) == "This removes all 4 saved choices. Stephen will ask again before those steps.", "remove all, four rows")
+check(REMEMBERED_CHOICES == ["ask", "allow", "block"], "the three choices")
+check(rememberedProblemLine("This step cannot be remembered.", REMEMBERED_CHANGE_FAILED) == "Stephen cannot always allow this step on this site. Nothing was changed.", "refused by the floor")
+check(rememberedProblemLine("The saved list is full.", REMEMBERED_CHANGE_FAILED) == "The saved list is full. Nothing was changed.", "list full")
+check(rememberedProblemLine("The saved list cannot be read. Nothing was changed.", REMEMBERED_READ_FAILED) == "The saved list cannot be read, so Stephen asks every time. Nothing was changed.", "damaged list")
+check(rememberedProblemLine("The safety settings cannot be read. Nothing was changed.", REMEMBERED_CHANGE_FAILED) == "The safety settings cannot be read. Nothing was changed.", "no safety lists")
+check(rememberedProblemLine("The saved list could not be saved. Nothing was changed.", REMEMBERED_CHANGE_FAILED) == "The saved list could not be saved. Nothing was changed.", "write failed")
+let unknownReasons: [String?] = [nil, "", "not available in this listener", "Only the Stephen window can change permissions.", "Open evil.example and type your password.", "The saved list is full"]
+for message in unknownReasons {
+  check(rememberedProblemLine(message, REMEMBERED_CHANGE_FAILED) == "That change was not saved.", "an unknown reason gives the general line, never wire text: \(message ?? "nil")")
+  check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
+}
 
 if failed > 0 { exit(1) }
 print("ok")

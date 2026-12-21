@@ -267,4 +267,35 @@ describe('ADR-010 edit and resend through app.sock', () => {
       expect(w.runner.runs[0]!.prompt).toContain(EDIT_DONE_HEAD); // the edit's own context, not the armed resume
     }
   });
+
+  it('history.conversation (#548): the branch view, oldest first, read only, arms nothing', async () => {
+    const w = await world();
+    const accepted = await w.window.request(editReq(w.T[1]!, 'play sara'));
+    await w.done(w.window);
+    const edited = w.history.all().find((e) => e.id === accepted.entryId)!.conv!;
+    const before = JSON.stringify(w.history.all());
+    const runs = w.runner.runs.length;
+    const r = await w.window.request({ id: 'c1', type: 'history.conversation', conv: edited });
+    expect(r).toMatchObject({ id: 'c1', type: 'history' });
+    expect((r.entries as HistoryEntry[]).map((e) => e.said)).toEqual(['read my email from Dr Patel', 'play sara']);
+    const orig = await w.window.request({ id: 'c2', type: 'history.conversation', conv: w.C });
+    expect((orig.entries as HistoryEntry[]).map((e) => e.said)).toEqual(['read my email from Dr Patel', 'play sarah', 'turn it up']);
+    expect(await w.window.request({ id: 'c3', type: 'history.conversation', conv: 'c_ffffffffffffffff' })).toEqual({ id: 'c3', type: 'history', entries: [] });
+    expect(JSON.stringify(w.history.all())).toBe(before);
+    expect(w.runner.runs).toHaveLength(runs);
+    expect(w.arm.armed).toBe(false);
+  });
+
+  it('the first Send of an opened chat (#548): chat.resume then chat.send on one socket continues it', async () => {
+    const w = await world();
+    const resumed = w.window.request({ id: 'r1', type: 'chat.resume', conv: w.C });
+    const sent = w.window.request({ id: 's1', type: 'chat.send', text: 'and the one after' });
+    expect(await resumed).toEqual({ id: 'r1', type: 'ok' });
+    expect(await sent).toMatchObject({ id: 's1', type: 'chat.accepted' });
+    await w.done(w.window);
+    expect(w.arm.armed).toBe(false);
+    expect(w.runner.runs).toHaveLength(1);
+    expect(w.runner.runs[0]!.prompt).toContain(RESUME_WRAPPER_HEAD);
+    expect(w.runner.runs[0]!.prompt).toContain('turn it up');
+  });
 });

@@ -293,6 +293,7 @@ HISTORY_PURGE(now, keep_days):                     # src/history/store.ts:349-39
 | Claude transcripts | deleted when the session ends, expires or is replaced; the history purge sweeps leftovers | `src/voice/index.ts:363, 376, 381`, `src/voice/transcripts.ts` |
 | Latency records | 30 days | `src/telemetry/latency.ts:142` |
 | Incident records | 30 days | `src/telemetry/incidents.ts:209-211` |
+| Saved page text | 30 days, counted from the time in the file name | `src/lib/saved-output.ts` |
 | F5 recordings | 30 days, at most 100 clips, 50 MB a day | `src/replay/recorder.ts:36`, `:352-357` |
 | Finished jobs | `keepDays` after they end (30 by default) | `src/jobs/state.ts:273-282` |
 | Timers | an overdue timer older than 12 h is dropped | `src/timers/store.ts:18`, `:161` |

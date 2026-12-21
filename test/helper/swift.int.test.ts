@@ -253,7 +253,8 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
     s.write(`{"type":"state","state":"working","pad":"${'x'.repeat(5000)}"}\n`);
     s.write('{"type":"st\\u0061te", "state" : "speaking", "nested": {"a": [1, 2.5e3, true, null, "\\ud83d\\udd08"]}}\r\n');
     s.write('{"type":"query_audio"}\n');
-    await until(() => h.lines.includes('ui speaking') && events.length >= 3, 3000, 'commands');
+    // stdout and stderr are separate pipes, so the drop log can land after 'ui speaking': wait for it too.
+    await until(() => h.lines.includes('ui speaking') && events.length >= 3 && h.stderr.join('').includes('dropped an over-long line'), 3000, 'commands');
     expect(h.lines.filter((l) => l.startsWith('ui '))).toEqual(['ui recording', 'ui speaking']);
     expect(events[2]).toMatchObject({ type: 'audio', playing: false });
     expect(h.stderr.join('')).toContain('dropped an over-long line');

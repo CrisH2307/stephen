@@ -15,13 +15,27 @@ export const SAFETY_PATHS = [
   'src/server/',
   'src/serve-args.ts',
   'src/desktop/index.ts',
-  'src/accounts/index.ts',
   'src/voice/announce.ts',
+  // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
+  'src/accounts/',
+  // Secrets and private sockets: Keychain reads, the same-user socket, the one "secret field" rule, and sign-in with its Keychain writes.
+  'src/lib/keychain.ts',
+  'src/lib/private-socket.ts',
+  'src/lib/secret-fields.ts',
+  'src/connect/',
+  // The config file: its schema and defaults (the safety settings are in it) and the one writer.
+  'src/config.ts',
+  'src/config-write.ts',
+  // The helper's socket server.
+  'helper/Core.swift',
   // Allow and Deny: the confirm dialog, and the ask box and chat thread (their Allow delay, Esc as Deny).
   'helper/AppConfirm.swift',
   'helper/AskBox.swift',
   'helper/Components/ChatThread.swift',
   'helper/AppProtocol.swift',
+  // The saved Always allow list in Settings: the requests that set a saved choice to Allow or Block or remove it, and the page that draws the rows and sends them (#547).
+  'helper/RememberedList.swift',
+  'helper/SettingsPage.swift',
   // Memory, timer and job writes: the whole folders, plus the atomic private write they share.
   'src/memory/',
   'src/timers/',
@@ -36,6 +50,8 @@ export const SAFETY_PATHS = [
   // Data import writes memory, timers and config; the data CLI deletes them.
   'src/app/data-export.ts',
   'src/app/data-cli.ts',
+  // Deletes saved page text files that are older than 30 days.
+  'src/lib/saved-output.ts',
   // Dependencies, CI and the release gate.
   'package.json',
   'package-lock.json',

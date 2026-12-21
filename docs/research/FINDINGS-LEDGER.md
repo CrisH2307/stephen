@@ -39,7 +39,7 @@ Refreshed 2026-11-21 for the first `qa` to `main` release: every open row checke
 | S4-8 A5 A8 | review 4 | P1 | CLI contract: `--effort` probe, version range, stream-json fixture | closed (#115, #116) | dev | #65, #67, `fix/claude-cli-contract` |
 | S4-9 B1 | review 4 | P0 | Owner-only memory origin | closed (#113) | dev | #53, `fix/memory-origin-you` |
 | S4-10 DOC1 | review 4 | P1 | Reconcile docs (this ledger, plan corrections, superseded banners) | closed (#97; ledger kept current by #163, #176, #234 and this refresh) | review | `docs/plan-reconcile` |
-| S4-11 REL | review 4 | P0 | Release `qa` to `main` after R10a fixes and Mac sections 0 and 13 | in progress: release prepared by the review lane 2026-11-21 (`docs/release-prep`); release PR not opened yet | owner | PR #92 (sync), release PR none |
+| S4-11 REL | review 4 | P0 | Release `qa` to `main` after R10a fixes and Mac sections 0 and 13 | closed: the first release reached `main` on 2026-11-23 (#279) | owner | #279; later releases #292, #441, #541, #544 |
 | S4-12 C5 | review 4 | P0 | Split `AppClient.swift` | closed (#241, five files, no behaviour change); issue #56 still open | dev | #56, `ui/split-appclient` |
 | S4-13 A2b | review 4 | P0 | Monitor gaps: Esc, chime, tool times, ASR and TTS names, cold or warm | fixed in code, Mac check pending | dev | #43, `feat/latency-gaps` |
 | S4-14 E4a | review 4 | P1 | Wake endpoint p50 at or under 800 ms | open | dev | #73, `fix/wake-endpoint` |
@@ -60,7 +60,7 @@ Refreshed 2026-11-21 for the first `qa` to `main` release: every open row checke
 | PL-4 | review fact 39 | Low | R7-1 (`serve --instance` lock): fixed in code (`src/serve-args.ts:25-29`), not recorded as closed | closed (fixed in code before this ledger; `src/serve-args.ts:25-27`, no PR of its own) | review | none |
 | PL-5 | review fact 40, plan B3 | P1 | ElevenLabs key was pasted in chat; rotate it | open | owner | #69 |
 | PL-6 | review fact 9 | P0 | `src/jobs/runner.ts:192` checks tty `??`, a Mac-only literal | closed (#112) | dev | #52 |
-| PL-7 | review 3.2 | P1 | `ui/chat-title` (F1) deferred to phase 3 | open | dev | #77 |
+| PL-7 | review 3.2 | P1 | `ui/chat-title` (F1) deferred to phase 3 | closed as not planned on 2026-12-15, with the December 2026 direction plan | dev | #77 |
 | PL-8 | review 3.2 | P1 | C2 UI items wait for C5: live steps, section pages, Connected and Permissions, recents | open: unblocked by #241 (C5); parts landed in UI v4 (#246, #252 to #255); the issue needs a check of what is left | dev | #57 |
 | PL-9 | plan C1 | P0 | Persist conversations and steps by command id (blocked on ADR-007) | closed (#257 v1 store, #258 v2 resume; #258 Mac check done before merge) | dev | #55 |
 | PL-10 | plan C4 | P0 | Review 10b and release | closed (Reviews 10a #95 and 10b #124, release #279) | review | #58 |

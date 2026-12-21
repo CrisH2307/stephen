@@ -188,6 +188,8 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
   const manager = hub.manager;
   if (!spec.newTab && spec.reuse !== 'never') {
     if (manager.status().find((s) => s.name === browser)?.connected !== true) {
+      // Connecting can start a browser (agent mode): the command has acted, also when the start fails.
+      hub.markActed();
       try {
         await manager.connect(browser);
       } catch (e) {
@@ -203,6 +205,8 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
         // closed meanwhile: a new tab instead
       }
       if (page) {
+        // Reusing a tab brings it to the front: a tab switch, refused on a locked Mac like tab_focus.
+        await hub.refuseLocked({ tool, tab: found.tab.id, args: spec.auditArgs, intent });
         const res =
           found.mode === 'focus'
             ? await focusExisting(hub, spec, found.tab.id, page)
@@ -212,6 +216,7 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
     }
   }
   let tab: { id: TabId; page: Page };
+  hub.markActed();
   try {
     tab = await manager.openTab(browser);
   } catch (e) {
@@ -252,6 +257,7 @@ function reusedArgs(spec: OpenPageSpec, mode: 'focus' | 'navigate'): Record<stri
 }
 
 async function bringToFront(hub: Hub, id: TabId): Promise<void> {
+  hub.markActed();
   try {
     await hub.manager.focusTab(id);
   } catch {

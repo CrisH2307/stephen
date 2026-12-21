@@ -30,7 +30,9 @@ describe.each(PROTOCOLS)('page reader with a zero-height body over %s', (protoco
 
   it('still hides a zero-height body that clips its children (html overflow hidden)', async () => {
     const page = await env.open('zero-body-clip.html');
-    expect(await pe.find(page, TAB, 'INJECT', 10)).toEqual([]);
+    const f = await pe.find(page, TAB, 'INJECT', 10);
+    expect([...f]).toEqual([]);
+    expect(f.stoppedEarly).toBe(true); // #613: the tool says the read stopped early, not "no match"
     const s = await pe.snapshot(page, TAB, { filter: 'all', maxChars: 20000 });
     expect(s.text).not.toContain('INJECT');
     const r = await pe.readText(page, { maxChars: 5000 });
@@ -74,7 +76,22 @@ describe.each(PROTOCOLS)('page reader with a zero-height body over %s', (protoco
     expect(r.text).not.toContain('INJECT-DISPLAY-NONE');
     expect(r.text).not.toContain('INJECT-ZERO-SIZE');
     expect(r.text).not.toContain('stopped early');
-    expect(await pe.find(page, TAB, 'INJECT-ZERO-SIZE', 5)).toEqual([]);
+    const f = await pe.find(page, TAB, 'INJECT-ZERO-SIZE', 5);
+    expect([...f]).toEqual([]);
+    expect(f.stoppedEarly).toBeUndefined();
+    await page.close();
+  });
+
+  it('#613: find on a page past the node budget says it stopped early', async () => {
+    const page = await env.open('hidden.html');
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      for (let i = 0; i < 300_001; i++) box.appendChild(document.createElement('span'));
+      document.body.appendChild(box);
+    });
+    const f = await pe.find(page, TAB, 'no such words anywhere', 5);
+    expect([...f]).toEqual([]);
+    expect(f.stoppedEarly).toBe(true);
     await page.close();
   });
 });

@@ -10,8 +10,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { PERMISSION_MESSAGES } from '../../src/app/server.js';
 import { HELPER_SOURCES, helperSourceDir } from '../../src/helper/install.js';
 import { EDIT_REQUEST_MAX } from '../../src/jobs/spec.js';
+import { REMEMBERABLE_RULES } from '../../src/safety/remembered.js';
 
 const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'app-protocol-v1.jsonl');
 const MAX_LINE_BYTES = 256 * 1024;
@@ -60,13 +62,20 @@ const RESPONSES: Record<string, string[]> = {
   // Settings > Privacy and permissions (issue #48 PR 2): the replay recorder switch and its Delete; only the owner's click.
   'replay.set': ['settings', 'error'],
   'replay.delete': ['ok', 'error'],
-  // ADR-007 v2 resume: Open in chat on a Conversations row arms; Cancel on Home and New chat drop it. Window only.
+  // ADR-007 rule 1 (#548): the first Send after opening an earlier chat arms; New chat drops it. Window only.
   'chat.resume': ['ok', 'error'],
   'chat.resume.cancel': ['ok', 'error'],
   // ADR-010 edit and resend: Send in a row's inline editor; the versions switch (read only); Delete this version. Window only.
   'chat.edit': ['chat.accepted', 'error'],
   'history.versions': ['versions', 'error'],
+  // #548: opening an earlier chat on Home reads its branch view. Read only.
+  'history.conversation': ['history', 'error'],
   'history.deleteVersion': ['ok', 'error'],
+  // Issue #575: the default browser. Window only; sent by the "Browser Stephen uses" picker (#576).
+  'browser.set': ['settings', 'error'],
+  // #547: the remembered Always allow choices. Window only; no button sends them yet.
+  'permissions.list': ['permissions', 'error'],
+  'permissions.set': ['permissions', 'error'],
 };
 const REQUEST_TYPES = Object.keys(RESPONSES);
 /** Request types only the CLI sends. */
@@ -75,12 +84,15 @@ const CLI_ONLY_REQUESTS = ['window.open', 'confirm.ask'];
 const GATE_ONLY_RESPONSES = ['confirm.result'];
 const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
 // replay (#208): the "Recording on" sign follows the listener's push, not a cached settings answer.
-// resume (ADR-007 v2): the "Continuing an earlier chat" line follows the listener's arm.
+// resume (ADR-007 v2): New chat drops a stale arm.
 const PUSH_TYPES = ['state', 'heard', 'chat.done', 'confirm', 'confirm.end', 'replay', 'resume'];
 const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
 const ORIGINS = ['you', 'chat', 'email', 'canvas', 'web'];
 const KINDS = ['people', 'school', 'places', 'habits', 'projects', 'other'];
+const PAIR_KEYS = ['host', 'rule'];
+const isPair = (p: Record<string, unknown>) =>
+  Object.keys(p).sort().join() === PAIR_KEYS.join() && /^[a-z0-9.-]{1,253}$/.test(p.host as string) && /^[a-z][a-z-]{0,39}$/.test(p.rule as string);
 
 type Msg = Record<string, unknown> & { type: string; id?: string };
 interface Line {
@@ -161,7 +173,19 @@ describe('app.sock protocol v1 fixture', () => {
         if (msg.before !== undefined) expect(Number.isNaN(Date.parse(msg.before as string))).toBe(false);
       }
       if (msg.type === 'audit.recent' && msg.limit !== undefined) expect(msg.limit).toBeLessThanOrEqual(200);
+      if (msg.type === 'confirm.ask' && msg.rememberable !== undefined) {
+        expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
+        for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
+      }
+      if (msg.type === 'confirm.answer' && msg.always !== undefined) expect(msg.always).toBe(true);
+      if (msg.type === 'permissions.set') {
+        expect(isPair({ host: msg.host, rule: msg.rule })).toBe(true);
+        expect(['ask', 'allow', 'block']).toContain(msg.choice);
+      }
     }
+    expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && Array.isArray(msg.rememberable))).toBe(true);
+    expect(requests.some(({ msg }) => msg.type === 'confirm.answer' && msg.always === true)).toBe(true);
+    expect(responses.filter(({ msg }) => msg.type === 'ok' && typeof msg.saved === 'boolean').map(({ msg }) => msg.saved)).toEqual([true, false]);
     for (const { msg } of [...responses, ...pushes]) {
       switch (msg.type) {
         case 'hello':
@@ -309,9 +333,31 @@ describe('app.sock protocol v1 fixture', () => {
           expect(msg.confirmId).toMatch(/^[0-9a-f-]{36}$/);
           expect((msg.title as string).length).toBeLessThanOrEqual(200);
           expect((msg.body as string).length).toBeLessThanOrEqual(4000);
+          if (msg.rememberable !== undefined) {
+            expect((msg.rememberable as unknown[]).length).toBeGreaterThan(0);
+            expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
+            for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
+          }
+          break;
+        case 'ok':
+          if (msg.saved !== undefined) {
+            expect(Object.keys(msg).sort()).toEqual(msg.saved ? ['id', 'saved', 'type'] : ['id', 'reason', 'saved', 'type']);
+            if (!msg.saved) expect(typeof msg.reason).toBe('string');
+          }
+          break;
+        case 'permissions':
+          expect(Object.keys(msg).sort()).toEqual(['id', 'rows', 'type']);
+          for (const r of msg.rows as Record<string, unknown>[]) {
+            expect(Object.keys(r).sort()).toEqual(['choice', 'host', 'rule', 'since']);
+            expect(isPair({ host: r.host, rule: r.rule })).toBe(true);
+            expect(['allow', 'block']).toContain(r.choice);
+            expect(r.since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+          }
+          expect((msg.rows as unknown[]).length).toBeLessThanOrEqual(200);
           break;
         case 'confirm.end':
           expect(typeof msg.confirmId).toBe('string');
+          if (msg.reason !== undefined) expect(['answered', 'timeout', 'gone']).toContain(msg.reason);
           break;
       }
     }
@@ -333,6 +379,333 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(client).toContain('APP_MAX_LINE_BYTES = 256 * 1024');
     expect(client).toContain('APP_CHAT_MAX_CHARS = 2000');
     expect(read('main.swift')).toContain('home + "/run/app.sock"');
+  });
+
+  it('#547: encoders and decoding for Always allow and the permissions list', () => {
+    expect(client).toContain('return AppRequest(id: id, type: "confirm.answer", confirmId: confirmId, approve: true, always: true)');
+    expect(client).toContain('return AppRequest(id: id, type: "permissions.list")');
+    expect(client).toContain('return AppRequest(id: id, type: "permissions.set", host: host, rule: rule, choice: choice)');
+    expect(client).toMatch(/struct RememberedRow: Decodable, Equatable \{\s*let host: String\s*let rule: String[\s\S]*let choice: String[\s\S]*let since: String\s*\}/);
+    expect(client).toContain('if type == "permissions" { rememberedRows = try? c.decodeIfPresent([RememberedRow].self, forKey: .rows) }');
+    expect(client).toContain('saved = try? c.decodeIfPresent(Bool.self, forKey: .saved)');
+    // The plain answer never says always.
+    expect(client).toMatch(/static func confirmAnswer\([^)]*\) -> AppRequest \{\s*return AppRequest\(id: id, type: "confirm\.answer", confirmId: confirmId, approve: approve\)\s*\}/);
+  });
+
+  it('#547 PR 4a: "Always allow" is one click on the question card, built from the pairs, with fixed lines', () => {
+    const confirm = read('AppConfirm.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    expect(swift.length).toBeGreaterThan(10);
+    // Only AppConfirm.swift sends always, in one place, and only for a waiting question whose offer can be shown.
+    expect(swift.filter((f) => /\.confirmAlwaysAllow\(/.test(read(f)))).toEqual(['AppConfirm.swift']);
+    expect(confirm.match(/\.confirmAlwaysAllow\(/g)).toHaveLength(1);
+    const click = confirm.match(/func answerConfirmAlways\(_ confirmId: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    const guard = 'guard let q = confirms.first(where: { $0.id == confirmId }), rememberOffer(q.rememberable) != nil else { return }';
+    expect(click).toContain(guard);
+    expect(click.indexOf(guard)).toBeLessThan(click.indexOf('confirms.removeAll'));
+    expect(click.indexOf(guard)).toBeLessThan(click.indexOf('request(AppRequest.confirmAlwaysAllow('));
+    // The line after the click is chosen here; the listener's reason only picks it and is never shown.
+    expect(click).toContain('self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))');
+    expect(click).not.toMatch(/confirmNote\((?!rememberResultLine\()/);
+    // A refused answer (the question is gone) logs and stops: no line says the step was allowed.
+    expect(click).toMatch(/if msg\.type == "error" \{\n\s+self\?\.log\([^\n]*\)\n\s+return\n\s+\}\n\s+self\?\.confirmNote\(/);
+    // A saved Always allow reads the list again, so an open Settings page shows the row and Remove all reaches it.
+    expect(click).toContain('self?.confirmNote(rememberResultLine(saved: msg.saved, reason: msg.reason))\n      // An open Settings page must show the new row, and its "Remove all" must reach it.\n      if msg.saved == true { self?.refreshRemembered() }');
+    const result = confirm.match(/func rememberResultLine\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(result).toContain('if saved == true { return REMEMBER_SAVED_LINE }');
+    expect(result.match(/\breturn\b[^\n]*/g)).toEqual(['return REMEMBER_SAVED_LINE }', 'return line }', 'return REMEMBER_NOT_SAVED_LINE']);
+    // Every reason the listener can give has its own fixed line, and every rule that can be remembered has plain words.
+    for (const reason of Object.values(PERMISSION_MESSAGES)) expect(confirm, reason).toContain(`  "${reason}": "Allowed this time. `);
+    const words = confirm.match(/let REMEMBER_RULE_WORDS: \[String: String\] = \[([^\n]*)\]/)?.[1] ?? '';
+    expect([...words.matchAll(/"([a-z-]+)": "/g)].map((m) => m[1]).sort()).toEqual([...REMEMBERABLE_RULES].sort());
+    // The offer is built from the structured pairs only: never the title or the body, which hold page text.
+    const offer = confirm.match(/func rememberOffer\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(offer).toContain('guard !pairs.isEmpty, pairs.count <= REMEMBER_OFFER_MAX else { return nil }');
+    expect(offer).toContain('guard let words = REMEMBER_RULE_WORDS[p.rule], rememberHostShown(p.host), p.host.utf8.count <= REMEMBER_OFFER_HOST_MAX else { return nil }');
+    // The limits themselves, pinned here too: the Swift checks that run them only run on a Mac.
+    for (const limit of ['let REMEMBER_OFFER_MAX = 3', 'let REMEMBER_BUTTON_HOST_MAX = 24', 'let REMEMBER_OFFER_HOST_MAX = 63']) expect(confirm).toContain(`\n${limit}\n`);
+    const shown = confirm.match(/func rememberHostShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('guard !bytes.isEmpty, bytes.count <= 253 else { return false }');
+    for (const line of ['let letter = b >= 97 && b <= 122', 'let digit = b >= 48 && b <= 57', 'let mark = b == 46 || b == 45', 'if !(letter || digit || mark) { return false }']) expect(shown).toContain(`    ${line}\n`);
+    expect(shown.match(/\breturn\b[^\n]*/g)).toEqual(['return false }', 'return false }', 'return true']);
+    expect(confirm).toContain('  var rememberable: [RememberPair] = []\n');
+    expect(offer).not.toMatch(/title|body|question/);
+    // The push's pairs reach the question whole or not at all, and only a confirm push has them.
+    expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
+    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))');
+    // The card: Deny, Allow, then Always allow. One delay and one off switch cover all three; no key reaches any.
+    const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const order = ['QuietButton("Deny", minWidth: 76) { answer(false) }', 'PrimaryButton("Allow", minWidth: 76) { answer(true) }', 'QuietButton(offer.button, action: always)'];
+    expect(order.map((b) => buttons.indexOf(b)).every((at, i, all) => at > -1 && (i === 0 || at > all[i - 1]!))).toBe(true);
+    expect(buttons).toContain('let offer = rememberOffer(question.rememberable)');
+    expect(buttons.indexOf('if let offer = offer {')).toBeLessThan(buttons.indexOf(order[2]!));
+    expect(buttons.match(/\.disabled\(/g)).toEqual(['.disabled(']);
+    // The off switch closes the outer stack, after the Always allow row, so it covers all three buttons.
+    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: question.id) {\n';
+    expect(buttons).toContain(off);
+    expect(buttons.indexOf(off)).toBeGreaterThan(buttons.indexOf(order[2]!));
+    // The delay: live only for the question the timer armed, and only the timer arms.
+    expect(buttons).toContain('\n    let live = armed == question.id\n');
+    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = question.id }']);
+    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = question.id }');
+    // Nothing but the one button calls the click: no appear, exit, move or other hook.
+    expect(buttons.match(/\balways\b/g)).toHaveLength(2);
+    expect(buttons).toContain('  let always: () -> Void\n');
+    expect(buttons.match(/\banswer\b/g)).toHaveLength(3);
+    expect(buttons).not.toMatch(/\.on[A-Z]\w*\(|\.gesture\(|\.simultaneousGesture\(|\.highPriorityGesture\(/);
+    expect(buttons.match(/\b\w*Button\(/g)).toEqual(['QuietButton(', 'PrimaryButton(', 'QuietButton(']);
+    expect(buttons).not.toMatch(/keyboardShortcut|defaultAction|onKeyPress|onSubmit|focusable|FocusState/);
+    expect(buttons.match(/\bText\((?!verbatim:)/g)).toBeNull();
+    // Only the card's own button calls the click; Esc still only denies.
+    expect(swift.filter((f) => /\banswerConfirmAlways\(/.test(read(f))).sort()).toEqual(['AppConfirm.swift', 'Components/ChatThread.swift']);
+    const chat = read('Components/ChatThread.swift');
+    expect(chat.match(/answerConfirmAlways\(/g)).toHaveLength(1);
+    expect(chat).toContain('always: { model.answerConfirmAlways(q.id) }');
+    expect(chat).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
+  });
+
+  it('#547: around the Always allow button; the card adds no key, the off switch has no way round, and page text is not shown under it', () => {
+    const confirm = read('AppConfirm.swift');
+    const controls = read('Components/Controls.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    // The card that holds the buttons only passes the click on: no button, key or hook of its own.
+    const card = read('Components/ChatThread.swift').match(/struct ConfirmMessage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(card.match(/\balways\b/g)).toHaveLength(3);
+    expect(card).toContain('  let always: () -> Void\n');
+    expect(card).toContain('ConfirmButtons(question: question, waiting: waiting, answer: answer, always: always)');
+    expect(card.match(/\banswer\b/g)).toHaveLength(3);
+    expect(card.match(/\b\w*Button\(/g)).toBeNull();
+    expect(card).not.toMatch(/\.on[A-Z]\w*\(|Gesture|keyboardShortcut|defaultAction|onKeyPress|onSubmit|\.task\(/);
+    expect(card).not.toMatch(/\.environment\(|isEnabled|allowsHitTesting/);
+    // The two button kinds on the card take no key themselves.
+    for (const kind of ['PrimaryButton', 'QuietButton']) {
+      const view = controls.match(new RegExp(`struct ${kind}: View \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? '';
+      expect(view, kind).toContain('Button(action: action) {');
+      expect(view, kind).not.toMatch(/keyboardShortcut|defaultAction|onKeyPress|onSubmit|\.on[A-Z]\w*\(/);
+    }
+    // Nothing on the button row turns the off switch or the delay back on for one button.
+    const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(buttons).not.toMatch(/\.environment\(|isEnabled|allowsHitTesting/);
+    // What the card writes under the button: the fixed lead line, then the lines built from the pairs. Never the title or the body.
+    expect([...buttons.matchAll(/\bText\(verbatim: (.*?)\)\.font\(/g)].map((m) => m[1])).toEqual(['"1 of \\(waiting)"', 'REMEMBER_LEAD', 'item.element']);
+    expect(buttons.match(/\bText\(/g)).toHaveLength(3);
+    expect(buttons).toContain('ForEach(Array(offer.lines.enumerated()), id: \\.offset) { item in');
+    expect([...new Set(buttons.match(/\bquestion\.\w+/g))].sort()).toEqual(['question.id', 'question.rememberable']);
+    expect(confirm).toContain('\nlet REMEMBER_LEAD = "Always allow means Stephen does this without asking next time:"\n');
+    // Plain Allow and Deny cannot say always: one encoder sets it, and AppConfirm.swift builds no request by hand.
+    expect(swift.filter((f) => /\balways: true\b/.test(read(f)))).toEqual(['AppProtocol.swift']);
+    expect(read('AppProtocol.swift').match(/\balways: true\b/g)).toHaveLength(1);
+    expect(confirm).not.toMatch(/AppRequest\(|\balways:/);
+    expect(confirm.match(/AppRequest\.\w+\(/g)).toEqual(['AppRequest.confirmAnswer(', 'AppRequest.confirmAlwaysAllow(']);
+    // A second push with the id of a waiting question does not replace it (its pairs stay as first sent).
+    expect(client).toMatch(/case "confirm":\n\s+if let id = msg\.confirmId, !confirms\.contains\(where: \{ \$0\.id == id \}\) \{\n\s+confirms\.append\(PendingConfirm\(/);
+    expect(client.match(/confirms\.append\(/g)).toHaveLength(1);
+  });
+
+  it('#547 PR 4b: the saved list in Settings; one file sends the list requests, and Remove all asks first', () => {
+    const list = read('RememberedList.swift');
+    const settings = read('SettingsPage.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    expect(swift.length).toBeGreaterThan(10);
+    // One file sends permissions.list and permissions.set (the encoders themselves are in AppProtocol.swift).
+    expect(swift.filter((f) => /\.(permissionsList|permissionsSet)\(/.test(read(f)))).toEqual(['RememberedList.swift']);
+    expect(list.match(/\.permissionsList\(/g)).toHaveLength(1);
+    expect(list.match(/\.permissionsSet\(/g)).toHaveLength(2);
+    // A pick: only for a row in the list now, one of the three choices, a choice that differs, one change at a time.
+    const set = list.match(/func setRemembered\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(set).toContain('guard !rememberedBusy, REMEMBERED_CHOICES.contains(choice), let rows = remembered,');
+    expect(set).toContain('let row = rows.first(where: { $0.host == host && $0.rule == rule }), row.choice != choice');
+    expect(set.indexOf('else { return }')).toBeGreaterThan(-1);
+    expect(set.indexOf('else { return }')).toBeLessThan(set.indexOf('request('));
+    expect(list).toContain('let REMEMBERED_CHOICES = ["ask", "allow", "block"]');
+    // Remove all can only remove: its one request says ask as a literal, and nothing is sent for an empty list.
+    const remove = list.match(/private func removeRemembered\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(remove).toContain('request(AppRequest.permissionsSet(newId(), host: row.host, rule: row.rule, choice: "ask"))');
+    expect(remove).toContain('if msg.type == "permissions", msg.rememberedRows != nil {');
+    const removeAll = list.match(/func removeAllRemembered\(\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(removeAll).toContain('guard !rememberedBusy, let rows = remembered, !rows.isEmpty else { return }');
+    expect(removeAll).not.toMatch(/request\(/);
+    // The list state changes only in RememberedList.swift: rows only from a permissions answer, the line only fixed text.
+    for (const f of swift.filter((x) => x !== 'RememberedList.swift')) expect(read(f), f).not.toMatch(/(?<!var )\b(remembered|rememberedNotice|rememberedBusy) = /);
+    const answer = list.match(/private func rememberedAnswer\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(answer).toContain('if msg.type == "permissions", let rows = msg.rememberedRows {');
+    expect(list.match(/\bremembered = [^\n]*/g)).toEqual(['remembered = rows', 'remembered = nil }']);
+    expect(list.match(/\brememberedNotice = [^\n]*/g)).toEqual(['rememberedNotice = nil', 'rememberedNotice = rememberedProblemLine(msg.message, fallback)']);
+    // Every refusal the listener can give has its own fixed line. The wire text only picks the line.
+    for (const reason of Object.values(PERMISSION_MESSAGES)) expect(list, reason).toContain(`  "${reason}": "`);
+    const problem = list.match(/func rememberedProblemLine\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(problem.match(/\breturn\b[^\n]*/g)).toEqual(['return line }', 'return fallback']);
+    // A row is drawn only with the same plain words as the button, a site name that can be shown, and allow or block.
+    const shown = list.match(/func rememberedShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('guard let words = REMEMBER_RULE_WORDS[r.rule], rememberHostShown(r.host), r.host.utf8.count <= REMEMBER_OFFER_HOST_MAX,\n      r.choice == "allow" || r.choice == "block"\n    else {\n      hidden += 1\n      continue\n    }');
+    // The section sits under the permission table and is read again when Settings opens or Stephen comes online.
+    const pane = settings.match(/private struct PrivacySettingsPane: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(pane.indexOf('PermissionsSection(model: model)')).toBeGreaterThan(-1);
+    expect(pane.indexOf('PermissionsSection(model: model)')).toBeLessThan(pane.indexOf('RememberedSection(model: model)'));
+    expect(pane).toContain('.onChange(of: model.connection) { if $0 == .online { model.refreshRemembered() } }');
+    expect(settings).toContain('model.refreshRemembered()  // Privacy and permissions: the saved Always allow and Always block choices');
+    // Rows come from rememberedShown; the control offers Ask, Allow, Block and sends the pick for its own row.
+    const section = settings.match(/private struct RememberedSection: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(section).toContain('let list = rememberedShown(all)');
+    expect(section).toContain('ForEach(list.rows) { row in');
+    expect(section).toContain('set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) }');
+    expect([...section.matchAll(/\.tag\("([a-z]+)"\)/g)].map((m) => m[1])).toEqual(['ask', 'allow', 'block']);
+    expect(section.match(/\bText\((?!verbatim:)/g)).toBeNull();
+    // Remove all: the button only opens the question. Only the question's own button removes, and the source binds no key.
+    expect(section).toContain('QuietButton("Remove all") { askRemoveAll = true }');
+    expect(section).toContain('Button("Remove all", role: .destructive) { model.removeAllRemembered() }');
+    expect(section).toContain('Button("Cancel", role: .cancel) {}');
+    expect(section.match(/removeAllRemembered\(\)/g)).toHaveLength(1);
+    expect(section).not.toMatch(/keyboardShortcut|defaultAction|onSubmit/);
+    // Counted and in order: one question, opened in one place, and both controls are off while a change is on its way.
+    expect(section.match(/\baskRemoveAll = [^\n]*/g)).toEqual(['askRemoveAll = false', 'askRemoveAll = true }']);
+    expect(section.match(/\.alert\(/g)).toHaveLength(1);
+    expect(section.match(/\.disabled\(model\.rememberedBusy\)/g)).toHaveLength(2);
+    expect(section).toContain('.pickerStyle(.segmented).labelsHidden().frame(width: 200).disabled(model.rememberedBusy)');
+    expect(section).toContain('QuietButton("Remove all") { askRemoveAll = true }\n            .disabled(model.rememberedBusy)\n            .alert("Remove all saved choices?", isPresented: $askRemoveAll) {\n');
+    expect(section).not.toMatch(/\.on[A-Z]\w*\(|Gesture/);
+    expect(swift.filter((f) => /\b(setRemembered|removeAllRemembered)\(/.test(read(f))).sort()).toEqual(['RememberedList.swift', 'SettingsPage.swift']);
+    expect(settings.match(/\bsetRemembered\(/g)).toHaveLength(1);
+    expect(settings.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
+  });
+
+  it('#547 PR 4b: the saved list, line by line; what a read, a pick and Remove all send, and what the section draws', () => {
+    const list = read('RememberedList.swift');
+    const settings = read('SettingsPage.swift');
+    const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
+    // The code lines of a block, trimmed. A line counts as a comment only when it is a comment to its end.
+    const commentOnly = (l: string) => l.startsWith('//') || (/^(\/\*|\*)/.test(l) && (!l.includes('*/') || l.indexOf('*/') === l.length - 2));
+    const code = (block: string) => block.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !commentOnly(l));
+    // The requests. A read only reads. A pick sends its own site, rule and choice. Remove all sends ask, one row
+    // at a time, and stops at the first answer that is not the list. A failed read clears the rows.
+    const requests = list.match(/\nextension AppModel \{\n([\s\S]*?)\n\}\n/)?.[1] ?? '';
+    expect(code(requests)).toEqual([
+      'func refreshRemembered() {',
+      'request(AppRequest.permissionsList(newId())) { [weak self] msg in',
+      'self?.rememberedAnswer(msg, fallback: REMEMBERED_READ_FAILED, keepRows: false)',
+      '}',
+      '}',
+      'func setRemembered(host: String, rule: String, choice: String) {',
+      'guard !rememberedBusy, REMEMBERED_CHOICES.contains(choice), let rows = remembered,',
+      'let row = rows.first(where: { $0.host == host && $0.rule == rule }), row.choice != choice',
+      'else { return }',
+      'rememberedBusy = true',
+      'request(AppRequest.permissionsSet(newId(), host: host, rule: rule, choice: choice)) { [weak self] msg in',
+      'self?.rememberedBusy = false',
+      'self?.rememberedAnswer(msg, fallback: REMEMBERED_CHANGE_FAILED, keepRows: true)',
+      '}',
+      '}',
+      'func removeAllRemembered() {',
+      'guard !rememberedBusy, let rows = remembered, !rows.isEmpty else { return }',
+      'rememberedBusy = true',
+      'removeRemembered(rows)',
+      '}',
+      'private func removeRemembered(_ left: [RememberedRow]) {',
+      'guard let row = left.first else {',
+      'rememberedBusy = false',
+      'return',
+      '}',
+      'request(AppRequest.permissionsSet(newId(), host: row.host, rule: row.rule, choice: "ask")) { [weak self] msg in',
+      'guard let self = self else { return }',
+      'self.rememberedAnswer(msg, fallback: REMEMBERED_CHANGE_FAILED, keepRows: true)',
+      'if msg.type == "permissions", msg.rememberedRows != nil {',
+      'self.removeRemembered(Array(left.dropFirst()))',
+      '} else {',
+      'self.rememberedBusy = false',
+      '}',
+      '}',
+      '}',
+      'private func rememberedAnswer(_ msg: AppMessage, fallback: String, keepRows: Bool) {',
+      'if msg.type == "permissions", let rows = msg.rememberedRows {',
+      'remembered = rows',
+      'rememberedNotice = nil',
+      '} else {',
+      'if !keepRows { remembered = nil }',
+      'rememberedNotice = rememberedProblemLine(msg.message, fallback)',
+      '}',
+      '}',
+    ]);
+    expect(list.match(/\bextension\b/g)).toHaveLength(1);
+    expect(list.match(/\bsetRemembered\(/g)).toHaveLength(1);
+    expect(list.match(/\bremoveAllRemembered\(/g)).toHaveLength(1);
+    expect(list.match(/\bremoveRemembered\(/g)).toHaveLength(3);
+    expect(list.match(/\brememberedAnswer\(/g)).toHaveLength(4);
+    // The section. Every text is fixed or comes from rememberedShown; the raw rows are only counted.
+    const section = settings.match(/private struct RememberedSection: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(code(section)).toEqual([
+      '@Environment(\\.stephenTheme) var t',
+      '@ObservedObject var model: AppModel',
+      '@State private var askRemoveAll = false',
+      'var body: some View {',
+      'let all = model.remembered ?? []',
+      'let list = rememberedShown(all)',
+      'Section {',
+      'if model.connection != .online {',
+      'Note(REMEMBERED_OFFLINE)',
+      '} else if model.remembered == nil {',
+      'Note(model.rememberedNotice ?? REMEMBERED_READING)',
+      '} else {',
+      'if all.isEmpty { Note(REMEMBERED_EMPTY) }',
+      'ForEach(list.rows) { row in',
+      'FormRow(row.host, detail: row.detail) {',
+      'Picker(row.label, selection: Binding(get: { row.choice }, set: { model.setRemembered(host: row.host, rule: row.rule, choice: $0) })) {',
+      'Text(verbatim: "Ask").tag("ask")',
+      'Text(verbatim: "Allow").tag("allow")',
+      'Text(verbatim: "Block").tag("block")',
+      '}',
+      '.pickerStyle(.segmented).labelsHidden().frame(width: 200).disabled(model.rememberedBusy)',
+      '}',
+      '}',
+      'if list.hidden > 0 { Note(rememberedHiddenLine(list.hidden)) }',
+      'if let n = model.rememberedNotice { Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.bad) }',
+      'if !all.isEmpty {',
+      'QuietButton("Remove all") { askRemoveAll = true }',
+      '.disabled(model.rememberedBusy)',
+      '.alert("Remove all saved choices?", isPresented: $askRemoveAll) {',
+      'Button("Remove all", role: .destructive) { model.removeAllRemembered() }',
+      'Button("Cancel", role: .cancel) {}',
+      '} message: {',
+      'Text(verbatim: rememberedRemoveAllLine(all.count))',
+      '}',
+      '}',
+      '}',
+      '} header: {',
+      'header("Things Stephen always allows or blocks").accessibilityAddTraits(.isHeader)',
+      '} footer: {',
+      'Note(REMEMBERED_FOOTER)',
+      '}',
+      '}',
+    ]);
+    // The fixed lines the section and the requests name.
+    expect(list).toContain('let REMEMBERED_OFFLINE = "Start Stephen to see this list."');
+    expect(list).toContain('let REMEMBERED_READING = "Reading the list."');
+    expect(list).toContain('let REMEMBERED_EMPTY = "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here."');
+    expect(list).toContain('let REMEMBERED_READ_FAILED = "Stephen could not read the saved list right now."');
+    expect(list).toContain('let REMEMBERED_CHANGE_FAILED = "That change was not saved."');
+    expect(list).toContain(
+      'let REMEMBERED_FOOTER =\n  "Allow: Stephen does that step on that site without asking. Block: Stephen refuses it without asking. Ask removes the choice, so Stephen asks again."',
+    );
+    // No other file reaches into the rows: it may only read them whole.
+    for (const f of swift.filter((x) => x !== 'RememberedList.swift')) expect(read(f), f).not.toMatch(/(?<![\/\w])remembered(\?|!)?\.\w/);
+  });
+
+  it('#576: "Browser Stephen uses" in Settings > Connected and the setup sheet, saved only by the picker click', () => {
+    const settings = read('SettingsPage.swift');
+    const sheet = read('OnboardingSheet.swift');
+    expect(client).toContain('return AppRequest(id: id, type: "browser.set", browser: browser)');
+    expect(settings).toContain('Picker("Browser Stephen uses", selection: Binding(get: { pending ?? (offline ? "" : saved) }, set: { pick($0) }))');
+    // Offline or not loaded: nothing selected, no click, and the replay switch's sentence.
+    expect(settings).toContain('let offline = model.connection != .online || model.configJSON == nil');
+    expect(settings).toContain('.pickerStyle(.segmented).disabled(pending != nil || offline)');
+    expect(settings).toContain('Text("Zen").tag("zen")');
+    expect(settings).toContain('Text("Chrome").tag("chrome")');
+    // The saved value in plain words; a failure replaces it with one sentence.
+    expect(settings).toContain('problem ?? (offline ? "Start Stephen to change this." : "Stephen opens pages in \\(saved == "chrome" ? "Chrome" : "Zen"), unless you name another browser."))');
+    expect(settings.match(/BrowserPicker\(model: model\)/g)).toHaveLength(1);
+    expect(sheet).toContain('BrowserSetupStep(model: model)');
+    expect(sheet).toContain('BrowserPicker(model: model)');
+    // Only the picker sends it.
+    expect([window, sheet].join('\n').match(/saveBrowser\(/g)).toHaveLength(1);
   });
 
   it('Settings > About > Speed (UI v4 step c: an accordion): sends latency.get and shows the report text verbatim', () => {
@@ -369,27 +742,58 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(refresh).not.toContain('msg.message');
     // memory.list failing is not a raw notice either; a failed change still says why.
     expect(client).toContain('self.assign(\\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)');
-    expect(mem).toContain('if model.graphNodes.isEmpty && model.graphListOk == nil {');
+    expect(mem).toContain('if nodes.isEmpty && model.graphListOk == nil {');
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
     // Both empty lines (graph and list) go through memoryEmptyLine; no other "Nothing saved yet".
-    expect(mem.match(/memoryEmptyLine\(total: model\.graphNodes\.count, listOk: model\.graphListOk/g)).toHaveLength(2);
+    // The graph's local `nodes` is the filtered list, so its total must be the page's (#148).
+    expect(mem).toContain('memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true)');
+    expect(mem).toContain('memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: false)');
     expect(mem.match(/"Nothing saved yet/g)).toHaveLength(2);
     const fn = mem.match(/func memoryEmptyLine\([\s\S]*?\n\}/)?.[0] ?? '';
     expect(fn).toContain('if total > 0 { return "Nothing matches." }');
     expect(fn).toContain('guard listOk == true else { return nil }');
   });
 
+  // #148: Undo after Forget delays the send; it never re-adds (that would be a memory write that skips Keep).
+  it('Forget is held for the Undo window, sent once after it, dropped on Undo', () => {
+    const mem = read('MemoryPage.swift');
+    expect(mem).toContain('let FORGET_UNDO_SECONDS = 5.0');
+    // The page's only forget is the owner's Forget click, and it only holds the item.
+    expect(mem.match(/model\.forgetMemory\(/g)).toHaveLength(1);
+    expect(mem).toMatch(/QuietButton\("Forget", destructive: true\) \{\s*model\.forgetMemory\(n\)\s*selected = nil\s*\}/);
+    expect(mem).toMatch(/Text\(verbatim: "Forgot \\\(h\.text\)"\)[\s\S]*QuietButton\("Undo"[^\n]*\{ model\.undoForget\(\) \}/);
+    expect(mem).toContain('model.graphNodes.filter { $0.id != model.heldForget?.id }');
+    expect(mem).toMatch(/\.id\(h\.id\)\s*\.onAppear \{ AccessibilityNotification\.Announcement\("Forgot \\\(h\.text\)\. Undo/);
+    expect(mem.match(/model\.graphNodes/g)).toHaveLength(1);
+    const body = (name: string) => client.slice(client.indexOf(`func ${name}(`), client.indexOf('\n  }\n', client.indexOf(`func ${name}(`)));
+    const forget = body('forgetMemory');
+    expect(forget).not.toContain('memoryForget');
+    expect(forget).toMatch(/sendHeldForget\(\)[\s\S]*asyncAfter\(deadline: \.now\(\) \+ FORGET_UNDO_SECONDS/);
+    const undo = body('undoForget');
+    expect(undo).toContain('forgetTimer?.cancel()');
+    expect(undo).not.toContain('memoryForget');
+    expect(undo).not.toContain('memoryRequest');
+    // Sent once: the timer and the slot are cleared before the request goes out.
+    const send = body('sendHeldForget');
+    expect(send).toMatch(/forgetTimer\?\.cancel\(\)\s*forgetTimer = nil\s*guard let n = heldForget else \{ return \}\s*assign\(\\\.heldForget, nil\)/);
+    expect(send.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    expect(send).toContain('!self.graphNodes.contains(where: { $0.id == n.id })');
+    expect(client.match(/AppRequest\.memoryForget/g)).toHaveLength(1);
+    // Closing the window doesn't drop a held forget; the link closes once it is answered.
+    expect(client).toContain('if users.isEmpty && heldForget == nil { link.close() }');
+  });
+
   // R7: loading, error and empty in words. A failed list never reads as "Nothing yet", and never shows raw "error".
   it('Conversations shows loading, error with Refresh, and empty only after a good list', () => {
     const conv = read('ConversationsPage.swift');
     expect(client).toContain('@Published private(set) var historyListOk: Bool? = nil');
-    const refresh = client.slice(client.indexOf('func refreshHistory()'), client.indexOf('func loadOlderHistory('));
+    const refresh = client.slice(client.indexOf('func refreshHistory('), client.indexOf('func loadOlderHistory('));
     expect(refresh).toContain('self.assign(\\.historyListOk, true)');
     expect(refresh).toContain('self.assign(\\.historyListOk, false)');
     expect(refresh).not.toContain('msg.message ?? "error"');
     // Clearing the history is a good empty list, not a failed one.
-    const clear = client.slice(client.indexOf('func clearHistory()'), client.indexOf('var historyDays'));
+    const clear = client.slice(client.indexOf('func clearHistory()'), client.indexOf('var conversations: [Conversation]'));
     expect(clear).toContain('self.historyListOk = true');
     // Loading only before the first answer with no rows; error with Refresh (ADR-007: no "Try again" on this page, it
     // could read as re-running a command); empty only after a good list.
@@ -450,6 +854,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       ['saveTalk', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveModel', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
       ['saveReplay', 'SETTINGS_SAVE_FAILED', "Couldn't save your settings right now."],
+      ['saveBrowser', 'BROWSER_SAVE_FAILED', "Couldn't save your browser choice right now."],
       ['deleteRecordings', 'RECORDINGS_DELETE_FAILED', "Couldn't delete your recordings right now."],
       ['refreshAccounts', 'ACCOUNTS_FAILED', "Couldn't check your accounts right now."],
       ['stopJob', 'JOBS_STOP_FAILED', "Couldn't stop that job right now."],
@@ -483,12 +888,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat).toContain('if isLast, let retry = retry { QuietButton("Try again", action: retry) }');
   });
 
-  it('R10a-2 siblings: spoken, wake word, phone, cli and unknown bubbles are never typed; typed and edited ones are', () => {
+  it('R10a-2 siblings: spoken, wake word, phone, cli, unknown and stored bubbles are never typed; typed and edited ones are', () => {
     // Every .said bubble names its source. Typed paths (sendChat, editMessage) are .typed; nothing else is.
     const said = [...client.matchAll(/addBubble\(\.said, [^\n]*/g)].map((m) => m[0]);
-    expect(said).toHaveLength(3);
+    expect(said).toHaveLength(4);
     expect(said.filter((l) => l.endsWith('source: .typed)'))).toHaveLength(2);
     expect(said).toContain('addBubble(.said, text, detail: "", source: heardSource(msg.source))');
+    // #548: an opened earlier chat's turns.
+    expect(said).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
     // Heard sources map to their own case; unknown or missing maps to .other. No path returns .typed.
     const map = client.match(/func heardSource\(_ source: String\?\) -> ChatBubble\.Source \{([\s\S]*?)\n\}/)?.[1] ?? '';
     for (const [s, c] of [['voice-ptt', 'spoken'], ['voice-wake', 'wakeWord'], ['phone', 'phone'], ['cli', 'cli']]) {
@@ -499,6 +906,44 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // The source is optional: Stephen's bubbles (reply, problem, info) are nil, which is never .typed.
     expect(client).toContain('var source: Source? = nil');
     expect(client).toContain('case typed, spoken, wakeWord, phone, cli');
+  });
+
+  describe('#548 rename: the name stays in the helper', () => {
+    const fn = (src: string, name: string) => src.match(new RegExp(`func ${name}\\([\\s\\S]*?\\n  \\}`))?.[0] ?? '';
+
+    it('no app.sock request carries a conversation name', () => {
+      const proto = read('AppProtocol.swift');
+      const request = proto.match(/struct AppRequest[\s\S]*?\n\}/)?.[0] ?? '';
+      const fields = request.split('\n').filter((l) => /^\s*(var|let) /.test(l));
+      expect(fields.length).toBeGreaterThan(3);
+      for (const f of fields) expect(f).not.toMatch(/name/i);
+      expect(proto).not.toMatch(/conversationNames|ConversationNames|namedConv/);
+      // Every place the model touches names: none builds a request.
+      for (const f of ['renameThread', 'clean', 'rename', 'copy']) expect(fn(client, f), f).not.toContain('AppRequest');
+      expect(client).toMatch(/self\.names\.copy\(from: c\.from, to: new\)/);
+    });
+
+    it('Clear history clears the names, only after the listener said ok', () => {
+      const ok = fn(client, 'clearHistory').split('} else {')[0];
+      expect(ok).toContain('if msg.type == "ok"');
+      expect(ok).toContain('self.names.clear()');
+    });
+
+    it('Esc puts the old name back; Return and a click elsewhere save; the title stays verbatim', () => {
+      const main = read('MainWindow.swift');
+      expect(main).toContain('.onExitCommand { nav.nameDraft = nil }');
+      expect(main).toContain('.onSubmit { saveName() }');
+      expect(main).toContain('if nav.nameDraft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }');
+      expect(main).toContain('nameBefore = model.nameForEditing');
+      expect(main).toContain('.onChange(of: nameFocused) { focused in if !focused { saveName() } }');
+      const save = fn(main, 'saveName');
+      expect(save).toContain('guard let draft = nav.nameDraft else { return }');
+      expect(save.indexOf('nav.nameDraft = nil')).toBeLessThan(save.indexOf('model.renameThread'));
+      expect(main).toContain('Text(verbatim: title(online: online))');
+      // Only an opened conversation (it has a conv) can be renamed.
+      expect(fn(main, 'canRename')).toContain('model.namedConv != nil');
+      expect(fn(client, 'openConversation')).toContain('namedConv = conv.isEmpty ? nil : conv');
+    });
   });
 
   it('owner 2026-11-26: no source label under a said bubble ("From: F5" is gone), typed or spoken', () => {
@@ -558,10 +1003,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(field).toMatch(/onKeyPress\(keys: \[\.return\][\s\S]*?modifiers\.contains\(\.shift\) else \{ return \.ignored \}[\s\S]*?insertNewlineIgnoringFieldEditor/);
     expect(field).toContain('.onSubmit(onSubmit)');
     expect(field).not.toMatch(/confirm|approve|answer|Allow/i);
-    // What Return calls in the Ask box and on Home only sends the draft.
+    // What Return calls in the Ask box and on Home only sends the draft, or (box, while listening) ends listening.
     for (const file of ['AskBox.swift', 'HomeView.swift']) {
       const src = read(file);
-      expect(src).toMatch(/AskField\([^\n]*onSubmit: send\)/);
+      expect(src).toMatch(/AskField\([^)]*onSubmit: (listening \? \{ if box\.micHeld \{ actions\.stop\(\) \} \} : )?send\)/);
       const send = src.match(/private func send\(\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
       expect(send.trim()).toMatch(/^if model\.sendChat\((box\.)?draft\) \{ (box\.)?draft = "" \}/);
     }
@@ -571,16 +1016,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const offline = read('AppWindow.swift').match(/struct OfflineView: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(offline).toContain('@Environment(\\.stephenTheme) var t');
     expect(offline).not.toMatch(/foregroundColor\(\.secondary\)|\.title3|`|Button\("Retry"\)/);
-    expect(offline).toContain('case .stopped: return "Stephen is not running"');
+    expect(offline).toContain('case .stopped: return WORD_NOT_LISTENING');
     expect(offline).toContain('PrimaryButton("Start") { problem = nil; control.start { problem = $0 } }');
     expect(offline).toMatch(/DisclosureGroup \{[\s\S]*?model\.offlineReason|offlineReason[\s\S]*?DisclosureGroup/);
     // Settings keeps Appearance while offline.
     expect(window).toMatch(/if model\.connection != \.online \{\s*if nav\.page == \.settings \{[\s\S]*?AppearanceSettings\(\)/);
-    // The Ask box: the same Start, wired to StephenControl.start in main.swift.
+    // The Ask box: the same Start, StephenControl.start.
     const box = read('AskBox.swift');
     expect(box).toContain('PrimaryButton("Start") { box.startProblem = nil; actions.start { box.startProblem = $0 } }');
-    expect(box).toContain('start: { [weak self] done in self?.start(done) }');
-    expect(read('main.swift')).toContain('box.start = { done in stephenControl.start(done) }');
+    expect(box).toContain('start: { [weak self] done in self?.control.start(done) }');
   });
 
   it('#138: a waiting question shows a banner on every page that only opens the card, and a badge on Home', () => {
@@ -640,12 +1084,53 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toMatch(/Image\(systemName: "chevron\.right"\)[\s\S]*?frame\(width: 24, height: 24\)/);
     expect(lists).toContain('Button(action: onSelect) {');
     expect(lists).toMatch(/"play\.circle"[\s\S]*?frame\(width: 24, height: 24\)/);
-    expect(read('Components/Controls.swift')).toMatch(/Image\(systemName: "mic"\)[^\n]*\n\s*\.frame\(width: 24, height: 24\)/);
+    expect(read('Components/Controls.swift')).toMatch(/Image\(systemName: listening \? "stop\.fill" : "mic"\)[^\n]*\n\s*\.frame\(width: 24, height: 24\)/);
     expect(read('Components/ChatThread.swift')).toContain('.foregroundColor(t.ink2).frame(minHeight: 24)');
     const memory = read('MemoryPage.swift');
     // The ⋯ menu and the Related links (the "‹ Personal" back link, the third one, went in UI v4 step d).
     expect(memory).toContain('.menuStyle(.borderlessButton).fixedSize().frame(minWidth: 24, minHeight: 24)');
     expect(memory).toMatch(/Text\(verbatim: r\.text\)[^\n]*\n\s*\.frame\(minHeight: 24\)/);
+  });
+
+  it('#545: one mic button turns into Stop while listening, in the Ask box and on Home', () => {
+    const controls = read('Components/Controls.swift'), box = read('AskBox.swift'), home = read('HomeView.swift');
+    // The icon changes in place, animated only without Reduce Motion, and VoiceOver names what a click does.
+    expect(controls).toMatch(/\.contentTransition\(\.symbolEffect\(\.replace\)\)\s*\.stephenAnimation\(value: listening\)/);
+    expect(controls).toContain('.accessibilityLabel(listening ? "Stop listening" : "Start listening")');
+    // The box keeps one field in both modes. Stop ends listening; Return ends only the box's own press (stop() runs in activity/main.swift).
+    expect(box).toContain('case .chat, .listening:');
+    expect(box).toContain('onMic: listening ? actions.stop : actions.micDown, listening: listening,');
+    expect(box).toContain('onSubmit: listening ? { if box.micHeld { actions.stop() } } : send)');
+    expect(box).not.toContain('Activate to send');
+    // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
+    expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
+    expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
+  });
+
+  it('#587, #190: Conversations, Jobs and Memory draw their rows with the one shared list row', () => {
+    const lists = read('Components/Lists.swift'), memory = read('MemoryPage.swift');
+    const conv = read('ConversationsPage.swift').match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const row = lists.match(/struct GroupedRow<Trailing: View>: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const text = lists.match(/struct ListRowText: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(row).toContain('.padding(.horizontal, Space.l).padding(.vertical, Space.m)');
+    expect(row).toContain('HStack(alignment: .top, spacing: Space.m)');
+    expect(row).toContain('ListRowText(eyebrow: eyebrow, title: title, details: detail.map { [$0] } ?? [])');
+    expect(row).toContain('if let s = status { StatusPill(s.word, kind: s.kind) }');
+    expect(row).toContain('.accessibilityElement(children: .combine)');
+    // Stored text: every line of the row is verbatim; the title wraps to two lines.
+    expect(text).toMatch(/Text\(verbatim: title\)[^\n]*\.lineLimit\(titleLines\)\s*\.fixedSize\(horizontal: false, vertical: true\)/);
+    for (const v of ['e', 'd']) expect(text).toContain(`Text(verbatim: ${v})`);
+    expect(text).not.toMatch(/Text\((?!verbatim:)/);
+    // Conversations and Jobs use the same row; no row of their own.
+    expect(conv).toContain('GroupedRow(name, eyebrow: eyebrow, status: status, first: first)');
+    expect(conv).not.toMatch(/Text\((?!verbatim:)|\.padding\(/);
+    expect(read('JobsPage.swift')).toContain('ListRowText(title: job.task, details: [facts, jobVersionText(job) ?? ""], titleLines: expanded ? nil : 2)');
+    // The list draws memory text only through that row; no row of its own.
+    const list = memory.match(/private var list: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
+    expect(list).toContain('GroupedRow(n.text, eyebrow: n.new ? nil : sourceLine(n), detail:');
+    expect(list).toMatch(/\.buttonStyle\(\.plain\)\s*\.help\(n\.text\)/);
+    expect(list).not.toMatch(/Text\((?!verbatim:)/);
+    expect(list).not.toMatch(/RoundedRectangle|\.padding\(/);
   });
 
   // Any write to the questions list: =, +=, subscript, or a mutating method. Any confirm.answer request, with or
@@ -687,7 +1172,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     }
   });
 
-  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home\'s Next up line', () => {
+  it('Personal is gone (UI v4): its parts (personal.summary, accounts) are read-only Settings panes; Home sends only from Send', () => {
     expect(window).not.toContain('PersonalView');
     const settings = read('SettingsPage.swift');
     expect(settings).toContain('model.refreshPersonal()');
@@ -703,14 +1188,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(moved).not.toMatch(/model\.(add|update|clear|forget|stop|send|save|delete)\w*\(/);
     expect(moved).toContain('PermissionTable(');
     expect(window).toContain('model.refreshAccounts()');
-    // Home's Next up line (plan 6.1, R8) has no "What's my day?" link: Home sends only from its composer's Send.
+    // Home sends only from its composer's Send.
     const home = read('HomeView.swift');
     expect(home).not.toContain('APP_TODAY_PROMPT');
     expect(home.match(/sendChat\(/g)).toHaveLength(1);
     expect(home).toContain('if model.sendChat(draft) { draft = "" }');
-    // "Next up:" only before a running job; with nothing running Home just says "Nothing waiting".
-    expect(home).toMatch(/if running > 0 \{\s*Text\(verbatim: "Next up:"\)/);
-    expect(home).toContain('Button { nav.page = .jobs }');
     expect(client).toContain('AppRequest.accountsStatus(newId())');
     // Only system colours.
     expect(window).not.toMatch(/Color\((red|green|blue|white|black):/);
@@ -753,6 +1235,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     const block = page.slice(page.indexOf('  private var proposals: some View {'), page.indexOf('  // MARK: about'));
     expect(block).toContain('Text(verbatim: p.text)');
     expect(block).toContain('" · third-party text, check it"');
+    // #551 item 3: "From your chats" repeats the heading; any other origin and third-party text are still named.
+    expect(block).toContain('if p.origin != "chat" || p.untrusted {');
     expect(block).toMatch(/PrimaryButton\("Keep"\) \{ model\.keepProposal\(p\.id\) \}/);
     expect(block).toContain('QuietButton("Edit")');
     expect(block).toContain('QuietButton("Skip") { model.skipProposal(p.id) }');
@@ -871,7 +1355,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(item).toContain('if let r = reason { Text(verbatim: r)');
     // Version N of M, verbatim, only when there is more than one version.
     expect(jobs).toContain('return job.versions > 1 ? "Version \\(job.version) of \\(job.versions)" : nil');
-    expect(item).toContain('if let v = jobVersionText(job) { Text(verbatim: v)');
+    expect(item).toContain('details: [facts, jobVersionText(job) ?? ""]');
     expect(read('AppProtocol.swift')).toContain('case id, task, status, createdAt, startedAt, endedAt, turns, costUsd, folder, summary, error, request, version, versions');
     // All text on the page stays verbatim.
     expect(jobs.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
@@ -893,12 +1377,16 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(jobs).toContain('Each summary is written by the job: check it before you rely on it.');
     expect(jobs).not.toContain('The summary is written by the job itself');
     expect(jobs).toContain('Text(verbatim: "Summary, written by the job")');
-    expect(jobs).toContain('Text(verbatim: job.task)');
+    expect(jobs).toContain('ListRowText(title: job.task,');
     const body = jobs.match(/struct JobsView: View \{[\s\S]*?\n  var body: some View \{([\s\S]*?)\n  \}\n/)?.[1] ?? '';
     expect(body).toContain('if !running.isEmpty { GroupedList("Running") { rows(running) } }');
     // A failed job is never hidden: its group is open, and not inside any Accordion.
     const failedLine = body.split('\n').find((l) => l.includes('GroupedList("Failed")')) ?? '';
     expect(failedLine).toContain('if !failed.isEmpty { GroupedList("Failed") { rows(failed) } }');
+    // #190: no status word on a job row (the Failed heading says it); Waiting and Stopped are said in the facts line.
+    expect(body).toContain('GroupedList { rows(earlier) }');
+    expect(jobs).not.toContain('StatusPill(');
+    expect(jobs).toContain('let state = job.status == "queued" || job.status == "stopped" ? jobStatusWord(job.status).word : ""');
     expect(body.match(/Accordion\(/g)).toHaveLength(1);
     const accordion = body.slice(body.indexOf('Accordion('));
     expect(accordion).not.toContain('"Failed"');
@@ -926,7 +1414,6 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(conv).toContain('model.refreshHistory(); model.refreshAudit()');
     expect(conv).toContain('Refused: ');
     expect(conv).toContain('Clear all conversations?');
-    expect(conv).toContain('Text(verbatim: entry.said)');
   });
 
   it('T6 step 4: Activity reads only, shows every string verbatim, and never uses args, intent or error text', () => {
@@ -934,9 +1421,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('MainWindow.swift')).toContain('case .activity: ActivityPage(model: model, nav: nav)');
     expect(act.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
     expect(act).toContain('Text(verbatim: row.text)');
-    // Only reads and refreshes, plus the versions read a Conversations row makes when it opens.
+    // Only reads and refreshes.
     const calls = [...new Set(act.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    expect(calls).toEqual(['model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
+    expect(calls).toEqual(['model.refreshAudit', 'model.refreshHistory', 'model.refreshJobs']);
     expect(act).not.toMatch(/AppRequest|\.send\(|chatSend|stopJob/);
     // Never shown: args (not decoded at all), the model's intent, error text. URLs only through activityHost.
     expect(read('AppProtocol.swift')).not.toMatch(/struct AuditEntry[\s\S]*?\bargs\b[\s\S]*?\n\}/);
@@ -946,105 +1433,94 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(read('AppClient.swift')).toContain('static let auditLimit = 200');
   });
 
-  it('ADR-007 recents: history strings in Conversations are Text(verbatim:); no send or retry; v2 adds only Open in chat', () => {
+  it('ADR-007 recents: history strings in Conversations are Text(verbatim:); no send or retry; #548 adds only opening on Home', () => {
     const conv = read('ConversationsPage.swift');
-    // Every Text in the view is verbatim (said, reply, facts and step lines are third-party-shaped text).
+    // Every Text in the view is verbatim (the name is the owner's or the first message, third-party-shaped text).
     expect(conv.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
-    for (const s of ['entry.said', 'shown.said', 'shown.reply', 'facts', 'l.text']) expect(conv).toContain(`Text(verbatim: ${s})`);
+    expect(conv).toContain('.accessibilityLabel(Text(verbatim: [eyebrow, name, status?.word ?? ""]');
     // Stored steps become the same step lines (shown by the verbatim ForEach above).
     expect(conv).toContain('if !entry.steps.isEmpty { return entry.steps.map { DoneLine(text: $0.text, status: StepStatus($0.status)) } }');
-    // Only reads, Load older, Clear all and (ADR-007 v2) the resume arm: nothing sends stored text anywhere.
+    // Only reads, Load older, Clear all and (#548) opening a chat on Home: nothing sends stored text anywhere. Edit and
+    // the versions moved into the opened chat (#548 PR 3), so the page has no editMessage, loadVersions or deleteVersion.
     const calls = [...new Set(conv.match(/model\.\w+(?=\()/g) ?? [])].sort();
-    // ADR-010 adds the edit (editMessage, behind the editor's Send), the versions read and Delete this version.
-    expect(calls).toEqual(['model.clearHistory', 'model.deleteVersion', 'model.editMessage', 'model.loadOlderHistory', 'model.loadVersions', 'model.refreshAudit', 'model.refreshHistory', 'model.resumeConversation', 'model.sourceLabel', 'model.timeText']);
+    expect(calls).toEqual(['model.clearHistory', 'model.conversationName', 'model.loadOlderHistory', 'model.openRow', 'model.parseDate', 'model.refreshAudit', 'model.refreshHistory', 'model.timeText']);
     expect(conv).not.toMatch(/AppRequest|\.send\(|chatSend/);
     expect(conv).not.toMatch(/(Button|QuietButton)\("(Retry|Try again|Continue|Resume|Resend|Ask again)/i);
-    // The one Send is the inline editor's (ADR-010, checked below).
-    expect(conv.match(/(Button|QuietButton)\("Send"/g)).toHaveLength(1);
+    expect(conv).not.toMatch(/(Button|QuietButton)\("Send"/);
     // The protocol decodes conv, steps and (ADR-010) editOf.
     expect(read('AppProtocol.swift')).toContain('case id, ts, source, said, reply, outcome, tools, followUp, ms, conv, steps, editOf }');
   });
 
-  // ADR-007 v2 ([DEV REVIEW]): resume has one entry point, the Open in chat button on an open Conversations row.
-  it('ADR-007 v2: the helper sends chat.resume only from the Conversations row button; the palette cannot', () => {
+  // ADR-007 rule 1, #548 ([DEV REVIEW]): opening an earlier chat only reads; the owner's first Send there arms the resume.
+  it('#548: opening sends no chat.send and no chat.resume; only the first Send after it sends chat.resume, then chat.send', () => {
     const all = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
     const uses = (re: RegExp) => all.flatMap((f) => (read(f).match(re) ?? []).map(() => f));
-    // The wire type is built in one place, and that builder is called in one place: resumeConversation.
+    // The wire types are built in one place, and each builder is called in one place.
     expect(uses(/"chat\.resume"/g)).toEqual(['AppProtocol.swift']);
+    expect(uses(/"history\.conversation"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatResume\(/g)).toEqual(['AppClient.swift']);
+    expect(uses(/AppRequest\.historyConversation\(/g)).toEqual(['AppClient.swift']);
     const app = read('AppClient.swift');
-    const fn = app.match(/func resumeConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(fn).toContain('request(AppRequest.chatResume(newId(), conv: conv))');
-    // It only arms: no chat.send in it, and sendChat never sends chat.resume.
-    expect(fn).not.toMatch(/chatSend|sendChat/);
-    expect(app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '').not.toMatch(/chatResume|resume/i);
-    // resumeConversation is called once in the whole helper: the page's openInChat, which the row button runs.
-    expect(uses(/\bresumeConversation\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
+    expect(app.match(/AppRequest\.chatResume\(/g)).toHaveLength(1);
+    // Opening: newChat first (it hides everything before it), then the read. No send, no resume, nothing armed.
+    const open = app.match(/func openConversation\(_ conv: String\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(open).toMatch(/^\s*newChat\(\)\s*openedConv = conv\s*namedConv = conv\.isEmpty \? nil : conv\s*let id = newId\(\)\s*openRequest = id\s*\/\/[^\n]*\n\s*request\(AppRequest\.historyConversation\(id, conv: conv\)\)/);
+    // Only the latest open shows: a double click or New chat during the read drops the older answer.
+    expect(open).toContain('guard let self = self, self.openRequest == id, self.openedConv == conv else { return }');
+    expect(app.match(/func newChat\(\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('openRequest = nil');
+    // A palette or Activity jump on a cold open scrolls once history loads, then lets go.
+    const page = read('ConversationsPage.swift');
+    expect(page).toContain('.onChange(of: model.history.count) { _ in jump(proxy) }');
+    expect(page.match(/private func jump\(_ proxy: ScrollViewProxy\) \{([\s\S]*?)\n  \}/)?.[1]).toContain('nav.conversationOpen = nil');
+    expect(open).not.toMatch(/chatSend|sendChat|chatResume|chatEdit/);
+    // Its turns are .stored, never .typed: Try again never re-sends them.
+    expect(open).toContain('self.showStored(msg.historyEntries ?? [])');
+    const stored = app.match(/private func showStored\(_ entries: \[HistoryEntry\]\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    expect(stored).toContain('addBubble(.said, e.said, detail: "", source: .stored, entry: e)');
+    expect(stored).not.toMatch(/\.typed|request\(/);
+    // A late answer after New chat, a heard command or the first Send adds nothing.
+    expect(open).toContain('self.openedConv == conv else { return }');
+    // The first Send: chatResume, then chatSend, in that order, and openedConv cleared so later Sends send no resume.
+    const send = app.match(/func sendChat\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(send).toMatch(/let resumed = openedConv\s*let since = chatSince\s*if let conv = resumed \{\s*openedConv = nil\s*request\(AppRequest\.chatResume\(newId\(\), conv: conv\)\)/);
+    expect(send.indexOf('AppRequest.chatResume(')).toBeLessThan(send.indexOf('AppRequest.chatSend('));
+    // A refused first Send drops the arm and keeps the chat open, unless New chat or a heard command came first.
+    expect(send).toMatch(/if let conv = resumed \{\s*self\.cancelResume\(\)\s*if self\.chatSince == since \{\s*if msg\.message == "busy" \{ self\.openedConv = conv \} else if self\.namedConv == conv \{ self\.namedConv = nil \}\s*\}\s*\}/);
+    // openedConv is set only by openConversation (and kept by a refused first Send); cleared by the first Send, New chat and a heard command.
+    expect(app.match(/(^|\s)openedConv = conv\b/gm)).toHaveLength(1);
+    // New chat before the first reply does not drop the name copy to the continued conv.
+    expect(app.match(/continuing = nil/g)).toHaveLength(1);
+    // The title moves to the continued conv, unless the old chat was opened again meanwhile.
+    expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
+    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
+    expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // #548 PR 4: the one caller is openRow, which a Conversations row click runs. A line with no conv
+    // opens read only: no request, no openedConv, no name.
+    expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
+    expect(app).toMatch(/func openRow\(_ c: Conversation\) \{\s*if !c\.conv\.isEmpty \{ return openConversation\(c\.conv\) \}\s*newChat\(\)\s*showStored\(c\.entries\)\s*\}/);
+    expect(uses(/\bopenRow\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
     const conv = read('ConversationsPage.swift');
-    expect(conv.match(/\bresumeConversation\(/g)).toHaveLength(1);
-    expect(conv).toMatch(/private func openInChat\(_ conv: String\) \{\s*model\.resumeConversation\(conv\)\s*nav\.page = \.home\s*\}/);
-    expect(conv).toContain('openInChat: row.entry.conv.isEmpty ? nil : { openInChat(row.entry.conv) },');
-    // ADR-010: the shown version's own conversation is the only other thing Open in chat continues.
-    expect(conv).toContain('continueVersion: { openInChat($0) },');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // ADR-010: the row's own entry continues its conversation; another shown version continues its own branch.
-    expect(item).toMatch(/if let open = openInChat, expanded \{\s*HStack\(spacing: Space\.s\) \{\s*(\/\/[^\n]*\n\s*)*QuietButton\("Open in chat", symbol: "bubble\.left", action: shown\.id == entry\.id \? open : \{ continueVersion\(shown\.conv\) \}\)/);
-    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bopen\b(?!InChat)/g)).toHaveLength(2); // bound once, used once: only the button runs it
-    // Cancel: Home's line and New chat send chat.resume.cancel; the line is verbatim.
+    expect(conv).toMatch(/private func open\(_ c: Conversation\) \{\s*model\.openRow\(c\)\s*nav\.page = \.home\s*\}/);
+    expect(conv).toContain('first: i == 0) { open(c) }');
+    // New chat drops a stale arm; the Continuing lines and Home's Cancel are gone.
     expect(uses(/AppRequest\.chatResumeCancel\(/g)).toEqual(['AppClient.swift']);
-    expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
-    const home = read('HomeView.swift');
-    expect(home).toContain('if model.resumeArmed { resumeLine }');
-    expect(home).toContain('Text(verbatim: "Continuing an earlier chat. Your next message goes with it.")');
-    expect(home).toContain('QuietButton("Cancel") { model.cancelResume() }');
-    expect(read('AskBox.swift')).toContain('if model.resumeArmed { Text(verbatim: "Continuing an earlier chat")');
-    // The arm follows the listener's push only.
+    expect(uses(/Continuing an earlier chat/g)).toEqual([]);
+    expect(uses(/cancelResume\(/g)).toEqual(['AppClient.swift', 'AppClient.swift', 'AppClient.swift']);
     expect(app).toContain('case "resume":\n      resumeArmed = msg.armed ?? false');
     // The palette never reaches it: not in its source, and its allow list stays as it is (checked by the tests below).
     const pal = read('Palette.swift');
     expect(pal).not.toMatch(/resume|chatResume/i);
-    expect(PALETTE_MEMBERS).not.toContain('resumeConversation');
+    expect(PALETTE_MEMBERS).not.toContain('openConversation');
+    expect(PALETTE_MEMBERS).not.toContain('openRow');
     expect(PALETTE_MEMBERS).not.toContain('cancelResume');
   });
 
   // ADR-010 ([DEV REVIEW]): edit and resend has one entry point, Send (or Return) in an open Conversations row's editor.
-  it('ADR-010 page: Edit only on the owner\'s messages; the voice-source lines; the plain line; the version switch; Text(verbatim:)', () => {
+  it('ADR-010: the voice-source lines stay word for word (the opened chat\'s editor shows them)', () => {
     const conv = read('ConversationsPage.swift');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}\n?$/)?.[1] ?? '';
-    expect(item.length).toBeGreaterThan(1000);
-    // Edit: one button, next to what the owner said (shown.said), in the open row, with the accessibility label.
-    expect(item.match(/QuietButton\("Edit"/g)).toHaveLength(1);
-    expect(item).toMatch(/Text\(verbatim: shown\.said\)[\s\S]{0,400}QuietButton\("Edit", symbol: "pencil"\) \{ draft = shown\.said; editing = true \}\s*\.accessibilityLabel\("Edit this message"\)/);
-    // Stephen's reply has none: nothing follows the reply's Text but the steps and the row's buttons.
-    const afterReply = item.slice(item.indexOf('Text(verbatim: shown.reply)'));
-    expect(afterReply).not.toContain('QuietButton("Edit"');
-    // The voice-source line, word for word (ADR-010, "When the edited message was spoken by voice").
     expect(conv).toContain('case "voice-ptt": return "You said this with F5. Check the words before you send."');
     expect(conv).toContain('case "voice-wake": return "Heard by the wake word. It may not have been you. Check the words before you send."');
     expect(conv).toContain('case "phone": return "Sent from your phone. Check the words before you send."');
-    expect(item).toMatch(/if let line = editSourceLine\(shown\.source\) \{\s*Text\(verbatim: line\)/);
-    // The editor: prefilled, Send and Cancel, Send off while a command runs; Return in the field sends.
-    expect(item).toMatch(/TextField\("Edit this message", text: \$draft\)[\s\S]*?\.onSubmit \{ sendDraft\(\) \}/);
-    expect(item).toMatch(/QuietButton\("Send", symbol: "paperplane"\) \{ sendDraft\(\) \}\s*\.disabled\(busy \|\|/);
-    expect(item).toContain('QuietButton("Cancel") { editing = false }');
-    expect(item).toMatch(/private func sendDraft\(\) \{\s*guard !busy, [^\n]*\n\s*send\(shown, shown\.conv, draft\)/);
-    expect(conv).toContain('versions: model.versions[row.entry.id], busy: model.isWorking,');
-    // After Send: the Edited tag, the plain line once above the new reply, Version N of M with arrows.
-    expect(item).toContain('if shown.editOf != nil { Text(verbatim: "Edited")');
-    expect(item.match(/Actions from the old reply already happened\./g)).toHaveLength(1);
-    expect(item.indexOf('Actions from the old reply already happened.')).toBeLessThan(item.indexOf('Text(verbatim: shown.reply)'));
-    expect(item).toContain('Text(verbatim: "Version \\(i + 1) of \\(all.count)")');
-    expect(item).toContain('.accessibilityLabel("Previous version")');
-    expect(item).toContain('.accessibilityLabel("Next version")');
-    expect(item).toContain('Text(verbatim: "The earlier part of this conversation has expired.")');
-    // Only the shown version can be continued.
-    expect(item).toContain('QuietButton("Open in chat", symbol: "bubble.left", action: shown.id == entry.id ? open : { continueVersion(shown.conv) })');
-    // Delete this version: behind a confirm alert, and only that alert's button deletes.
-    expect(item).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
-    expect(item).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*Button\("Delete", role: \.destructive\) \{ deleteVersion\(shown\.id\)/);
-    expect(item.match(/deleteVersion\(/g)).toHaveLength(1);
-    // All stored text stays verbatim.
-    expect(conv.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
   });
 
   it('ADR-010: the helper sends chat.edit only from the editor\'s Send; opening, searching or switching never sends; the palette cannot', () => {
@@ -1053,19 +1529,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(uses(/"chat\.edit"/g)).toEqual(['AppProtocol.swift']);
     expect(uses(/AppRequest\.chatEdit\(/g)).toEqual(['AppClient.swift']);
     expect(uses(/AppRequest\.historyDeleteVersion\(/g)).toEqual(['AppClient.swift']);
-    // editMessage is called once, by the page's sendEdit, which only the editor's sendDraft reaches (through `send`).
-    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'ConversationsPage.swift']);
-    const conv = read('ConversationsPage.swift');
-    expect(conv).toMatch(/private func sendEdit\(_ old: HistoryEntry, _ conv: String, _ text: String\) \{\s*model\.editMessage\(old, viewing: conv, text: text\)\s*\}/);
-    expect(conv.match(/\bsendEdit\(/g)).toHaveLength(2); // defined once, passed once as the row's `send`
-    expect(conv).toContain('send: { old, conv, text in sendEdit(old, conv, text) },');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}\n?$/)?.[1] ?? '';
-    expect(item.replace(/\/\/[^\n]*/g, '').match(/\bsend\(/g)).toHaveLength(1); // only in sendDraft
-    expect(item.match(/\bsendDraft\(\)/g)).toHaveLength(3); // the field's Return, the Send button, its definition
-    // Toggle, search and the version switch read only.
-    expect(conv).toMatch(/private func toggle\(_ id: String\) \{[^}]*model\.loadVersions\(id\)\s*\}/);
-    expect(item).toMatch(/private var versionSwitch: some View \{[\s\S]*?\n  \}/);
-    expect(item.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
+    // editMessage is called only by the opened chat's editor (#548 PR 3, checked below); the Conversations row lost Edit.
+    expect(uses(/\beditMessage\(/g).sort()).toEqual(['AppClient.swift', 'Components/ChatThread.swift']);
+    expect(read('ConversationsPage.swift')).not.toMatch(/editMessage|sendEdit|loadVersions|deleteVersion|versions/);
     // The app model: the text, the old id and the hash of the stored text, nothing else; refused while working.
     const app = read('AppClient.swift');
     const fn = app.match(/func editMessage\(_ old: HistoryEntry, viewing conv: String, text raw: String\) -> Bool \{([\s\S]*?)\n  \}/)?.[1] ?? '';
@@ -1081,6 +1547,53 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const m of ['editMessage', 'deleteVersion', 'loadVersions', 'versions']) expect(PALETTE_READS).not.toContain(m);
   });
 
+  it('#548: the thread pencil is reachable by Tab and Space, shown on hover or keyboard focus', () => {
+    const said = read('Components/ChatThread.swift').match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said).toMatch(/\.focusable\(interactions: \.activate\)\.focused\(\$pencilFocused\)\s*\.onKeyPress\(\.space\) \{ editing = true; return \.handled \}\s*\.opacity\(hovering \|\| pencilFocused \? 1 : 0\)/);
+    // VoiceOver keeps its one Edit action; the editor takes focus so the keyboard user can type at once.
+    expect(said).toContain('.help("Edit this message").accessibilityHidden(true)');
+    expect(read('Components/ChatThread.swift')).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
+    // Hover alone no longer adds the pencil, or Tab could never reach it.
+    expect(said).not.toMatch(/if [^{]*hovering[^{]*\{/);
+  });
+
+  it('#548 PR 3: Edit in an opened chat only on a saved message, the source line first, sends only through chat.edit', () => {
+    const chat = read('Components/ChatThread.swift');
+    // The pencil and the VoiceOver action exist only for editableEntry (a stored .said bubble with a conv).
+    expect(chat).toContain('let editable = model == nil ? nil : editableEntry(bubble)');
+    expect(chat).toContain('if editable != nil && !editing {');
+    expect(chat).toContain('.modifier(EditAction(on: editable != nil && !editing) { editing = true })');
+    expect(chat).toContain('if editing, let e = editable, let model = model {');
+    const said = chat.match(/case \.said:([\s\S]*?)\n    case \.reply:/)?.[1] ?? '';
+    expect(said.match(/editing = true/g)).toHaveLength(3);
+    expect(chat.match(/StoredMessageEdit\(model:/g)).toHaveLength(1);
+    const edit = chat.match(/struct StoredMessageEdit: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const body = edit.match(/var body: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    // A heard message says where it came from before anything else in the editor.
+    expect(body).toMatch(/^\s*VStack\(alignment: \.leading, spacing: Space\.s\) \{\s*if let line = editSourceLine\(shown\.source\) \{\s*Text\(verbatim: line\)/);
+    // The one send: the owner's draft, for the shown version and its conv. Return and the Send button reach it.
+    expect(edit.replace(/\/\/[^\n]*/g, '').match(/model\.\w+\(/g)?.sort()).toEqual(['model.deleteVersion(', 'model.editMessage(', 'model.loadVersions(']);
+    expect(edit).toContain('if model.editMessage(shown, viewing: shown.conv, text: draft) { close() }');
+    expect(edit.match(/\bsendDraft\(\)/g)).toHaveLength(3);
+    // Delete only from its confirm alert; the version switch and opening only read.
+    expect(edit).toMatch(/\.alert\("Delete this version\?", isPresented: \$confirmDelete\) \{\s*(\/\/[^\n]*\n\s*)*Button\("Delete", role: \.destructive\) \{ model\.deleteVersion\(shown\.id\); close\(\) \}/);
+    expect(edit).toContain('QuietButton("Delete this version", destructive: true) { confirmDelete = true }');
+    expect(edit).toContain('.onAppear { model.loadVersions(entry.id); DispatchQueue.main.async { fieldFocused = true } }');
+    // A version with no conv can't be edited, so Send is off rather than silent.
+    expect(edit).toContain('.disabled(model.isWorking || shown.conv.isEmpty || ');
+    expect(edit.match(/private var versionSwitch: some View \{([\s\S]*?)\n  \}/)?.[1]).not.toMatch(/send|edit\(|delete/i);
+    expect(chat.match(/sendChat\(/g)).toHaveLength(1);
+    expect(chat.match(/\bText\((?!verbatim:)[^)]*\)/g) ?? []).toEqual([]);
+    // The model: only a stored .said bubble with a conv is editable, and an edit leaves the opened state.
+    const app = read('AppClient.swift');
+    expect(app).toContain('guard b.kind == .said, b.source == .stored, let e = b.entry, !e.conv.isEmpty else { return nil }');
+    const fn = app.match(/func editMessage\([\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(fn).toMatch(/let opened = openedConv\s*let since = chatSince\s*openedConv = nil\s*request\(AppRequest\.chatEdit\(/);
+    expect(fn).toMatch(/\} else if msg\.type == "error" \{\s*(\/\/[^\n]*\n\s*)*let lost = msg\.message == REQUEST_TIMED_OUT \|\| msg\.message == REQUEST_SEND_FAILED\s*if self\.chatSince == since && self\.openedConv == nil \{\s*if !lost \{ self\.openedConv = opened \} else if let o = opened, self\.namedConv == o \{ self\.namedConv = nil \}\s*\}\s*if msg\.message == "busy" \{/);
+    // An edit in a named opened chat carries the name to the new conversation, like the first Send.
+    expect(fn).toContain('if let o = opened, self.namedConv == o { self.continuing = (entryId, o) }');
+  });
+
   it('main window (UI v4 shell): two sidebar groups, shortcuts, remembered collapse, Start/Stop at the bottom left, Home', () => {
     const main = read('MainWindow.swift');
     expect(main).toContain('static let talk: [Page] = [.home, .conversations, .activity, .jobs]');
@@ -1088,6 +1601,10 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('SidebarSection("Talk", collapsed: collapsed) { rows(Page.talk) }');
     expect(main).toContain('SidebarSection("Control", collapsed: collapsed) { rows(Page.control) }');
     expect(main).toContain('.keyboardShortcut(p.key!, modifiers: .command)');
+    // #549: no shortcut label on the row; the shortcut lives in the tooltip.
+    const row = read('Components/Sidebar.swift');
+    expect(row).not.toContain('Text(verbatim: shortcut)');
+    expect(row).toContain('.help(shortcut.map { "\\(title) (\\($0))" } ?? title)');
     expect(main).toContain('.keyboardShortcut("\\\\", modifiers: .command)');
     // The state row sits at the bottom left (owner, 2026-11-21): after both groups and the spacer, the last view in the
     // sidebar's column.
@@ -1128,6 +1645,29 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Not inside an accordion, and not hidden when the sidebar is collapsed (the waveform stays).
     expect(row).not.toMatch(/Accordion|DisclosureGroup/);
     expect(sign).not.toMatch(/if !collapsed \{[^\n]*waveform/);
+  });
+
+  it('#649 B: the timeout line is only said about a question this window was shown, and the shown list empties on disconnect', () => {
+    const client = read('AppClient.swift');
+    const onConfirm = client.match(/case "confirm":([\s\S]*?)case "confirm\.end":/)?.[1] ?? '';
+    expect(onConfirm).toContain('shownConfirms.insert(id)');
+    const onEnd = client.match(/case "confirm\.end":([\s\S]*?)default:/)?.[1] ?? '';
+    expect(onEnd).toContain('let shown = msg.confirmId.map { shownConfirms.remove($0) != nil } ?? false');
+    expect(onEnd).toContain('confirmEndLine(reason: msg.reason, shown: shown)');
+    const onDrop = client.match(/confirms = \[\]\n([^\n]*)/)?.[1] ?? '';
+    expect(onDrop.trim()).toBe('shownConfirms = []');
+  });
+
+  it('#649 D: the sidebar status row says Ready when Stephen is on and idle; Listening is only for the Ask box while it records', () => {
+    const fn = read('MainWindow.swift').match(/func listenerWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(fn).toContain('listening ? (WORD_READY, .ok) : ("Microphone off", .warn)');
+    expect(fn).not.toContain('"Listening"');
+  });
+
+  it('#649 F: a connected account says only Connected, wherever its secret is', () => {
+    const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(fn).toContain('case "connected": return ("Connected", .ok)');
+    expect(fn).not.toMatch(/Keychain|source/);
   });
 
   it('Settings (UI v4 step c, plan 6.5): 8 panes in 3 labelled groups, each a grouped Form, rare things in accordions', () => {
@@ -1244,22 +1784,11 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const f of ['MainWindow.swift', 'Components/Sidebar.swift']) expect(read(f)).not.toMatch(/SidebarMetrics\.content\(collapsed\)/);
   });
 
-  it('Home Recent (plan 6.1): an accordion of 3, status words, refusals named and counted, verbatim, only View all acts', () => {
+  it('Home (#567): no Next up line and no Recent list', () => {
     const home = read('HomeView.swift');
-    expect(home).toContain('model.history.prefix(3)');
-    expect(home).toContain('Accordion(recentChatsTitle(rows.map { $0.word.word }), key: "acc.home.recent")');
-    expect(home).toContain('Text(verbatim: r.entry.said)');
-    // A refusal is the first word checked, so a refused chat is never "Done" or "Failed"; the title counts problems.
-    const word = home.match(/func recentChatWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    const order = ['"Refused"', '"Failed"', '"Stopped"', '"Done"'].map((w) => word.indexOf(w));
-    expect(order.every((i) => i >= 0), word).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(home).toMatch(/func recentChatsTitle[\s\S]*?"\\\(refused\) refused"[\s\S]*?"\\\(failed\) failed"/);
-    // Refusals come from the same audit join as Conversations.
-    expect(home).toContain('conversationLines(entry: e, audit: model.audit, parse: model.parseDate)');
-    const recent = home.match(/private var recentChats: some View \{([\s\S]*?)\n  \}/)?.[1] ?? '';
-    expect(recent.match(/Button \{[^}]*\}/g)).toEqual(['Button { nav.page = .conversations }']);
-    expect(recent).not.toMatch(/sendChat|model\.\w+\(/);
+    for (const gone of ['Next up', 'Nothing waiting', 'See jobs', 'recentChats', 'acc.home.recent', 'View all', 'model.jobs', 'StatusPill']) {
+      expect(home, gone).not.toContain(gone);
+    }
   });
 
   it('T6 step 1: Stop next to Working, a Stop menu item while working, and an honest stopped line', () => {
@@ -1302,7 +1831,8 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).not.toContain('Review memory');
     // Offline never claims more than the box knows; every state is a word.
     const word = box.match(/func askBoxStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
-    for (const w of ['Offline', 'Connecting', 'Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    for (const w of ['Listening', 'Working', 'Speaking', 'Ready', 'Microphone off']) expect(word).toContain(`"${w}"`);
+    expect(word).toContain('return listenerWord(');
   });
 
   it('L1 ([DEV REVIEW]): a refused step shows "See what Stephen may do", outside the folded chain; it only navigates', () => {
@@ -1327,15 +1857,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   // exception text) and any home path go to helper.log only. Settings > Privacy shows the plain sentence once.
   it('R7: Start, Report and the helper start failure never show raw errors or paths', () => {
     const control = read('StephenControl.swift');
-    // What `done` shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
-    expect(control).not.toMatch(/done\("[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
+    // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
+    expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
       ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
       expect(control).toContain(`let ${name} = "${text}"`);
-      expect(control).toContain(`done(${name})`);
+      expect(control).toMatch(new RegExp(`(done\\(|return )${name}\\b`));
     }
     const main = read('main.swift');
     expect(main).not.toContain('setProblem("error:');
@@ -1382,9 +1912,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(control).toContain('let MODEL_EVENTS: Set<String> = ["downloading", "extracting", "installed", "done", "failed"]');
     expect(control.match(/p\.standardError = FileHandle\.nullDevice/g)?.length).toBeGreaterThanOrEqual(2);
     for (const e of ['downloading', 'extracting', 'installed']) expect(sheet).toContain(`case "${e}": return "`);
-    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Retry.');
+    expect(sheet).toContain('default: return "The download stopped. Check the internet, then press Try again.');
     expect(sheet).toContain('Text(verbatim: modelSetupLine(models, progress))');
-    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Retry" : "Download")');
+    expect(sheet).toContain('PrimaryButton(progress?.event == "failed" ? "Try again" : "Download")');
     expect(sheet).toContain('.frame(width: 560, height: 560'); // fits the 860 x 640 minimum window (scrolls inside)
   });
 
@@ -1451,7 +1981,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     for (const sig of ['func opened(_ who: String) {', 'func retry() {', 'func resetRetry() {']) {
       expect(body(appClient, sig), sig).toContain('retryDelay = APP_RETRY_SECONDS');
     }
-    expect(body(read('StephenControl.swift'), 'func start(_ done: (String?) -> Void) {')).toContain('onStart?()');
+    expect(body(read('StephenControl.swift'), 'private func launch() -> String? {')).toContain('onStart?()');
     expect(read('main.swift')).toMatch(/stephenControl\.onStart = \{[^}\n]*resetRetry\(\)[^}\n]*\}/);
     // While offline: a file check every 3 s at most; app.sock newly there means connect now.
     const retry = body(appClient, 'private func scheduleRetry() {');
@@ -1501,7 +2031,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(chat).toContain('Text(verbatim: problemLabel(bubble.steps)).safetyLabelStyle(t)');
     // #185: the eyebrow role is 12 pt regular ink-2, and the safety labels never use it.
     const theme = read('Theme.swift');
-    expect(theme).toContain('static let eyebrow = Font.system(size: 12)');
+    expect(theme).toContain('static var eyebrow: Font { return Font.system(size: 12 + bump) }');
     expect(theme).toContain('return self.font(TypeScale.eyebrow).foregroundColor(t.ink2)');
     expect(chat).not.toMatch(/"Needs your OK"\)\.eyebrowStyle|problemLabel\(bubble\.steps\)\)\.eyebrowStyle/);
     // UI v4 step b (#139, [DEV REVIEW]): the question card has a 1.5 pt warn outline all round, solid fill, no glass.
@@ -1520,7 +2050,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(home.match(/private var glide: Bool \{([^\n]*)\}/)?.[1]).not.toContain('confirms');
     expect(home).toContain('.stephenAnimation(Motion.bar, value: glide)');
     expect(home).not.toContain('value: empty)');
-    expect(read('Theme.swift')).toContain('.font(Font.system(size: 11, weight: .medium)).tracking(0.88).textCase(.uppercase)');
+    expect(read('Theme.swift')).toContain('.font(TypeScale.size(11, weight: .medium)).tracking(0.88).textCase(.uppercase)');
     const field = read('Components/Controls.swift').match(/struct AskField: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(field).toMatch(/onKeyPress\(keys: \[\.return\], phases: \.repeat\) \{ press in\s*press\.modifiers\.contains\(\.shift\) \? \.ignored : \.handled/);
   });
@@ -1528,7 +2058,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('⌘K palette allow-list test catches planted calls', () => {
     for (const planted of [
       'control.start { _ in }', 'control.phoneOn { _ in }', 'appRequestOnce(appSocketPath, .phoneOn("p")) { _ in }',
-      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.resumeConversation(r.entry.id)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
+      'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.openConversation(r.entry.conv)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
     ]) expect(paletteCallProblems(`struct P { func go() { ${planted} } }`), planted).not.toEqual([]);
     expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.newChat() } }')).toEqual([]);
   });
@@ -1585,19 +2115,14 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   // UI v4 step e, plan 6.2.
   it('Conversations (step e): intro, chips on top of conversationMatches, S5 rows, verbatim, Load older', () => {
-    // The row's VoiceOver label is a String variable, never a literal with third-party text (LocalizedStringKey).
+    // The row's VoiceOver label is verbatim, never a literal with third-party text (LocalizedStringKey).
     const convPage = read('ConversationsPage.swift');
-    expect(convPage).toContain('let spoken: String = "You said: \\(entry.said). \\(word.word). \\(facts)"');
-    expect(convPage).toContain('.accessibilityLabel(spoken)');
+    expect(convPage).toContain('.accessibilityLabel(Text(verbatim: [eyebrow, name, status?.word ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))');
     // Sidebar and ⌘2 clear the palette's query and open row; the palette jump sets them (#255 review).
     expect(read('MainWindow.swift')).toContain('if p == .conversations { nav.conversationQuery = ""; nav.conversationOpen = nil }');
-    // What you said stays copyable: in full, selectable, in the open row.
-    expect(convPage).toMatch(/if expanded \{\n\s*HStack\([^\n]*\n\s*Text\(verbatim: shown\.said\)[^\n]*\.textSelection\(\.enabled\)/);
-    expect(convPage).not.toMatch(/accessibilityLabel\("[^"]*\\\(entry\./);
-    // A memory command keeps its own word (it was "Memory" before step e), not "Done".
-    expect(read('HomeView.swift')).toContain('if entry.outcome == "memory" { return ("Memory", .idle) }');
+    expect(convPage).not.toMatch(/accessibilityLabel\("[^"]*\\\(/);
     const conv = read('ConversationsPage.swift');
-    expect(conv).toContain('Text(verbatim: "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.")');
+    expect(conv).toContain('Text(verbatim: "The list is saved on this Mac.")');
     expect(conv).toContain('let CONVERSATIONS_EMPTY = "Nothing yet. Ask Stephen something and it shows here."');
     // Chips: All, Refused, Failed, drawn with Memory's Tag.
     expect(conv).toMatch(/let CONVERSATION_FILTERS = \[\s*MemoryFilter\(id: "all", title: "All"\), MemoryFilter\(id: "refused", title: "Refused"\), MemoryFilter\(id: "failed", title: "Failed"\),\s*\]/);
@@ -1608,38 +2133,33 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(rows).toContain('case "refused": return r.lines.contains { $0.status == .refused }');
     expect(rows).toContain('case "failed": return r.entry.outcome == "error" || r.lines.contains { $0.status == .failed }');
     const page = conv.match(/struct ConversationsPage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(page).toContain('conversationRows(day.entries, audit: model.audit, parse: model.parseDate, query: nav.conversationQuery,');
+    expect(page).toContain('conversationsShown(model.conversations, audit: model.audit, parse: model.parseDate, query: nav.conversationQuery,');
+    // #548: a conversation is shown when any of its turns passes the same search and chip.
+    const shown = conv.match(/func conversationsShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('conversationRows(all.flatMap { $0.entries }, audit: audit, parse: parse, query: query, filter: filter)');
+    expect(shown).toContain('return all.filter { c in c.entries.contains { hits.contains($0.id) } }');
     expect(page).not.toMatch(/\.filter \{/);
     expect(page).toContain('TextField("Search conversations", text: $nav.conversationQuery)');
     expect(page).toContain('QuietButton("Load older") { model.loadOlderHistory() }');
-    // S5 row: title verbatim, facts line in the chat's format, the status word with Home's words.
-    expect(conv).toContain('Text(verbatim: entry.said)');
-    expect(conv).toContain('Text(verbatim: shown.reply)');
-    expect(conv).toContain('Text(verbatim: l.text)');
-    expect(conv).toContain('let word = recentChatWord(entry, lines: lines)');
-    expect(conv).toContain('StatusPill(word.word, kind: word.kind)');
-    expect(conv).toContain('return parts.joined(separator: " · ")');
     // All conversation text is data: no Markdown, no links.
     expect(conv.match(/\bText\((?!verbatim:)/g)).toBeNull();
     expect(conv).not.toMatch(/AttributedString|LocalizedStringKey|Link\(/);
   });
 
-  it('Conversations (step e, [DEV REVIEW]): refused and failed lines sit outside the open or closed condition', () => {
+  it('#190: day headings; the row holds source and time, the name, and Refused or Failed only', () => {
     const conv = read('ConversationsPage.swift');
-    const item = conv.match(/private struct ConversationItem: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    // Conditions on the open state in the row (ADR-010 adds the expired line, the version switch and the plain line):
-    // none of them holds a step line.
-    expect(item.match(/if !?expanded/g)).toEqual(['if expanded', 'if expanded', 'if expanded', 'if expanded', 'if expanded']);
-    const said = item.match(/\n        if expanded \{\n([\s\S]*?)\n        \}\n/)?.[1] ?? '';
-    expect(said).toContain('Text(verbatim: shown.said)');
-    expect(said).not.toContain('ForEach');
-    expect(item).toMatch(/if expanded && !shown\.reply\.isEmpty \{\s*Text\(verbatim: shown\.reply\)[^\n]*\n[^\n]*\n\s*\}\n/);
-    // The step lines follow that block, not inside it. Only ok lines wait for the open row.
-    expect(item).toMatch(/\.fixedSize\(horizontal: false, vertical: true\)\n        \}\n(\s*\/\/[^\n]*\n)*\s*ForEach\(Array\(\(expanded \? shownLines : lines\)\.filter \{ expanded \|\| \$0\.status != \.ok \}\.enumerated\(\)\)/);
-    expect(item.match(/ForEach\(/g)).toHaveLength(1);
-    // The closed row's facts count the problems too, so a closed row never reads as fine.
-    expect(conv).toContain('if refused > 0 { parts.append("\\(refused) refused") }');
-    expect(conv).toContain('if failed > 0 { parts.append("\\(failed) failed") }');
+    const row = conv.match(/struct ConversationRow: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // One Button, no chevron, no step line, no other button. The status is the shared one: Refused or Failed, else none.
+    expect(row.match(/Button\(/g)).toHaveLength(1);
+    expect(row).not.toMatch(/chevron|StepMark|QuietButton|Image\(/);
+    expect(read('Components/Lists.swift')).toMatch(/if refused \{ return \("Refused", \.warn\) \}\s*if failed \{ return \("Failed", \.bad\) \}\s*return nil/);
+    const page = conv.match(/struct ConversationsPage: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(page).toContain('ForEach(dayGroups(rows, date: { model.parseDate($0.newest.ts) }, now: Date()), id: \\.title) { day in');
+    expect(page).toContain('GroupedList(day.title) {');
+    // The opened chat shows each turn's steps, refusals included, where they happened.
+    const stored = read('AppClient.swift').match(/private func showStored[\s\S]*?\n  \}/)?.[0] ?? '';
+    expect(stored).toContain('conversationLines(entry: e, audit: audit, parse: parseDate)');
+    expect(stored).toContain('if !e.reply.isEmpty || !steps.isEmpty {');
   });
 
   it('⌘K palette: while open, the question card buttons and its Esc are off; the banner stays above it', () => {

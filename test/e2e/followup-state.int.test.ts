@@ -15,13 +15,14 @@ import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Conversation } from '../../src/voice/conversation.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI = join(ROOT, 'dist/cli.js');
 type ToolResult = { isError?: boolean; content: Array<{ type: string; text?: string }> };
 const text = (r: ToolResult) => r.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
-describe('follow-up conversation: the gate memory survives a new server process (review #3 finding 1)', () => {
+describe.skipIf(REAL_MAC_LOCKED)('follow-up conversation: the gate memory survives a new server process (review #3 finding 1)', () => {
   let home: string;
   let http: Server;
   let port = 0;

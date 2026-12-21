@@ -16,9 +16,12 @@
  * still gets the right id. With the one-shot runner (voice.warm false) `beforeSend` has no "group is gone" promise:
  * a cancelled command's serve can take up to 8 s to shut down (src/server/index.ts), and an audit entry it writes in
  * that time gets the next command's id. The id is a label for joining logs, so that is a wrong label, nothing more.
+ *
+ * The file also carries the local addresses the owner said in the command (#713, docs/design/LOCAL-ADDRESSES.md),
+ * at full trust only. They go in and out with the id, so they never outlive the command that said them.
  */
 import { readCommandSteps, type ChatStep } from '../app/steps.js';
-import type { HistoryStore } from '../history/store.js';
+import { historyDayFullLogLine, type HistoryStore } from '../history/store.js';
 import type { AuditEntry } from '../types.js';
 import { clearCommandFile, validCommandId, writeCommandFile } from '../lib/command-id.js';
 import { readToolLog, resetToolLog, type ToolCallRecord } from '../server/tool-log.js';
@@ -45,9 +48,11 @@ export class ToolLogRunner implements CommandRunner {
     this.calls = [];
     this.reset();
     this.commandId(undefined);
+    // Said addresses relax the gate, so they are written at full trust only (the gate ignores them under wake too).
+    const said = hooks.trust === 'trusted' ? hooks.said : undefined;
     const beforeSend = () => {
       this.reset();
-      this.commandId(hooks.id);
+      this.commandId(hooks.id, said);
     };
     try {
       return await this.inner.run(prompt, { ...(hooks.trust ? { trust: hooks.trust } : {}), ...(hooks.assumePrivateRead ? { assumePrivateRead: true } : {}), beforeSend });
@@ -77,11 +82,11 @@ export class ToolLogRunner implements CommandRunner {
   }
 
   /** Write the id of the command going out, or remove the file (no id, or one that is not a command id). */
-  private commandId(id: string | undefined): void {
+  private commandId(id: string | undefined, said: readonly string[] = []): void {
     if (!this.commandFile) return;
     try {
       // A valid id replaces the file in one rename. Anything else removes it, so an old id never stays.
-      if (validCommandId(id)) writeCommandFile(this.commandFile, id!);
+      if (validCommandId(id)) writeCommandFile(this.commandFile, id!, said);
       else clearCommandFile(this.commandFile);
     } catch (e) {
       this.log(`Note: could not write the command id file ${this.commandFile} (${(e as Error).message}).`);
@@ -109,16 +114,18 @@ export interface HistoryExtra {
  * A tool's `cmd` is left out: the entry has the id itself, and history lines stay as they were before plan A2.
  * `calls`: the command's tools captured when it ended (the runner's list moves on with the next command); without
  * them `tools()` is read now. `ts`: when the command ended (before the audit read), so lines keep their order and
- * their time; default now.
+ * their time; default now. A line that does not fit in today's file (#711) is logged with its code word, once until a
+ * line is saved again.
  */
 export function historyRecorder(
   store: HistoryStore,
   tools: (() => ToolCallRecord[]) | null,
   log: (line: string) => void,
 ): (r: CommandReport, extra?: HistoryExtra) => void {
+  let dayFullLogged = false;
   return (r, { steps, calls, ts } = {}) => {
     try {
-      store.append({
+      const saved = store.append({
         id: r.id,
         ...(ts ? { ts: ts.toISOString() } : {}),
         source: r.source,
@@ -133,6 +140,11 @@ export function historyRecorder(
         ...(steps ? { steps } : {}),
         ...(r.editOf ? { editOf: { conv: r.editOf.conv, id: r.editOf.id, ts: r.editOf.ts } } : {}),
       });
+      if (saved) dayFullLogged = false;
+      else if (store.enabled && !dayFullLogged) {
+        dayFullLogged = true;
+        log(historyDayFullLogLine());
+      }
     } catch (e) {
       log(`Note: could not write the command history (${(e as Error).message}).`);
     }

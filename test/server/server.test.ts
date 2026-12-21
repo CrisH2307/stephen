@@ -107,6 +107,8 @@ describe('server surface', () => {
     // introduces the assistant as Stephen, with Claude (the model) as the AI behind it
     expect(ins).toMatch(/^Stephen is the user's Mac assistant, and you are the AI behind it/);
     expect(ins).not.toContain('browser-hub');
+    // #778: the model never moves to Stephen's own profile by itself.
+    expect(ins).toContain('Never move to Stephen\'s own "agent" profile by yourself either: if the everyday profile fails, tell the user why and ask first.');
   });
 
   it('creates safety lazily on the first tool call, once', async () => {
@@ -150,6 +152,15 @@ describe('reads', () => {
     expect(textOf(res)).toContain('<untrusted_web_content');
     expect(h.engine.find).toHaveBeenCalledWith(expect.anything(), 'z1', 'send', 15);
     expect(h.gate.reads).toHaveLength(1);
+  });
+
+  it('#613: find with no match says so, unless the page read stopped early', async () => {
+    const h = await setup();
+    h.engine.find.mockResolvedValueOnce([]);
+    expect(textOf(await h.call('find', { tab: 'z1', query: 'send' }))).toBe('No elements match "send" in z1. Try another word, or take a snapshot.');
+    h.engine.find.mockResolvedValueOnce(Object.assign([], { stoppedEarly: true as const }));
+    const stopped = textOf(await h.call('find', { tab: 'z1', query: 'send' }));
+    expect(stopped).toBe('Find "send" in z1: page read stopped early: nothing on this page could be read, try a screenshot.');
   });
 
   it('read_text wraps title, url and text', async () => {
@@ -450,6 +461,28 @@ describe('actions', () => {
     expect(h.engine.uploadFile).toHaveBeenCalledWith(expect.anything(), 'z1:e8', [f]);
     expect(textOf(res)).toContain('Attached "report.pdf" to z1:e8 in z1.');
     expect(textOf(res)).toContain('element: button "Attach"');
+  });
+
+  it('upload_file refuses a target that cannot take a file before the person is asked (#733)', async () => {
+    const h = await setup({
+      elements: {
+        'z1:e8': { role: 'button', name: 'Choose file', tag: 'button' },
+        'z1:e9': { role: 'button', name: 'Attach', tag: 'input', inputType: 'text' },
+        'z1:e10': { role: 'button', name: 'Attach', tag: 'input', inputType: 'file', isDisabled: true },
+      },
+    });
+    const f = join(h.tmp, 'report.pdf');
+    writeFileSync(f, 'pdf');
+    const before = h.gate.checks.length;
+    for (const target of ['z1:e8', 'z1:e9']) {
+      const res = await h.call('upload_file', { target, paths: [f], intent: 'attach the report' });
+      expect(res.isError).toBe(true);
+      expect(textOf(res)).toContain(`${target} is not a file input`);
+    }
+    const disabled = await h.call('upload_file', { target: 'z1:e10', paths: [f], intent: 'attach the report' });
+    expect(textOf(disabled)).toContain('z1:e10 is a disabled file input');
+    expect(h.gate.checks.length).toBe(before);
+    expect(h.engine.uploadFile).not.toHaveBeenCalled();
   });
 
   // M1 (safety review 0.1.1): the folders a job's shell may never read are never uploaded either.

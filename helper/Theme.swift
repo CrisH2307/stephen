@@ -152,13 +152,17 @@ enum WindowMetrics {
 
 /// SF Pro only, SF Mono for numbers and ids. v4 roles: calmer titles, sentence-case section labels.
 enum TypeScale {
-  static let homeTitle = Font.system(size: 26, weight: .semibold, design: .default)
-  static let section = Font.system(size: 15, weight: .semibold)
-  static let body = Font.system(size: 15)
-  static let secondary = Font.system(size: 13)
-  static let sectionLabel = Font.system(size: 12, weight: .semibold)
-  static let eyebrow = Font.system(size: 12)
-  static let mono = Font.system(size: 13, design: .monospaced)
+  /// Points added to every size: 0 for Standard, 2 for Large (Settings > Appearance > Text size, set by ThemeStore).
+  static var bump: CGFloat = 0
+  static var homeTitle: Font { return Font.system(size: 26 + bump, weight: .semibold, design: .default) }
+  static var section: Font { return Font.system(size: 15 + bump, weight: .semibold) }
+  static var body: Font { return Font.system(size: 15 + bump) }
+  static var secondary: Font { return Font.system(size: 13 + bump) }
+  static var sectionLabel: Font { return Font.system(size: 12 + bump, weight: .semibold) }
+  static var eyebrow: Font { return Font.system(size: 12 + bump) }
+  static var mono: Font { return Font.system(size: 13 + bump, design: .monospaced) }
+  /// Sizes outside the roles above (icons, badges, the graph's labels).
+  static func size(_ points: CGFloat, weight: Font.Weight = .regular) -> Font { return Font.system(size: points + bump, weight: weight) }
 }
 
 extension View {
@@ -177,7 +181,7 @@ extension View {
 }
 
 /// Paper's bold geometric sans for titles (Avenir Next ships with macOS; the website uses it too).
-func paperHead(_ size: CGFloat) -> Font { return Font.custom("Avenir Next", size: size).weight(.bold) }
+func paperHead(_ size: CGFloat) -> Font { return Font.custom("Avenir Next", size: size + TypeScale.bump).weight(.bold) }
 
 enum Motion {
   static let state: Double = 0.15
@@ -195,10 +199,10 @@ extension View {
     return self.font(TypeScale.eyebrow).foregroundColor(t.ink2)
   }
 
-  /// The pre-v4 label look (11 pt medium, upper case, tracked). Pinned on the two safety labels, the question card's
-  /// "Needs your OK" and the refusal / failure label, until a dev-lane review changes them (review of #246).
+  /// The pre-v4 label look (11 pt medium at Standard, upper case, tracked), kept on the two safety labels: the question
+  /// card's "Needs your OK" and the refusal / failure label (review of #246). It follows Text size (#632).
   func safetyLabelStyle(_ t: Theme) -> some View {
-    return self.font(Font.system(size: 11, weight: .medium)).tracking(0.88).textCase(.uppercase).foregroundColor(t.ink2)
+    return self.font(TypeScale.size(11, weight: .medium)).tracking(0.88).textCase(.uppercase).foregroundColor(t.ink2)
   }
 
   /// Animate `value` changes in `seconds`, or not at all with Reduce Motion.

@@ -1,7 +1,8 @@
 # Stephen privacy policy
 
 **Status:** Draft for review (task P2 in `docs/ARCHITECTURE-PLAN.md`, `docs/PRODUCTION-READINESS.md` row 21). Not
-published yet. Last checked against the code: 2026-11-25.
+published yet. Last checked against the code: 2026-11-25. The "About me" text and the Google Maps row in section 3
+were added and checked on 2026-12-11.
 
 Stephen is a voice and browser assistant that runs on your Mac. This page says what it keeps, what leaves your Mac,
 and how to delete it. The short version: Stephen keeps your data on your Mac. It sends your commands to Claude under
@@ -31,6 +32,8 @@ is in `docs/DATA-STORES.md`. The main points:
 | Timers and reminders | Until done or cancelled | "Cancel the timer" |
 | F5 recordings (only if you turn them on) | 30 days, at most 100 clips | The recordings switch in Settings (Privacy and permissions), or `stephen replay delete --all` |
 | Speed numbers and crash records | 30 days. They hold times, versions and code words only: never your words, pages or names | Deleted after 30 days, or delete the folder |
+| Saved page text | 30 days. When a page is too long to read in one go, Stephen can save its text to a file in `~/.stephen/output`, or in the folder you set in config.json | Deleted after 30 days, or `stephen data delete --all` |
+| Browser profiles Stephen opens (cookies and sign-ins) | Until you delete them. Chrome and Zen sessions that Stephen starts itself keep their cookies in `~/.stephen/profiles`, or in the folders you set in config.json | Quit that browser, then `stephen data delete --all` or delete the folders. A folder you set outside `~/.stephen` is never deleted by Stephen |
 | Safety log of actions | Until it rotates (about 20 MB in all). It holds each action's short purpose and arguments (cut to a few hundred characters); typed text shows only as a length | Delete `~/.stephen/audit.log` and its `.1` to `.3` files |
 | Background jobs | Their logs 30 days after they end; the job folders until you delete them | Finder |
 | Settings | Until you change them | Edit or delete `~/.stephen/config.json` |
@@ -40,18 +43,20 @@ is in `docs/DATA-STORES.md`. The main points:
 
 ## 3. What leaves your Mac
 
-Only what is in this table. Each row was checked against the code on 2026-11-25. The same list, with the code for
-each row, goes into `docs/DATA-STORES.md` ("Everything that leaves the Mac", PR #327); the two must stay equal.
+Only what is in this table. Each row was checked against the code on 2026-11-25; the "About me" text and the Google
+Maps row were added and checked on 2026-12-11. The same list, with the code for each row, goes into
+`docs/DATA-STORES.md` ("Everything that leaves the Mac", PR #327); the two must stay equal.
 
 | Goes to | What | When |
 |---|---|---|
-| Anthropic, under your own Claude account | Your command as text, the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion) | Every command that needs the model |
+| Anthropic, under your own Claude account | Your command as text, your "About me" details (name, home address, school, work, notes: what you wrote under `voice.aboutMe` in your settings file; Settings shows it as "About you", without the home address), the things you asked Stephen to remember, and what the model reads to answer (page text, email text, Canvas, calendar, Notion). In page text and page screenshots, filled password, card and code fields and payment forms are hidden | Every command that needs the model |
 | Anthropic, background jobs | The job's task and what the job reads and writes in its folder | Each job you start |
 | Anthropic, phone link | The phone conversation, through Claude Code's Remote Control | Only while you have turned the phone link on |
 | Google (Gmail), Canvas, Notion | Read requests, with your own sign-in or token. Stephen only reads these accounts | When you ask about that account |
 | Your calendar feed (the secret iCal address you set, usually Google Calendar) | One request for the feed. The address itself is the key | When you ask about your calendar or your day |
 | ElevenLabs | The reply text to be spoken | Only if you added an ElevenLabs key and chose that voice |
 | YouTube and YouTube Music (`www.youtube.com`, `music.youtube.com`) | The words of what you asked to play, as a search | When you ask Stephen to play something |
+| Google Maps (`www.google.com/maps`) | The places in the link Stephen opens. A place you name from "About me", like "from home" or "near my school", is filled in from it, so your home address, school or work can be in that link | When you ask for directions, a route or a place nearby |
 | Open-Meteo | The latitude and longitude of the place in your settings (Toronto when none is set) | When you ask for the weather or your day |
 | GitHub | Your IP address, when Stephen downloads a speech or voice model or you run `stephen update`. A crash report only after you type "y", posted with your own GitHub sign-in, so your GitHub name shows on it | First set-up, each update, each report you send |
 | The npm package registry | Your IP address and the package names Stephen needs | Each `stephen update` |

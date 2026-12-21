@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { helperDoctorChecks, type HelperDoctorDeps } from '../../src/helper/doctor.js';
 import {
   HELPER_FRAMEWORKS,
+  HELPER_QUIT_WAIT_MS,
   HELPER_SOURCES,
   type HelperInstallPlan,
   type InstallHelperDeps,
@@ -94,7 +95,7 @@ describe('install-helper', () => {
       '-O', '-swift-version', '5', '-sdk', '/SDK', '-o', '/tmp/x/Stephen Helper',
       '/src/Core.swift', '/src/Theme.swift',
       '/src/Components/Sidebar.swift', '/src/Components/Controls.swift', '/src/Components/Lists.swift', '/src/Components/ChatThread.swift',
-      '/src/AppProtocol.swift', '/src/AppConnection.swift', '/src/AppClient.swift', '/src/AppConfirm.swift', '/src/StephenControl.swift', '/src/AppWindow.swift', '/src/AskBox.swift', '/src/MainWindow.swift', '/src/OnboardingSheet.swift', '/src/HomeView.swift', '/src/Palette.swift', '/src/MemoryPage.swift', '/src/ConversationsPage.swift', '/src/ActivityPage.swift', '/src/JobsPage.swift', '/src/AppearanceSettings.swift', '/src/SettingsPage.swift', '/src/main.swift',
+      '/src/AppProtocol.swift', '/src/AppConnection.swift', '/src/AppClient.swift', '/src/AppConfirm.swift', '/src/StephenControl.swift', '/src/AppWindow.swift', '/src/AskBox.swift', '/src/MainWindow.swift', '/src/OnboardingSheet.swift', '/src/HomeView.swift', '/src/Palette.swift', '/src/MemoryPage.swift', '/src/ConversationsPage.swift', '/src/ActivityPage.swift', '/src/JobsPage.swift', '/src/AppearanceSettings.swift', '/src/RememberedList.swift', '/src/SettingsPage.swift', '/src/main.swift',
       '-framework', 'AppKit', '-framework', 'AVFoundation', '-framework', 'CoreAudio', '-framework', 'CoreGraphics', '-framework', 'ServiceManagement', '-framework', 'SwiftUI',
     ]);
     expect(swiftcArgs('/src', '/o', null)).not.toContain('-sdk');
@@ -242,6 +243,12 @@ describe('install-helper SDK fallback (#248)', () => {
     expect(await installHelper(plan(), {}, deps(other.run, { fallbackSdks: () => ((asked = true), ['/C/MacOSX26.5.sdk']) }).deps)).toBe(1);
     expect(compiled(other.calls)).toEqual(['/SDKs/MacOSX.sdk']);
     expect(asked).toBe(false);
+  });
+});
+
+describe('install-helper waits for the old app to quit (#607)', () => {
+  it('waits longer than Quit, which may give its listener 3 s to stop (#592)', () => {
+    expect(HELPER_QUIT_WAIT_MS).toBeGreaterThanOrEqual(3_000 + 1_000);
   });
 });
 
@@ -424,7 +431,12 @@ describe('doctor: helper lines', () => {
   it('issue #205: Accessibility (media keys) from hello.postEvents: ✓, ✗ with the Settings path', async () => {
     const hello = (postEvents: boolean) => doctorDeps({ files: [exe, sock], probe: async () => ({ running: true, hello: { type: 'hello', version: '1', inputMonitoring: true, postEvents } }) });
     expect((await helperDoctorChecks('/h', hello(true))).at(-1)).toMatchObject({ ok: true, label: 'Accessibility granted to Stephen Helper (media keys)', detail: 'yes' });
-    expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Accessibility') });
+    expect((await helperDoctorChecks('/h', hello(false))).at(-1)).toMatchObject({
+      ok: false,
+      blocking: true, // #577
+      detail: 'no, so voice pause and stop do not work',
+      fix: expect.stringContaining('Privacy & Security › Accessibility'),
+    });
   });
 
   it('running without Input Monitoring → ✗ with the Settings path; not running → info line', async () => {
@@ -432,6 +444,7 @@ describe('doctor: helper lines', () => {
     expect(denied.at(-2)).toMatchObject({ ok: false, fix: expect.stringContaining('Privacy & Security › Input Monitoring') });
     const stopped = await helperDoctorChecks('/h', doctorDeps({ files: [exe] }));
     expect(stopped.at(-1)).toMatchObject({ ok: true, info: true, label: 'Stephen Helper running' });
+    expect(stopped.at(-1)!.detail).toContain('Input Monitoring and Accessibility can only be checked while it runs'); // #577: never claims it is off
   });
 
   it('#248: the default SDK lacks SwiftUIMacros → names the SDK used instead, or what to install', async () => {

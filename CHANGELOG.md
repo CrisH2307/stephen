@@ -4,6 +4,54 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
+## 0.1.4 (2026-12-21)
+
+### Added
+- Open an old chat and carry on where it stopped. You can rename it, and edit your own messages in it.
+- On Gemini, ChatGPT and Claude, the question card can offer "Always allow" for sending a message, with Enter or with the Send button. Settings, Privacy and permissions lists your choices, and you can change or remove them.
+- Choose Zen or Chrome as the browser Stephen uses, in Settings, Connected.
+- Forget on a memory can be undone for 5 seconds.
+- Text size, Standard or Large, in Settings, Appearance.
+- Home shows one line with a button when a Mac permission is off.
+- `stephen data` also shows saved page text and Stephen's own browser profiles. `stephen data delete --all` removes them too. Saved page text older than 30 days is deleted when Stephen starts.
+
+### Changed
+- Stephen starts listening again by itself after a crash, an update or a logout. If it keeps crashing, it stops trying and says so in one plain line. Stop or Quit keeps it off.
+- Quit also stops listening.
+- A spoken reply starts sooner, because Stephen speaks it one sentence at a time.
+- The mic button turns into a Stop button while Stephen is listening.
+- The menu bar, the sidebar and the window use the same words: "Ready" while Stephen waits, "Not listening" when it cannot hear you.
+- Conversations, Jobs and Memory use one plain list. Conversations are grouped by day.
+- Home is calmer: the greeting, the date, a slimmer Ask box and three suggestions. The sidebar shows only icons and names.
+- Activity says each step in plain words, such as "Filled a form on example.com". Finished steps and jobs say "Done".
+- When something fails, Stephen gives one plain sentence in more places.
+- When an Allow question runs out of time, the chat says that the step was not done.
+- On AI chat sites, Stephen types your message first and asks before it sends.
+- Setup starts Stephen when you click Continue.
+- Doctor counts a missing Accessibility permission as a problem that blocks Stephen, and says when today's conversation history is full.
+- Stephen asks before it moves from your everyday Chrome profile to its own Chrome profile, where you are not signed in.
+- Stephen can set the volume up to 100%.
+
+### Fixed
+- "Play" starts a paused YouTube video, and Stephen says so when it cannot confirm that it is playing.
+- With spoken replies off, Stephen no longer says a short line before it acts.
+- On an AI chat site, Stephen asks before it clicks a Stop button, so it cannot cut a reply short by mistake.
+- When macOS stops Stephen from reading Chrome's remote debugging file, Stephen says so, instead of saying remote debugging is off.
+- A misheard name no longer changes an ordinary word, and Stephen knows the names of the apps on your Mac.
+- When a page could not be read to the end, Stephen says so instead of saying that nothing matched.
+- Stephen refuses an upload to the wrong part of a page before it asks you, not after.
+- The Parakeet speech model can be installed again, if you chose it.
+- Messages about the settings file name the file that Stephen really reads.
+- When Stephen cannot open a tab or reach the browser, the step shows as failed, not as done. A step that worked shows once, not twice.
+
+### Security
+- While the Mac is locked, Stephen only reads pages. It does not click, type, open tabs, start a browser, play media or change the volume. If the Mac locks during a request, the rest of that request stops.
+- Stephen asks before it opens or changes anything on this Mac's own addresses or on your home network.
+- Screenshots hide filled password, card and code fields and payment forms. If a part cannot be hidden, no picture is taken.
+
+### Known limits
+- On some Macs, macOS stops Stephen from using your everyday Chrome. To fix it, turn on Full Disk Access for Stephen Helper in System Settings, Privacy and Security.
+
 ## 0.1.3 (2026-12-01)
 
 ### Added

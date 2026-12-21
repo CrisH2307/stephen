@@ -27,9 +27,13 @@ struct OfflineView: View {
         ProgressView().controlSize(.small)
         Text(verbatim: "Connecting to Stephen…").font(TypeScale.body).foregroundColor(t.ink2)
       } else {
-        Image(systemName: "bolt.horizontal.circle").font(.system(size: 32)).foregroundColor(t.ink2).accessibilityHidden(true)
+        Image(systemName: "bolt.horizontal.circle").font(TypeScale.size(32)).foregroundColor(t.ink2).accessibilityHidden(true)
         Text(verbatim: title).font(TypeScale.section).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
         action
+        if control.gaveUp && problem == nil {
+          Text(verbatim: LISTEN_GAVE_UP).font(TypeScale.secondary).foregroundColor(t.ink2).multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if let p = problem {
           Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.ink2).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -52,7 +56,7 @@ struct OfflineView: View {
   /// True words for each listener state: "not running" only when it is stopped.
   private var title: String {
     switch control.listener {
-    case .stopped: return "Stephen is not running"
+    case .stopped: return WORD_NOT_LISTENING
     case .starting: return "Stephen is starting…"
     case .running: return "Can't reach Stephen"
     }
@@ -70,11 +74,10 @@ struct OfflineView: View {
 
 // ───────────────────────────── accounts ─────────────────────────────
 
-/** An accounts.status row in words (Settings > Accounts). Where the secret was found, never the secret. */
+/** An accounts.status row in words (Settings > Accounts). Never the secret, and not where it is kept. */
 func accountStateWord(_ account: AccountRow) -> (word: String, kind: StatusKind) {
-  let place = account.source.map { $0 == "keychain" ? " · Keychain" : " · \($0)" } ?? ""
   switch account.state {
-  case "connected": return ("Connected" + place, .ok)
+  case "connected": return ("Connected", .ok)
   case "off": return ("Turned off", .idle)
   default: return ("Not set up", .warn)
   }

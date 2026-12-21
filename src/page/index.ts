@@ -14,8 +14,11 @@ import { timed } from '../lib/step-timer.js';
 import { assertRefInTab, makeRef, parseRef } from '../refs.js';
 import { isPaymentFrame } from '../safety/classify.js';
 import type {
+  ComposerInfo,
   ElementInfo,
+  FormButtonInfo,
   FindMatch,
+  FindResult,
   PageEngine,
   ReadTextResult,
   Ref,
@@ -35,6 +38,7 @@ import {
   renderContext,
   renderNode,
   safeRole,
+  STOPPED_EARLY,
   truncateText,
   type FindCandidate,
   type OutLine,
@@ -91,9 +95,6 @@ interface ReadBudget {
   /** 'root': the page itself was judged hidden, so nothing was read (shown as STOPPED_EARLY). */
   cut: WalkCut | 'root';
 }
-
-/** Stephen's own words, never page text: an empty read must not pass for an empty page (R53). */
-const STOPPED_EARLY = 'page read stopped early: nothing on this page could be read, try a screenshot';
 
 function readBudget(maxChars: number): ReadBudget {
   return { chars: Math.max(0, maxChars), until: Date.now() + WALK_BUDGET_MS, cut: '' };
@@ -347,13 +348,14 @@ async function collectFind(
   }
 }
 
-async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindMatch[]> {
+async function find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindResult> {
   if (!query.trim()) throw new HubError('INVALID_ARG', 'find needs a non-empty query.');
   const max = Math.max(1, Math.min(200, Math.floor(maxResults) || 15));
   return withTimeout(
     retryNav(async () => {
       const cands: FCand[] = [];
-      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, readBudget(Infinity));
+      const budget = readBudget(Infinity);
+      await collectFind(page, page.mainFrame(), query, max, '', 0, cands, { n: 0 }, budget);
       const ranked = rankCandidates(query, cands, max);
       // Assign refs per frame for the chosen candidates.
       const byFrame = new Map<Frame, FCand[]>();
@@ -376,7 +378,7 @@ async function find(page: Page, tab: TabId, query: string, maxResults: number): 
         if (!n) continue;
         out.push({ ref: makeRef(tab, r.cand.k, n), role: r.cand.role, name: cleanText(r.cand.name, 200), context: r.cand.context });
       }
-      return out;
+      return budget.cut ? Object.assign(out, { stoppedEarly: true as const }) : out;
     }),
     DEFAULT_TIMEOUT_MS,
     'find',
@@ -460,6 +462,11 @@ async function readText(page: Page, opts: { scope?: Ref; maxChars: number }): Pr
 // ───────────────────────────── describe ─────────────────────────────
 
 const TAG_RE = /^[a-z][a-z0-9-]{0,63}$/;
+/** The runtime lists at most this many submit controls of a form (its own MAX_FORM_SEND_BUTTONS). */
+const MAX_FORM_SEND_BUTTONS = 12;
+/** The runtime gives no submit control label longer than this (its own MAX_FORM_LABEL). */
+const MAX_FORM_LABEL = 200;
+const FORM_BUTTON_LABELS = ['name', 'text', 'ariaLabel', 'title', 'nameAttr', 'idAttr', 'valueAttr'] as const;
 
 /**
  * ElementInfo.secretHint values the runtime may report (anything else from the page is dropped):
@@ -483,6 +490,73 @@ function optUrl(v: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The page's list of submit controls, every string escaped. null when it is missing, too long or malformed, when an
+ * entry lacks a field, or when a label is too long to keep whole (#547).
+ */
+export function formButtons(v: unknown): FormButtonInfo[] | null {
+  if (!Array.isArray(v) || v.length > MAX_FORM_SEND_BUTTONS) return null;
+  const out: FormButtonInfo[] = [];
+  for (const b of v as unknown[]) {
+    if (typeof b !== 'object' || b === null) return null;
+    const o = b as Record<string, unknown>;
+    // The runtime gives every field of every control. An entry that lacks one did not come from it whole.
+    if (typeof o.name !== 'string' || o.formAction === undefined) return null;
+    // A control with an address of its own that does not parse makes the whole list unreadable.
+    const own = o.formAction === null ? null : optUrl(o.formAction);
+    if (own === null && o.formAction !== null) return null;
+    // A label is a string or null. It is cleaned whole and then measured, because cleaning can make a text longer:
+    // one that would have to be cut could hide a risky word.
+    const label: Record<string, string | null> = {};
+    for (const k of FORM_BUTTON_LABELS) {
+      const raw = o[k];
+      if (raw === null) {
+        label[k] = null;
+        continue;
+      }
+      if (typeof raw !== 'string' || raw.length > MAX_FORM_LABEL) return null;
+      const t = cleanText(raw);
+      if (t.length > MAX_FORM_LABEL) return null;
+      label[k] = t ? t : null;
+    }
+    out.push({
+      name: label.name ?? '',
+      text: label.text ?? null,
+      ariaLabel: label.ariaLabel ?? null,
+      title: label.title ?? null,
+      nameAttr: label.nameAttr ?? null,
+      idAttr: label.idAttr ?? null,
+      valueAttr: label.valueAttr ?? null,
+      formAction: own,
+    });
+  }
+  return out;
+}
+
+const COMPOSER_LABELS = ['name', 'text', 'ariaLabel', 'labelText', 'placeholder', 'nameAttr', 'idAttr'] as const;
+
+/** Every label of a Send control or its box is kept whole: one cleaning would cut could hide a never word (#547). */
+function labelsWhole(info: Record<string, unknown>): boolean {
+  return COMPOSER_LABELS.every((k) => {
+    const v = info[k];
+    return v === null || v === undefined || (typeof v === 'string' && v.length <= MAX_FORM_LABEL && cleanText(v).length <= MAX_FORM_LABEL);
+  });
+}
+
+/** The page's chat box of a Send control, or null when anything about it is off (#547). Same frame as the control. */
+export function composerFacts(ref: Ref, button: RtElementInfo, frameUrl: string): ComposerInfo | null {
+  const v: unknown = button.composer;
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const { n, tie, info } = o;
+  if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || (tie !== 'form' && tie !== 'near')) return null;
+  if (typeof info !== 'object' || info === null) return null;
+  const p = parseRef(ref);
+  if (n === p.n || !labelsWhole(button as unknown as Record<string, unknown>) || !labelsWhole(info as Record<string, unknown>)) return null;
+  const box = toInfo(makeRef(p.tab, p.frame, n), { ...(info as RtElementInfo), composer: null }, frameUrl);
+  return box.isEditable ? { tie, element: box } : null;
 }
 
 /** Page facts → ElementInfo with every page-supplied string escaped (findings #9, R1). */
@@ -510,7 +584,9 @@ function toInfo(ref: Ref, info: RtElementInfo, frameUrl: string): ElementInfo {
     formAction: optUrl(info.formAction),
     frameUrl,
     formSummary: optText(info.formSummary, 600),
+    formSendButtons: formButtons(info.formSendButtons),
     secretHint: typeof info.secretHint === 'string' && SECRET_HINTS.has(info.secretHint) ? info.secretHint : null,
+    composer: composerFacts(ref, info, frameUrl),
   };
 }
 
@@ -1085,6 +1161,19 @@ export function screenshotNote(png: Uint8Array): string | null {
   return screenshotNotes.get(png) ?? null;
 }
 
+const screenshotHiddenCounts = new WeakMap<Uint8Array, number>();
+
+/** How many secret fields and payment forms were hidden in a screenshot returned by pageEngine.screenshot. */
+export function screenshotHidden(png: Uint8Array): number {
+  return screenshotHiddenCounts.get(png) ?? 0;
+}
+
+const cannotHide = (): HubError =>
+  new HubError(
+    'DENIED',
+    'No screenshot was taken: Stephen could not hide the secret fields and payment forms in every part of this page. Use snapshot or read_text instead.',
+  );
+
 interface Clip {
   x: number;
   y: number;
@@ -1121,58 +1210,144 @@ async function elementClip(page: Page, frame: Frame, n: number, ref: Ref): Promi
   return { x: Math.max(0, x + doc.px), y: Math.max(0, y + doc.py), width: r.w, height: r.h };
 }
 
+// One screenshot per page at a time: the veil state in a document has no owner, so one screenshot's undo would show
+// what another is about to capture. A late call into the main frame or into a parent that hides something is undone
+// when it lands; until then the page cannot be hidden with certainty, so screenshots of it are refused.
+const shotRuns = new WeakMap<Page, Promise<unknown>>();
+const lateVeils = new WeakMap<Page, number>();
+const busyFrames = new WeakSet<Frame>();
+
+function lateVeil(page: Page, undo: Promise<unknown>): void {
+  lateVeils.set(page, (lateVeils.get(page) ?? 0) + 1);
+  void undo.catch(() => undefined).then(() => lateVeils.set(page, (lateVeils.get(page) ?? 1) - 1));
+}
+
 async function screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer> {
+  const prev = shotRuns.get(page);
+  let gaveUp = false;
+  const run = (async () => {
+    await prev;
+    if (gaveUp || lateVeils.get(page)) throw cannotHide();
+    return capture(page, opts);
+  })();
+  shotRuns.set(page, run.catch(() => undefined));
+  return withTimeout(run, DEFAULT_TIMEOUT_MS * 2, 'screenshot').catch((e: unknown) => {
+    gaveUp = true;
+    throw e;
+  });
+}
+
+async function capture(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer> {
   const want = Number.isFinite(opts.scale) ? Math.min(1, Math.max(0.1, opts.scale)) : 0.5;
-  return withTimeout(
-    (async () => {
-      const doc = await rt(page.mainFrame(), 'docInfo', null);
-      const dpr = Number.isFinite(doc.dpr) && doc.dpr > 0 ? doc.dpr : 1;
-      let clip: Clip | null = null;
-      let what = '';
-      if (opts.ref) {
-        const ref = opts.ref;
-        const { frame, n } = await frameOfRef(page, ref);
-        try {
-          clip = await elementClip(page, frame, n, ref);
-        } catch (e) {
-          throw remapStale(e, ref);
+  const doc = await rt(page.mainFrame(), 'docInfo', null);
+  const dpr = Number.isFinite(doc.dpr) && doc.dpr > 0 ? doc.dpr : 1;
+  let clip: Clip | null = null;
+  let what = '';
+  if (opts.ref) {
+    const ref = opts.ref;
+    const { frame, n } = await frameOfRef(page, ref);
+    try {
+      clip = await elementClip(page, frame, n, ref);
+    } catch (e) {
+      throw remapStale(e, ref);
+    }
+    what = 'element';
+  } else if (opts.fullPage) {
+    clip = { x: 0, y: 0, width: doc.w, height: doc.h };
+    what = 'page';
+  } else if (doc.vw * doc.vh * dpr * dpr > MAX_CAPTURE_PIXELS) {
+    clip = { x: doc.px, y: doc.py, width: doc.vw, height: doc.vh };
+    what = 'viewport';
+  }
+  let scale = want;
+  let note: string | null = null;
+  let png: Uint8Array;
+  // Secret fields and payment frames are hidden while the picture is taken, as snapshot and read_text hide them.
+  const veiled: Frame[] = [];
+  let hidden = 0;
+  try {
+    // A child frame that does not answer is hidden whole by its iframe, as a payment frame is. While a call into it
+    // is still out, later screenshots hide it whole without calling it, so its late undo cannot show a field.
+    const hideWhole = async (f: Frame, parent: Frame): Promise<void> => {
+      const call = (async () => {
+        const o = await ownerOf(f, true);
+        return o ? rt(o.parent, 'veilRef', o.n) : null;
+      })();
+      let settled = false;
+      void call.then(
+        () => (settled = true),
+        () => (settled = true),
+      );
+      // A call still out may hide something in the parent and undo it later, in the picture, even for a gone frame.
+      const n = await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding a frame').catch(() => {
+        if (settled) return null;
+        lateVeil(page, call.then(() => rt(parent, 'veil', false)));
+        throw cannotHide();
+      });
+      if (n === null) {
+        if (f.detached) return;
+        throw cannotHide();
+      }
+      if (!veiled.includes(parent)) veiled.push(parent);
+      hidden += n;
+    };
+    // Nothing inside a frame hidden whole is in the picture, so its child frames are not visited.
+    const visit = async (f: Frame): Promise<void> => {
+      const parent = f.parentFrame();
+      // Found by where the frame is now, not by its iframe's src: a frame can move to a payment site after loading.
+      if (parent && (isPaymentFrame(f.url()) || busyFrames.has(f))) return hideWhole(f, parent);
+      const call = rt(f, 'veil', true);
+      try {
+        hidden += await withTimeout(call, CHILD_FRAME_TIMEOUT_MS, 'Hiding secret fields in a frame');
+        veiled.push(f);
+      } catch {
+        const undo = call.then(() => rt(f, 'veil', false));
+        undo.catch(() => undefined);
+        if (f === page.mainFrame()) {
+          lateVeil(page, undo);
+          throw cannotHide();
         }
-        what = 'element';
-      } else if (opts.fullPage) {
-        clip = { x: 0, y: 0, width: doc.w, height: doc.h };
-        what = 'page';
-      } else if (doc.vw * doc.vh * dpr * dpr > MAX_CAPTURE_PIXELS) {
-        clip = { x: doc.px, y: doc.py, width: doc.vw, height: doc.vh };
-        what = 'viewport';
+        // A detached frame has no parent and is not in the picture.
+        if (!parent || f.detached) return;
+        busyFrames.add(f);
+        void undo.catch(() => undefined).then(() => busyFrames.delete(f));
+        return hideWhole(f, parent);
       }
-      let scale = want;
-      let note: string | null = null;
-      let png: Uint8Array;
-      if (clip) {
-        const plan = planCapture(clip.width, clip.height, dpr, want);
-        scale = plan.scale;
-        if (plan.clipped) {
-          note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
-        }
-        png = await page.screenshot({
-          type: 'png',
-          clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
-          captureBeyondViewport: true,
-        });
-      } else {
-        png = await page.screenshot({ type: 'png' });
+      for (const c of f.childFrames()) await visit(c);
+    };
+    await visit(page.mainFrame());
+    if (clip) {
+      const plan = planCapture(clip.width, clip.height, dpr, want);
+      scale = plan.scale;
+      if (plan.clipped) {
+        note = `The ${what} is ${Math.round(clip.height)} px tall; only the top ${plan.height} px were captured (screenshot limit: 8000 px per side after scaling, ${MAX_CAPTURE_PIXELS / 1e6} MP captured). Scroll and take viewport screenshots, or use read_text, for the rest.`;
       }
-      const { width, height } = pngSize(png);
-      if (width * height > MAX_CAPTURE_PIXELS * 1.5) {
-        throw new HubError('INTERNAL', `The captured screenshot is too large to process (${width}×${height}); try a smaller scale or an element screenshot.`);
-      }
-      const out = scalePng(png, scale);
-      if (note) screenshotNotes.set(out, note);
-      return out;
-    })(),
-    DEFAULT_TIMEOUT_MS * 2,
-    'screenshot',
-  );
+      png = await page.screenshot({
+        type: 'png',
+        clip: { x: clip.x, y: clip.y, width: plan.width, height: plan.height },
+        captureBeyondViewport: true,
+      });
+    } else {
+      png = await page.screenshot({ type: 'png' });
+    }
+  } finally {
+    for (const f of veiled) {
+      const undo = rt(f, 'veil', false);
+      await withTimeout(undo, CHILD_FRAME_TIMEOUT_MS, 'Showing hidden fields again').catch(() => lateVeil(page, undo));
+    }
+  }
+  if (hidden) {
+    const hiddenNote = `${hidden} secret field${hidden === 1 ? ' or payment form was' : 's or payment forms were'} hidden in this screenshot.`;
+    note = note ? `${note} ${hiddenNote}` : hiddenNote;
+  }
+  const { width, height } = pngSize(png);
+  if (width * height > MAX_CAPTURE_PIXELS * 1.5) {
+    throw new HubError('INTERNAL', `The captured screenshot is too large to process (${width}×${height}); try a smaller scale or an element screenshot.`);
+  }
+  const out = scalePng(png, scale);
+  if (note) screenshotNotes.set(out, note);
+  screenshotHiddenCounts.set(out, hidden);
+  return out;
 }
 
 async function uploadFile(page: Page, ref: Ref, paths: string[]): Promise<void> {
@@ -1287,6 +1462,7 @@ export const pageEngine: PageEngine = {
   waitFor,
   screenshot,
   screenshotNote,
+  screenshotHidden,
   uploadFile,
   frameUrls,
 };

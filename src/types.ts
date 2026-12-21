@@ -130,6 +130,36 @@ export interface IBrowserManager {
 
 // ───────────────────────────── Page engine ─────────────────────────────
 
+/** One submit control of a form: button[type=submit, or no type], input[type=submit|image]. Page text, escaped. */
+export interface FormButtonInfo {
+  name: string; // accessible name (≤ 200 chars)
+  text: string | null; // visible text, or the value of an input
+  ariaLabel: string | null;
+  title: string | null;
+  nameAttr: string | null;
+  idAttr: string | null;
+  /** The `value` attribute: what the form sends for this control. */
+  valueAttr: string | null;
+  /** The control's own `formaction` as an absolute URL; null = none, so the form's `formAction` applies. */
+  formAction: string | null;
+}
+
+/** See ElementInfo.composer. `element.ref` is the box's ref. */
+export interface ComposerInfo {
+  tie: 'form' | 'near';
+  element: ElementInfo;
+}
+
+/**
+ * The gate's one-per-tab record of the last `type` into a chat box (#547, Send click): set only after a type of at
+ * least one character and no key finished ok, cleared by the next non-read check on that tab.
+ */
+export interface TypedRecord {
+  tab: TabId;
+  ref: Ref;
+  pageUrl: string;
+}
+
 /** Live facts about one element, read from the page right before acting. Used by the safety gate. */
 export interface ElementInfo {
   ref: Ref;
@@ -162,6 +192,21 @@ export interface ElementInfo {
    * secret fields shown as [redacted]). null/absent otherwise. Shown to the human in confirmations.
    */
   formSummary?: string | null;
+  /**
+   * For an editable field inside a <form> (#547): every submit control of that form, the buttons Enter in the form
+   * can press, hidden and disabled ones too. null/absent when the field is in no form, is not editable, or the
+   * page could not list them all. An empty list means the form has no submit control. Only the Always allow never
+   * check (src/safety/remembered.ts) reads it.
+   */
+  formSendButtons?: FormButtonInfo[] | null;
+  /**
+   * For a button-like control that is not editable (#547, Send click): the chat box it belongs to. 'form' = the
+   * control is a submit control of the form that holds the one box; 'near' = neither is in a form and the nearest
+   * parent with a box holds exactly one, and no other send control. The box's ref is the number the page already
+   * gave it. null/absent when no tie holds or anything is in doubt. Only the Always allow never check reads it: it
+   * stays out of the audit line and the card.
+   */
+  composer?: ComposerInfo | null;
   /**
    * Page-computed evidence that this field holds a secret even when its attributes don't say so
    * (review #2 finding 10/13): 'text-security' (CSS-masked, -webkit-text-security), 'otp-digit-group'
@@ -197,6 +242,9 @@ export interface FindMatch {
   context: string;
 }
 
+/** find's matches. stoppedEarly: the walk was cut or the page judged hidden, so an empty list is not "no match" (R53b). */
+export type FindResult = FindMatch[] & { stoppedEarly?: true };
+
 export interface ReadTextResult {
   text: string;
   url: string;
@@ -209,7 +257,7 @@ export type ScrollDirection = 'up' | 'down' | 'left' | 'right';
 /** Implementation: src/page/index.ts exports `pageEngine: PageEngine`. All refs must belong to `page`'s tab. */
 export interface PageEngine {
   snapshot(page: Page, tab: TabId, opts: SnapshotOptions): Promise<SnapshotResult>;
-  find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindMatch[]>;
+  find(page: Page, tab: TabId, query: string, maxResults: number): Promise<FindResult>;
   readText(page: Page, opts: { scope?: Ref; maxChars: number }): Promise<ReadTextResult>;
   /** Re-resolve a ref against the live DOM. Throws HubError('STALE_REF') if gone. */
   describe(page: Page, ref: Ref): Promise<ElementInfo>;
@@ -241,12 +289,14 @@ export interface PageEngine {
   screenshot(page: Page, opts: { ref?: Ref; fullPage?: boolean; scale: number }): Promise<Buffer>;
   /** Our own note for a screenshot that was clipped (e.g. a very long page), or null. */
   screenshotNote?(png: Uint8Array): string | null;
+  /** How many secret fields and payment forms were hidden in that screenshot. */
+  screenshotHidden?(png: Uint8Array): number;
   uploadFile(page: Page, ref: Ref, paths: string[]): Promise<void>;
   /**
    * URLs of every frame whose content snapshot / find / readText / screenshot can expose (main frame
    * first, then child frames incl. cross-origin ones; skip detached and empty about:blank). The server
    * calls gate.noteRead() for each after any read, so private content inside iframes taints the
-   * session (review #2 finding 2).
+   * session (review #2 finding 2). One frame is left out: the Google sign-in frame inside Gemini (#547).
    */
   frameUrls(page: Page): Promise<string[]>;
 }
@@ -309,10 +359,21 @@ export interface PolicyDecision {
   reason: string;
 }
 
+/** One saved-choice key: an exact https host and the id of the confirm rule that fired (#547). */
+export interface RememberablePair {
+  host: string;
+  rule: string;
+}
+
 export interface ConfirmPrompt {
   title: string; // e.g. 'mail.google.com: Stephen wants to click a button'
   /** Multi-line body built from LIVE page facts; secrets redacted. */
   body: string;
+  /**
+   * Always allow (#547): what the Ask box may offer to remember for this question. Absent when nothing may be
+   * remembered. Only the Ask box uses it; the dialog and an MCP client keep two buttons.
+   */
+  rememberable?: RememberablePair[];
 }
 
 export type ConfirmOutcome = 'approved' | 'declined' | 'unavailable';
@@ -366,6 +427,11 @@ export interface ISafetyGate {
   wasRead(url: string): boolean;
   /** Hosts whose private content was read this session (page reads and Stephen's own account tools). Empty = no taint. */
   taintedHosts(): string[];
+  /**
+   * A `type` of at least one character and no key into the box `ref` finished ok (#547, Send click). The next
+   * non-read check on that tab clears it, whatever its outcome. Optional so test fakes need not have it.
+   */
+  noteTyped?(tab: TabId, ref: Ref, pageUrl: string): void;
 }
 
 export interface AuditEntry {

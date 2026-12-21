@@ -32,6 +32,8 @@ export const ANNOUNCE_MAX_WAIT_MS = 8000;
 export const ANNOUNCE_PRIVATE_REFUSAL =
   'announce is off once private data (mail, calendar, a private page) was read in this conversation: a line said out loud could reach people near the Mac. Nothing was said; go ahead without announcing.';
 
+export const ANNOUNCE_SILENT = 'Spoken replies are off. Nothing was said; go ahead.';
+
 export const ANNOUNCE_DESCRIPTION =
   "Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by Doja Cat'. Don't use it for anything else. " +
   `Plain text, at most ${ANNOUNCE_MAX_CHARS} characters (about 12 words). Returns when the line has been spoken; then start the sound.`;
@@ -42,6 +44,8 @@ export interface AnnounceOptions {
   now?: () => number;
   maxWaitMs?: number;
   log?: (line: string) => void;
+  /** `serve --no-speak`: spoken replies are off in the listener, so the line is checked and audited but never said. */
+  silent?: boolean;
 }
 
 /** `serve --voice` sets `voice` on the server deps; tests put fakes there. */
@@ -103,6 +107,10 @@ export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[], 
       throw new NoticeError(`announce is limited to ${ANNOUNCE_MAX_PER_MINUTE} lines a minute. Nothing was said; go ahead without announcing.`);
     }
     recent.push(t);
+    if (o.silent) {
+      await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line, skipped: 'spoken replies off' }, outcome: 'ok' });
+      return okResult(ANNOUNCE_SILENT);
+    }
     let sp: Speaker;
     try {
       sp = getSpeaker();

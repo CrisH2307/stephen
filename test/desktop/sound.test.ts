@@ -64,6 +64,15 @@ describe('volume tool', () => {
     expect(ok[0]!.args).toMatchObject({ action: 'set', level: 30, result: { volume: 30, muted: false } });
   });
 
+  it('goes all the way to 100 with no note (owner decision on #555, 2026-12-20)', async () => {
+    const h = await setupDesktop();
+    expect(textOf(await h.call('volume', { action: 'set', level: 100, intent }))).toBe('Volume is now at 100%.');
+    h.mac.volumeState.volume = 95;
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe('Volume is now at 100%.');
+    expect(textOf(await h.call('volume', { action: 'up', intent }))).toBe('Volume is now at 100%.');
+    expect(textOf(await h.call('volume', { action: 'down', intent }))).toBe('Volume is now at 90%.');
+  });
+
   it('rejects bad input before touching the Mac', async () => {
     const h = await setupDesktop();
     expect((await h.call('volume', { action: 'set', level: 101, intent })).isError).toBe(true);

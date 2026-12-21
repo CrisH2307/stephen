@@ -42,6 +42,9 @@ const BOUNDARIES: readonly Boundary[] = [
 const JOB_FORBIDDEN = ['src/memory/', 'src/history/', 'src/app/', 'src/server/', 'src/connect/', 'src/timers/', 'src/desktop/', 'src/drivers/', 'src/page/', 'src/voice/'];
 const JOB_ACCOUNTS_OK = 'src/accounts/result.ts';
 
+/** What `stephen serve` loads: src/cli-main.ts at start, then src/server/index.ts, which serve imports on demand (#594). */
+const serveReach = () => new Set([...staticReach('src/cli-main.ts'), ...staticReach('src/server/index.ts')]);
+
 const MEMORY_TOOL_RE = /remember|memor|forget/i;
 
 /**
@@ -59,7 +62,7 @@ describe('import boundaries', () => {
     expect(tools).toContainEqual(expect.objectContaining({ resolved: 'src/voice/announce.ts', typeOnly: false }));
     const dry = importsOf(join(SRC_ROOT, 'eval', 'dry-server.ts'));
     expect(dry).toContainEqual(expect.objectContaining({ resolved: 'src/voice/announce.ts', typeOnly: true }));
-    expect(refs).toContainEqual(expect.objectContaining({ from: 'src/cli.ts', resolved: 'src/memory/cli.ts', typeOnly: false }));
+    expect(refs).toContainEqual(expect.objectContaining({ from: 'src/cli-main.ts', resolved: 'src/memory/cli.ts', typeOnly: false }));
     expect(refs).toContainEqual(expect.objectContaining({ from: 'src/memory/store.ts', resolved: 'src/safety/text.ts' }));
     // The rule itself fires: memory → safety would be a violation if the roles were swapped.
     expect(directViolations({ target: 'src/safety/', importers: ['src/memory/'] }, refs).length).toBeGreaterThan(0);
@@ -102,10 +105,10 @@ describe('import boundaries', () => {
 describe('src/jobs (docs/ADR-004)', () => {
   const refs = scanSrc();
 
-  it('is loaded only by the listener (src/voice/index.ts, job-rows.ts) and, on demand, by src/cli.ts', () => {
+  it('is loaded only by the listener (src/voice/index.ts, job-rows.ts) and, on demand, by src/cli-main.ts', () => {
     const from = [...new Set(refs.filter((r) => r.resolved?.startsWith('src/jobs/') && !r.from.startsWith('src/jobs/')).map((r) => `${r.from}${r.dynamic ? ' (dynamic)' : ''}`))].sort();
-    expect(from).toEqual(['src/cli.ts (dynamic)', 'src/voice/index.ts', 'src/voice/job-rows.ts']);
-    expect([...staticReach('src/cli.ts')].filter((f) => f.startsWith('src/jobs/'))).toEqual([]);
+    expect(from).toEqual(['src/cli-main.ts (dynamic)', 'src/voice/index.ts', 'src/voice/job-rows.ts']);
+    expect([...serveReach()].filter((f) => f.startsWith('src/jobs/'))).toEqual([]);
   });
 
   it('no job tool exists: no MCP tool is registered from src/jobs, and no tool name says "job"', () => {
@@ -125,14 +128,16 @@ describe('src/jobs (docs/ADR-004)', () => {
 });
 
 describe('the stephen serve process (review 5, R5-7)', () => {
-  it('src/cli.ts loads no memory, app or history code at start-up (listen/memory/history/app load it on demand)', () => {
-    const loaded = [...staticReach('src/cli.ts')];
+  it('src/cli-main.ts loads no memory, app or history code at start-up (listen/memory/history/app load it on demand)', () => {
+    const loaded = [...serveReach()];
     expect(loaded).toContain('src/server/index.ts'); // the scan works
+    // #594: short commands (--version, help) start without the MCP server or install code.
+    expect([...staticReach('src/cli-main.ts')].filter((f) => f === 'src/server/index.ts' || f === 'src/install.ts')).toEqual([]);
     expect(loaded.filter((f) => /^src\/(memory|app|history|timers|connect|jobs)\//.test(f))).toEqual([]);
-    // The owner-only CLIs (connect, accounts, voice-key) are reached only through dynamic imports from src/cli.ts.
+    // The owner-only CLIs (connect, accounts, voice-key) are reached only through dynamic imports from src/cli-main.ts.
     const fromOutside = scanSrc().filter((r) => r.resolved?.startsWith('src/connect/') && !r.from.startsWith('src/connect/'));
     expect(fromOutside.length).toBeGreaterThanOrEqual(3);
-    expect([...new Set(fromOutside.map((r) => `${r.from}${r.dynamic ? ' (dynamic)' : ''}`))]).toEqual(['src/cli.ts (dynamic)']);
+    expect([...new Set(fromOutside.map((r) => `${r.from}${r.dynamic ? ' (dynamic)' : ''}`))]).toEqual(['src/cli-main.ts (dynamic)']);
   });
 
   it('R7-8: no Keychain write/delete or config writer is in serve\'s start-up graph or anywhere Claude can reach', () => {
@@ -143,7 +148,7 @@ describe('the stephen serve process (review 5, R5-7)', () => {
       .map((f) => f.file)
       .sort();
     expect(definedIn).toEqual(['src/config-write.ts', 'src/connect/accounts-cli.ts', 'src/connect/keychain-write.ts', 'src/connect/voice-key.ts']);
-    const loaded = staticReach('src/cli.ts');
+    const loaded = serveReach();
     expect(definedIn.filter((f) => loaded.has(f))).toEqual([]);
     // Nothing Claude-reachable gets to them at runtime, through any chain (src/connect/ is a boundary target above).
     for (const f of definedIn) expect(transitiveViolations({ target: f, importers: CLAUDE_REACHABLE }, scanSrc()).map((c) => c.join(' -> '))).toEqual([]);
@@ -179,6 +184,8 @@ describe('MCP tool surface', () => {
     for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/resume|continue|conversation/i);
     // ADR-010: no model tool can edit or resend a message.
     for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/edit|resend|version/i);
+    // #547: no model tool can read or change the remembered Always allow choices.
+    for (const n of [...names, ...voiceNames]) expect(n, n).not.toMatch(/permission|always|remember/i);
   });
 });
 
@@ -196,7 +203,7 @@ describe('resume has one entry point: an owner click in the window', () => {
     expect(from).toEqual(['src/app/server.ts', 'src/voice/index.ts']);
     const b: Boundary = { target: 'src/history/resume.ts', importers: CLAUDE_REACHABLE };
     expect(transitiveViolations(b, refs).map((c) => c.join(' -> '))).toEqual([]);
-    expect([...staticReach('src/cli.ts')]).not.toContain('src/history/resume.ts');
+    expect([...serveReach()]).not.toContain('src/history/resume.ts');
   });
 
   it('chat.resume is an app.sock request only: no serve, gate, tool or other code names it', () => {
@@ -244,7 +251,7 @@ describe('edit and resend has one entry point: the window', () => {
     const from = [...new Set(refs.filter((r) => r.resolved === 'src/history/branch.ts').map((r) => `${r.from}${r.dynamic ? ' (dynamic)' : ''}`))].sort();
     expect(from).toEqual(['src/app/server.ts', 'src/voice/index.ts']);
     expect(transitiveViolations({ target: 'src/history/branch.ts', importers: CLAUDE_REACHABLE }, refs).map((c) => c.join(' -> '))).toEqual([]);
-    expect([...staticReach('src/cli.ts')]).not.toContain('src/history/branch.ts');
+    expect([...serveReach()]).not.toContain('src/history/branch.ts');
   });
 
   it('chat.edit and history.deleteVersion are app.sock requests only; the context is built in one place', () => {
@@ -332,5 +339,76 @@ describe('job Edit request has one entry point: the window', () => {
     for (const f of files.filter((f) => CLAUDE_REACHABLE.some((p) => reach(f, p)) || f.startsWith('src/phone/') || ['src/jobs/runner.ts', 'src/jobs/cli.ts', 'src/jobs/finish.ts'].includes(f))) {
       expect(src(f), f).not.toMatch(re);
     }
+  });
+});
+
+/**
+ * #547 (Always allow, [DEV REVIEW]): the remembered choices change only by a click in the window. A page, the voice
+ * routes, the phone, a job or the model has no path to the writer. The gate reads the list and never writes it. It
+ * may use the write-time floor in one way only: through `offerablePairs` in src/safety/remembered.ts, which decides
+ * what a question may offer to remember. Node side by source; the helper side is in test/helper/app-protocol.test.ts.
+ */
+describe('Always allow choices change only by a window click', () => {
+  const src = (f: string) => readFileSync(join(REPO_ROOT, f), 'utf8');
+  const files = listTsFiles().map((abs) => relative(REPO_ROOT, abs).split(sep).join('/'));
+  const users = (re: RegExp) => files.filter((f) => re.test(src(f))).sort();
+  const reach = (f: string, p: string) => (p.endsWith('/') ? f.startsWith(p) : f === p);
+
+  it('the writer and its reader are used only by app.sock, and outside remembered.ts only app.sock names the write-time floor', () => {
+    expect(users(/\b(writePermissions|readPermissionsForWrite|canRememberHost)\(|import \{[^}]*\b(writePermissions|readPermissionsForWrite|canRememberHost)\b/)).toEqual(['src/app/server.ts', 'src/safety/remembered.ts']);
+    expect(users(/['"]permissions\.(list|set)['"]/)).toEqual(['src/app/protocol.ts', 'src/app/server.ts']);
+    // writePrivateJsonFileSync on the permissions file happens only inside writePermissions.
+    expect(src('src/safety/remembered.ts').match(/writePrivateJsonFileSync\(/g)).toHaveLength(1);
+  });
+
+  it('every write is behind the window check', () => {
+    const server = src('src/app/server.ts');
+    expect(server).toMatch(/if \(!this\.isWindow\(sock\)\) return \{ id, type: 'error', message: ONLY_WINDOW_PERMISSIONS_MESSAGE \};/);
+    expect(server).toMatch(/req\.approve && this\.isWindow\(sock\) \? this\.savePermissions\(c\.rememberable, 'allow'\)/);
+    expect(server.match(/this\.savePermissions\(/g)).toHaveLength(2);
+    expect(server.match(/writePermissions\(/g)).toHaveLength(1);
+  });
+
+  it('the gate, the voice routes, the phone, jobs and anything Claude reaches never name the write path', () => {
+    const re = /permissions\.(list|set)|writePermissions|readPermissionsForWrite|canRememberHost|always: true/;
+    for (const f of files.filter((f) => CLAUDE_REACHABLE.some((p) => reach(f, p)) || f.startsWith('src/phone/') || f.startsWith('src/jobs/') || f.startsWith('src/voice/'))) {
+      if (f === 'src/safety/remembered.ts') continue;
+      expect(src(f), f).not.toMatch(re);
+    }
+    // The gate's own app.sock client asks and never answers.
+    expect(src('src/safety/app-confirm.ts')).not.toMatch(/always|permissions\./);
+  });
+
+  it('the gate takes three names from remembered.ts: two that read and the one that says what may be offered', () => {
+    const gate = src('src/safety/gate.ts');
+    // Every way to reach remembered.ts counts: import, import type, import *, import(), export from, any quotes, any path.
+    expect(gate.match(/['"`][^'"`\n]*remembered\.js['"`]/g)).toEqual(["'./remembered.js'"]);
+    const imports = [...gate.matchAll(/import (?:type )?\{([^}]*)\} from '\.\/remembered\.js';/g)];
+    expect(imports).toHaveLength(1);
+    const names = imports[0]![1]!.split(',').map((n) => n.trim()).filter(Boolean).sort();
+    expect(names).toEqual(['offerablePairs', 'readPermissions', 'rememberedVerdict']);
+    // The floor reaches the gate through offerablePairs only, and offerablePairs writes nothing.
+    const remembered = src('src/safety/remembered.ts');
+    const offer = remembered.slice(remembered.indexOf('export function offerablePairs('), remembered.indexOf('export function rememberedVerdict('));
+    expect(offer).toMatch(/canRememberHost\(host, rule, lists\)/);
+    expect(offer).not.toMatch(/writePermissions|readPermissionsForWrite|writePrivateJsonFileSync/);
+    // No file passes the names of remembered.ts on under another path.
+    expect(users(/export\b[^;]*\bfrom\s*['"`][^'"`\n]*remembered\.js['"`]/)).toEqual([]);
+  });
+
+  it('what the gate may call in remembered.ts never writes, and the gate holds no file writer of its own', () => {
+    // Counted with each definition: nothing inside remembered.ts calls the writer or its reader, so no function the
+    // gate imports can reach them, and the floor has one caller there (offerablePairs).
+    const remembered = src('src/safety/remembered.ts');
+    expect(remembered.match(/\bwritePermissions\(/g)).toHaveLength(1);
+    expect(remembered.match(/\breadPermissionsForWrite\(/g)).toHaveLength(1);
+    expect(remembered.match(/\bcanRememberHost\(/g)).toHaveLength(2);
+    // The gate and the file that builds it import no file module, and the gate uses the list path only to read.
+    for (const f of ['src/safety/gate.ts', 'src/safety/index.ts']) expect(src(f), f).not.toMatch(/node:fs|lib\/fs\.js|writePrivateJsonFileSync/);
+    const gate = src('src/safety/gate.ts');
+    expect(gate.match(/this\.permissionsPath\b/g)).toHaveLength(3);
+    expect(gate).toMatch(/const rows = this\.permissionsPath \? readPermissions\(this\.permissionsPath\) : \[\];/);
+    // Only the gate reads the list for a decision.
+    expect(users(/\breadPermissions\(/)).toEqual(['src/safety/gate.ts', 'src/safety/remembered.ts']);
   });
 });

@@ -115,6 +115,9 @@ func memoryLayout(_ nodes: [GraphNode], size: CGSize) -> (points: [String: CGPoi
   return (points, labels)
 }
 
+/** How long a Forget waits for Undo before it is sent (#148). */
+let FORGET_UNDO_SECONDS = 5.0
+
 /** R7: the Memory page states, in plain words. */
 let MEMORY_LOADING = "Loading what Stephen remembers..."
 let MEMORY_LIST_FAILED = "Couldn't load your memory right now."
@@ -132,7 +135,7 @@ struct MemoryPage: View {
   @ObservedObject var model: AppModel
   @State private var filter = "all"
   @State private var search = ""
-  @State private var asList = false
+  @AppStorage("memory.asList") private var asList = false
   @State private var selected: String? = nil
   @State private var tell = ""
   @State private var editing = false
@@ -144,8 +147,10 @@ struct MemoryPage: View {
   @State private var confirmClear = false
   @FocusState private var searchFocused: Bool
 
-  private var shown: [GraphNode] { return memoryFilter(model.graphNodes, filter: filter, search: search) }
-  private var selectedNode: GraphNode? { return model.graphNodes.first { $0.id == selected } }
+  /** The graph without the item waiting out its Undo window. */
+  private var nodes: [GraphNode] { return model.graphNodes.filter { $0.id != model.heldForget?.id } }
+  private var shown: [GraphNode] { return memoryFilter(nodes, filter: filter, search: search) }
+  private var selectedNode: GraphNode? { return nodes.first { $0.id == selected } }
 
   var body: some View {
     // Plan 6.3: what waits on you (proposals) first, then search and the graph, then Tell Stephen, then the rare things.
@@ -156,8 +161,17 @@ struct MemoryPage: View {
         if let n = model.memoryPageNotice ?? model.memoryNotice {
           Text(verbatim: n).font(TypeScale.secondary).foregroundColor(t.ink2)
         }
+        if let h = model.heldForget {
+          HStack(spacing: Space.s) {
+            Text(verbatim: "Forgot \(h.text)").font(TypeScale.secondary).foregroundColor(t.ink2).lineLimit(1)
+            QuietButton("Undo", symbol: "arrow.uturn.backward") { model.undoForget() }
+          }
+          // Focus stays on the inspector, so VoiceOver must hear about Undo before the window ends.
+          .id(h.id)
+          .onAppear { AccessibilityNotification.Announcement("Forgot \(h.text). Undo is at the top of the page.").post() }
+        }
         // R7: loading and error in words, with Try again. Empty is said in the graph and list, only after a good read.
-        if model.graphNodes.isEmpty && model.graphListOk == nil {
+        if nodes.isEmpty && model.graphListOk == nil {
           HStack(spacing: Space.s) {
             ProgressView().controlSize(.small)
             Text(verbatim: MEMORY_LOADING).font(TypeScale.body).foregroundColor(t.ink2)
@@ -236,7 +250,7 @@ struct MemoryPage: View {
         Button("Refresh") { model.refreshMemoryPage() }
         Button("Forget all…") { confirmClear = true }.disabled(model.memory.isEmpty)
       } label: {
-        Image(systemName: "ellipsis.circle").font(.system(size: 18)).foregroundColor(t.ink2)
+        Image(systemName: "ellipsis.circle").font(TypeScale.size(18)).foregroundColor(t.ink2)
       }
       .menuStyle(.borderlessButton).fixedSize().frame(minWidth: 24, minHeight: 24).contentShape(Rectangle())
       .accessibilityLabel("More")
@@ -279,7 +293,7 @@ struct MemoryPage: View {
             p.addLine(to: b)
           }
         }
-        .stroke(t.ink2.opacity(0.5), lineWidth: 1)
+        .stroke(t.ink2, lineWidth: 1)
         Text(verbatim: "You").font(TypeScale.body.weight(.semibold)).foregroundColor(t.primaryText)
           .padding(.horizontal, Space.m).padding(.vertical, 6)
           .background(Capsule().fill(t.primary)).position(center).accessibilityHidden(true)
@@ -290,7 +304,7 @@ struct MemoryPage: View {
         ForEach(nodes) { n in
           if let at = layout.points[n.id] { node(n).position(at) }
         }
-        if nodes.isEmpty, let line = memoryEmptyLine(total: model.graphNodes.count, listOk: model.graphListOk, graph: true) {
+        if nodes.isEmpty, let line = memoryEmptyLine(total: self.nodes.count, listOk: model.graphListOk, graph: true) {
           Text(verbatim: line)
             .font(TypeScale.secondary).foregroundColor(t.ink2).position(x: center.x, y: center.y + 40)
         }
@@ -315,7 +329,7 @@ struct MemoryPage: View {
             Circle().stroke(t.ink2, lineWidth: 1).frame(width: 14, height: 14)
           }
         }
-        Text(verbatim: n.text).font(.system(size: 11)).foregroundColor(isSel ? t.accent : t.ink).lineLimit(1)
+        Text(verbatim: n.text).font(TypeScale.size(11)).foregroundColor(isSel ? t.accent : t.ink).lineLimit(1)
           .frame(maxWidth: 110)
       }
       .contentShape(Rectangle())
@@ -334,7 +348,7 @@ struct MemoryPage: View {
   private var list: some View {
     // No scroll of its own: the page scrolls.
     VStack(alignment: .leading, spacing: Space.l) {
-      if shown.isEmpty, let line = memoryEmptyLine(total: model.graphNodes.count, listOk: model.graphListOk, graph: false) {
+      if shown.isEmpty, let line = memoryEmptyLine(total: nodes.count, listOk: model.graphListOk, graph: false) {
         Text(verbatim: line)
           .font(TypeScale.secondary).foregroundColor(t.ink2)
       }
@@ -344,13 +358,14 @@ struct MemoryPage: View {
           GroupedList(memoryKindTitle(kind)) {
             ForEach(Array(group.enumerated()), id: \.element.id) { i, n in
               Button { select(n.id) } label: {
-                GroupedRow(n.text, detail: n.new ? "New, not kept yet" : nil, first: i == 0) {
+                GroupedRow(n.text, eyebrow: n.new ? nil : sourceLine(n), detail: n.new ? "New, not kept yet" : nil, first: i == 0) {
                   if selected == n.id { Image(systemName: "checkmark").foregroundColor(t.accent).accessibilityHidden(true) }
                 }
                 .contentShape(Rectangle())
               }
               .buttonStyle(.plain)
-              .accessibilityLabel(nodeLabel(n))
+              .help(n.text)
+              .accessibilityLabel([n.new ? "" : sourceLine(n), nodeLabel(n)].filter { !$0.isEmpty }.joined(separator: ". "))
               .accessibilityAddTraits(selected == n.id ? [.isButton, .isSelected] : .isButton)
             }
           }
@@ -429,9 +444,8 @@ struct MemoryPage: View {
             } else {
               QuietButton("Edit") { startEdit(n) }
               QuietButton("Forget", destructive: true) {
-                model.forgetMemory(n.id)
+                model.forgetMemory(n)
                 selected = nil
-                model.refreshMemoryPage()
               }
             }
           }
@@ -441,7 +455,7 @@ struct MemoryPage: View {
         .background(RoundedRectangle(cornerRadius: Corner.list).fill(t.surface))
         .overlay(RoundedRectangle(cornerRadius: Corner.list).stroke(t.line, lineWidth: 1))
       } else {
-        Text(verbatim: "Choose an item in the graph to see where it came from.").font(TypeScale.secondary).foregroundColor(t.ink2)
+        Text(verbatim: "Choose an item to see where it came from.").font(TypeScale.secondary).foregroundColor(t.ink2)
       }
     }
   }
@@ -457,7 +471,7 @@ struct MemoryPage: View {
 
   private func relatedTo(_ n: GraphNode) -> [GraphNode] {
     let ids = Set(model.graphLinks.flatMap { l -> [String] in l.a == n.id ? [l.b] : l.b == n.id ? [l.a] : [] })
-    return model.graphNodes.filter { ids.contains($0.id) }
+    return nodes.filter { ids.contains($0.id) }
   }
 
   private func startEdit(_ n: GraphNode) {
@@ -497,8 +511,11 @@ struct MemoryPage: View {
             } else {
               Text(verbatim: p.text).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
             }
-            Text(verbatim: model.originLabel(p.origin) + (p.untrusted ? " · third-party text, check it" : ""))
-              .font(TypeScale.secondary).foregroundColor(p.untrusted ? t.warn : t.ink2)
+            // The heading already says "from your chats"; any other origin, or third-party text, is still named.
+            if p.origin != "chat" || p.untrusted {
+              Text(verbatim: model.originLabel(p.origin) + (p.untrusted ? " · third-party text, check it" : ""))
+                .font(TypeScale.secondary).foregroundColor(p.untrusted ? t.warn : t.ink2)
+            }
             HStack(spacing: Space.s) {
               if editingProposal == p.id {
                 PrimaryButton("Keep") { keepEdited(p) }

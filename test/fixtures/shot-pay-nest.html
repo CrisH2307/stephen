@@ -1,0 +1,12 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Card form with a nested frame</title>
+<style>body{margin:0;background:#fff;font:28px monospace;color:#000}iframe{border:0;display:block;width:480px;height:160px}</style></head>
+<body>
+<p>Visa ending 4242</p>
+<script>
+  addEventListener('message', (e) => { if (e.data && typeof e.data.shotReady === 'string') parent.postMessage(e.data, '*'); });
+  const inner = document.createElement('iframe');
+  inner.src = new URLSearchParams(location.search).get('inner');
+  document.body.appendChild(inner);
+</script>
+</body></html>

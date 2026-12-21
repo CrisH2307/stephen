@@ -34,6 +34,8 @@ type Next = ClaudeOutcome | 'hold';
 class FakeProc implements WarmProcess {
   readonly spawnedAt = Date.now();
   exited = false;
+  /** Spoken replies when its serve started (WarmClaude: from its ServeInstance). */
+  speak?: boolean;
   /** Set like WarmClaude does from system/init, as soon as a command was sent. */
   sessionId: string | null = null;
   readonly turns: string[] = [];
@@ -88,6 +90,7 @@ interface World {
 function harness(windowSec = 180) {
   const dir = freshDir();
   let memory = ['my gym is goodlife'];
+  let speak = true;
   const w: World = { events: [], next: [], ready: async () => undefined };
   const dropped: string[] = [];
   const conv = new Conversation({ dir, windowSec, memoryKey: () => memoryKey(memory), onSessionDropped: (id) => dropped.push(id) });
@@ -102,10 +105,12 @@ function harness(windowSec = 180) {
     conversation: conv,
     start: (key, trust) => {
       const p = new FakeProc(procs.length + 1, key, w, trust);
+      p.speak = speak;
       procs.push(p);
       w.events.push(`spawn:${p.id}`);
       return p;
     },
+    speak: () => speak,
     onTiming: (t) => timings.push(t),
   });
   const plantState = () => writeFileSync(conv.statePath, '{"version":1,"privateReads":[{"host":"mail.google.com","scope":"mail.google.com","at":1}],"trustedHosts":[]}\n', { mode: 0o600 });
@@ -119,6 +124,7 @@ function harness(windowSec = 180) {
     plantState,
     dropped,
     setMemory: (m: string[]) => (memory = m),
+    setSpeak: (on: boolean) => (speak = on),
     stateExists: () => existsSync(conv.statePath),
   };
 }
@@ -294,6 +300,104 @@ describe('WarmConversationRunner (in-memory process, fake timers)', () => {
     expect(h.procs[0]!.turns).toEqual([]);
   });
 
+  /** What the listener does when F5 goes down, or the wake word fires, while a command runs. */
+  const interrupt = (h: ReturnType<typeof harness>, trust: Trust): void => {
+    h.runner.endConversation();
+    h.runner.cancel();
+    h.runner.prewarm(trust);
+  };
+
+  it('#704: F5 interrupts a running command: a trusted process starts once the old one is gone, and takes the command', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    expect(h.procs).toHaveLength(1); // nothing is spawned while the old process may still write
+    expect(await run).toEqual({ kind: 'cancelled' });
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'trusted']);
+    await h.runner.run('open youtube', { trust: 'trusted' });
+    expect(h.procs).toHaveLength(2);
+    expect(h.procs[1]!.turns).toEqual(['open youtube']);
+  });
+
+  it('#704: an interrupt while the process is still starting warms the next one too', async () => {
+    const h = harness();
+    let go!: () => void;
+    h.w.ready = (p) => (p.id === 1 ? new Promise((r) => (go = r)) : Promise.resolve());
+    const run = h.runner.run('open youtube', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    go();
+    expect(await run).toEqual({ kind: 'cancelled' });
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs.map((p) => p.turns)).toEqual([[], []]);
+    expect(h.runner.process).toBe(h.procs[1]);
+  });
+
+  it('#704: F5 released before the old process is gone: the command runs once, on one new process', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'trusted');
+    await run;
+    const next = h.runner.run('open youtube', { trust: 'trusted' });
+    expect((await next).kind).toBe('ok');
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs).toHaveLength(2);
+    expect(h.procs[1]!.turns).toEqual(['open youtube']);
+  });
+
+  it('#704: Esc during the new recording leaves no process, before or after the warm one started', async () => {
+    for (const escFirst of [true, false]) {
+      const h = harness();
+      h.w.next.push('hold');
+      const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+      await settle();
+      interrupt(h, 'trusted');
+      if (escFirst) h.runner.endConversation();
+      await run;
+      await settle();
+      if (!escFirst) h.runner.endConversation();
+      await settle();
+      expect(h.procs).toHaveLength(escFirst ? 1 : 2);
+      expect(h.procs.every((p) => p.exited)).toBe(true);
+      expect(h.runner.process).toBeNull();
+    }
+  });
+
+  it('#704: the wake word interrupts a command: a wake process is warmed, and an F5 command never reuses it', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('play a long podcast', { trust: 'trusted' });
+    await settle();
+    interrupt(h, 'wake');
+    await run;
+    await settle();
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'wake']);
+    await h.runner.run('open my gmail', { trust: 'trusted' });
+    expectEndedInOrder(h.w.events, 2);
+    expect(h.procs.map((p) => p.trust)).toEqual(['trusted', 'wake', 'trusted']);
+    expect(h.procs[1]!.turns).toEqual([]);
+  });
+
+  it('#704: a pre-warm during a command that was not cancelled is still a no-op when the command ends', async () => {
+    const h = harness();
+    h.w.next.push('hold');
+    const run = h.runner.run('one');
+    await settle();
+    h.runner.prewarm('trusted');
+    h.procs[0]!.exit();
+    await run;
+    await settle();
+    expect(h.procs).toHaveLength(1);
+  });
+
   it('a process that never gets ready: an error, ended, and the next command spawns fresh', async () => {
     const h = harness();
     h.w.ready = async (p) => {
@@ -317,6 +421,30 @@ describe('WarmConversationRunner (in-memory process, fake timers)', () => {
     expect(h.procs[0]!.turns).toEqual([]);
     expect(h.procs[1]!.memoryKey).toBe(memoryKey(['my gym is goodlife', 'my sister is Mai']));
     expect(h.procs[1]!.turns).toEqual(['text my sister']);
+  });
+
+  it('#756: spoken replies switched off between two commands: the next one gets a fresh serve (--no-speak)', async () => {
+    const h = harness();
+    expect(await h.runner.run('play lofi')).toMatchObject({ kind: 'ok' });
+    expect(h.runner.followUp()).toBe(true);
+    h.setSpeak(false); // Settings > How Stephen talks, while Stephen runs
+    expect(h.runner.followUp()).toBe(false);
+    expect(await h.runner.run('play jazz')).toMatchObject({ kind: 'ok' });
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.procs.map((p) => [p.speak, p.turns])).toEqual([[true, ['play lofi']], [false, ['play jazz']]]);
+    h.setSpeak(true);
+    expect(await h.runner.run('play rock')).toMatchObject({ kind: 'ok' });
+    expect(h.procs.map((p) => p.speak)).toEqual([true, false, true]);
+    expect(h.procs[2]!.turns).toEqual(['play rock']);
+  });
+
+  it('#756: the same speak answer keeps the process (a follow-up)', async () => {
+    const h = harness();
+    h.setSpeak(false);
+    await h.runner.run('one');
+    await h.runner.run('two');
+    expect(h.procs).toHaveLength(1);
+    expect(h.procs[0]!.turns).toEqual(['one', 'two']);
   });
 
   it('a memory change while the process starts: it is replaced once before anything is sent', async () => {
@@ -561,10 +689,12 @@ function realHarness(env: (statePath: string) => Record<string, string>, opts: {
   const mcpConfigPath = join(voiceDir, 'mcp.json');
   writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig('/usr/bin/node', '/x/cli.js', conv.statePath, toolLog)));
   const locks: string[] = [];
+  let speak = true;
   const serveInstance = async (trust: Trust): Promise<ServeInstance> => {
     const id = newServeInstance();
     locks.push(serveLockPath(home, id));
-    return { id, lockPath: serveLockPath(home, id), mcpConfigPath: await writeMcpConfig(voiceDir, '/usr/bin/node', '/x/cli.js', conv.statePath, toolLog, id, trust) };
+    const on = speak;
+    return { id, lockPath: serveLockPath(home, id), speak: on, mcpConfigPath: await writeMcpConfig(voiceDir, '/usr/bin/node', '/x/cli.js', conv.statePath, toolLog, id, trust, null, false, !on) };
   };
   const o: WarmClaudeOptions = {
     claudePath: fakeClaudePath(),
@@ -579,10 +709,10 @@ function realHarness(env: (statePath: string) => Record<string, string>, opts: {
     mcpPollMs: 20,
     ...(opts.instance ? { serveInstance } : {}),
   };
-  const runner = new WarmConversationRunner({ conversation: conv, start: (key, trust) => new WarmClaude(o, key, [], trust) });
+  const runner = new WarmConversationRunner({ conversation: conv, start: (key, trust) => new WarmClaude(o, key, [], trust), speak: () => speak });
   const procs = (): { claude: number; child: number } => JSON.parse(readFileSync(pids, 'utf8'));
   const transcriptFiles = () => readdirSync(transcripts);
-  return { conv, runner, toolLog, procs, spawned: () => existsSync(pids), o, locks, transcriptFiles };
+  return { conv, runner, toolLog, procs, spawned: () => existsSync(pids), o, locks, transcriptFiles, setSpeak: (on: boolean) => (speak = on) };
 }
 
 describe('WarmConversationRunner with the real fake claude', () => {
@@ -647,6 +777,25 @@ describe('WarmConversationRunner with the real fake claude', () => {
     expect(h.locks).toHaveLength(2);
     await h.runner.shutdown();
     expect(h.locks.every((l) => !existsSync(l))).toBe(true);
+  });
+
+  it('#756: spoken replies switched off between two commands: a new serve with --no-speak and a fresh session', async () => {
+    const h = realHarness(() => ({}), { instance: true });
+    const configArgs = () => (JSON.parse(readFileSync(join(h.conv.statePath, '..', 'mcp-config.json'), 'utf8')).mcpServers.stephen.args as string[]);
+    expect(await h.runner.run('play lofi')).toMatchObject({ kind: 'ok' });
+    expect(configArgs()).not.toContain('--no-speak');
+    const first = h.procs().claude;
+    const firstSession = h.conv.current();
+    expect(firstSession).toBe(`sess-${first}`);
+    h.setSpeak(false); // Settings > How Stephen talks, while Stephen runs
+    expect(await h.runner.run('play jazz')).toMatchObject({ kind: 'ok' });
+    expect(configArgs()).toContain('--no-speak');
+    expect(h.procs().claude).not.toBe(first);
+    expect(isAlive(first)).toBe(false);
+    expect(h.locks).toHaveLength(2);
+    expect(h.conv.current()).toBe(`sess-${h.procs().claude}`);
+    expect(h.conv.current()).not.toBe(firstSession);
+    await h.runner.shutdown();
   });
 
   it('R7-2: a wake-word conversation\'s serve is started with --trust wake; a trusted one without it', async () => {

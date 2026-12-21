@@ -42,7 +42,7 @@ release PR. Each section names the PRs it checks.
 ## Two-minute click check (every PR that changes helper/)
 
 Why: vitest cannot run the SwiftUI helper, so a broken button is found only on the Mac. In November most helper bugs
-(#86, #87, #94, #154) were found days later, in the full test. This short check finds them before merge
+(#86, #87, #94, #154) were found days later, in the full test. This short check finds them soon after merge
 (H2 in #202). Build the PR branch, run `node dist/cli.js install-helper`, start Stephen, then:
 
 1. **Do:** click the Ask Stephen row in the sidebar. **See:** the Ask box opens.
@@ -53,7 +53,7 @@ Why: vitest cannot run the SwiftUI helper, so a broken button is found only on t
 6. **Do:** make the window as small as it goes. **See:** it stops before the text is cut off.
 7. **Do:** whatever the PR changed. **See:** what the PR says it should do.
 
-Write "Mac click check: done" in the PR (or what failed). If a step fails, do not merge; comment on the PR.
+Write "Mac click check: done" in the PR (or what failed). If a step fails, open an issue that names the PR.
 
 ## 0. Build
 - [ ] `[hands]` **0.1** Do: run `git pull`, then `npm install && npm run build`. Use the VS Code terminal, not the VM shell.
@@ -380,7 +380,7 @@ and allow the microphone for Stephen Helper once. Quit any Terminal listener.
 - [ ] `[hands]` **11.6.7** Do: open Conversations (⌘2), search, and read a chat. Open Jobs (⌘4), start a job, press Stop, press Open output folder.
   See: Conversations is one list by day. A click on a row shows the reply and its actions; "Refused: …" lines show even on a closed row. In Jobs, Stop moves the job to Earlier as Stopped. Open output folder opens it.
 - [ ] `[hands]` **11.6.8** Do: open a site with Stephen, then open Activity (⌘3). Click a line.
-  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "stopped by you". The click opens that chat in Conversations. On a mail site, no button labels show.
+  See: one line per action, newest first: time, the action in words, the site name only (no path), and the result in words. A stopped job says "Stopped by you". A finished one says "Done", the same word as Jobs and Conversations. The click opens that chat in Conversations. On a mail site, no button labels show.
 
 ## 12. UI v3.2 (chat thread, Home chat, sidebar motion, spacing)
 Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
@@ -394,6 +394,44 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: the thread clears. Conversations still lists the old chat.
 - [ ] `[hands]` **12.5 Approval in the thread.** Do: ask Stephen to send an email.
   See: the question is a message in the thread. Allow and Deny are dimmed for about a second. Esc denies.
+- [ ] `[hands]` **12.5a Always allow (#547).** Do: type "Open gemini.google.com, type hello in the chat box and press
+  Enter". When the card comes, read it, press Return, then press Esc. Give the same command again and click Always
+  allow on gemini.google.com. Then give the same command a third time.
+  See: the card has Deny and Allow, and under them the button "Always allow on gemini.google.com", the line "Always
+  allow means Stephen does this without asking next time:" and the line "Press Enter to send, on gemini.google.com".
+  All of it fits in the box, with the "Needs your OK" label still in view, and all three buttons are dimmed for
+  about a second. Return does not answer the question. Esc denies, and nothing is saved. After the click, the prompt is sent and
+  the chat says "Saved. Stephen will not ask before this again. You can change this in Settings." The third time,
+  Stephen sends without a card. VoiceOver reads the button with the site name. Undo it in step 17.2a.
+- [ ] `[hands]` **12.5b Always allow and the keyboard (#547).** Do: in System Settings, Keyboard, turn on Keyboard
+  navigation. Give the 12.5a command, and when the card comes press Tab until a button has the focus ring.
+  See: note which button gets the ring first and whether Space presses the one in focus. Read from the code and
+  not yet seen on a Mac: Deny is first, then Allow, then Always allow, and Space presses the one in focus. Turn the
+  setting off again, and set the row to Ask in Settings (step 17.2a) if a choice was saved.
+- [ ] `[hands]` **12.5d Always allow for the Send click (#547).** Use a freshly built Helper app, after 12.5a.
+  Do: (1) on gemini.google.com and then on chatgpt.com, say "type hello in the chat box, then click Send". When the
+  card comes, click Always allow. Give the same command again, then once more on Gemini with a message longer than 200
+  characters (paste a long paragraph into the command). (2) Open Privacy and permissions. Set the click row to
+  Block and give the command again. (3) On Gemini, with the click row on Allow, open "Send feedback", have Stephen type
+  in it and click its Send; do not send it. Then have Stephen type in the chat box, click Deny on any card, and click
+  Send. (4) While Gemini writes a reply, watch the Stop button. (5) On claude.ai too, if you are signed in there. If a
+  page shows a connector chip such as "Send email", have Stephen click it.
+  See: (1) the click card has the button "Always allow on (site)" and the line "Click Send in the chat box, on
+  (site)". The second time, and with the long message, it goes with no card. (2) Settings shows two rows for the site, the Enter row
+  and "Click Send in the chat box"; with Block the click is refused without a card. (3) Both clicks ask. (4) Stephen
+  does not click "Stop response". (5) claude.ai is not verified until this runs; if its page gives no tie, the click
+  keeps asking. The chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
+- [ ] `[hands]` **12.5c Always allow, more looks (#547).** Do: (1) with the main window on Home, give the 12.5a
+  command and look at the card there. (2) While that card waits, press ⌘K. (3) In Settings, Appearance, choose Paper,
+  then Text size Large, and get the card again in the Ask box. (4) Click Always allow, then open
+  `~/.stephen/permissions.json`. (5) Set the row to Ask (step 17.2a), write the word junk into that file in place of
+  its text, get the card again and click Always allow. (6) With Keyboard navigation on (12.5b), get the card, press
+  Tab and then Space at once, inside the first second.
+  See: (1) Home shows the same card with the same three buttons and two lines. (2) All three buttons are off while
+  the palette is open. (3) Everything still fits, and the site name on the button is not cut short. (4) The file
+  holds one row, for gemini.google.com. (5) The prompt is still sent, and the chat says "Allowed this time. Stephen
+  could not remember it: the saved list cannot be read." (6) Space does nothing while the buttons are dimmed.
+  Afterwards delete `~/.stephen/permissions.json` and set Text size back.
 - [ ] `[hands]` **12.6 Home, empty.** Do: open Home with no messages.
   See: a greeting, the date, a large centred composer, three chips under it. Today is one line.
 - [ ] `[hands]` **12.7 Home, with messages.** Do: send a message from Home. Then press ⌘N.
@@ -525,7 +563,7 @@ The full acceptance is 20 holds and 10 of each stop. If you have little time, do
 
 ### 14.5 Claude Code and Stephen (PRs #115, #116)
 - [ ] `[scripted]` **14.25** Do: run `node dist/cli.js doctor`.
-  See: a line "Claude Code version" with your version and `(tested 2.1.316 to 2.1.332)`. If your version is outside the range, the line is a warning and it says older or newer. Send me the line. Doctor still ends without a stop. (S4-8, #65, #115)
+  See: a line "Claude Code version" with your version and `(tested 2.1.316 to 2.1.346)`. If your version is outside the range, the line is a warning and it says older or newer. Send me the line. Doctor still ends without a stop. (S4-8, #65, #115)
 - [ ] `[hands]` **14.26** Do: open Settings, "Model and effort", set the effort to high. Hold F5 and say "what time is it".
   See: the command runs and a reply shows. Set the effort back to what it was. (S4-8, #65, #115; from the PR text)
 - [ ] `[scripted]` **14.27** Do: run `npx vitest run test/voice/claude-contract.test.ts test/memory/boundary.test.ts test/voice/claude-env-and-flag-probe.test.ts`.
@@ -558,7 +596,7 @@ Give a few real commands first (see the start of section 13).
 
 ### 14.8 Last: the key listener off (do this at the end)
 - [ ] `[hands]` **14.38** Do: in System Settings, Privacy & Security, Input Monitoring, turn off Stephen Helper. Quit and reopen Stephen Helper when macOS asks. In the Stephen window click the mic button on Home, say "what time is it", press Esc in the Ask box.
-  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: click to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
+  See: the box says "F5 and Esc don't reach Stephen from other apps (needs Input Monitoring). Here: Stop to send, Esc to cancel." Esc sends nothing. Then do the four steps of 0.2 again to turn it back on, and run check 0.5. (#86, #108)
 
 Send back: the output of `node dist/cli.js doctor` (the Claude Code line), `node dist/cli.js latency --days 1`, and any box you could not tick.
 
@@ -621,9 +659,9 @@ At the end, remove your memory test items: `node dist/cli.js memory list`, then 
 - [ ] `[hands]` **16.2** Do: look at the Stephen Helper icon in the menu bar while you use Stephen. Idle first. Then say "Hey Stephen" (listening), hold F5 and talk (recording), send a command (working), and wait for the spoken reply (speaking). Try a light and a dark menu bar.
   See: each state has a different shape: a circle (idle), an ear (listening), a filled mic (recording, also red), an hourglass (working), a speaker (speaking). The icon fits both light and dark menu bars. (#143, #159)
 - [ ] `[hands]` **16.3** Do: hover over the icon. Then turn on VoiceOver (⌘F5) and move to the icon. Turn VoiceOver off.
-  See: the tip says "Stephen: Idle" (or the state). VoiceOver says "Stephen, idle" (or the state). (#143, #159)
+  See: the tip says "Stephen: Not listening" (or the state). VoiceOver says "Stephen, not listening" (or the state). (#143, #159)
 - [ ] `[hands]` **16.4** Do: click the icon and read the top line of the menu. Then turn off Stephen Helper in System Settings, Privacy & Security, Input Monitoring, and click the icon again. Turn it back on after (the four steps of 0.2).
-  See: the top line says the state in words ("Stephen: Idle"). With Input Monitoring off, a "!" shows next to the icon, the top line says "Stephen: Input Monitoring is off", and the first item is "Open Input Monitoring settings…". With it on, that item is not there. (#143, #159)
+  See: the top line says the state in words ("Stephen: Not listening"). With Input Monitoring off, a "!" shows next to the icon, the top line says "Stephen: Input Monitoring is off", and the first item is "Open Input Monitoring settings…". With it on, that item is not there. (#143, #159)
 - [ ] `[hands]` **16.5** Do: click the icon, click "Phone link". Open the menu again. Click "Phone link" again, then open the menu a last time.
   See: there is one item "Phone link" (not "on" and "off"). After the first click it has a check mark. After the second click the check mark is gone. (#143, #159)
 
@@ -668,6 +706,10 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen.
   See: three labels, You, Stephen and App, and 8 panes: About you, Connected, Privacy and permissions, Routines; Voice, Model and effort; Appearance, About. Each pane looks like System Settings (grouped rows). No table sits in a box inside another box.
 - [ ] `[hands]` **17.2** Do: open Privacy and permissions. Turn "Save my F5 commands to measure mistakes" on, then off.
   See: the table first, then the switch with the same words as before, then a closed "Where these rules come from". On shows "Recording on" in the sidebar. Off asks "Delete the saved recordings too?". The note says "Read only. These come from Stephen's safety rules."
+- [ ] `[hands]` **17.2a The saved Always allow list (#547).** Do: after step 12.5a, open Privacy and permissions. Find "Things Stephen always allows or blocks". Set the gemini.google.com row to Block, then give the 12.5a command again. Set the row to Allow, then to Ask. Save a choice again (12.5a), click Remove all, press Return, click Cancel if the question is still open, then click Remove all twice. Quit Stephen's listener and open Settings.
+  See: one row, "gemini.google.com", with "Press Enter to send, since (today's date)" under it and a control showing Ask, Allow, Block with Allow picked. The row fits and looks right in the light and the dark theme. With Block, Stephen refuses to send and shows no card. Back on Allow works. Ask removes the row and the section says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The first Remove all opens "Remove all saved choices?" with Cancel and Remove all; Return removes nothing; Cancel changes nothing; Remove all empties the list. With the listener stopped, Settings shows only the offline view and Appearance, so the list is not shown (read from the code, not yet seen on a Mac). VoiceOver reads each control as "Press Enter to send, on gemini.google.com".
+- [ ] `[hands]` **17.2b The saved Always allow list, more looks (#547).** Do: (1) with one row on Allow and Privacy and permissions open, copy `~/.stephen/permissions.json` to another folder, write the word junk into the file in place of its text, then pick Block on the row. Put the copy back afterwards. (2) In System Settings, Keyboard, turn on Keyboard navigation. Press Tab until a row's control has the focus ring, then press the arrow keys and Space. (3) Save a choice on a second site (12.5a on chatgpt.com, for example) so the list has two rows, then double click Ask on the first row. (4) In Appearance choose Text size Large and look at the rows again.
+  See: (1) a red line under the rows says "The saved list cannot be read, so Stephen asks every time. Nothing was changed." Note whether the control goes back to Allow. (2) Note whether a key changes a row. Read from the code and not yet seen on a Mac: the control is a standard macOS segmented control, so with Keyboard navigation on a key may change the row in focus, and that is sent like a click. (3) Note whether the second row is removed too. Read from the code: after Ask the first row goes and the second moves up under the pointer, so the second click may land on its Ask. That can only remove a saved choice, and Stephen then asks again. (4) The site name and the line under it are not cut short. Turn Keyboard navigation off again and set Text size back.
 - [ ] `[hands]` **17.3** Do: open Connected. Click "Open Zen for Stephen". Click "Turn on" on the Phone link row, then "Turn off".
   See: one list with the accounts, Zen and Chrome, and Phone link, each with its state. Zen shows Ready (or Not ready and why). The phone row says On after Turn on and Off after Turn off. "How to connect (Terminal)" is closed.
 - [ ] `[hands]` **17.4** Do: open Voice, then About.
@@ -712,11 +754,11 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen. As
 a gated action you Deny (for example a click on a sign-in page), and one that fails (for example "open the page
 http://localhost:1").
 - [ ] `[hands]` **19.1** Do: open Conversations (⌘2). Read the page from the top.
-  See: the line "What you asked, what Stephen did, and what it refused. The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. Day groups of rows: what you said as the title, a line like "Stephen app · 2:10 PM · 3 steps · 1 refused", and a status word (Done, Refused, Failed or Stopped).
-- [ ] `[hands]` **19.2** Do: look at the denied command's row and the failed command's row without clicking them.
-  See: `[DEV REVIEW]` closed, each still shows its "Refused: …" or "Tried …, it failed" lines, in the same words as before. The plain "what time is it" row shows no step lines while closed.
-- [ ] `[hands]` **19.3** Do: click a row. Click it again. Then press Tab until a row is focused and press Space.
-  See: the row opens and shows the reply and every step, in order; the chevron turns. The second click closes it. Space opens the focused row.
+  See: the line "The list is saved on this Mac.", the search field, then the chips All, Refused and Failed. One row per chat: its name on the left and when it last changed on the right ("5 minutes ago", "Yesterday"), newest first. No day headings, status words or step lines.
+- [ ] `[hands]` **19.2** Do: click the denied command's row.
+  See: `[DEV REVIEW]` Home opens that chat. Every message shows, with its "Refused: …" line in the same words as before.
+- [ ] `[hands]` **19.3** Do: go back to Conversations. Press Tab until a row is focused and press Space.
+  See: Space opens the focused row on Home, like a click.
 - [ ] `[hands]` **19.4** Do: click Refused, then Failed, then All. Then type a word from one reply in the search field.
   See: Refused shows only rows with a refused step; Failed only rows that failed or have a failed step; All shows every row. The search keeps only matching rows, with any chip.
 - [ ] `[hands]` **19.5** Do: scroll to the bottom (with more than one page of history). Click Load older. Open the toolbar ⋯ menu.
@@ -732,26 +774,26 @@ http://localhost:1").
 
 Send back: any box you could not tick, with its id.
 
-## 20. ADR-007 v2: resume, "Open in chat" (branch `feat/conv-resume-v2`)
+## 20. ADR-007 v2: resume, "Open in chat" (amended by #548: opening shows the chat, your first Send continues it)
 Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen with the window open and history on
 (`history.retentionDays` 1 or more). From the window, ask "read my latest email" (allow what it asks), then a
 follow-up like "who sent it?". Then say one wake-word command, for example "Hey Stephen, what time is it".
 - [ ] `[hands]` **20.1** Do: open Conversations (⌘2) and click the email row to open it. Then open a row of an old command from before this build (no conversation id), if you have one.
   See: the open email row has an "Open in chat" button under its steps. A closed row has none. An old row without a conversation id has none.
 - [ ] `[hands]` **20.2** Do: click "Open in chat". Wait 30 seconds without typing.
-  See: `[DEV REVIEW]` Home opens with an empty chat and the line "Continuing an earlier chat. Your next message goes with it." with Cancel above the composer. The Ask box shows "Continuing an earlier chat". Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
+  See: `[DEV REVIEW]` Home opens with the whole earlier chat: your messages, Stephen's replies and their steps. No Try again on any of it. The Ask box shows the same chat. Nothing else happens: no reply, no "Working", the menu bar icon stays idle (nothing was sent to the model).
 - [ ] `[hands]` **20.3** Do: type "what did that email say about the deadline?" on Home and send it.
-  See: `[DEV REVIEW]` the line goes away. Stephen answers using the earlier chat (it knows which email you mean). In Conversations the new row says only what you typed, not the earlier turns.
+  See: `[DEV REVIEW]` Stephen answers using the earlier chat (it knows which email you mean). Send one more message: it is an ordinary follow-up. In Conversations the new row says only what you typed, not the earlier turns.
 - [ ] `[hands]` **20.4** Do: right after 20.3, ask Stephen in the same chat to open a new site with something in the address, for example "search the web for that deadline".
   See: `[DEV REVIEW]` it asks before it sends anything to another site ("Needs your OK"), even though this new chat read nothing yet. Press Deny. The step line says Refused.
 - [ ] `[hands]` **20.5** Do: in the old chat (before resuming), allow Stephen to visit a site when asked (for example "open example.com/news" and Allow). Then open that row in Conversations, click "Open in chat", and ask to open the same page again.
   See: `[DEV REVIEW]` it asks again. An Allow from the old chat does not carry over.
 - [ ] `[hands]` **20.6** Do: click "Open in chat" on a row, then say "Hey Stephen, what time is it" (or press F5 and ask). Then type a message on Home.
-  See: the voice command is answered as a normal command. The "Continuing an earlier chat" line goes away when it starts. The typed message after it is an ordinary new chat (Stephen does not know the earlier chat).
-- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then click Cancel on Home and type a message. Do it again but press New chat (⌘N) instead of Cancel.
-  See: the line goes away each time and the message is an ordinary chat.
-- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row and wait 10 minutes without sending anything.
-  See: the line goes away by itself. A message after that is an ordinary chat.
+  See: the voice command starts a new chat on Home and is answered as a normal command. The typed message after it is an ordinary chat (Stephen does not know the earlier chat).
+- [ ] `[hands]` **20.7** Do: click "Open in chat" on a row, then press New chat (⌘N) and type a message.
+  See: the earlier chat leaves Home and the message is an ordinary chat.
+- [ ] `[hands]` **20.8** Do: click "Open in chat" on a row, wait 11 minutes without sending anything, then send a message from the Ask box.
+  See: it still continues the earlier chat: only your Send arms it, so there is no timer to run out.
 - [ ] `[hands]` **20.9** Do: open the row of the wake-word command from the setup, click "Open in chat", and type "what did I ask?".
   See: Stephen knows that turn and answers it as something said by the wake word earlier, without acting on it again.
 - [ ] `[hands]` **20.10** Do: press ⌘K and look through the actions and conversation rows.

@@ -187,6 +187,34 @@ describe('stephen data delete --all (R10)', () => {
     expect(w.out.some((l) => l.includes('"Start Stephen at login", if you turned it on: turn it off'))).toBe(true);
   });
 
+  it('browser profiles in the Stephen folder go; one set outside it is kept and named (#734)', async () => {
+    const w = world(['y', 'n']);
+    const docs = join(w.deps.userHome, 'Documents');
+    mkdirSync(join(docs, 'profiles', 'chrome', 'Default'), { recursive: true });
+    writeFileSync(join(docs, 'profiles', 'chrome', 'Default', 'Cookies'), 'x');
+    writeFileSync(join(docs, 'thesis.docx'), 'the person\'s own file');
+    const outsideProfile = join(w.deps.userHome, 'Agent Zen');
+    mkdirSync(outsideProfile, { recursive: true });
+    writeFileSync(join(outsideProfile, 'cookies.sqlite'), 'x');
+    w.deps.places = { home: docs, jobsRoot: w.jobsRoot, profileDirs: [join(docs, 'profiles', 'chrome'), outsideProfile] };
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(join(docs, 'profiles'))).toBe(false); // the folder goes once it is empty
+    expect(existsSync(join(docs, 'thesis.docx'))).toBe(true);
+    expect(existsSync(join(outsideProfile, 'cookies.sqlite'))).toBe(true);
+    expect(w.out).toContain('Deleted 1 Stephen item in ~/Documents.');
+    expect(w.out.some((l) => l.includes('~/Agent Zen: a browser profile with cookies and sign-ins; it is outside the Stephen folder'))).toBe(true);
+    expect(w.out.some((l) => l.includes('~/Documents/profiles') && l.includes('a browser profile'))).toBe(false);
+  });
+
+  it('the default Stephen folder takes its browser profiles with it (#734)', async () => {
+    const w = world(['y', 'n']);
+    mkdirSync(join(w.home, 'profiles', 'zen'), { recursive: true });
+    writeFileSync(join(w.home, 'profiles', 'zen', 'cookies.sqlite'), 'x');
+    expect(await deleteAllData(w.deps)).toBe(0);
+    expect(existsSync(w.home)).toBe(false);
+    expect(w.out.some((l) => l.includes('a browser profile'))).toBe(false);
+  });
+
   it('an old .env outside the Stephen folder is named, kept, and its contents never shown', async () => {
     const w = world(['y', 'n']);
     const repo = join(w.deps.userHome, 'stephen-repo');
@@ -212,6 +240,6 @@ describe('stephen data delete --all (R10)', () => {
 
 describe('STORE_DIRS (health audit 5)', () => {
   it('is derived from STORES: every store folder under the home, nothing else', () => {
-    expect([...STORE_DIRS].sort()).toEqual(['history', 'incidents', 'jobs', 'logs', 'replay', 'run', 'telemetry', 'voice']);
+    expect([...STORE_DIRS].sort()).toEqual(['history', 'incidents', 'jobs', 'logs', 'profiles', 'replay', 'run', 'telemetry', 'voice']);
   });
 });

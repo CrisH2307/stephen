@@ -59,6 +59,7 @@ final class WindowNav: ObservableObject {
   @Published var conversationOpen: String? = nil
   /// Settings > About's doctor result, so the palette's "Run doctor" shows it there.
   @Published var doctor = ""
+  @Published var nameDraft: String? = nil
 }
 
 /** What the window asks of the rest of the helper (main.swift fills it). */
@@ -72,9 +73,9 @@ struct WindowActions {
 /** The status row's word and dot. States are named in words (UI-PLAN section 2), never by color alone. */
 func listenerWord(connection: AppConnectionState, listening: Bool, listener: ListenerStatus) -> (word: String, kind: StatusKind) {
   switch (connection, listener) {
-  case (.online, _): return listening ? ("Listening", .ok) : ("Microphone off", .warn)
+  case (.online, _): return listening ? (WORD_READY, .ok) : ("Microphone off", .warn)
   case (_, .starting): return ("Starting", .warn)
-  case (_, .stopped): return ("Stopped", .idle)
+  case (_, .stopped): return (WORD_NOT_LISTENING, .idle)
   case (.connecting, .running): return ("Connecting", .warn)
   case (.offline, .running): return ("Offline", .bad)
   }
@@ -125,6 +126,10 @@ private struct MainWindowView: View {
         WindowToolbar(model: model, nav: nav)
         if !model.confirms.isEmpty { questionBanner }
         detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+          // A click on the page does not take focus from a text field on macOS, so it ends the rename here.
+          .simultaneousGesture(TapGesture().onEnded {
+            if nav.nameDraft != nil { NSApp.keyWindow?.makeFirstResponder(nil) }
+          })
           // Safety (plan 7.5.4): while the palette is open, the question card's buttons and its Esc are off.
           .environment(\.paletteOpen, nav.paletteOpen)
           // Over the page, under the banner: the palette never covers the waiting question's banner.
@@ -143,7 +148,7 @@ private struct MainWindowView: View {
     .onAppear { if !onboarded { showSetup = true } }
     .onChange(of: onboarded) { if !$0 { showSetup = true } }  // Settings, About: Run setup again
     .sheet(isPresented: $showSetup) {
-      OnboardingSheet(control: control, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
+      OnboardingSheet(control: control, model: model, finish: { onboarded = true; showSetup = false }, later: { showSetup = false })
         .stephenThemedBySettings()
     }
   }
@@ -198,22 +203,63 @@ private struct WindowToolbar: View {
   @ObservedObject var model: AppModel
   @ObservedObject var nav: WindowNav
   @AppStorage("settingsPane") private var pane: SettingsItem = .voice
+  @State private var nameBefore = ""
+  @FocusState private var nameFocused: Bool
 
   var body: some View {
     let online = model.connection == .online
     HStack(spacing: Space.m) {
-      // A chat title is the owner's own words or a model reply: verbatim, one line.
-      Text(verbatim: title(online: online)).font(TypeScale.section).foregroundColor(t.ink).lineLimit(1)
-        .truncationMode(.tail).accessibilityAddTraits(.isHeader)
-        .accessibilityHidden(title(online: online).isEmpty)  // empty Home: no empty heading for VoiceOver
+      if let draft = nav.nameDraft {
+        TextField("Name", text: Binding(get: { draft }, set: { nav.nameDraft = $0 })).textFieldStyle(.plain).font(TypeScale.section).foregroundColor(t.ink)
+          .padding(.horizontal, Space.s).padding(.vertical, 4)
+          .overlay(RoundedRectangle(cornerRadius: Corner.row).stroke(t.lineStrong, lineWidth: 1))
+          .focused($nameFocused)
+          .onSubmit { saveName() }
+          // Esc: the draft goes first, so the focus loss that follows saves nothing.
+          .onExitCommand { nav.nameDraft = nil }
+          .onChange(of: nameFocused) { focused in if !focused { saveName() } }
+          .accessibilityLabel("Conversation name")
+      } else if canRename(online: online) {
+        Button(action: startRename) { titleText(online: online) }.buttonStyle(.plain)
+          .help("Rename").accessibilityHint("Rename this conversation")
+      } else {
+        titleText(online: online)
+      }
       if online { pageActions }
       Spacer(minLength: Space.m)
       searchButton
     }
+    .onChange(of: nav.page) { _ in saveName() }
+    // New chat drops the edit. A continued chat's new conv keeps it: the name then goes to the chat on screen.
+    .onChange(of: model.namedConv) { conv in if conv == nil { nav.nameDraft = nil } }
     .padding(.horizontal, Space.l)
     .frame(height: 52)
     .glassBackground(.toolbar)
     .overlay(Rectangle().fill(t.line).frame(height: 1), alignment: .bottom)
+  }
+
+  private func titleText(online: Bool) -> some View {
+    // A chat title is the owner's own words or a model reply: verbatim, one line.
+    Text(verbatim: title(online: online)).font(TypeScale.section).foregroundColor(t.ink).lineLimit(1)
+      .truncationMode(.tail).accessibilityAddTraits(.isHeader)
+      .accessibilityHidden(title(online: online).isEmpty)  // empty Home: no empty heading for VoiceOver
+  }
+
+  /** Only an opened conversation (one with a conv) has a name to change. */
+  private func canRename(online: Bool) -> Bool {
+    return nav.page == .home && model.namedConv != nil && !title(online: online).isEmpty
+  }
+
+  private func startRename() {
+    nameBefore = model.nameForEditing
+    nav.nameDraft = nameBefore
+    DispatchQueue.main.async { nameFocused = true }
+  }
+
+  private func saveName() {
+    guard let draft = nav.nameDraft else { return }
+    nav.nameDraft = nil
+    if draft != nameBefore { model.renameThread(draft) }
   }
 
   private func title(online: Bool) -> String {
@@ -238,7 +284,7 @@ private struct WindowToolbar: View {
         Menu {
           Button("Clear all…", role: .destructive) { nav.confirmClearAll = true }
         } label: {
-          Image(systemName: "ellipsis.circle").font(.system(size: 16)).foregroundColor(t.ink2)
+          Image(systemName: "ellipsis.circle").font(TypeScale.size(16)).foregroundColor(t.ink2)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .help("More").accessibilityLabel("More")
@@ -252,7 +298,7 @@ private struct WindowToolbar: View {
   private var searchButton: some View {
     Button { nav.paletteOpen = true } label: {
       HStack(spacing: Space.s) {
-        Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundColor(t.ink2)
+        Image(systemName: "magnifyingglass").font(TypeScale.size(13)).foregroundColor(t.ink2)
         Text(verbatim: "Search").font(TypeScale.secondary).foregroundColor(t.ink2)
         Spacer(minLength: Space.s)
         Text(verbatim: "⌘K").font(TypeScale.secondary).foregroundColor(t.ink2)
@@ -312,7 +358,7 @@ private struct SidebarView: View {
         Text(verbatim: "Stephen").font(TypeScale.section).foregroundColor(t.ink).accessibilityAddTraits(.isHeader)
           .padding(.leading, Space.s).opacity(collapsed ? 0 : 1).fixedSize()
         Button { collapsed.toggle() } label: {
-          Image(systemName: "sidebar.left").font(.system(size: 16)).foregroundColor(t.ink2).frame(width: 24, height: 24)
+          Image(systemName: "sidebar.left").font(TypeScale.size(16)).foregroundColor(t.ink2).frame(width: 24, height: 24)
         }
         .buttonStyle(.plain)
         .keyboardShortcut("\\", modifiers: .command)
@@ -391,10 +437,17 @@ private struct StatusRow: View {
             railButton.padding(.leading, Space.s - 4)
           }
         } else {
-          HStack(spacing: Space.s) {
-            pill
-            Spacer(minLength: 0)
-            startStop
+          // A narrow sidebar, Large text or "Microphone off" leaves no room beside the word: the button goes under it (#637).
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.s) {
+              pill
+              Spacer(minLength: 0)
+              startStop.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: Space.s) {
+              pill
+              startStop.fixedSize()
+            }
           }
         }
       }
@@ -433,7 +486,7 @@ private struct StatusRow: View {
         problem = nil
         if case .stopped = control.listener { control.start { problem = $0 } } else { control.stop { problem = $0 } }
       }) {
-        Image(systemName: b.symbol).font(.system(size: 14)).foregroundColor(t.ink)
+        Image(systemName: b.symbol).font(TypeScale.size(14)).foregroundColor(t.ink)
           .frame(width: 28, height: 28).contentShape(Rectangle())
       }
       .buttonStyle(.plain)

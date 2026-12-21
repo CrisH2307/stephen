@@ -28,6 +28,8 @@ export interface MediaTiming {
   pollMs: number;
   playerWaitMs: number;
   resultsWaitMs: number;
+  /** After a click on Play: how long to watch for the video to start before judging the click. */
+  confirmMs: number;
 }
 
 /** The subset of WHATWG fetch play_media uses (Node's global fetch fits; tests pass a fake). */

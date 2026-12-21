@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { HubError } from './errors.js';
 import type { ResolvedConfig } from './types.js';
@@ -421,4 +421,11 @@ export function loadConfig(overrides?: UserConfig, env: NodeJS.ProcessEnv = proc
 /** Where loadConfig looks for the config file (for doctor / README). */
 export function configFilePath(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string {
   return configPathFor(env, resolveStephenHome(env, exists).dir);
+}
+
+/** configFilePath() for a message to the person or the model: `~` stands for the user's home folder. */
+export function configFileDisplay(env: NodeJS.ProcessEnv = process.env, exists: (p: string) => boolean = existsSync): string {
+  const path = configFilePath(env, exists);
+  const userHome = resolve(userHomeOf(env));
+  return path.startsWith(userHome + sep) ? `~${path.slice(userHome.length)}` : path;
 }

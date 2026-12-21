@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { DEFAULT_ENV_FILE, defaultEnvFiles, lookupSecret } from '../../src/accounts/secrets.js';
-import { repoPersonalFiles } from '../../src/cli.js';
+import { repoPersonalFiles } from '../../src/cli-main.js';
 import { runAccountsCli } from '../../src/connect/accounts-cli.js';
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'stephen-home-secrets-')));

@@ -154,10 +154,11 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    - **Attached:** Stephen makes sure it plays. It reads the player's Play/Pause button with the page engine
      (`find "pause"` / `find "play"`, gated as reads; YouTube labels it "Pause (k)" / "Play (k)" or
      "… keyboard shortcut k"). "Pause" → playing, done. "Play" on **two readings in a row** (so a video
-     that is about to autoplay isn't paused by mistake) → it presses `k` through the `press_key` pipeline
-     (`hub.action` kind `press`: focus check and re-check, audit). If focus is in a text field (or unknown),
-     where `k` would type, it clicks the Play button instead (`hub.action` kind `click`). Watches for up to
-     6 s; if it never sees the button it says so.
+     that is about to autoplay isn't clicked by mistake) → it clicks the Play button by ref (`hub.action`
+     kind `click`). It never presses `k`: the key toggles, so on a video that just started it would pause it.
+     The click is refused when the button no longer says Play. After the click it reads the player for up to
+     2 s and clicks again only after two paused readings, at most twice. Waits up to 6 s for the player. Only
+     a read that sees the Pause button counts as playing; otherwise the reply says Stephen could not confirm it.
    - **Not attached:** the watch page opens in the user's normal window; YouTube starts it by itself.
 5. **Fallback** (fetch or parse failed, or step 2 wanted the user's OK): open the **search results**
    (`www.youtube.com/results?search_query=…` or `music.youtube.com/search?q=…`) the same way.
@@ -166,7 +167,7 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
      make sure it plays (step 4). Polls up to 5 s for the results to render.
    - **Not attached:** returns the search URL with a clear note: the results are up for the user to pick,
      and attaching Zen ("Zen for Stephen") lets Stephen start videos hands-free. Never "I can't".
-6. **Result** (short, for a spoken reply): `Playing on YouTube in Zen — tab z1.` plus the title, channel
+6. **Result** (short, for a spoken reply): `Playing on YouTube in Zen, tab z1.` plus the title, channel
    and length inside `<untrusted_web_content source="youtube">`. The title, channel and length text is
    page-controlled, so it is wrapped like every other page text (and can't close the wrapper).
 
@@ -182,7 +183,9 @@ synthetic fixtures built from it), the consent redirect in the EU, and YouTube's
 For one-shot requests like "turn it down and play the next song" (`src/desktop/sound.ts`).
 
 - `volume`: `set` (level 0 to 100, required), `up` / `down` (step, default 10), `mute`, `unmute`. Standard Additions
-  `setVolume`; no app is touched.
+  `setVolume`; no app is touched. `set` and `up` go as high as 100 (owner decision on issue #555, 2026-12-20).
+- Every one of these, the wake word media commands (`src/voice/media-command.ts`), `tab_focus` and a reused tab in `tab_open` are refused while
+  the Mac is locked or its lock state is unknown (`lockRefusal` in `src/desktop/system.ts`), with a plain line.
 - `media_control`: `play`, `pause`, `toggle`, `next`, `previous`. Without `player` it picks, in order
   (`src/desktop/media-tab.ts`, PLAN-1.9 12.5 "YouTube Music first"):
   1. a **YouTube Music** tab (any `music.youtube.com` page), 2. a **YouTube** watch tab, in the browsers Stephen is
@@ -191,8 +194,8 @@ For one-shot requests like "turn it down and play the next song" (`src/desktop/s
   3. **Spotify** or **Apple Music**, only if that app is already running (never launched). `pause` never picks a
      paused one (a paused YouTube Music tab falls through to a playing app, else "already paused").
   A named `player` ("Spotify"/"Music") goes straight to that app. On a tab, the player is read with the page engine
-  (gated read); play/pause/toggle click the player's own Play/Pause button when exactly one is found, else press
-  the shortcut; next/previous press the shortcut, or click the one Next/Previous button when focus is in a text
+  (gated read); play/pause/toggle click the player's own Play/Pause button when exactly one is found. When none
+  is found, play and pause press nothing and say so; toggle presses the shortcut; next/previous press the shortcut, or click the one Next/Previous button when focus is in a text
   field. Every click and key goes through `hub.action` (gate, rate limit, focus/identity re-check, audit). The tab
   is not brought to the front. Results say what happened ("Paused YouTube Music (tab z2).", "No YouTube Music tab
   is open ...").
@@ -208,9 +211,7 @@ For one-shot requests like "turn it down and play the next song" (`src/desktop/s
   previous song, `Space` = play/pause (from third-party write-ups, medium confidence); the player-bar button names
   (expected exactly "Play" / "Pause" / "Next" / "Previous"; if a shelf arrow is also named "Next" the button is
   treated as ambiguous and the key is used); that keys and clicks reach a background tab in Zen (WebDriver BiDi)
-  and Chrome; and on youtube.com that `Shift+P` goes back in a playlist. Because `k` on music.youtube.com is
-  previous track, play_media's `ensurePlaying` never presses it there: it clicks the Play button, or reports that
-  none was found.
+  and Chrome; and on youtube.com that `Shift+P` goes back in a playlist.
 
 ### `desktop_status {}` (read-only)
 
@@ -262,13 +263,40 @@ which is not scheduled.
 ## Shared rules
 
 - **Locked screen.** `open_app`, `open_url` and `play_media` refuse with "Your Mac is locked". They also refuse when
-  the lock state **cannot be determined**, because the check fails closed.
+  the lock state **cannot be determined**, because the check fails closed. The browser tool `tab_open` refuses the
+  same way, so no new tab opens while the Mac is locked, scheduled jobs included (#651).
+  Every page action refuses the same way before anyone is asked (#650): clicks (also the button clicks of
+  `play_media` and `media_control`), typing, `fill_form`, key presses, `select_option`, `upload_file`, `hover`,
+  `scroll`, `navigate`, `history`, `handle_dialog`, `tab_close`, `tab_focus` and `evaluate`. Reads (`snapshot`,
+  `find`, `read_text`, `screenshot`, `tabs_list`) still work. The check is `Hub.lockedNow` in `src/server/hub.ts`.
+  Connecting a browser can start it or switch its profile, so it is refused too (#698): `browser_connect`, and
+  `tabs_list` with a browser that is not connected yet. `browser_connect` reads the lock again after an approval.
+  So the reads need a browser that was connected before the lock: a command that starts with no browser connected
+  reaches no tab while the Mac is locked.
+  An approval can come from away from the Mac, so a tool that asked reads the lock again before it acts.
+  A command the lock stopped stays stopped: the action already running finishes, and every later page or desktop
+  action of that command id (`open_app`, `open_url`, `play_media`, `media_control`, `volume` included) is refused,
+  even after the unlock. The refusal that stops the command says exactly "I stopped because your Mac was locked."
+  when a page, tab or desktop action of it already started (one that failed, timed out or was refused part way
+  counts, because it may have partly happened; reads and the `play_media` search do not count). A click starts
+  with its wait for the page, and `tab_open` with connecting the browser. `browser_connect` and a `tabs_list` that
+  connects a browser start when they connect; one that was refused or declined before that has not started.
+  When the command did nothing yet, that
+  first refusal says "Your Mac is locked, so Stephen did nothing. Unlock it first." Every later refusal of the
+  command says "I stopped because your Mac was locked."
+  An unknown lock state stops the command the same way (fail closed). A new command starts clean. Without a command
+  id (voice `--text`, or history off) the latch keys on the serve's `--instance`, one per Claude process (#697): the
+  rest of that process stays stopped, which in a long-lived conversation is the rest of that conversation. A plain
+  MCP client (`stephen install` adds Stephen to Claude Code this way) has neither and cannot tell where one request
+  ends, so its first lock refusal stops the whole serve until the chat app restarts Stephen (#739). Each of its lock
+  refusals ends with "Stephen stays stopped until you restart it in your chat app (in Claude Code: run /mcp and
+  reconnect stephen)."
 - **Audit.** Every desktop action writes to the hub's audit log with `tab: "desktop"`, `tool`,
   `args` (app name, bundle id, path and rule; or the redacted URL), `verdict`, `confirmation`,
   `outcome` and `intent`. That includes denials, declines and errors. The gate adds its usual decision
   entry.
 - **Rate limit.** Shared with the browser tools. `open_url` is counted by its `tab_open` gate check;
-  `play_media` by the same check on the URL it opens (plus `k` / a click when it presses play), and its
+  `play_media` by the same check on the URL it opens (plus a click when it presses play), and its
   YouTube search runs only after a pure gate pre-check of the same request passed.
   `open_app` is counted through a URL-less `tab_open` gate request (`tool: "open_app"`,
   `tab: "desktop"`), so only the rate limit applies to it. That request is also checked before the human

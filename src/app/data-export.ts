@@ -3,8 +3,9 @@
  * --history) conversation history, to move them between Macs or versions.
  *
  * Privacy: the export is personal data. The folder is new and 0700, every file 0600. Keychain items and `.env` are
- * never read here, and a config.json with a secret-looking key is refused, not copied. Memory suggestions, logs,
- * telemetry, incidents, jobs and recordings are not included.
+ * never read here, and a config.json with a secret-looking key is refused, not copied. Memory suggestions, remembered
+ * choices, logs, telemetry, incidents, jobs, recordings, the records of the current conversation and saved page text
+ * are not included (LEFT_OUT says so to the person).
  * Safety: import only runs while Stephen is stopped, never follows a link (O_NOFOLLOW, lstat), parses every file with
  * the store's own parser and refuses the whole import if any file or item does not read cleanly, so nothing changes.
  * It writes the parsed values with the stores' atomic 0600 writer, never a byte copy.
@@ -12,7 +13,7 @@
 import { lstatSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from '../config.js';
-import { parseHistoryEntry } from '../history/store.js';
+import { MAX_DAY_FILE_BYTES, parseHistoryEntry } from '../history/store.js';
 import { ensurePrivateDir, readPrivateRegularFile, writePrivateFileAtomicSync, writePrivateJsonFileSync } from '../lib/fs.js';
 import { MEMORY_FILE, parseMemoryFile } from '../memory/store.js';
 import { parseTimerItems, TIMERS_FILE } from '../timers/store.js';
@@ -27,6 +28,10 @@ export const WHAT_IS_INSIDE =
   'Your Stephen settings (config.json), what you asked Stephen to remember (memory.json), your timers and reminders ' +
   '(timers.json), and, if you chose it, your conversation history (history/). No passwords, keys or tokens: those stay ' +
   'in the macOS Keychain. Keep this folder private, like your diary.';
+
+export const LEFT_OUT =
+  'Left out, they stay on this Mac: saved page text, memory suggestions, remembered Always allow choices, logs, speed ' +
+  'and crash records, jobs, recordings and the short records of the current conversation.';
 
 export interface MoveDeps {
   /** The Stephen home folder (cfg.home). */
@@ -136,7 +141,7 @@ async function readParts(src: { config: string; dir: string }, history: boolean,
     for (const n of names.sort()) {
       // The name is checked before it is ever printed: a file name can hold terminal escape codes (#388 review).
       if (!DAY_FILE_RE.test(n)) return bad('history/', 'has a file that is not a history day file (name not shown)');
-      const text = kindOf(join(dir, n)) === 'link' ? null : readPrivateRegularFile(join(dir, n), MAX_FILE_BYTES);
+      const text = kindOf(join(dir, n)) === 'link' ? null : readPrivateRegularFile(join(dir, n), MAX_DAY_FILE_BYTES);
       if (text === null) return bad(`history/${n}`, 'is a link, not a plain file, or too large');
       const lines: string[] = [];
       for (const line of text.split('\n').filter((l) => l.trim())) {
@@ -150,7 +155,10 @@ async function readParts(src: { config: string; dir: string }, history: boolean,
         lines.push(JSON.stringify(entry));
       }
       entries += lines.length;
-      parts.push({ name: `history/${n}`, text: lines.length ? `${lines.join('\n')}\n` : '', what: '' });
+      const out = lines.length ? `${lines.join('\n')}\n` : '';
+      // A line the store did not write can grow when rewritten: over the limit the store would read the day as empty.
+      if (Buffer.byteLength(out) > MAX_DAY_FILE_BYTES) return bad(`history/${n}`, 'is too large once its lines are rewritten');
+      parts.push({ name: `history/${n}`, text: out, what: '' });
     }
     if (names.length) parts.push({ name: '', text: '', what: `${entries} conversation history entr${entries === 1 ? 'y' : 'ies'}` });
   }
@@ -220,6 +228,7 @@ export async function exportData(dest: string, o: { history: boolean }, d: MoveD
   for (const line of summary(read.parts)) d.out(`  ${line}`);
   if (!summary(read.parts).length) d.out('  nothing yet (no settings, memory or timers saved)');
   d.out(WHAT_IS_INSIDE);
+  d.out(LEFT_OUT);
   return 0;
 }
 

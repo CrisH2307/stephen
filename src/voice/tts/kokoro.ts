@@ -134,7 +134,7 @@ export class KokoroSpeaker implements TtsProvider {
     return this.engine;
   }
 
-  speak(text: string): SpeakHandle {
+  speak(text: string, play: PlayFn = this.o.play): SpeakHandle {
     const state: { cancelled: boolean; player: PlayHandle | null } = { cancelled: false, player: null };
     const done = (async () => {
       if (!(await isKokoroInstalled(this.o.modelsRoot))) {
@@ -150,7 +150,7 @@ export class KokoroSpeaker implements TtsProvider {
       }
       if (state.cancelled) return;
       if (!samples.length) throw new TtsFailure('kokoro', 'engine', 'the local voice produced no audio');
-      await playBuffer(encodeWav16(samples, engine.sampleRate), 'wav', 'kokoro', this.o.play, state, this.o.tmpRoot);
+      await playBuffer(encodeWav16(samples, engine.sampleRate), 'wav', 'kokoro', play, state, this.o.tmpRoot);
     })();
     return {
       done,

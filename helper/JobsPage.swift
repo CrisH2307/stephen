@@ -1,6 +1,6 @@
 // Stephen Helper: Jobs (UI-V4-IA-PLAN section 6.4). Intro line with the caution (R9), then Running (open), Failed
 // (open, never an accordion: a failed job is never hidden, however old), then the closed accordion Earlier (N) for
-// the rest. Each row: the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), the status in words, Stop on
+// the rest. Each row (the shared list row): the task, a facts line ("Started 2:10 PM · 3 min · $0.12 spent"), Stop on
 // running rows only (the owner's own click, as before), and on a failed row one line saying why. An open row: the
 // job's own summary (labelled as written by the job, so check it), its name, and Reveal in Finder for the output folder.
 
@@ -12,7 +12,7 @@ func jobStatusWord(_ status: String) -> (word: String, kind: StatusKind) {
   switch status {
   case "queued": return ("Waiting", .warn)
   case "running": return ("Running", .ok)
-  case "done": return ("Finished", .idle)
+  case "done": return ("Done", .ok)
   case "stopped": return ("Stopped", .idle)
   case "timeout": return ("Failed, timed out", .bad)
   default: return ("Failed", .bad)
@@ -29,6 +29,12 @@ func jobUsedText(_ job: JobRow, now: Double) -> String {
   }
   if let c = job.costUsd { parts.append(String(format: "$%.2f spent", c)) }
   return parts.joined(separator: " · ")
+}
+
+/** The row has no status word (Failed is the heading), so Waiting and Stopped, which no heading names, go here. */
+func jobFactsText(_ job: JobRow, now: Double) -> String {
+  let state = job.status == "queued" || job.status == "stopped" ? jobStatusWord(job.status).word : ""
+  return [state, jobUsedText(job, now: now)].filter { !$0.isEmpty }.joined(separator: " · ")
 }
 
 /** Failed or timed out (the red status words). */
@@ -153,7 +159,7 @@ private struct JobItem: View {
 
   var body: some View {
     let s = jobStatusWord(job.status)
-    let used = jobUsedText(job, now: Date().timeIntervalSince1970 * 1000.0)
+    let facts = jobFactsText(job, now: Date().timeIntervalSince1970 * 1000.0)
     let reason = jobFailReason(job)
     VStack(spacing: 0) {
       if !first { Rectangle().fill(t.line).frame(height: 1) }
@@ -164,23 +170,19 @@ private struct JobItem: View {
           Button(action: toggle) {
             HStack(alignment: .top, spacing: Space.m) {
               VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: job.task).font(TypeScale.body).foregroundColor(t.ink).lineLimit(expanded ? nil : 2)
-                  .fixedSize(horizontal: false, vertical: true)
-                if !used.isEmpty { Text(verbatim: used).font(TypeScale.secondary).foregroundColor(t.ink2) }
-                if let v = jobVersionText(job) { Text(verbatim: v).font(TypeScale.secondary).foregroundColor(t.ink2) }
+                ListRowText(title: job.task, details: [facts, jobVersionText(job) ?? ""], titleLines: expanded ? nil : 2)
                 if let r = reason { Text(verbatim: r).font(TypeScale.secondary).foregroundColor(t.ink).lineLimit(expanded ? nil : 2)
                   .fixedSize(horizontal: false, vertical: true) }
               }
               Spacer(minLength: Space.m)
-              StatusPill(s.word, kind: s.kind)
-              Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(t.ink2)
+              Image(systemName: "chevron.right").font(TypeScale.size(12, weight: .semibold)).foregroundColor(t.ink2)
                 .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 24, height: 24).accessibilityHidden(true)
             }
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
           .accessibilityElement(children: .ignore)
-          .accessibilityLabel([job.task, s.word, reason ?? "", used].filter { !$0.isEmpty }.joined(separator: ". "))
+          .accessibilityLabel([job.task, s.word, reason ?? "", facts].filter { !$0.isEmpty }.joined(separator: ". "))
           .accessibilityHint(expanded ? "Hides the summary" : "Shows the summary")
           .accessibilityAddTraits(.isButton)
           if job.isRunning { QuietButton("Stop", destructive: true, action: stop).accessibilityLabel("Stop job: \(job.task)") }

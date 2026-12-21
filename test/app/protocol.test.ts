@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_CHAT_MAX_CHARS,
+  APP_REMEMBERABLE_MAX,
   APP_REQUEST_TYPES,
   encodeAppMessage,
   parseAppRequest,
@@ -35,6 +36,8 @@ describe('parseAppRequest', () => {
     ['model.set', { id: 'a', type: 'model.set', model: 'haiku', effort: 'low', x: 1 }, { id: 'a', type: 'model.set', model: 'haiku', effort: 'low' }],
     ['model.set effort only', { id: 'a', type: 'model.set', effort: 'default' }, { id: 'a', type: 'model.set', effort: 'default' }],
     ['replay.set', { id: 'a', type: 'replay.set', enabled: true, x: 1 }, { id: 'a', type: 'replay.set', enabled: true }],
+    ['browser.set zen', { id: 'a', type: 'browser.set', browser: 'zen', x: 1 }, { id: 'a', type: 'browser.set', browser: 'zen' }],
+    ['browser.set chrome', { id: 'a', type: 'browser.set', browser: 'chrome' }, { id: 'a', type: 'browser.set', browser: 'chrome' }],
     ['replay.delete', { id: 'a', type: 'replay.delete', x: 1 }, { id: 'a', type: 'replay.delete' }],
     ['audit.recent', { id: 'a', type: 'audit.recent', limit: 200 }, { id: 'a', type: 'audit.recent', limit: 200 }],
     ['accounts.status', { id: 'a', type: 'accounts.status', x: 1 }, { id: 'a', type: 'accounts.status' }],
@@ -42,6 +45,7 @@ describe('parseAppRequest', () => {
     ['jobs.stop', { id: 'a', type: 'jobs.stop', jobId: '2026-11-05-write-my-report', x: 1 }, { id: 'a', type: 'jobs.stop', jobId: '2026-11-05-write-my-report' }],
     ['window.open', { id: 'a', type: 'window.open' }, { id: 'a', type: 'window.open' }],
     ['media.key', { id: 'a', type: 'media.key', action: 'pause', x: 1 }, { id: 'a', type: 'media.key', action: 'pause' }],
+    ['history.conversation', { id: 'a', type: 'history.conversation', conv: 'c_0123456789abcdef', x: 1 }, { id: 'a', type: 'history.conversation', conv: 'c_0123456789abcdef' }],
     ['extra fields are dropped', { id: 'a', type: 'chat.stop', text: 'ignored', evil: true }, { id: 'a', type: 'chat.stop' }],
   ];
   it.each(valid)('accepts %s', (_name, msg, req) => {
@@ -76,9 +80,14 @@ describe('parseAppRequest', () => {
     ['settings.set no values', line({ id: 'a', type: 'settings.set' }), { kind: 'invalid', id: 'a', message: 'values must be an object' }],
     ['replay.set without enabled', line({ id: 'a', type: 'replay.set' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
     ['replay.set "true" as text', line({ id: 'a', type: 'replay.set', enabled: 'true' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
+    ['browser.set without browser', line({ id: 'a', type: 'browser.set' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set safari', line({ id: 'a', type: 'browser.set', browser: 'safari' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set "Chrome" with a capital', line({ id: 'a', type: 'browser.set', browser: 'Chrome' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
+    ['browser.set a list', line({ id: 'a', type: 'browser.set', browser: ['zen'] }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
     ['model.set empty', line({ id: 'a', type: 'model.set' }), { kind: 'invalid', id: 'a', message: 'give a model or an effort' }],
     ['model.set bad model', line({ id: 'a', type: 'model.set', model: 'haiku; rm -rf /' }), { kind: 'invalid', id: 'a', message: 'model must be a model alias or name like "haiku"' }],
     ['model.set bad effort', line({ id: 'a', type: 'model.set', effort: 'turbo' }), { kind: 'invalid', id: 'a', message: 'effort must be default or one of low, medium, high, xhigh, max' }],
+    ['history.conversation bad conv', line({ id: 'a', type: 'history.conversation', conv: '../x' }), { kind: 'invalid', id: 'a', message: 'conv must be a conversation id like c_0123456789abcdef' }],
     ['memory.update huge text', line({ id: 'a', type: 'memory.update', memId: 'm3', text: 'x'.repeat(5000) }), { kind: 'invalid', id: 'a', message: 'text is too long (2000 characters at most)' }],
   ];
   it.each(invalid)('refuses %s', (_name, raw, expected) => {
@@ -96,7 +105,7 @@ describe('parseAppRequest', () => {
 
   it('knows every request type of the table plus window.open, the confirm pair and the P2 control requests', () => {
     expect([...APP_REQUEST_TYPES].sort()).toEqual(
-      ['audit.recent', 'chat.send', 'chat.stop', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.deleteVersion', 'jobs.edit'].sort(),
+      ['audit.recent', 'chat.send', 'chat.stop', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.conversation', 'history.deleteVersion', 'jobs.edit', 'browser.set', 'permissions.list', 'permissions.set'].sort(),
     );
   });
 
@@ -115,6 +124,60 @@ describe('parseAppRequest', () => {
     expect(parseAppRequest(JSON.stringify({ id: 'a', type: 'confirm.answer', confirmId: id, approve: true }))).toEqual({ kind: 'request', req: { id: 'a', type: 'confirm.answer', confirmId: id, approve: true } });
     expect(parseAppRequest(JSON.stringify({ id: 'a', type: 'confirm.answer', confirmId: id, approve: 'yes' })).kind).toBe('invalid');
     expect(parseAppRequest(JSON.stringify({ id: 'a', type: 'confirm.answer', confirmId: 'c1', approve: true })).kind).toBe('invalid');
+  });
+
+  it('#547 confirm.ask rememberable: at most 8 exact {host, rule} pairs; a bad shape makes the whole ask invalid', () => {
+    const ask = { id: 'g1', type: 'confirm.ask', title: 't', body: 'b', timeoutMs: 120000 };
+    const pair = { host: 'gemini.google.com', rule: 'high-risk-key' };
+    expect(parseAppRequest(line({ ...ask, rememberable: [{ ...pair, label: 'x' }] }))).toEqual({ kind: 'request', req: { ...ask, rememberable: [pair] } });
+    expect(parseAppRequest(line({ ...ask, rememberable: null }))).toEqual({ kind: 'request', req: ask });
+    const eight = Array.from({ length: APP_REMEMBERABLE_MAX }, (_, i) => ({ host: `h${i}.example.com`, rule: 'high-risk-key' }));
+    expect(parseAppRequest(line({ ...ask, rememberable: eight }))).toMatchObject({ kind: 'request', req: { rememberable: eight } });
+    // A well-formed pair the floor refuses is not a shape error: the listener refuses it when the owner answers.
+    expect(parseAppRequest(line({ ...ask, rememberable: [{ host: 'mail.google.com', rule: 'upload' }] }))).toMatchObject({ kind: 'request' });
+    const message = `rememberable must be a list of at most ${APP_REMEMBERABLE_MAX} pairs of an exact host and a rule id`;
+    for (const bad of [
+      [...eight, pair],
+      pair,
+      'gemini.google.com',
+      [{ host: 'Gemini.Google.com', rule: 'high-risk-key' }],
+      [{ host: 'gemini.google.com.', rule: 'high-risk-key' }],
+      [{ host: 'gemini.google.com:443', rule: 'high-risk-key' }],
+      [{ host: 'https://gemini.google.com', rule: 'high-risk-key' }],
+      [{ host: 'gëmini.com', rule: 'high-risk-key' }],
+      [{ host: 'gemini.google.com', rule: 'High-Risk-Key' }],
+      [{ host: 'gemini.google.com' }],
+      [pair, null],
+      [['gemini.google.com', 'high-risk-key']],
+    ]) {
+      expect(parseAppRequest(line({ ...ask, rememberable: bad })), JSON.stringify(bad)).toEqual({ kind: 'invalid', id: 'g1', message });
+    }
+  });
+
+  it('#547 confirm.answer always: only true is kept; anything but a boolean is refused', () => {
+    const id = '0b6f3c1e-7a2d-4c55-9f10-2b8e4d6a9c01';
+    const answer = { id: 'a', type: 'confirm.answer', confirmId: id, approve: true };
+    expect(parseAppRequest(line({ ...answer, always: true }))).toEqual({ kind: 'request', req: { ...answer, always: true } });
+    expect(parseAppRequest(line({ ...answer, always: false }))).toEqual({ kind: 'request', req: answer });
+    expect(parseAppRequest(line({ ...answer, always: null }))).toEqual({ kind: 'request', req: answer });
+    expect(parseAppRequest(line({ ...answer, always: 'yes' }))).toEqual({ kind: 'invalid', id: 'a', message: 'always must be true or false' });
+  });
+
+  it('#547 permissions.list takes only an id; permissions.set an exact host, a rule id and ask, allow or block', () => {
+    expect(parseAppRequest(line({ id: 'p', type: 'permissions.list', host: 'x' }))).toEqual({ kind: 'request', req: { id: 'p', type: 'permissions.list' } });
+    const set = { id: 'p', type: 'permissions.set', host: 'gemini.google.com', rule: 'high-risk-key', choice: 'allow' };
+    expect(parseAppRequest(line({ ...set, since: '2020-01-01' }))).toEqual({ kind: 'request', req: set });
+    for (const choice of ['ask', 'block']) expect(parseAppRequest(line({ ...set, choice }))).toEqual({ kind: 'request', req: { ...set, choice } });
+    const refused: [Record<string, unknown>, string][] = [
+      [{ host: 'Gemini.Google.com' }, 'host must be an exact site host like gemini.google.com'],
+      [{ host: '*.google.com' }, 'host must be an exact site host like gemini.google.com'],
+      [{ host: undefined }, 'host must be an exact site host like gemini.google.com'],
+      [{ rule: 'Enter' }, 'rule must be a rule id like high-risk-key'],
+      [{ rule: undefined }, 'rule must be a rule id like high-risk-key'],
+      [{ choice: 'always' }, 'choice must be ask, allow or block'],
+      [{ choice: undefined }, 'choice must be ask, allow or block'],
+    ];
+    for (const [over, message] of refused) expect(parseAppRequest(line({ ...set, ...over })), JSON.stringify(over)).toEqual({ kind: 'invalid', id: 'p', message });
   });
 
   it('latency.get: days is 1, 7 or 30, or left out', () => {

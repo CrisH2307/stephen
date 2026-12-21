@@ -13,7 +13,10 @@ new record is one appended line). Account secrets sit in the macOS Keychain, the
 A database would add a process to run, a schema to migrate and a second copy of the data. Stephen does not need that:
 
 - Most stores have a cap. Memory holds 30 items (`src/memory/store.ts:31`). Timers hold 20 (`src/timers/store.ts:15`).
-  Each day's history file takes no more lines once it reaches 5 MB (`src/history/store.ts:98`). The audit log rotates
+  Each day's history file takes no line that would bring it over 5 MB (`src/history/store.ts:98`): the listener then
+  logs the code word `history_day_full` (once, until a line is saved again), `stephen doctor` shows a "Conversation
+  history" row when less than 64 KB is left, and `stephen data export` reads day files up to the same 5 MB. The audit
+  log rotates
   at 5 MB and keeps 3 old files (`src/safety/audit.ts:11-12`). Uncapped: job state, Claude Code transcripts, config,
   Keychain secrets and job output folders.
 - Each file has a named set of writers, listed in 3.3. Most files have one writer. Some have several: `audit.log`
@@ -252,6 +255,7 @@ Open safety items are in [INJECTION-COVERAGE.md](../INJECTION-COVERAGE.md).
 | Replay clips | 30 days, at most 100 clips, 50 MB of audio a day | Recorder start, every 6 hours, before each write | Yes |
 | Latency records | 30 days | Listener start | No |
 | Incidents | 30 days | Listener start, `stephen report` | No |
+| Saved page text | 30 days, counted from the time in the file name | `stephen serve` start | Yes |
 | Audit log | 5 MB per file, 3 old files | When a write fills a file | Partly |
 | Tool log | Until the next model run | Before each run | No |
 | Job state and meta | `keepDays`, default 30, after the job ends | Listener start, `stephen jobs` | Yes |

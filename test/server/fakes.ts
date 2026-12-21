@@ -164,7 +164,8 @@ export class FakeManager implements IBrowserManager {
       detail: '',
     }));
   }
-  async listTabs(browser?: BrowserName): Promise<TabInfo[]> {
+  async listTabs(browser?: BrowserName, connectIfNeeded = false): Promise<TabInfo[]> {
+    if (browser && connectIfNeeded && !this.connected[browser]) await this.connect(browser);
     const out: TabInfo[] = [];
     for (const [id, p] of this.pages) {
       const b = browserOfTab(id);
@@ -421,7 +422,7 @@ export async function setup(opts: SetupOptions = {}) {
   });
 
   const confirmer = new FakeConfirmer();
-  const deps: ServerDeps = {
+  const deps = {
     cfg,
     manager,
     engine,
@@ -429,8 +430,10 @@ export async function setup(opts: SetupOptions = {}) {
     confirmerFactory: () => confirmer,
     ...(opts.actionTimeoutMs !== undefined ? { actionTimeoutMs: opts.actionTimeoutMs } : {}),
     orphanWaitMs: opts.orphanWaitMs ?? 500, // fakes that hang forever must not stall the suite
+    // Lock checks (tab_focus, tab_open, click) read the desktop deps: never the real Mac's in a test.
+    desktop: { platform: 'linux' },
     ...(opts.extraDeps ?? {}),
-  };
+  } as ServerDeps;
   const server = buildServer(deps);
   const client = new Client(
     { name: 'test-client', version: '1.0.0' },

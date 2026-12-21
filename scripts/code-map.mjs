@@ -18,7 +18,7 @@ const rel = (abs) => relative(ROOT, abs).split(sep).join('/');
 
 /** What each src/ folder owns. A new folder needs a line here (test/scripts/code-map.test.ts fails without one). */
 export const OWNS = {
-  cli: 'Top-level files that start things: cli.ts (every command), setup, update, install, serve-args, zen-launcher',
+  cli: 'Top-level files that start things: cli.ts and cli-main.ts (every command), setup, update, install, serve-args, zen-launcher',
   core: 'Top-level files everything shares: config, types, errors, refs',
   accounts: 'Gmail, Calendar, Canvas, Notion and weather, read only',
   app: 'The app.sock server: every request the Mac window can make',
@@ -64,7 +64,7 @@ function resolveSpec(fromAbs, spec) {
 const isSafety = (f) => SAFETY_PATHS.some((p) => (p.endsWith('/') ? f.startsWith(p) : f === p));
 /** Top-level src/*.ts files that import only each other and lib/: the shared "core". The other top-level files are "cli". */
 const coreFiles = new Set();
-/** src/voice/x.ts is module "voice"; src/config.ts is "core"; src/cli.ts is "cli". */
+/** src/voice/x.ts is module "voice"; src/config.ts is "core"; src/cli-main.ts is "cli". */
 export const moduleOf = (f) => (f.split('/').length > 2 ? f.split('/')[1] : coreFiles.has(f) ? 'core' : 'cli');
 const isTop = (f) => f.split('/').length === 2;
 const plain = (s) => s.replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\|/g, '/');
@@ -218,7 +218,7 @@ export function buildGraph() {
     return { file, lines: text.split('\n').length - 1, safety: isSafety(file), commits: all.get(file) ?? 0, commits30: recent.get(file) ?? 0 };
   });
 
-  const cli = byFile.get('src/cli.ts');
+  const cli = byFile.get('src/cli-main.ts');
   const protocol = byFile.get('src/app/protocol.ts')?.text ?? '';
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const wf = join(ROOT, '.github', 'workflows');
@@ -336,8 +336,8 @@ ${g.mutual.length ? table(['Pair', 'Files that make the cycle'], g.mutual.map((p
 
 ## 2. Entry points
 
-- **Binaries** (\`package.json\`): ${g.entries.bin.map(code).join(', ')}. Everything starts in \`src/cli.ts\`.
-- **CLI commands** (\`switch\` in \`src/cli.ts\`): ${g.entries.cliCommands.map(code).join(', ')}.
+- **Binaries** (\`package.json\`): ${g.entries.bin.map(code).join(', ')}. Everything starts in \`src/cli.ts\`, which loads \`src/cli-main.ts\`.
+- **CLI commands** (\`switch\` in \`src/cli-main.ts\`): ${g.entries.cliCommands.map(code).join(', ')}.
 - **MCP tools** (every tool the code can register, ${g.entries.mcpTools.length} in all; some only in one mode, for example \`evaluate\`
   when it is turned on, \`announce\` for voice, and the phone bridge's three on its own server):
 ${[...new Set(g.entries.mcpTools.map((t) => t.file))].map((f) => `  - ${code(f)}: ${g.entries.mcpTools.filter((t) => t.file === f).map((t) => code(t.name)).join(', ')}`).join('\n')}
@@ -406,7 +406,7 @@ ${g.files.length - noDirect.length} of ${g.files.length} files in \`src/\` are i
 
 ### No test imports it directly (${noDirect.length})
 
-Tests may still reach these through another file (six tests import \`src/cli.ts\`, which imports everything, so
+Tests may still reach these through another file (six tests import \`src/cli-main.ts\`, which imports everything, so
 "reached at all" says nothing and is not listed). A direct test is worth adding when the file has logic of its own.
 
 ${noDirect.map((f) => `- ${code(f.file)} (${f.lines} lines, imported by ${f.importedBy.length})`).join('\n') || 'None.'}

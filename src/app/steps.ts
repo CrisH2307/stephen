@@ -84,8 +84,23 @@ export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], start
       if (id !== undefined && validCommandId(a.cmd) !== undefined) return false;
       return t >= startMs - SLACK_MS && t <= endMs + SLACK_MS;
     })
-    .sort((x, y) => x.t - y.t);
-  for (const { a } of inside) {
+    .sort((x, y) => x.t - y.t)
+    .map(({ a }) => a);
+  // The gate writes "ok" before an allowed action runs; its outcome line follows. Show the action once, as its outcome.
+  // ponytail: no field marks a gate line, so this reads its shape. A tab_close that closed its tab has that shape too;
+  // it stays shown, since the next tab_close line is a gate line. Upgrade: a marker field on the gate line.
+  const isGateLine = (a: AuditEntry) => a.outcome === 'ok' && !!a.kind && !!a.verdict && a.urlAfter === undefined;
+  const shown = inside.filter((a, i) => {
+    if (!isGateLine(a)) return true;
+    const next = inside.slice(i + 1).find((b) => b.tool === a.tool);
+    // A refusal is this action's outcome after an approval or the tool's own question (a confirmation, and no kind or an
+    // allow verdict); a gate refusal (kind, verdict deny or confirm) or a lock refusal before the gate is a later call's.
+    const ownRefusal =
+      next?.confirmation === 'approved' || (next?.confirmation !== undefined && (next.kind === undefined || next.verdict === 'allow'));
+    const isOutcome = next !== undefined && !isGateLine(next) && (next.outcome !== 'denied' || ownRefusal);
+    return !isOutcome;
+  });
+  for (const a of shown) {
     auditTools.add(a.tool);
     if (a.outcome === 'denied') {
       const why = a.error || (a.verdict === 'confirm' ? 'you did not allow it' : "Stephen's safety rules");

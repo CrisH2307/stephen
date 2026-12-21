@@ -23,7 +23,7 @@ export type Player = (typeof PLAYERS)[number];
 export const VOLUME_STEP = 10;
 const TIMEOUT_MS = 8000;
 
-/** argv[0] = action, argv[1] = number (0–100). Prints {"volume": n, "muted": b}. */
+/** argv[0] = action, argv[1] = number (0 to 100). Prints {"volume": n, "muted": b}. */
 export const VOLUME_JXA = `function run(argv) {
   var app = Application.currentApplication();
   app.includeStandardAdditions = true;

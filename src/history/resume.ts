@@ -145,9 +145,9 @@ export function conversationEntries(list: (o: { before?: string; limit: number }
 }
 
 /**
- * The armed resume: which conversation the owner's next window message continues. Armed only by the owner's click
- * (app.sock `chat.resume`); cleared by Cancel or New chat, by any command that is not from the window, and after
- * RESUME_ARM_MS. take() hands it to one window command and clears it.
+ * The armed resume: which conversation the owner's next window message continues. Armed only by the owner's first Send
+ * after opening an earlier chat (app.sock `chat.resume`); cleared by New chat, by any command that is not from the
+ * window, and after RESUME_ARM_MS. take() hands it to one window command and clears it.
  */
 export class ResumeArm {
   private conv: string | null = null;
