@@ -568,5 +568,16 @@ for message in unknownReasons {
   check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
 }
 
+// #791 Conversations, an older line without stored steps: a decline says the person did not allow it, a rule says the rules.
+let turn = try! JSONDecoder().decode(HistoryEntry.self, from: Data(#"{"id":"h_791","ts":"2026-11-26T14:00:10Z","ms":5000}"#.utf8))
+func refusedLine(_ fields: String) -> String {
+  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"tab_close","outcome":"denied",\#(fields)}"#)], parse: parse).first?.text ?? ""
+}
+check(refusedLine(#""kind":"tab_close","verdict":"allow","confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "tab_close declined")
+check(refusedLine(#""confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "declined, no verdict")
+check(refusedLine(#""verdict":"confirm""#) == "Refused: tab_close. you did not allow it", "gate question, error hidden")
+check(refusedLine(#""verdict":"deny","confirmation":"not-needed""#) == "Refused: tab_close. Stephen's safety rules", "rule refusal")
+check(refusedLine(#""confirmation":"declined","error":"screen locked""#) == "Refused: tab_close. screen locked", "own error kept")
+
 if failed > 0 { exit(1) }
 print("ok")
