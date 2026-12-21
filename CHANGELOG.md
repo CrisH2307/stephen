@@ -49,6 +49,9 @@ What changed in each release, in plain words for the people who use Stephen.
 - Stephen asks before it opens or changes anything on this Mac's own addresses or on your home network.
 - Screenshots hide filled password, card and code fields and payment forms. If a part cannot be hidden, no picture is taken.
 
+### Known limits
+- On some Macs, macOS stops Stephen from using your everyday Chrome. To fix it, turn on Full Disk Access for Stephen Helper in System Settings, Privacy and Security.
+
 ## 0.1.3 (2026-12-01)
 
 ### Added
