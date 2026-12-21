@@ -35,6 +35,7 @@ import { Assistant, type CommandReport, type CommandRunner, type RunHooks } from
 import { mcpConfig, type ClaudeOutcome } from '../../src/voice/claude.js';
 import { historyRecorder, ToolLogRunner } from '../../src/voice/command-log.js';
 import { ConversationRunner, Conversation } from '../../src/voice/conversation.js';
+import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 import { button, el, req } from '../safety/fixtures.js';
 import { RecordingChimes, RecordingSpeaker } from '../voice/helpers.js';
 import { FakeConfirmer, FakeManager, FakePage, makeEngine } from './fakes.js';
@@ -530,7 +531,7 @@ describe('stephen serve --command-file (dist/cli.js over stdio)', () => {
     expect(readToolLog(h.log).map((r) => r.cmd)).toEqual([undefined, ID_A, ID_B, undefined]);
   });
 
-  it.skipIf(!existsSync(cli))('the real factory chain: with --session-state and --assume-private-read the audit entry gets the id and the taint is still armed', async () => {
+  it.skipIf(!existsSync(cli) || REAL_MAC_LOCKED)('the real factory chain: with --session-state and --assume-private-read the audit entry gets the id and the taint is still armed', async () => {
     const run = async (commandFile: boolean) => {
       const h = home();
       const state = join(h.voice, 'conversation-state.json');
