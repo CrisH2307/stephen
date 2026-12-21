@@ -388,12 +388,21 @@ for c in [AppConnectionState.offline, .connecting] {
 }
 
 // #656 step 4: the 2 s rule. Every condition must hold for a start.
-check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "marker, silence, no child, no restart, not given up: start")
-check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "no marker: no start")
-check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false), "a listener answers: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false), "our child is starting: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false), "a restart waits: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true), "gave up: no start")
+check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "marker, silence, no child, no restart, not given up: start")
+check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "no marker: no start")
+check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "a listener answers: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false, adoptedAlive: false), "our child is starting: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false, adoptedAlive: false), "a restart waits: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true, adoptedAlive: false), "gave up: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: true), "#792: a listener an earlier helper left still runs: no start")
+
+// #792: the listener an earlier helper left. A fake process list: only pid 41 runs `stephen listen`.
+let fakeList: (pid_t) -> Bool = { $0 == 41 }
+check(adoptedListener(recorded: 41, child: nil, isListen: fakeList) == 41, "listen.pid names a live listener: adopted")
+check(adoptedListener(recorded: 42, child: nil, isListen: fakeList) == nil, "listen.pid names a dead pid or another program: not adopted")
+check(adoptedListener(recorded: nil, child: nil, isListen: fakeList) == nil, "no listen.pid: nothing adopted")
+check(adoptedListener(recorded: 41, child: 41, isListen: fakeList) == nil, "listen.pid names our own child: the child path, not adopted")
+check(adoptedListener(recorded: 0, child: nil, isListen: { _ in true }) == nil, "pid 0 is never adopted")
 
 // #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
 let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
@@ -417,6 +426,66 @@ c1.start { _ in }
 c1.stop { _ in }
 check(!FileManager.default.fileExists(atPath: wantFile), "Stop removes the marker")
 try? FileManager.default.removeItem(atPath: wantHome)
+
+// #792: a real helper control with a listener left by an earlier helper. The fake listener is a shell script at
+// `<dir>/dist/cli.js`, run as `/bin/sh <dir>/dist/cli.js listen`, so isStephenListen sees it as one. It makes no sound.
+let adoptHome = NSTemporaryDirectory() + "stephen-adopt-\(UUID().uuidString)"
+try! FileManager.default.createDirectory(atPath: adoptHome + "/run", withIntermediateDirectories: true)
+try! FileManager.default.createDirectory(atPath: adoptHome + "/fake/dist", withIntermediateDirectories: true)
+let fakeCli = adoptHome + "/fake/dist/cli.js"
+try! "trap 'exit 0' INT TERM\nwhile :; do sleep 0.1; done\n".write(toFile: fakeCli, atomically: true, encoding: .utf8)
+let adoptPidFile = adoptHome + "/run/listen.pid"
+func fakeListener() -> pid_t {
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: "/bin/sh")
+  p.arguments = [fakeCli, "listen"]
+  try! p.run()
+  let end = Date().addingTimeInterval(3)
+  while !isStephenListen(p.processIdentifier) && Date() < end { usleep(20_000) }
+  try! "\(p.processIdentifier)\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+  return p.processIdentifier
+}
+func gone(_ pid: pid_t) -> Bool {
+  let end = Date().addingTimeInterval(3)
+  while isStephenListen(pid) && Date() < end { usleep(20_000) }
+  return !isStephenListen(pid)
+}
+var adoptLog: [String] = []
+let fake1 = fakeListener()
+check(isStephenListen(fake1), "the fake listener looks like stephen listen")
+_ = FileManager.default.createFile(atPath: adoptHome + "/run/want-listening", contents: nil)
+let ac = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+ac.refresh()
+check(ac.listener == .starting, "an adopted listener that does not answer yet is starting, not stopped")
+ac.startIfWanted()
+check(!adoptLog.contains { $0.hasPrefix("want-listening") } && !ac.gaveUp, "the 2 s rule starts no second listener next to it")
+var startWhy: String? = "unset"
+ac.start { startWhy = $0 }
+check(startWhy == nil && adoptLog.last == "Start pressed: already starting", "Start next to it starts nothing and logs one line")
+var stopWhy: String? = "unset"
+ac.stop { stopWhy = $0 }
+check(stopWhy == nil && adoptLog.last == "Stop pressed: stopping pid \(fake1)", "Stop reaches the adopted listener and logs one line")
+check(gone(fake1), "the adopted listener stopped")
+ac.refresh()
+ac.refresh()
+check(adoptLog.filter { $0 == "stephen listen pid \(fake1) (from an earlier helper) is gone" }.count == 1, "its exit is logged once")
+check(!FileManager.default.fileExists(atPath: adoptPidFile) && ac.listener == .stopped, "then listen.pid is removed and the state is stopped")
+ac.stop { stopWhy = $0 }
+check(stopWhy == "Stephen isn't running." && adoptLog.last == "Stop pressed: not running", "Stop with nothing running logs one line")
+
+// The pid in listen.pid now runs another program (this test): never signalled, forgotten like a stale file.
+try! "\(getpid())\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+let reused = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+reused.stop { stopWhy = $0 }
+check(stopWhy == "Stephen isn't running.", "a reused pid is not a listener: Stop sends nothing")
+check(!FileManager.default.fileExists(atPath: adoptPidFile), "a reused pid's listen.pid is removed")
+
+// Quit stops an adopted listener too.
+let fake2 = fakeListener()
+let quitter = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+quitter.stopForQuit(byClick: false)
+check(gone(fake2) && adoptLog.last == "quit: stopping stephen listen, pid \(fake2)", "Quit stops the adopted listener")
+try? FileManager.default.removeItem(atPath: adoptHome)
 
 // #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
 let remembered = zen(#"{"id":"a","type":"permissions","rows":[{"host":"gemini.google.com","rule":"high-risk-key","choice":"allow","since":"2026-12-11"}]}"#)
