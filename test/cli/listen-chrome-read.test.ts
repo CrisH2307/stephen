@@ -10,6 +10,7 @@ describe('listen start: Chrome DevToolsActivePort read error line (#778)', () =>
     expect(line).not.toBeNull();
     expect(line!.split('\n')).toHaveLength(1);
     expect(line).toMatch(/macOS refused the read \(EPERM\)\. Remote debugging may already be on/);
+    expect(line).toContain('Full Disk Access, and switch on Stephen Helper');
   });
 
   it('another read error is named too', async () => {

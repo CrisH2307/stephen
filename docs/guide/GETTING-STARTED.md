@@ -101,6 +101,9 @@ When you don't need Stephen in Zen, quit Zen (Cmd+Q) and open it normally.
 2. Turn on **Allow remote debugging for this browser instance**.
 3. The first time Stephen connects, Chrome asks. Click **Allow**.
 
+If Stephen says macOS refused the read, open **System Settings > Privacy & Security > Full Disk Access** and switch on
+**Stephen Helper**. Then ask again.
+
 ## Step 6. Your first command
 
 First make sure Stephen is running: click the Stephen icon in the menu bar. If the Ask box says "Can't reach

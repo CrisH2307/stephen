@@ -104,6 +104,7 @@ describe('ChromeDriver real mode', () => {
     const h = harness();
     const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /chrome:\/\/inspect\/#remote-debugging/);
     expect(e.message).toMatch(/144/);
+    expect(e.message).not.toMatch(/Full Disk Access/);
     expect(e.message).toMatch(/Allow remote debugging for this browser instance/);
     expect(e.message).toMatch(/click "Allow"/);
     // #778: the person decides about Stephen's own profile.
@@ -179,7 +180,7 @@ describe('ChromeDriver real mode, DevToolsActivePort there but unreadable (#778)
     const h = harness();
     const e = await expectHubError(h.driver.connect('real'), 'NEEDS_USER', /macOS refused the read \(EACCES\)/);
     expect(e.message).toMatch(/Remote debugging may already be on/);
-    expect(e.message).toMatch(/Stephen Helper may need access in System Settings, Privacy & Security/);
+    expect(e.message).toMatch(/Privacy & Security, Full Disk Access, and switch on Stephen Helper/);
     // #778: the person decides about Stephen's own profile.
     expect(e.message).toMatch(/ask whether Stephen may use its own Chrome profile instead, where they are not signed in/);
     expect(e.message).not.toMatch(/Alternatively use mode "agent"/);

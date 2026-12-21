@@ -124,6 +124,21 @@ describe('doctor output', () => {
     }
   });
 
+  it.skipIf(process.getuid?.() === 0)('Chrome line: a refused read names Full Disk Access as the fix (#793)', async () => {
+    const chromeDir = mkdtempSync(join(tmpdir(), 'bh-chrome-'));
+    const exe = join(chromeDir, 'fake-chrome');
+    writeFileSync(exe, '');
+    const userDataDir = join(chromeDir, 'data');
+    mkdirSync(userDataDir);
+    writeFileSync(join(userDataDir, 'DevToolsActivePort'), '9222\n/devtools/browser/x\n', { mode: 0o000 });
+    try {
+      const r = await runDoctor({ chrome: { mode: 'real', executablePath: exe, userDataDir } }, false);
+      expect(r.out).toContain('Open System Settings, Privacy & Security, Full Disk Access, and switch on Stephen Helper.');
+    } finally {
+      rmSync(chromeDir, { recursive: true, force: true });
+    }
+  });
+
   it('an unknown key line never prints its value', async () => {
     const r = await runDoctor({ voice: { stray: 'plain-value-XYZ' } }, false);
     expect(r.out).toContain('voice.stray');
