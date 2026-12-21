@@ -123,7 +123,7 @@ describe('Stephen selftest (real Chromium)', () => {
     expectCleanHome();
   }, 180_000);
 
-  it('a Zen that never reports its BiDi endpoint: actionable FAIL, stops only what it started', async () => {
+  it.skipIf(REAL_MAC_LOCKED)('a Zen that never reports its BiDi endpoint: actionable FAIL, stops only what it started', async () => {
     const home3 = mkdtempSync(join(tmpdir(), 'bh-selftest-hung-'));
     const hung = join(home3, 'zen');
     writeFileSync(hung, '#!/bin/sh\necho "fake zen: starting up"\nsleep 300\n');
