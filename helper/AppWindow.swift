@@ -19,6 +19,7 @@ struct OfflineView: View {
   @ObservedObject var model: AppModel
   @ObservedObject var control: StephenControl
   @State private var problem: String? = nil
+  @State private var detailsOpen = false
 
   var body: some View {
     VStack(spacing: Space.m) {
@@ -39,16 +40,19 @@ struct OfflineView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         if let reason = model.offlineReason {
-          DisclosureGroup {
+          DisclosureGroup(isExpanded: $detailsOpen) {
             Text(verbatim: reason).font(TypeScale.mono).foregroundColor(t.ink2).textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.xs)
           } label: {
             Text(verbatim: "Details").font(TypeScale.secondary).foregroundColor(t.ink2)
           }
-          .frame(maxWidth: 420)
+          // Closed, the row hugs its label so it centers; open, it takes the column for the long reason.
+          .fixedSize(horizontal: !detailsOpen, vertical: false)
         }
       }
     }
+    // One centered column (#777): the message wraps evenly and closed Details sits centered under it.
+    .frame(maxWidth: 420)
     .padding(Space.xl)
     .onAppear { control.refresh() }
   }
