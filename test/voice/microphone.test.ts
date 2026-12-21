@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { MicrophoneSource } from '../../src/voice/audio.js';
+import { Assistant } from '../../src/voice/assistant.js';
+import { Listener } from '../../src/voice/listener.js';
+import { FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSpotter } from './fakes.js';
+import { RecordingChimes, RecordingSpeaker, waitFor } from './helpers.js';
+
+const READ_ERROR = 'PvRecorder failed to read audio data frame.';
+
+/** A fake PvRecorder class. `plan` says, read by read across every recorder, whether that read fails. */
+function fakeRecorder(plan: { failReads?: (n: number) => boolean; failOpen?: (n: number) => boolean; frame?: (n: number) => number } = {}) {
+  const s = { opened: [] as number[], released: 0, reads: 0, opens: 0 };
+  class Rec {
+    readonly sampleRate = 16000;
+    constructor(_len: number, idx = -1) {
+      if (plan.failOpen?.(s.opens++)) throw new Error('PvRecorder failed to initialize.');
+      s.opened.push(idx);
+    }
+    start() {}
+    stop() {}
+    release() {
+      s.released++;
+    }
+    getSelectedDevice() {
+      return 'fake mic';
+    }
+    async read() {
+      const n = s.reads++;
+      await new Promise((r) => setImmediate(r));
+      if (plan.failReads?.(n)) throw new Error(READ_ERROR);
+      return new Int16Array(FRAME).fill(plan.frame?.(n) ?? 100);
+    }
+    static getAvailableDevices() {
+      return ['fake mic'];
+    }
+  }
+  return { s, load: () => Rec };
+}
+
+function mic(f: ReturnType<typeof fakeRecorder>, o: { waitsMs?: number[]; now?: () => number; device?: () => number; silent?: () => void } = {}) {
+  const lines: string[] = [];
+  const src = new MicrophoneSource(o.device ?? (() => -1), o.silent ?? (() => {}), f.load, {
+    waitsMs: o.waitsMs ?? [1, 1, 1, 1],
+    onRetry: (l) => lines.push(l),
+    ...(o.now ? { now: o.now } : {}),
+  });
+  return { src, lines };
+}
+
+describe('MicrophoneSource: comes back after a microphone error (#790)', () => {
+  it('a read that fails 3 times and then works returns a frame, with one line per try', async () => {
+    const f = fakeRecorder({ failReads: (n) => n < 3 });
+    let silent = 0;
+    const { src, lines } = mic(f, { silent: () => silent++ });
+    await src.start();
+    const frame = await src.read();
+    expect(frame).toHaveLength(FRAME);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe(`Microphone stopped: ${READ_ERROR} Trying again in 0.001 s.`);
+    expect(f.s.opened).toHaveLength(4);
+    expect(f.s.released).toBe(3);
+    for (let i = 0; i < 120; i++) await src.read();
+    expect(silent).toBe(0);
+    await src.stop();
+    expect(f.s.released).toBe(4);
+  });
+
+  it('a read that never comes back throws after the last wait, so the listener exits as before', async () => {
+    const f = fakeRecorder({ failReads: () => true });
+    const { src, lines } = mic(f);
+    await src.start();
+    await expect(src.read()).rejects.toThrow(READ_ERROR);
+    expect(lines).toHaveLength(4);
+    await src.stop(); // the listener's own finally
+    expect(f.s.released).toBe(f.s.opened.length);
+  });
+
+  it('a failure to open at start still throws at once, with no retry', async () => {
+    const f = fakeRecorder({ failOpen: () => true });
+    const { src, lines } = mic(f);
+    await expect(src.start()).rejects.toThrow('PvRecorder failed to initialize.');
+    expect(lines).toEqual([]);
+  });
+
+  it('a failure to open again counts as a try and the next wait follows', async () => {
+    const f = fakeRecorder({ failReads: (n) => n === 0, failOpen: (n) => n === 1 });
+    const { src, lines } = mic(f);
+    await src.start();
+    expect(await src.read()).toHaveLength(FRAME);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe('Microphone stopped: PvRecorder failed to initialize. Trying again in 0.001 s.');
+  });
+
+  it('an open error that is not the library\'s own names nothing private', async () => {
+    let n = 0;
+    const f = fakeRecorder({ failReads: (r) => r === 0 });
+    const device = () => {
+      if (n++ === 1) throw new Error('No input device matching "My Private Mic".');
+      return -1;
+    };
+    const { src, lines } = mic(f, { device });
+    await src.start();
+    expect(await src.read()).toHaveLength(FRAME);
+    expect(lines.join('\n')).not.toContain('Private');
+  });
+
+  it('stop during a wait returns null at once and opens nothing new', async () => {
+    const f = fakeRecorder({ failReads: () => true });
+    const { src } = mic(f, { waitsMs: [60_000] });
+    await src.start();
+    const reading = src.read();
+    await new Promise((r) => setTimeout(r, 20));
+    const t0 = Date.now();
+    await src.stop();
+    expect(await reading).toBeNull();
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(f.s.opened).toHaveLength(1);
+    expect(f.s.released).toBe(1);
+  });
+
+  it('the device is resolved again on each open', async () => {
+    const f = fakeRecorder({ failReads: (n) => n === 0 });
+    let i = 0;
+    const { src } = mic(f, { device: () => [2, 5][i++] ?? 5 });
+    await src.start();
+    await src.read();
+    expect(f.s.opened).toEqual([2, 5]);
+  });
+
+  it('a Mac sleep during a wait starts the count again, and every try still waits in full', async () => {
+    let clock = 0;
+    const f = fakeRecorder({ failReads: (n) => n < 10 });
+    const { src, lines } = mic(f, { waitsMs: [5, 5], now: () => (clock += 600_000) });
+    await src.start();
+    const t0 = Date.now();
+    expect(await src.read()).toHaveLength(FRAME);
+    expect(lines).toHaveLength(10);
+    expect(f.s.opened).toHaveLength(11); // one open per wake, no tight loop
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(10 * 5 - 5);
+  });
+});
+
+describe('Listener with a microphone that fails for a moment (#790)', () => {
+  it('keeps listening and still runs a command after the gap', async () => {
+    // The first two reads fail; then 40 silent frames, 30 speech, then silence until the test asks it to exit.
+    const pattern = '.'.repeat(40) + 's'.repeat(30);
+    const f = fakeRecorder({ failReads: (n) => n < 2, frame: (n) => (pattern[n - 2] === 's' ? 16384 : 1) });
+    const { src, lines: micLines } = mic(f, { waitsMs: [1, 1] });
+    const runner = new FakeRunner();
+    const chimes = new RecordingChimes();
+    const lines: string[] = [];
+    const assistant = new Assistant({ runner, speaker: new RecordingSpeaker(0), chimes, speak: true, status: (l) => lines.push(l) });
+    const listener = new Listener(
+      { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false },
+      { source: src, spotter: new ScriptedSpotter({ 43: 'WAKE' }), vad: new FakeVad(), transcriber: new FakeTranscriber(['Hey Stephen, open YouTube.']), assistant, chimes, status: (l) => lines.push(l) },
+    );
+    const run = listener.run();
+    await waitFor(() => runner.prompts.length === 1 && !assistant.busy, 10_000, 'the command');
+    listener.requestExit();
+    expect(await run).toBe(0);
+    expect(micLines).toHaveLength(2);
+    expect(runner.prompts).toEqual(['open youtube']);
+  });
+});
