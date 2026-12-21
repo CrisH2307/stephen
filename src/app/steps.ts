@@ -64,6 +64,15 @@ export function hidePrivateFields(e: AuditEntry, isPrivate: (url: string) => boo
   return out;
 }
 
+/**
+ * Why a denied line was refused (#791). A tool's own question (tab_close, browser_connect, job_start) writes a decline
+ * with no `confirm` verdict, so `confirmation` decides too. An unanswered question is also written as declined.
+ */
+function refusalReason(a: AuditEntry): string {
+  if (a.error) return a.error;
+  return a.confirmation === 'declined' || a.verdict === 'confirm' ? 'you did not allow it' : "Stephen's safety rules";
+}
+
 function actionText(a: AuditEntry): string {
   return [a.kind ?? a.tool, a.element].filter((s) => !!s).join(' ');
 }
@@ -103,8 +112,7 @@ export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], start
   for (const a of shown) {
     auditTools.add(a.tool);
     if (a.outcome === 'denied') {
-      const why = a.error || (a.verdict === 'confirm' ? 'you did not allow it' : "Stephen's safety rules");
-      steps.push({ text: `Refused: ${actionText(a)}. ${why}`, status: 'refused' });
+      steps.push({ text: `Refused: ${actionText(a)}. ${refusalReason(a)}`, status: 'refused' });
     } else if (a.outcome === 'error') {
       steps.push({ text: `Tried ${actionText(a)}, it failed`, status: 'failed' });
     } else {
