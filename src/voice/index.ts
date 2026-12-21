@@ -1030,7 +1030,13 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     }
     let source: AudioSource;
     try {
-      source = env.source ?? (args.wav ? await wavFileSource(args.wav) : new MicrophoneSource(resolveDeviceIndex(cfg.device, listInputDevices()), () => err(MIC_PERMISSION_HINT)));
+      if (env.source) source = env.source;
+      else if (args.wav) source = await wavFileSource(args.wav);
+      else {
+        const device = (): number => resolveDeviceIndex(cfg.device, listInputDevices());
+        device(); // a missing named device stops here, before app.sock, the phone and Claude start
+        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err });
+      }
     } catch (e) {
       err((e as Error).message);
       return 1;

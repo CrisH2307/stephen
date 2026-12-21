@@ -159,3 +159,41 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 3. Running jobs on Quit: keep them running to their deadline (recommended; they were approved as background work and
    show in the Jobs page), or stop them too.
 4. Give up on the 4th quick exit in a row, after restarts at 1, 2 and 4 s. Recommended as written.
+
+## Microphone errors (#790)
+
+### Cause
+
+PvRecorder's `read()` rejects with "PvRecorder failed to read audio data frame." when the native read gets no audio.
+That was seen twice when the lid closed: a MacBook cuts its built-in microphone, then sleeps. The helper's restarts
+ran in short dark wakes with the lid still shut, so every new listener failed its first read within a few seconds.
+Four quick exits in a row made the helper give up, and Stephen stayed off after the lid opened. A device that goes
+away (AirPods, a USB mic) or another app taking the microphone can likely cause the same error.
+
+### The rule
+
+- The retry lives in `MicrophoneSource` (`src/voice/audio.ts`). The listener, the `--wav` source and the helper do not
+  change.
+- A failure to open the microphone at start still throws at once, so a missing permission or library stays a clear
+  start error.
+- A read that fails after a good start releases the recorder and opens a new one after 1, 2, 4 and 8 s. The device is
+  resolved again on each open, because a device change can move the indexes. A frame read fine ends the retry.
+- The count of tries starts again only after about 3 s of good frames since the last open, so a microphone that
+  keeps failing after one good frame still gives up.
+- One log line per try, with the library's own error words only. Nothing is logged while waiting.
+- If every try fails, `read()` throws as before, the listener exits 1, and the helper's restart and give-up rule above
+  runs unchanged. That is about 20 s per listener, under the 60 s quick-exit line, so a problem that stays still ends
+  in the "Stephen stopped several times" line.
+- A wait that took more than 10 s longer than planned means the Mac slept, so the count starts again. Each try still
+  waits in full, so a closed lid costs at most one open per wake. The listener keeps trying quietly and listens again
+  when the lid opens, with no click.
+- Stop during a wait ends it at once and opens nothing new.
+
+### Limits
+
+- While the microphone is gone and the source is retrying, the menu still says "Ready".
+- With the lid shut and no other input, the listener keeps running through dark wakes, with one failed open per wake.
+- A failed native read blocks the event loop for its own short timeout, as before.
+- A Mac that stays awake with no working microphone for about 90 s (the lid shut while an outside display keeps it
+  awake, or a long wake with the lid shut) still ends in the give-up, and Stephen stays off until Start is pressed. A
+  later retry by the helper would be its own change.
