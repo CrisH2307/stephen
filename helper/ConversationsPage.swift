@@ -35,7 +35,9 @@ func conversationLines(entry: HistoryEntry, audit: [AuditEntry], parse: (String)
       guard let d = parse(a.ts), d >= start, d <= stop else { continue }
       auditTools.insert(a.tool)
       if a.outcome == "denied" {
-        let why = !a.error.isEmpty ? a.error : (a.verdict == "confirm" ? "you did not allow it" : "Stephen's safety rules")
+        // Same rule as refusalReason in src/app/steps.ts (#791).
+        let declined = a.confirmation == "declined" || a.verdict == "confirm"
+        let why = !a.error.isEmpty ? a.error : (declined ? "you did not allow it" : "Stephen's safety rules")
         lines.append(DoneLine(text: "Refused: \(auditActionText(a)). \(why)", status: .refused))
       } else if a.outcome == "error" {
         lines.append(DoneLine(text: "Tried \(auditActionText(a)), it failed", status: .failed))
