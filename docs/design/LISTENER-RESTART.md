@@ -192,3 +192,6 @@ away (AirPods, a USB mic) or another app taking the microphone can likely cause 
 - While the microphone is gone and the source is retrying, the menu still says "Ready".
 - With the lid shut and no other input, the listener keeps running through dark wakes, with one failed open per wake.
 - A failed native read blocks the event loop for its own short timeout, as before.
+- A Mac that stays awake with no working microphone for about 90 s (the lid shut while an outside display keeps it
+  awake, or a long wake with the lid shut) still ends in the give-up, and Stephen stays off until Start is pressed. A
+  later retry by the helper would be its own change.
