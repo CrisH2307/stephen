@@ -9,8 +9,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ShapeOutput, ZodRawShapeCompat } from '@modelcontextprotocol/sdk/server/zod-compat.js';
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
-import type { ActionKind } from '../types.js';
+import { clean } from '../safety/text.js';
+import type { ActionRequest } from '../types.js';
 import type { Hub } from './hub.js';
+import { errorMessage } from '../errors.js';
 import { log, toErrorResult } from './util.js';
 
 /**
@@ -24,16 +26,29 @@ export const NO_GATE_DECISION = 'no gate decision';
 interface Decisions {
   action: boolean;
   read: boolean;
+  /** An action the gate allowed whose outcome line is not written yet (#779). */
+  open?: Pick<ActionRequest, 'kind' | 'browser' | 'tab'>;
 }
 
 const decisions = new AsyncLocalStorage<Decisions>();
 
 /** Called by the Hub for every gate.check; outside a registered tool call it records nothing. */
-export function noteGateCheck(kind: ActionKind): void {
+export function noteGateCheck(req: Pick<ActionRequest, 'kind' | 'browser' | 'tab'>, allowed: boolean): void {
   const d = decisions.getStore();
   if (!d) return;
-  if (kind === 'read') d.read = true;
-  else d.action = true;
+  if (req.kind === 'read') {
+    d.read = true;
+    return;
+  }
+  d.action = true;
+  // The gate's own line reads "ok" for an allowed action before it runs: the action still owes its outcome line.
+  d.open = allowed ? { kind: req.kind, browser: req.browser, tab: req.tab } : undefined;
+}
+
+/** Called by the Hub for every audit line it writes: the open action has its outcome line. */
+export function noteOutcomeWritten(): void {
+  const d = decisions.getStore();
+  if (d) d.open = undefined;
 }
 
 export interface GatedToolDef<S extends ZodRawShapeCompat> {
@@ -50,6 +65,14 @@ function missing(cls: GateClass, d: Decisions): boolean {
   return (cls === 'action' && !d.action) || (cls === 'privateRead' && !d.read);
 }
 
+/** An allowed action that failed before writing its outcome (a browser that could not be reached): audit the error. */
+async function auditUnfinished(hub: Hub, tool: string, seen: Decisions, error: string): Promise<void> {
+  if (!seen.open) return;
+  const { kind, browser, tab } = seen.open;
+  seen.open = undefined;
+  await hub.audit({ tool, kind, browser, tab, outcome: 'error', error: clean(error, 200) });
+}
+
 export function registerGatedTool<S extends ZodRawShapeCompat>(mcp: McpServer, names: string[], hub: Hub, def: GatedToolDef<S>): void {
   const { name, title, description, inputSchema, annotations, gateClass, handler } = def;
   const cb = (async (args: ShapeOutput<S>) => {
@@ -59,8 +82,10 @@ export function registerGatedTool<S extends ZodRawShapeCompat>(mcp: McpServer, n
       hub.safety(); // created lazily on the first call, once client capabilities are known
       res = await decisions.run(seen, () => handler(args));
     } catch (e) {
+      await auditUnfinished(hub, name, seen, errorMessage(e));
       return toErrorResult(e);
     }
+    if (res.isError) await auditUnfinished(hub, name, seen, res.content.map((c) => (c.type === 'text' ? c.text : '')).join(' '));
     if (!res.isError && missing(gateClass, seen)) {
       const what = `${name} (${gateClass}) returned without a gate decision`;
       if (hub.deps.strictGateDecisions) throw new Error(what);
