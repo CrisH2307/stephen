@@ -118,6 +118,8 @@ export function resolveDeviceIndex(device: number | string | null, devices: read
 const MIC_WAITS_MS = [1000, 2000, 4000, 8000];
 /** A wait that took this much longer than planned means the Mac slept (closing the lid cuts the built-in mic). */
 const MIC_SLEPT_MS = 10_000;
+/** About 3 s of frames read fine since the last open: only then does the count start again, so a flapping mic gives up. */
+const MIC_HEALTHY_FRAMES = 94;
 
 export interface MicRetryOptions {
   waitsMs?: readonly number[];
@@ -140,6 +142,8 @@ export class MicrophoneSource implements AudioSource {
   private framesSeen = 0;
   private allZero = true;
   private pending: Promise<Int16Array> | null = null;
+  private failed = 0;
+  private goodSinceOpen = 0;
   private readonly abort = new AbortController();
   private readonly waits: readonly number[];
   private readonly now: () => number;
@@ -173,6 +177,7 @@ export class MicrophoneSource implements AudioSource {
       throw e;
     }
     this.rec = rec;
+    this.goodSinceOpen = 0;
   }
   private close(): void {
     const rec = this.rec;
@@ -185,7 +190,7 @@ export class MicrophoneSource implements AudioSource {
     }
   }
   async read(): Promise<Float32Array | null> {
-    for (let failed = 0; ; ) {
+    for (;;) {
       if (this.stopped || !this.started) return null;
       let pcm: Int16Array;
       try {
@@ -194,7 +199,7 @@ export class MicrophoneSource implements AudioSource {
         pcm = await this.pending;
       } catch (e) {
         if (this.stopped) return null;
-        const wait = this.waits[failed++];
+        const wait = this.waits[this.failed++];
         if (wait === undefined) throw e;
         this.close();
         const msg = (e as Error).message;
@@ -203,12 +208,13 @@ export class MicrophoneSource implements AudioSource {
         this.onRetry(`Microphone stopped: ${why} Trying again in ${wait / 1000} s.`);
         const before = this.now();
         await sleepUnlessAborted(wait, this.abort.signal);
-        if (this.now() - before > wait + MIC_SLEPT_MS) failed = 0;
+        if (this.now() - before > wait + MIC_SLEPT_MS) this.failed = 0;
         continue;
       } finally {
         this.pending = null;
       }
       if (this.stopped) return null;
+      if (++this.goodSinceOpen === MIC_HEALTHY_FRAMES) this.failed = 0;
       const out = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; i++) {
         const v = pcm[i]!;
