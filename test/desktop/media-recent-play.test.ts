@@ -11,7 +11,7 @@ import { ioregXml, setupDesktop, textOf } from './fakes.js';
 const intent = 'the user asked to play music and then stop it';
 const WATCH = 'https://www.youtube.com/watch?v=BxuY9FET9Y4';
 const sentence = (b: 'Google Chrome' | 'Zen') =>
-  ` Stephen opened a video in ${b} earlier in this request, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`;
+  ` Stephen opened a video in ${b} earlier in this conversation, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`;
 
 type Setup = Awaited<ReturnType<typeof setupDesktop>>;
 type Prep = (h: Setup) => void;

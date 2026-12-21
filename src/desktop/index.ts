@@ -428,7 +428,7 @@ export class Desktop {
       if (player) return okResult(`Nothing done: ${player} isn't running. To start new music, use play_media.`);
       const which = action === 'pause' ? 'nothing is playing in Spotify or Music' : "Spotify and Music aren't running";
       const still = recent
-        ? ` Stephen opened a video in ${BROWSER_LABEL[recent]} earlier in this request, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`
+        ? ` Stephen opened a video in ${BROWSER_LABEL[recent]} earlier in this conversation, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`
         : '';
       return okResult(`Nothing done: ${tabNote}, and ${which}.${pausedTab ? '' : ' To start new music, use play_media.'}${still}`);
     }
