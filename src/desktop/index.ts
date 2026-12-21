@@ -35,7 +35,7 @@ import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from 
 import { appMediaKey } from './media-key.js';
 import { appSocketFor } from '../safety/app-confirm.js';
 import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
-import { CAPPED_NOTE, controlPlayer, MAX_VOLUME, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
+import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
 export { parseDesktopConfig, type DesktopConfig } from './config.js';
 export type { DesktopDeps } from './system.js';
@@ -166,10 +166,10 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
   tool(
     'volume',
     'Change the volume',
-    `Changes the Mac's output volume: set to a level (0 to 100), up or down by a step (default 10), mute or unmute. Stephen goes up to ${MAX_VOLUME}% only. Refused while the Mac is locked.`,
+    `Changes the Mac's output volume: set to a level (0 to 100), up or down by a step (default 10), mute or unmute. Refused while the Mac is locked.`,
     {
       action: z.enum(VOLUME_ACTIONS).describe('set, up, down, mute or unmute.'),
-      level: z.number().int().min(0).max(100).optional().describe(`For set: the level 0 to 100 (required; at most ${MAX_VOLUME} is applied). For up/down: the step (default 10).`),
+      level: z.number().int().min(0).max(100).optional().describe('For set: the level 0 to 100 (required). For up/down: the step (default 10).'),
       intent: intentArg,
     },
     ACT,
@@ -348,7 +348,7 @@ export class Desktop {
       const st = await setVolume(this.deps, action, level);
       await this.audit({ tool, args: { ...args, result: st }, outcome: 'ok', intent: clean(intent, 200) });
       const now = st.muted ? 'muted' : st.volume !== null ? `at ${st.volume}%` : 'changed';
-      return okResult(`Volume is now ${now}.${st.capped ? ` ${CAPPED_NOTE}` : ''}`);
+      return okResult(`Volume is now ${now}.`);
     } catch (e) {
       const msg = execErrorText(e) || errorMessage(e);
       await this.audit({ tool, args, outcome: 'error', error: msg, intent: clean(intent, 200) });

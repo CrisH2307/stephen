@@ -43,7 +43,6 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ### Security
 - While the Mac is locked, Stephen only reads pages. It does not click, type, open tabs, start a browser, play media or change the volume. If the Mac locks during a request, the rest of that request stops.
-- Stephen turns the volume up to 80% at most.
 - Stephen asks before it opens or changes anything on this Mac's own addresses or on your home network.
 - Screenshots hide filled password, card and code fields and payment forms. If a part cannot be hidden, no picture is taken.
 

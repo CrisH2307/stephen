@@ -183,8 +183,7 @@ synthetic fixtures built from it), the consent redirect in the EU, and YouTube's
 For one-shot requests like "turn it down and play the next song" (`src/desktop/sound.ts`).
 
 - `volume`: `set` (level 0 to 100, required), `up` / `down` (step, default 10), `mute`, `unmute`. Standard Additions
-  `setVolume`; no app is touched. `set` and `up` stop at 80% (`MAX_VOLUME`, issue #555) and say so; a misheard number
-  or a video saying "volume 100" can't blast headphones. The volume keys still go higher.
+  `setVolume`; no app is touched. `set` and `up` go as high as 100 (owner decision on issue #555, 2026-12-20).
 - Every one of these, the wake word media commands (`src/voice/media-command.ts`), `tab_focus` and a reused tab in `tab_open` are refused while
   the Mac is locked or its lock state is unknown (`lockRefusal` in `src/desktop/system.ts`), with a plain line.
 - `media_control`: `play`, `pause`, `toggle`, `next`, `previous`. Without `player` it picks, in order
