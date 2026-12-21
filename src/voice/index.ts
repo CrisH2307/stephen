@@ -48,6 +48,7 @@ import { classify } from './grammar/classify.js';
 import { builtinLists } from './grammar/sites.js';
 import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
+import { localTimeLine } from './local-time.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
 import {
@@ -811,6 +812,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     const hooks = assistantHooks(bridge);
     return new Assistant({
       runner,
+      localTimeLine: () => localTimeLine(),
       speaker,
       chimes,
       speak: () => talk.get().speak,
