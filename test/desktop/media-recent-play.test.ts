@@ -10,7 +10,7 @@ import { ioregXml, setupDesktop, textOf } from './fakes.js';
 
 const intent = 'the user asked to play music and then stop it';
 const WATCH = 'https://www.youtube.com/watch?v=BxuY9FET9Y4';
-const sentence = (b: 'Chrome' | 'Zen') =>
+const sentence = (b: 'Google Chrome' | 'Zen') =>
   ` Stephen opened a video in ${b} earlier in this request, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`;
 
 type Setup = Awaited<ReturnType<typeof setupDesktop>>;
@@ -44,7 +44,7 @@ describe('media_control pause after Stephen opened a video in the normal window 
     expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'play_media', args: { via: 'open -a' } });
     const r = await h.call('media_control', { action: 'pause', intent });
     expect(r.isError).toBeFalsy();
-    expect(textOf(r)).toBe((await baseline({ action: 'pause' })) + sentence('Chrome'));
+    expect(textOf(r)).toBe((await baseline({ action: 'pause' })) + sentence('Google Chrome'));
     expect(lastMediaAudit(h)).toMatchObject({ outcome: 'error', error: 'no player to control', args: { recentPlay: true } });
   });
 
@@ -57,13 +57,13 @@ describe('media_control pause after Stephen opened a video in the normal window 
   it('YouTube Music: the same sentence', async () => {
     const h = await harness();
     await h.call('play_media', { query: 'lofi hip hop', service: 'youtube_music', browser: 'chrome', intent });
-    expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toBe((await baseline({ action: 'pause' })) + sentence('Chrome'));
+    expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toBe((await baseline({ action: 'pause' })) + sentence('Google Chrome'));
   });
 
   it('toggle stops sound too: the sentence', async () => {
     const h = await harness();
     await h.call('play_media', { query: 'lofi hip hop', browser: 'chrome', intent });
-    expect(textOf(await h.call('media_control', { action: 'toggle', intent }))).toBe((await baseline({ action: 'toggle' })) + sentence('Chrome'));
+    expect(textOf(await h.call('media_control', { action: 'toggle', intent }))).toBe((await baseline({ action: 'toggle' })) + sentence('Google Chrome'));
   });
 
   it('the sentence never names page data: no URL, no title', async () => {
