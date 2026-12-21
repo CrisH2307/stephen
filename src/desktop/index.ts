@@ -189,6 +189,12 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
 
 /** The desktop tool implementations (exported for unit tests). */
 export class Desktop {
+  /**
+   * The browser play_media opened a video in through `open -a` in this process (#775): Stephen has no tab id there,
+   * so a pause can miss it. Only the browser name, never page data.
+   */
+  private everydayPlay: BrowserName | null = null;
+
   constructor(
     private readonly hub: Hub,
     readonly deps: DesktopDeps,
@@ -380,7 +386,10 @@ export class Desktop {
           continue; // closed meanwhile
         }
         const o = await ctl.run(mt, page, action, intent);
-        if (o.done) return o.result;
+        if (o.done) {
+          if (action === 'pause' && !o.result.isError) this.everydayPlay = null;
+          return o.result;
+        }
         pausedTab ||= `${MEDIA_SITE_LABEL[o.site]} is already paused (tab ${o.tab})`;
       }
       const def = this.hub.cfg.defaultBrowser;
@@ -401,6 +410,7 @@ export class Desktop {
       this.hub.markActed();
       const k = await press(action);
       if (k.ok) {
+        if (action === 'pause') this.everydayPlay = null;
         await this.audit({ tool, args: { ...args, via: 'media_key' }, outcome: 'ok', intent: clean(intent, 200) });
         const key = action === 'next' || action === 'previous' ? action : 'play/pause';
         return okResult(`Pressed the Mac's ${key} media key (the app playing sound reacts: Zen, YouTube, Spotify or Music).`);
@@ -413,15 +423,20 @@ export class Desktop {
       tabNote += `; the media key didn't work either (${k.reason})`;
     }
     if (!target) {
-      await this.audit({ tool, args: { ...args, players: st, ...(tabNote ? { tabs: tabNote } : {}) }, outcome: 'error', error: 'no player to control', intent: clean(intent, 200) });
+      const recent = !player && (action === 'pause' || action === 'toggle') ? this.everydayPlay : null;
+      await this.audit({ tool, args: { ...args, players: st, ...(tabNote ? { tabs: tabNote } : {}), ...(recent ? { recentPlay: true } : {}) }, outcome: 'error', error: 'no player to control', intent: clean(intent, 200) });
       if (player) return okResult(`Nothing done: ${player} isn't running. To start new music, use play_media.`);
       const which = action === 'pause' ? 'nothing is playing in Spotify or Music' : "Spotify and Music aren't running";
-      return okResult(`Nothing done: ${tabNote}, and ${which}.${pausedTab ? '' : ' To start new music, use play_media.'}`);
+      const still = recent
+        ? ` Stephen opened a video in ${BROWSER_LABEL[recent]} earlier in this request, so music may still be playing. To stop it, the user can click the video or press the play/pause key on the keyboard.`
+        : '';
+      return okResult(`Nothing done: ${tabNote}, and ${which}.${pausedTab ? '' : ' To start new music, use play_media.'}${still}`);
     }
     await this.rateLimited(tool, intent, { ...args, player: target });
     this.hub.markActed();
     try {
       const state = await controlPlayer(this.deps, action, target);
+      if (action === 'pause') this.everydayPlay = null;
       await this.audit({ tool, args: { ...args, player: target, state }, outcome: 'ok', intent: clean(intent, 200) });
       const label = target === 'Music' ? 'Apple Music' : 'Spotify';
       return okResult(`${label}: ${action === 'toggle' ? 'play/pause' : action} done${state !== 'unknown' ? ` (now ${state})` : ''}.`);
@@ -545,6 +560,7 @@ export class Desktop {
             text: `Tab id: ${o.id}${o.how === 'new' ? '' : ' (reused)'} — keep working in it with the browser tools (snapshot, find, click…).`,
           });
         }
+        if (tool === 'play_media' && !o.res.isError) this.everydayPlay = null;
         return { via: 'tab', id: o.id, page: o.page, how: o.how, res: o.res };
       } catch (e) {
         if (!(e instanceof TabOpenFailed)) throw e;
@@ -598,6 +614,7 @@ export class Desktop {
       throw new NoticeError(`Could not open ${href} in ${label}: ${msg || 'open failed'}.`);
     }
     await this.audit({ tool, browser, args: { url: auditUrl, app: appPath, via: 'open -a', ...(agent || redirects.length ? { everydayProfile: agent, redirector: redirects.length > 0 } : {}) }, verdict: g.decision.verdict, confirmation: g.confirmation !== 'not-needed' ? g.confirmation : confirmation, outcome: 'ok', intent: why });
+    if (tool === 'play_media') this.everydayPlay = browser;
     return { via: 'everyday', fallbackNote };
   }
 
