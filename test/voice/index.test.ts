@@ -220,6 +220,17 @@ describe('stephen listen --text', () => {
     expect(t.out.some((l) => /^Done \(\d+\.\d s\)$/.test(l))).toBe(true);
   });
 
+  it('the real listener path puts the local time line in front of the request the model gets (#776)', async () => {
+    const log = join(tmp, 'time-line.log');
+    const t = env({ claudePath: fakeClaudePath(), speak: false }, { env: { ...process.env, FAKE_CLAUDE_LOG: log } });
+    expect(await runListen(['--text', 'what time is it'], t.e)).toBe(0);
+    // Read the raw log: readFakeLog strips the line.
+    const raw = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { argv: string[] });
+    expect(raw).toHaveLength(1);
+    expect(raw[0]!.argv[1]).toMatch(/^Local time now: .+ \(.+\)\.\n/);
+    expect(raw[0]!.argv[1]!.endsWith('\nwhat time is it')).toBe(true);
+  });
+
   it('--no-speak / speak:false prints the reply only; errors give exit 1', async () => {
     const t = env({ claudePath: fakeClaudePath(), speak: false }, { env: { ...process.env, FAKE_CLAUDE_MODE: 'error' } });
     expect(await runListen(['--text', 'x'], t.e)).toBe(1);
