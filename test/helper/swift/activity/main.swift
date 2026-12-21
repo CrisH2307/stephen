@@ -301,8 +301,10 @@ check(conversationStatus(groups[1], audit: [], parse: parse)?.word == "Failed", 
 let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"2026-11-26T14:00:00Z","said":"send it","conv":"c_r","steps":[{"text":"Refused: send","status":"refused"}]}"#)])
 check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
 check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
-check(conversationEyebrow("app", time: "11:12 AM") == "Typed · 11:12 AM" && conversationEyebrow("zz", time: "") == "", "row line")
-check(conversationSourceWord("app") == "Typed" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
+check(conversationEyebrow("app", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("voice-ptt", time: "1:33 PM") == "Spoken · 1:33 PM", "row line: typed shows only the time")
+check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Wake word · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
+check(conversationEyebrow("zz", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("zz", time: "") == "" && conversationEyebrow("app", time: "") == "" && conversationEyebrow("voice-ptt", time: "") == "Spoken", "row line: unknown source and no time")
+check(conversationSourceWord("app") == "" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
 check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
 check(jobFactsText(job, now: 0).hasPrefix("Stopped"), "job facts name Stopped: \(jobFactsText(job, now: 0))")
 // The row's time, in words.
