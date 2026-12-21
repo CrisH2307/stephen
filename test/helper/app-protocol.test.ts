@@ -1959,7 +1959,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('let stephenControl = StephenControl(home: home, log: log)');
     expect(main).toContain('"Start Stephen"');
     expect(main).toContain('control.start(report)');
-    expect(client).toContain('if case .running = listener { return done("Stephen is already running.") }');
+    expect(client).toContain('if case .running = listener { return pressed(button, "already running", "Stephen is already running.", done) }');
     expect(client).toContain('LOCAL_PEERPID');
     expect(client).toContain('p.arguments = [info.cli, "listen"]');
     expect(client).toContain('st.st_mode & 0o022 == 0');

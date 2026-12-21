@@ -211,8 +211,17 @@ func menuLook(state: UIState, listener: ListenerStatus, stopPressed: Bool, gaveU
  * #656, the 2 s rule (docs/design/listener-stop-notice.md, option 2): the person wants a listener, none answers, and
  * nothing of ours is on the way. The start is a new child, so its exits go through afterListenerExit. Pure.
  */
-func autoStart(wanted: Bool, answers: Bool, childRunning: Bool, restartWaiting: Bool, gaveUp: Bool) -> Bool {
-  return wanted && !answers && !childRunning && !restartWaiting && !gaveUp
+func autoStart(wanted: Bool, answers: Bool, childRunning: Bool, restartWaiting: Bool, gaveUp: Bool, adoptedAlive: Bool) -> Bool {
+  return wanted && !answers && !childRunning && !restartWaiting && !gaveUp && !adoptedAlive
+}
+
+/**
+ * #792: the pid listen.pid names, when it is still a Stephen listener and not our child: one an earlier helper started
+ * and left when it died without its quit path. `isListen` checks the process (isStephenListen). Pure.
+ */
+func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool) -> pid_t? {
+  guard let p = recorded, p > 0, p != child, isListen(p) else { return nil }
+  return p
 }
 
 /** #656: Stop is forgotten once a listener other than the stopped one answers. The stopped one answers while it ends. */
@@ -225,7 +234,9 @@ func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped ==
  *  - One owner: start does nothing while app.sock answers (a listener runs, from here or from Terminal) or while our
  *    child is still starting. The child's pid goes to <home>/run/listen.pid; app.sock's peer pid (LOCAL_PEERPID) equal
  *    to it means "ours", so a restarted helper still knows its listener. Stop refuses a Terminal listener.
- *    listen.pid is removed when our child exits, or when nothing serves app.sock and we have no child (after a reboot).
+ *  - Adopted (#792): a listener left by a helper that died without its quit path is ours while listen.pid names it and
+ *    it is still `stephen listen` (adoptedListener). No second one starts meanwhile, and Stop and Quit reach it. We are
+ *    not its parent, so its exit is noticed by the next look: one log line, then listen.pid is removed.
  *  - How to start it: <home>/run/launch.json (node, cli.js, PATH), written only by `stephen install-helper`
  *    (src/app/control.ts), so a listener run from another checkout never changes what Start runs. It must be ours and
  *    not group/world-writable; missing or unsafe, Start says to run `stephen install-helper`.
@@ -289,17 +300,32 @@ final class StephenControl: ObservableObject {
     if status != listener { listener = status }
   }
 
-  /** Look again: is app.sock answering, and is it our listener? */
+  /**
+   * #792: the listener an earlier helper left, if it still runs. When listen.pid names anything else and we have no
+   * child (that listener ended, a reboot, the pid reused), log it once and remove the file. Our own child's exit
+   * handler removes the file before it clears `child`, so this never fires for our child.
+   */
+  private func adopted() -> pid_t? {
+    guard let recorded = recordedPid() else { return nil }
+    let pid = adoptedListener(recorded: recorded, child: child?.processIdentifier, isListen: isStephenListen)
+    if pid == nil && child == nil {
+      log("stephen listen pid \(recorded) (from an earlier helper) is gone")
+      try? FileManager.default.removeItem(atPath: pidPath)
+    }
+    return pid
+  }
+
+  /** Look again: is app.sock answering, and is it our listener? The one place that decides the state. */
   func refresh() {
+    let adoptedPid = adopted()
     if let peer = appSocketPeerPid(appSocketPath) {
-      become(.running(fromApp: peer == recordedPid() || peer == child?.processIdentifier))
+      become(.running(fromApp: peer == child?.processIdentifier || peer == adoptedPid))
       stoppedPid = stopStands(stopped: stoppedPid, answering: peer)
       if gaveUp { gaveUp = false }
-    } else if child?.isRunning == true || pendingRestart != nil {
+    } else if child?.isRunning == true || pendingRestart != nil || adoptedPid != nil {
       become(.starting)
     } else {
       become(.stopped)
-      if child == nil { try? FileManager.default.removeItem(atPath: pidPath) }  // stale (helper restarted, reboot)
     }
   }
 
@@ -331,16 +357,26 @@ final class StephenControl: ObservableObject {
     return (node, cli, j["path"] as? String ?? "")
   }
 
-  /** Start `stephen listen` in the background. `done(nil)` when started (or already starting), else why not. */
-  func start(_ done: (String?) -> Void) {
+  /** #792: one helper.log line per click: which button and what came of it. `outcome` is always our own fixed text. */
+  private func pressed(_ button: String, _ outcome: String, _ why: String?, _ done: (String?) -> Void) {
+    log("\(button) pressed: \(outcome)")
+    done(why)
+  }
+
+  /**
+   * Start `stephen listen` in the background (a click only). `button` names it in helper.log. `done(nil)` when started
+   * (or already starting), else why not.
+   */
+  func start(from button: String = "Start", _ done: (String?) -> Void) {
     refresh()
-    if case .running = listener { return done("Stephen is already running.") }
+    if case .running = listener { return pressed(button, "already running", "Stephen is already running.", done) }
     _ = FileManager.default.createFile(atPath: wantPath, contents: nil, attributes: [.posixPermissions: 0o600])
-    if listener == .starting { return done(nil) }
+    if listener == .starting { return pressed(button, "already starting", nil, done) }
     quickExits = 0
     gaveUp = false
     stoppedPid = nil
-    done(launch())
+    let why = launch()
+    pressed(button, why == nil ? "starting" : "start failed", why, done)
   }
 
   /** Run `stephen listen` as our child. nil when started, else why not. */
@@ -438,7 +474,7 @@ final class StephenControl: ObservableObject {
   func startIfWanted() {
     guard wantListening, child == nil else { return }  // cheap checks first: app.sock is a blocking connect each tick
     guard autoStart(wanted: wantListening, answers: appSocketPeerPid(appSocketPath) != nil,
-      childRunning: child != nil, restartWaiting: pendingRestart != nil, gaveUp: gaveUp)
+      childRunning: child != nil, restartWaiting: pendingRestart != nil, gaveUp: gaveUp, adoptedAlive: adopted() != nil)
     else { return }
     log("want-listening: no listener answers; starting one")
     quickExits = 0
@@ -449,24 +485,26 @@ final class StephenControl: ObservableObject {
     }
   }
 
-  /** Stop the listener this helper started (a click only). `done(nil)` when asked to stop, else why not. */
+  /** Stop the listener this helper started or adopted (a click only). `done(nil)` when asked to stop, else why not. */
   func stop(_ done: (String?) -> Void) {
     try? FileManager.default.removeItem(atPath: wantPath)
     if let work = pendingRestart {
       work.cancel()
       pendingRestart = nil
-      log("restart cancelled by Stop")
       stoppedPid = 0
       refresh()
-      return done(nil)
+      return pressed("Stop", "restart cancelled", nil, done)
     }
     let own = ownListener()
-    if own.terminal { return done("This Stephen was started in Terminal. Stop it there with Ctrl-C.") }
-    guard let pid = own.pid else {
-      refresh()
-      return done("Stephen isn't running.")
+    if own.terminal {
+      return pressed("Stop", "started in Terminal", "This Stephen was started in Terminal. Stop it there with Ctrl-C.", done)
     }
-    log("stopping stephen listen, pid \(pid)")
+    // A pid that is not our child is signalled only right after it is checked to be a Stephen listener (#792).
+    guard let pid = own.pid, pid == child?.processIdentifier || isStephenListen(pid) else {
+      refresh()
+      return pressed("Stop", "not running", "Stephen isn't running.", done)
+    }
+    log("Stop pressed: stopping pid \(pid)")
     if pid == child?.processIdentifier { stopAsked = true }
     stoppedPid = pid
     kill(pid, SIGINT)
@@ -490,20 +528,20 @@ final class StephenControl: ObservableObject {
     if byClick { try? FileManager.default.removeItem(atPath: wantPath) }
     pendingRestart?.cancel()
     pendingRestart = nil
-    guard let pid = ownListener().pid else { return }
+    guard let pid = ownListener().pid, pid == child?.processIdentifier || isStephenListen(pid) else { return }
     stopAsked = true
     log("quit: stopping stephen listen, pid \(pid)")
     terminateListener(pid)
   }
 
-  /** The listener this helper started, if one runs. `terminal`: app.sock answers a listener started elsewhere. */
+  /** The listener this helper started or adopted, if one runs. `terminal`: app.sock answers a listener started elsewhere. */
   private func ownListener() -> (pid: pid_t?, terminal: Bool) {
     if let peer = appSocketPeerPid(appSocketPath) {
-      let ours = peer == recordedPid() || peer == child?.processIdentifier
+      let ours = peer == child?.processIdentifier || peer == adopted()
       return (ours ? peer : nil, !ours)
     }
     if let c = child, c.isRunning { return (c.processIdentifier, false) }
-    return (nil, false)
+    return (adopted(), false)
   }
 
   // MARK: control requests (need a running listener)
