@@ -178,6 +178,8 @@ away (AirPods, a USB mic) or another app taking the microphone can likely cause 
   start error.
 - A read that fails after a good start releases the recorder and opens a new one after 1, 2, 4 and 8 s. The device is
   resolved again on each open, because a device change can move the indexes. A frame read fine ends the retry.
+- The count of tries starts again only after about 3 s of good frames since the last open, so a microphone that
+  keeps failing after one good frame still gives up.
 - One log line per try, with the library's own error words only. Nothing is logged while waiting.
 - If every try fails, `read()` throws as before, the listener exits 1, and the helper's restart and give-up rule above
   runs unchanged. That is about 20 s per listener, under the 60 s quick-exit line, so a problem that stays still ends
