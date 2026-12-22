@@ -621,6 +621,7 @@ watchdog.setEventHandler {
 MainActor.assumeIsolated {
   let app = NSApplication.shared
   app.setActivationPolicy(.accessory)
+  installLaunchMenu()
   statusMenu = StatusMenu(
     checkPermission: { CGPreflightListenEventAccess() }, openWindow: { showStephenWindow() },
     click: { askBox?.toggle() }, control: stephenControl, recordingOn: { appModel?.recordingOn ?? false },

@@ -90,6 +90,17 @@ describe('install-helper', () => {
     expect(readFileSync(join(src, 'Core.swift'), 'utf8')).not.toMatch(/^import (AppKit|CoreAudio|CoreGraphics|Foundation)/m);
   });
 
+  it('#785: main.swift installs the Edit menu at launch, after .accessory and before app.run()', () => {
+    // The Swift harness leaves main.swift out, so this call is checked here.
+    const main = readFileSync(join(helperSourceDir(), 'main.swift'), 'utf8');
+    const policy = main.indexOf('app.setActivationPolicy(.accessory)');
+    const menu = main.indexOf('installLaunchMenu()');
+    const run = main.lastIndexOf('app.run()');
+    expect(policy).toBeGreaterThan(-1);
+    expect(menu).toBeGreaterThan(policy);
+    expect(run).toBeGreaterThan(menu);
+  });
+
   it('builds the swiftc and codesign argv (no shell)', () => {
     expect(swiftcArgs('/src', '/tmp/x/Stephen Helper', '/SDK')).toEqual([
       '-O', '-swift-version', '5', '-sdk', '/SDK', '-o', '/tmp/x/Stephen Helper',
