@@ -227,6 +227,9 @@ func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool)
 /** #656: Stop is forgotten once a listener other than the stopped one answers. The stopped one answers while it ends. */
 func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped == answering ? stopped : nil }
 
+/** #792: one helper.log line per click: which button and what came of it. `outcome` is always our own fixed text. */
+func pressedLine(_ button: String, _ outcome: String) -> String { return "\(button) pressed: \(outcome)" }
+
 /**
  * Starts and stops `stephen listen` (ROADMAP P2) and sends the control requests. Main thread only; owned by main.swift,
  * not by the window, so a listener started here keeps running when the window closes. Quit stops it (stopForQuit).
@@ -357,9 +360,8 @@ final class StephenControl: ObservableObject {
     return (node, cli, j["path"] as? String ?? "")
   }
 
-  /** #792: one helper.log line per click: which button and what came of it. `outcome` is always our own fixed text. */
   private func pressed(_ button: String, _ outcome: String, _ why: String?, _ done: (String?) -> Void) {
-    log("\(button) pressed: \(outcome)")
+    log(pressedLine(button, outcome))
     done(why)
   }
 
