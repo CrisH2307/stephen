@@ -517,7 +517,11 @@ final class StephenControl: ObservableObject {
       return pressed("Stop", "started in Terminal", "This Stephen was started in Terminal. Stop it there with Ctrl-C.", done)
     }
     // A pid that is not our child is signalled only right after it is checked to be a Stephen listener (#792).
-    guard let pid = own.pid, pid == child?.processIdentifier || isStephenListen(pid) else {
+    let isListen = own.pid.flatMap { $0 == child?.processIdentifier ? true : check($0) }
+    if own.pid != nil && isListen == nil {
+      return pressed("Stop", "could not check the listener", "Stephen couldn't stop just now. Press Stop again.", done)
+    }
+    guard let pid = own.pid, isListen == true else {
       refresh()
       return pressed("Stop", "not running", "Stephen isn't running.", done)
     }
@@ -545,7 +549,10 @@ final class StephenControl: ObservableObject {
     if byClick { try? FileManager.default.removeItem(atPath: wantPath) }
     pendingRestart?.cancel()
     pendingRestart = nil
-    guard let pid = ownListener().pid, pid == child?.processIdentifier || isStephenListen(pid) else { return }
+    guard let pid = ownListener().pid else { return }
+    let isListen = pid == child?.processIdentifier ? true : check(pid)
+    if isListen == nil { log("quit: could not check stephen listen, pid \(pid)") }
+    guard isListen == true else { return }
     stopAsked = true
     log("quit: stopping stephen listen, pid \(pid)")
     terminateListener(pid)
