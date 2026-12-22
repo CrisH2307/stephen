@@ -1027,6 +1027,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).toContain('start: { [weak self] done in self?.control.start(done) }');
   });
 
+  it('#777: the offline view is one centered column, and closed Details centers under the message', () => {
+    const offline = read('AppWindow.swift').match(/struct OfflineView: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // The column caps the whole stack, so the gave-up and problem lines wrap to the same width as Details.
+    expect(offline).toMatch(/\n    \}\n(\s*\/\/.*\n)*    \.frame\(maxWidth: 420\)\n    \.padding\(Space\.xl\)/);
+    expect(offline.match(/maxWidth: 420/g)).toHaveLength(1);
+    expect(offline).toContain('DisclosureGroup(isExpanded: $detailsOpen) {');
+    expect(offline).toContain('.fixedSize(horizontal: !detailsOpen, vertical: false)');
+  });
+
   it('#138: a waiting question shows a banner on every page that only opens the card, and a badge on Home', () => {
     const main = read('MainWindow.swift');
     // Above the page switch, so every page (and the offline view) gets it.
