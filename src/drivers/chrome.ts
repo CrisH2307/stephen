@@ -89,14 +89,6 @@ export function buildChromeAgentArgs(profileDir: string, extraArgs: readonly str
  */
 export const CHROME_FAST_FAIL_MS = 2000;
 
-/** puppeteer rejects a failed WebSocket with an ErrorEvent, not an Error, and errText would print "[object Object]". */
-function connectError(e: unknown): unknown {
-  if (e instanceof Error || typeof e !== 'object' || e === null) return e;
-  const { error, message } = e as { error?: unknown; message?: unknown };
-  if (error instanceof Error) return error;
-  return typeof message === 'string' ? new Error(message) : e;
-}
-
 function looksRefused(e: unknown): boolean {
   return /ECONNREFUSED|ECONNRESET|socket hang up|connect E|ENOTFOUND|EHOSTUNREACH/i.test(errText(e));
 }
@@ -142,8 +134,7 @@ export class ChromeDriver extends DriverBase {
     const started = clock.now();
     try {
       return await this.#attachReal(port);
-    } catch (err) {
-      const e = connectError(err);
+    } catch (e) {
       // A person's Deny needs a dialog and a click, so it comes back slower than CHROME_FAST_FAIL_MS and is not retried:
       // the retry cannot raise a second Allow dialog after a real Deny (#770).
       if (e instanceof TimeoutError || clock.now() - started >= CHROME_FAST_FAIL_MS) throw this.#realError(e, port, false);
@@ -153,7 +144,7 @@ export class ChromeDriver extends DriverBase {
     try {
       return await this.#attachReal(again);
     } catch (e) {
-      throw this.#realError(connectError(e), again, true);
+      throw this.#realError(e, again, true);
     }
   }
 
