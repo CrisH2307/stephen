@@ -196,9 +196,13 @@ committed. A script for it would be its own small PR.
 2. Build the test app. Sign it with that identity. Note the DR (`codesign --display -r -`).
 3. Grant it Input Monitoring and Accessibility. Confirm both work.
 4. Change one line, rebuild, sign again. Are both grants still working, with no hand step? (the main question)
-5. With Full Disk Access off, let it read Chrome's `DevToolsActivePort`. Read, prompt, or EPERM? (the #794 question)
+   Also check that System Settings shows one row for the test app in each list, not two.
+5. With Full Disk Access off, let a child process that the test app starts (a short `node` or `cat` run) read
+   Chrome's `DevToolsActivePort`. Read, prompt, or EPERM? (the #794 question) The test app may also try a direct
+   read. The child matters: in #778 the refused read came from the listener, a child of the helper, and macOS
+   decides by the app that started it.
 6. Switch Full Disk Access on, rebuild, sign again. Is the read still allowed?
-7. Write down each keychain prompt and each macOS prompt, word for word.
+7. Write down each keychain prompt and each macOS prompt, word for word, and the macOS version.
 
 Result: one comment on #794 with the seven answers. If step 4 fails, B is dead and the choice is A or D.
 
