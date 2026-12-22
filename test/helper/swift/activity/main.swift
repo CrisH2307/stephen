@@ -432,19 +432,24 @@ try? FileManager.default.removeItem(atPath: wantHome)
 
 // #792: a real helper control with a listener left by an earlier helper. The fake listener is a shell script at
 // `<dir>/dist/cli.js`, run as `/bin/sh <dir>/dist/cli.js listen`, so isStephenListen sees it as one. It makes no sound.
+// macOS /bin/sh execs bash, and the argv read fails during that exec (#812), so wait for the script itself to run.
 let adoptHome = NSTemporaryDirectory() + "stephen-adopt-\(UUID().uuidString)"
 try! FileManager.default.createDirectory(atPath: adoptHome + "/run", withIntermediateDirectories: true)
 try! FileManager.default.createDirectory(atPath: adoptHome + "/fake/dist", withIntermediateDirectories: true)
 let fakeCli = adoptHome + "/fake/dist/cli.js"
-try! "trap 'exit 0' INT TERM\nwhile :; do sleep 0.1; done\n".write(toFile: fakeCli, atomically: true, encoding: .utf8)
+try! "trap 'exit 0' INT TERM\ntouch \"$0.ready\"\nwhile :; do sleep 0.1; done\n".write(toFile: fakeCli, atomically: true, encoding: .utf8)
 let adoptPidFile = adoptHome + "/run/listen.pid"
 func fakeListener() -> pid_t {
   let p = Process()
   p.executableURL = URL(fileURLWithPath: "/bin/sh")
   p.arguments = [fakeCli, "listen"]
   try! p.run()
+  let ready = fakeCli + ".ready"
   let end = Date().addingTimeInterval(3)
-  while !isStephenListen(p.processIdentifier) && Date() < end { usleep(20_000) }
+  while !FileManager.default.fileExists(atPath: ready) && Date() < end { usleep(20_000) }
+  check(FileManager.default.fileExists(atPath: ready), "the fake listener script runs within 3 s")
+  try? FileManager.default.removeItem(atPath: ready)
+  check(isStephenListen(p.processIdentifier), "the running fake listener looks like stephen listen")
   try! "\(p.processIdentifier)\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
   return p.processIdentifier
 }
