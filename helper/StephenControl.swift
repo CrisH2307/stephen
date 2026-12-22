@@ -26,13 +26,13 @@ func appSocketPeerPid(_ path: String) -> pid_t? {
   return pid
 }
 
-/** A pid's argv (KERN_PROCARGS2), or [] when gone or not readable. */
-func processArgv(_ pid: pid_t) -> [String] {
+/** A pid's argv (KERN_PROCARGS2), or nil when it can't be read. */
+func processArgv(_ pid: pid_t) -> [String]? {
   var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
   var size = 0
-  guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+  guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
   var buf = [UInt8](repeating: 0, count: size)
-  guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+  guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
   let argc = Int(buf.withUnsafeBytes { $0.load(as: Int32.self) })
   var i = MemoryLayout<Int32>.size
   while i < size && buf[i] != 0 { i += 1 }  // the exec path
@@ -47,11 +47,25 @@ func processArgv(_ pid: pid_t) -> [String] {
   return args
 }
 
-/** Is this pid still `<node> <…/dist/cli.js> listen` (the process Stop meant to signal)? */
-func isStephenListen(_ pid: pid_t) -> Bool {
-  let a = processArgv(pid)
-  return a.count >= 3 && a[1].hasSuffix("/dist/cli.js") && a[2] == "listen"
+/**
+ * #814: is this pid `<node> <…/dist/cli.js> listen`? nil: it lives but its argv can't be read, as in the middle of an
+ * exec. nil is not a no (the listener is not forgotten) and not a yes (it never gets a signal). Not kill(pid, 0): that
+ * says yes for a zombie, and for a reused pid with our real uid but another effective one (Terminal's login).
+ * ponytail: no limit on nil. A process of ours that stays unreadable would hold Start; none is known. If one shows up,
+ * compare its start time with listen.pid's.
+ */
+func listenCheck(_ pid: pid_t) -> Bool? {
+  if let a = processArgv(pid) { return a.count >= 3 && a[1].hasSuffix("/dist/cli.js") && a[2] == "listen" }
+  var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+  var info = kinfo_proc()
+  var size = MemoryLayout<kinfo_proc>.stride
+  guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+  let runs = size > 0 && info.kp_proc.p_flag & P_WEXIT == 0  // set from the start of the exit, and on a zombie
+  return runs && info.kp_eproc.e_ucred.cr_uid == geteuid() ? nil : false
 }
+
+/** The yes that every signal to a pid that is not our child needs, right before it. */
+func isStephenListen(_ pid: pid_t) -> Bool { return listenCheck(pid) == true }
 
 /**
  * One request on its own short connection to app.sock (works with the window closed): send, wait for the answer with
