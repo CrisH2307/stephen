@@ -230,11 +230,11 @@ func autoStart(wanted: Bool, answers: Bool, childRunning: Bool, restartWaiting: 
 }
 
 /**
- * #792: the pid listen.pid names, when it is still a Stephen listener and not our child: one an earlier helper started
- * and left when it died without its quit path. `isListen` checks the process (isStephenListen). Pure.
+ * #792: the pid listen.pid names, unless it is surely no Stephen listener (listenCheck) or is our child: one an earlier
+ * helper started and left when it died without its quit path. Pure.
  */
-func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool) -> pid_t? {
-  guard let p = recorded, p > 0, p != child, isListen(p) else { return nil }
+func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool?) -> pid_t? {
+  guard let p = recorded, p > 0, p != child, isListen(p) != false else { return nil }
   return p
 }
 
@@ -249,8 +249,8 @@ func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped ==
  *    child is still starting. The child's pid goes to <home>/run/listen.pid; app.sock's peer pid (LOCAL_PEERPID) equal
  *    to it means "ours", so a restarted helper still knows its listener. Stop refuses a Terminal listener.
  *  - Adopted (#792): a listener left by a helper that died without its quit path is ours while listen.pid names it and
- *    it is still `stephen listen` (adoptedListener). No second one starts meanwhile, and Stop and Quit reach it. We are
- *    not its parent, so its exit is noticed by the next look: one log line, then listen.pid is removed.
+ *    it is not known to be anything else (adoptedListener). No second one starts meanwhile, and Stop and Quit reach it.
+ *    We are not its parent, so its exit is noticed by the next look: one log line, then listen.pid is removed.
  *  - How to start it: <home>/run/launch.json (node, cli.js, PATH), written only by `stephen install-helper`
  *    (src/app/control.ts), so a listener run from another checkout never changes what Start runs. It must be ours and
  *    not group/world-writable; missing or unsafe, Start says to run `stephen install-helper`.
@@ -271,6 +271,8 @@ final class StephenControl: ObservableObject {
 
   let home: String
   private let log: (String) -> Void
+  /** listenCheck, but for the harness: a live process that can't be read can't be made on demand. */
+  private let check: (pid_t) -> Bool?
   /** Our listener, until its exit is handled (childExited). A child that ended but is not handled yet still counts. */
   private var child: Process? = nil
   private var childStarted = Date()
@@ -291,9 +293,10 @@ final class StephenControl: ObservableObject {
   /** Called after Start launched the listener (main.swift: the window connection retries soon again). */
   var onStart: (() -> Void)? = nil
 
-  init(home: String, log: @escaping (String) -> Void) {
+  init(home: String, log: @escaping (String) -> Void, check: @escaping (pid_t) -> Bool? = listenCheck) {
     self.home = home
     self.log = log
+    self.check = check
   }
 
   var appSocketPath: String { return home + "/run/app.sock" }
@@ -321,7 +324,7 @@ final class StephenControl: ObservableObject {
    */
   private func adopted() -> pid_t? {
     guard let recorded = recordedPid() else { return nil }
-    let pid = adoptedListener(recorded: recorded, child: child?.processIdentifier, isListen: isStephenListen)
+    let pid = adoptedListener(recorded: recorded, child: child?.processIdentifier, isListen: check)
     if pid == nil && child == nil {
       log("stephen listen pid \(recorded) (from an earlier helper) is gone")
       try? FileManager.default.removeItem(atPath: pidPath)
