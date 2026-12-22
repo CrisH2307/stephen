@@ -351,6 +351,25 @@ MainActor.assumeIsolated {
   check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
 }
 
+// #808: each Stop on a running command leaves one fixed line in helper.log: which button, what came of it.
+let stopButtons = [("ChatThread.swift", "Chat Stop"), ("AskBox.swift", "Ask box Esc"), ("main.swift", "Menu bar Stop"), ("Other.swift", "Stop command")]
+for (file, name) in stopButtons {
+  for module in ["Stephen_Helper", "activity"] {
+    for (running, answer, outcome) in [(true, "ok", "stopped"), (false, "ok", "nothing was running"), (true, "error", "failed"), (false, "error", "failed")] {
+      let got = commandStopLine(file: "\(module)/\(file)", running: running, answer: answer)
+      check(got == "\(name) pressed: \(outcome)", "command Stop line: \(got)")
+    }
+  }
+}
+var commandStopLog: [String] = []
+let stopModel = AppModel(socketPath: "/nonexistent/app.sock", log: { commandStopLog.append($0) })
+stopModel.openRow(groupConversations([line(#"{"id":"h7","said":"my secret plan","reply":"a private reply"}"#)])[0])
+check(stopModel.thread.first?.text == "my secret plan", "the chat with the person's words is open")
+for (file, _) in stopButtons { stopModel.stopChat(file: "activity/\(file)") }
+stopModel.stopChat()  // This file is a main.swift too, so the filled-in default reads as the menu bar's.
+check(commandStopLog == ["Chat Stop pressed: failed", "Ask box Esc pressed: failed", "Menu bar Stop pressed: failed", "Stop command pressed: failed", "Menu bar Stop pressed: failed"],
+      "one line per Stop, none of the person's words: \(commandStopLog)")
+
 // #656: what the menu bar shows when the helper looks by itself.
 func look(_ state: UIState, _ l: ListenerStatus, stop: Bool = false, gaveUp: Bool = false, starting: Double = 0) -> String {
   let m = menuLook(state: state, listener: l, stopPressed: stop, gaveUp: gaveUp, startingFor: starting)
