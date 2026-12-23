@@ -19,6 +19,13 @@ func auditActionText(_ a: AuditEntry) -> String {
   return parts.joined(separator: " ")
 }
 
+/** Why a denied line was refused, in words for people. Same rule as refusalReason in src/app/steps.ts (#791, #800). */
+func refusalReason(_ a: AuditEntry) -> String {
+  if a.confirmation == "unavailable" { return "Stephen could not ask you" }
+  if a.confirmation == "declined" || (a.verdict == "confirm" && a.confirmation.isEmpty) { return "you did not allow it" }
+  return a.verdict == "deny" || a.error.isEmpty ? "Stephen's safety rules" : a.error
+}
+
 /**
  * What Stephen did for one command. Audit entries whose time falls inside the command (it finished at `ts` and took
  * `ms`, plus 2 s of slack) are listed; a denied one reads "Refused: ...". Other tools from the history entry follow
@@ -35,10 +42,7 @@ func conversationLines(entry: HistoryEntry, audit: [AuditEntry], parse: (String)
       guard let d = parse(a.ts), d >= start, d <= stop else { continue }
       auditTools.insert(a.tool)
       if a.outcome == "denied" {
-        // Same rule as refusalReason in src/app/steps.ts (#791).
-        let declined = a.confirmation == "declined" || a.verdict == "confirm"
-        let why = !a.error.isEmpty ? a.error : (declined ? "you did not allow it" : "Stephen's safety rules")
-        lines.append(DoneLine(text: "Refused: \(auditActionText(a)). \(why)", status: .refused))
+        lines.append(DoneLine(text: "Refused: \(auditActionText(a)). \(refusalReason(a))", status: .refused))
       } else if a.outcome == "error" {
         lines.append(DoneLine(text: "Tried \(auditActionText(a)), it failed", status: .failed))
       } else {
