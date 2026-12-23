@@ -65,12 +65,14 @@ export function hidePrivateFields(e: AuditEntry, isPrivate: (url: string) => boo
 }
 
 /**
- * Why a denied line was refused (#791). A tool's own question (tab_close, browser_connect, job_start) writes a decline
- * with no `confirm` verdict, so `confirmation` decides too. An unanswered question is also written as declined.
+ * Why a denied line was refused, in words for people (#791, #800). The answer and the verdict come before `error`: the
+ * error text of a question or a rule is written for the model. An unanswered question is also written as declined.
+ * helper/ConversationsPage.swift has the same rule.
  */
 function refusalReason(a: AuditEntry): string {
-  if (a.error) return a.error;
-  return a.confirmation === 'declined' || a.verdict === 'confirm' ? 'you did not allow it' : "Stephen's safety rules";
+  if (a.confirmation === 'unavailable') return 'Stephen could not ask you';
+  if (a.confirmation === 'declined' || (a.verdict === 'confirm' && !a.confirmation)) return 'you did not allow it';
+  return (a.verdict !== 'deny' && a.error) || "Stephen's safety rules";
 }
 
 function actionText(a: AuditEntry): string {
