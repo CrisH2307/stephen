@@ -45,6 +45,7 @@ export const SAFETY_PATHS: readonly string[] = [
   'helper/RememberedList.swift',
   'helper/SettingsPage.swift',
   'src/helper/install.ts',
+  'src/helper/paths.ts',
   'src/memory/',
   'src/timers/',
   'src/jobs/',
