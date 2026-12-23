@@ -645,16 +645,35 @@ for message in unknownReasons {
   check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
 }
 
-// #791 Conversations, an older line without stored steps: a decline says the person did not allow it, a rule says the rules.
+// #791, #800 Conversations, an older line without stored steps: the same cases as test/app/steps.test.ts. A private site's
+// line arrives with its error already hidden.
 let turn = try! JSONDecoder().decode(HistoryEntry.self, from: Data(#"{"id":"h_791","ts":"2026-11-26T14:00:10Z","ms":5000}"#.utf8))
 func refusedLine(_ fields: String) -> String {
-  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"tab_close","outcome":"denied",\#(fields)}"#)], parse: parse).first?.text ?? ""
+  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"x","outcome":"denied"\#(fields.isEmpty ? "" : ",")\#(fields)}"#)], parse: parse).first?.text ?? ""
 }
-check(refusedLine(#""kind":"tab_close","verdict":"allow","confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "tab_close declined")
-check(refusedLine(#""confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "declined, no verdict")
-check(refusedLine(#""verdict":"confirm""#) == "Refused: tab_close. you did not allow it", "gate question, error hidden")
-check(refusedLine(#""verdict":"deny","confirmation":"not-needed""#) == "Refused: tab_close. Stephen's safety rules", "rule refusal")
-check(refusedLine(#""confirmation":"declined","error":"screen locked""#) == "Refused: tab_close. screen locked", "own error kept")
+let refusedCases: [(String, String, String)] = [
+  ("gate, declined or unanswered", #""verdict":"confirm","confirmation":"declined","error":"The user declined: did not click. Do not retry this action.""#, "you did not allow it"),
+  ("gate, a saved Block", #""verdict":"confirm","confirmation":"declined","error":"The user declined: did not click.","args":{"remembered":true}"#, "you did not allow it"),
+  ("gate, safety.confirm is deny", #""verdict":"confirm","confirmation":"declined","error":"Not performed: Stephen is configured to decline such actions.""#, "you did not allow it"),
+  ("gate, could not be shown", #""verdict":"confirm","confirmation":"unavailable","error":"Not performed: use an MCP client that supports elicitation.""#, "Stephen could not ask you"),
+  ("gate, a rule refused", #""verdict":"deny","confirmation":"not-needed","error":"Blocked by Stephen's safety policy: ask the user.""#, "Stephen's safety rules"),
+  ("private site or desktop question, declined", #""verdict":"confirm","confirmation":"declined""#, "you did not allow it"),
+  ("private site or desktop question, could not be shown", #""verdict":"confirm","confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("private site, a rule refused", #""verdict":"deny","confirmation":"not-needed""#, "Stephen's safety rules"),
+  ("private site, allowed, then the Mac locked", #""verdict":"confirm","confirmation":"approved""#, "Stephen's safety rules"),
+  ("desktop rule refusal", #""verdict":"deny","error":"Rate limit: 30 actions in the last minute. Check with the user.""#, "Stephen's safety rules"),
+  ("tab_close, declined", #""verdict":"allow","confirmation":"declined""#, "you did not allow it"),
+  ("tab_close, could not be shown", #""verdict":"allow","confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("browser_connect and job_start, declined", #""confirmation":"declined""#, "you did not allow it"),
+  ("browser_connect and job_start, could not be shown", #""confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("an older question line with no answer field", #""verdict":"confirm""#, "you did not allow it"),
+  ("allowed, then the Mac locked", #""verdict":"confirm","confirmation":"approved","error":"screen locked""#, "screen locked"),
+  ("a line with only its own error", #""error":"rate limit""#, "rate limit"),
+  ("a line with nothing", "", "Stephen's safety rules"),
+]
+for (name, fields, why) in refusedCases {
+  check(refusedLine(fields) == "Refused: x. \(why)", "\(name): \(refusedLine(fields))")
+}
 
 // #785: the Edit menu is there at launch, before any window, so Cmd+V and friends work in the Ask box. The window then
 // adds the Stephen menu in front: the same menu in either order, never doubled.
