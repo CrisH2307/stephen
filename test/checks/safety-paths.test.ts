@@ -104,6 +104,13 @@ describe('safety paths check', () => {
     expect(safetyFiles([`${f}.bak`, f.replace('.swift', 'Tests.swift'), f.replace('helper/', 'helper/Components/'), f.replace('helper/', 'test/helper/')])).toEqual([]);
   });
 
+  it('the helper signing code is a safety path, by its exact name (#818)', () => {
+    const f = 'src/helper/install.ts';
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles(['src/helper/install.ts.bak', 'src/helper/installer.ts', 'src/helper/doctor.ts', 'test/helper/install.test.ts'])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
