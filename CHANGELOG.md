@@ -4,6 +4,25 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ## Unreleased
 
+## 0.1.5 (2026-12-23)
+
+### Added
+- Stephen knows the date and time on your Mac, so "what time is it" gets the right answer.
+
+### Changed
+- When Chrome turns Stephen away for a moment, Stephen tries once more by itself. If it still fails, it names the one thing to click.
+- When macOS blocks Stephen from reading Chrome's settings, Stephen, Doctor and the setup guide name the switch to turn on: Full Disk Access for Stephen Helper.
+- When you click Deny, the step says "you did not allow it", not "Stephen's safety rules".
+- When Stephen plays a video in your everyday browser and then cannot pause it, it says that music may still be playing and how to stop it.
+- In Conversations, a typed chat shows only its time.
+- The "Stephen stopped several times" screen is one tidy column.
+
+### Fixed
+- Copy and paste work in the Ask box as soon as Stephen starts.
+- After a short microphone problem, or after you close and open the lid, Stephen listens again by itself.
+- If Stephen Helper is force quit, the new one takes over the Stephen that still runs, and Stop and Quit work on it.
+- A refused Chrome connection no longer shows "[object Object]" or counts as a Deny.
+
 ## 0.1.4 (2026-12-21)
 
 ### Added
