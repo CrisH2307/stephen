@@ -182,6 +182,8 @@ export interface AssistantOptions {
   speak: boolean | (() => boolean);
   status: (line: string) => void;
   now?: () => number;
+  /** A line with the Mac's local date and time, put in front of each request that goes to Claude (not shown, not logged). */
+  localTimeLine?: () => string;
   /** Phase changes (the listener mirrors them in the menu bar). */
   onPhase?: (p: Phase) => void;
   /**
@@ -383,9 +385,11 @@ export class Assistant {
       const owner = addresses.length > 0 ? { said: addresses } : {};
       try {
         // A resumed chat: the old turns go in only inside the wrapper, and the serve assumes a private read.
+        const timeLine = this.o.localTimeLine?.();
+        const toModel = (p: string) => (timeLine ? `${timeLine}\n${p}` : p);
         out = opts.resume
-          ? await this.o.runner.run(opts.resume.prompt(prompt, trust), { trust, id, assumePrivateRead: true, ...owner })
-          : await this.o.runner.run(prompt, { trust, id, ...owner });
+          ? await this.o.runner.run(toModel(opts.resume.prompt(prompt, trust)), { trust, id, assumePrivateRead: true, ...owner })
+          : await this.o.runner.run(toModel(prompt), { trust, id, ...owner });
       } catch (e) {
         out = { kind: 'error', message: (e as Error).message, sessionId: null };
       }
