@@ -21,7 +21,7 @@ help you. It runs on your own Mac with your own Claude plan. There is no Stephen
 | 6 | [ALGORITHMS.md](ALGORITHMS.md) | The key algorithms, in plain words and then precisely. |
 | 7 | [CODEBASE.md](CODEBASE.md) | Module map, sizes, tests, how the code grew, and its known weak spots. |
 
-Pages that are not in this folder yet are coming in the next pull requests. Each page says which `qa` commit it
+Each page says which `qa` commit it
 describes. The code moves fast, so open safety items live in [INJECTION-COVERAGE.md](../INJECTION-COVERAGE.md), not
 here.
 
@@ -59,12 +59,11 @@ here.
 | Job | A longer task Claude runs in the background, in a sandbox. |
 | p50, p95 | Median, and the time 95 of 100 commands beat. |
 
-These are short versions. The one glossary for the project is `docs/guide/GLOSSARY.md`, being written by the user
-docs.
+These are short versions. The one glossary for the project is `docs/guide/GLOSSARY.md`.
 
 ## Older and longer docs
 
-These pages build on, and do not replace, the docs below.
+Which file owns which fact: [docs/README.md](../README.md). These pages build on, and do not replace, the docs below.
 
 - [SYSTEM-DESIGN-STEPHEN.md](../SYSTEM-DESIGN-STEPHEN.md): the long design and research write-up.
 - [ARCHITECTURE-PLAN.md](../ARCHITECTURE-PLAN.md): the path from today to a public release.
