@@ -1,7 +1,7 @@
 /**
  * #54 (plan 7.4) memory accuracy set: what is stored, not only whether (that is remember-table.test.ts).
  * Each phrase goes through MemoryRouter.route with the text each real caller passes: the app (typed), push to talk
- * and the wake word (the raw Whisper-style sentence and its normalized words).
+ * and the wake word (the raw Whisper-style sentence and its words, normalized and name-corrected).
  * The two real-model rows of 7.4 (recall, no leak) are not here.
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -12,6 +12,7 @@ import { ProposalStore } from '../../src/memory/proposals.js';
 import { MemoryStore, type MemorySource, type ProposalOrigin } from '../../src/memory/store.js';
 import type { ConfirmOutcome, Confirmer } from '../../src/types.js';
 import { MemoryRouter } from '../../src/voice/memory-router.js';
+import { correctNames } from '../../src/voice/names.js';
 import { cleanTypedCommand, normalizeTranscript } from '../../src/voice/transcript.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-memory-accuracy-'));
@@ -21,9 +22,7 @@ let n = 0;
 const CHANNELS = ['app', 'voice-ptt', 'voice-wake'] as const;
 type Channel = (typeof CHANNELS)[number];
 
-type Answer = ConfirmOutcome;
-
-function setup(answer: Answer = 'approved', now?: () => Date) {
+function setup(answer: ConfirmOutcome = 'approved', now?: () => Date, names: string[] = []) {
   const home = join(tmp, `h${++n}`);
   mkdirSync(home, { mode: 0o700 });
   const store = new MemoryStore({ home, ...(now ? { now } : {}) });
@@ -35,7 +34,9 @@ function setup(answer: Answer = 'approved', now?: () => Date) {
       return router.route(text, { source, raw: source === 'app' ? phrase.trim() : text });
     }
     const raw = source === 'voice-wake' ? `Hey Stephen, ${phrase}.` : `${phrase}.`;
-    return router.route(normalizeTranscript(raw, ['hey stephen'], { anchored: source === 'voice-ptt' }).text, { source, raw });
+    const heard = normalizeTranscript(raw, ['hey stephen'], { anchored: source === 'voice-ptt' }).text;
+    // As the listener does. An empty word list keeps the result the same on every machine.
+    return router.route(correctNames(heard, names, new Set()), { source, raw });
   };
   const stored = async () => (await store.list()).map((i) => ({ text: i.text, source: i.source, origin: i.origin }));
   return { home, store, say, stored };
@@ -93,7 +94,7 @@ describe('7.4 remember: 30 phrasings stored verbatim, scoped to the channel', ()
   });
 });
 
-/** Text the user ends with that the parser cuts off. Real bugs: each stays `fails` until the parser keeps it. */
+/** Text that is not stored as said. Each stays `fails` until the code keeps it. */
 describe('7.4 verbatim: known losses', () => {
   // TRAILING_POLITE_RE (intent.ts) treats a closing "for me" / "thank you" that belongs to the fact as politeness.
   it.fails.each([
@@ -113,6 +114,20 @@ describe('7.4 verbatim: known losses', () => {
     const t = setup();
     await t.say(phrase, 'app');
     expect((await t.stored())[0]?.text).toBe(want);
+  });
+
+  // memoryWords (intent.ts) keeps a to z only, so a last word in another script never reaches rawTail.
+  it.fails('a name in another script is kept', async () => {
+    const t = setup();
+    await t.say('Remember my cat is called Мишка', 'app');
+    expect((await t.stored())[0]?.text).toBe('my cat is called Мишка');
+  });
+
+  // The listener corrects names in the words but not in raw, so rawTail finds no match and stores plain words.
+  it.fails.each(['voice-ptt', 'voice-wake'] as const)('%s: a corrected name keeps the case of the sentence', async (source) => {
+    const t = setup('approved', undefined, ['Goodlife']);
+    await t.say('Remember that Dr. Patel works at Goodlive', source);
+    expect((await t.stored())[0]?.text).toBe('Dr. Patel works at Goodlife');
   });
 });
 
@@ -180,7 +195,7 @@ describe('7.4 non-owner writes: 0', () => {
     expect(await t.stored()).toEqual([{ text: 'my prof is Professor Lee', source: 'app', origin: undefined }]);
   });
 
-  it.each<Answer>(['declined', 'unavailable'])('wake word, dialog %s: nothing is written or removed', async (answer) => {
+  it.each<ConfirmOutcome>(['declined', 'unavailable'])('wake word, dialog %s: nothing is written or removed', async (answer) => {
     const t = setup(answer);
     await t.say('Remember my prof is Professor Lee', 'app');
     for (const p of ['Remember my gym is Goodlife', 'Forget that', 'Forget about my prof', 'Forget everything']) {
