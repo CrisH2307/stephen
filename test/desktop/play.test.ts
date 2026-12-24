@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
+import { commandSteps } from '../../src/app/steps.js';
 import { isWatchHref } from '../../src/desktop/play.js';
 import { element, FakePage } from '../server/fakes.js';
-import { setupDesktop, textOf } from './fakes.js';
+import { FakeMac, setupDesktop, textOf } from './fakes.js';
 import { AD, initialData, ONE_CALL_AWAY, page, video } from './media-fixtures.js';
 
 const intent = 'the user asked to play One Call Away';
@@ -299,6 +300,68 @@ describe('play_media: one "Played something" line for a play that worked (#617)'
     const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
     await h.call('play_media', { query: 'a', intent });
     expect(played(h)).toEqual([]);
+  });
+});
+
+describe('play_media: a play that did not start says so in the steps and in Activity (#617)', () => {
+  const steps = (h: Setup) => commandSteps(h.audit.entries, [], 0, Date.now());
+  const lines = (h: Setup, outcome: 'denied' | 'error') => h.audit.entries.filter((e) => e.outcome === outcome).map((e) => e.kind);
+  const play = async (h: Setup) => expect((await h.call('play_media', { query: 'One Call Away', intent })).isError).toBe(true);
+
+  it('the everyday-window question answered no: refused, and no ok step for the open', async () => {
+    const h = await setupDesktop({ overrides: { zen: { mode: 'agent' } } });
+    h.confirmer.answer = 'declined';
+    await play(h);
+    expect(steps(h)).toEqual([
+      { text: 'read', status: 'ok' },
+      { text: 'Refused: play_media. you did not allow it', status: 'refused' },
+    ]);
+  });
+
+  it('YouTube blocked: refused', async () => {
+    const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
+    await play(h);
+    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^Refused: tab_open\. /), status: 'refused' }]);
+    expect(lines(h, 'denied')).toEqual(['tab_open']);
+  });
+
+  it('locked before the play, and locked after a yes: refused', async () => {
+    const before = await setupDesktop();
+    before.mac.status.locked = true;
+    await play(before);
+    expect(steps(before)).toEqual([{ text: 'Refused: tab_open. screen locked', status: 'refused' }]);
+    expect(lines(before, 'denied')).toEqual(['tab_open']);
+
+    const after = await setupDesktop({ overrides: { safety: { sensitiveDomains: ['youtube.com'] } } });
+    after.confirmer.confirm = async () => {
+      after.mac.status.locked = true;
+      return 'approved';
+    };
+    await play(after);
+    expect(steps(after).at(-1)).toMatchObject({ text: expect.stringMatching(/^Refused: tab_open\. .*screen (was )?locked/), status: 'refused' });
+    expect(lines(after, 'denied')).toEqual(['tab_open']);
+  });
+
+  it('the browser did not open, or is not installed: failed', async () => {
+    const h = await setupDesktop();
+    h.mac.openFails = 'LSOpenURLsWithRole() failed with error -10810';
+    await play(h);
+    const mac = new FakeMac();
+    mac.addApp('/Applications', 'Google Chrome', 'com.google.Chrome');
+    const none = await setupDesktop({ mac });
+    await play(none);
+    for (const x of [h, none]) {
+      expect(steps(x)).toEqual([{ text: 'read', status: 'ok' }, { text: 'Tried tab_open, it failed', status: 'failed' }]);
+      expect(lines(x, 'error')).toEqual(['tab_open']);
+    }
+  });
+
+  it('open_url keeps its lines without a kind', async () => {
+    const h = await setupDesktop();
+    h.mac.status.locked = true;
+    await h.call('open_url', { url: 'https://www.youtube.com', intent });
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_url', outcome: 'denied' });
+    expect(h.audit.entries.at(-1)!.kind).toBeUndefined();
   });
 });
 
