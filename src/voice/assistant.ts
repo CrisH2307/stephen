@@ -505,7 +505,8 @@ export class Assistant {
 
   /**
    * New chat (#757): end the conversation without cutting anything off. `starting`: a command was accepted and is about
-   * to run. An end during a run would kill the warm process, so it waits for the command.
+   * to run. It waits for that command: an end now would kill the warm process, and a running model still holds the
+   * private reads, so the gate must keep them until it is done.
    */
   newChat(starting = false): 'now' | 'after' {
     if (starting || this.inCommand) {
