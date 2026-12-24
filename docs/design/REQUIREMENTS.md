@@ -43,7 +43,8 @@ submit button of that form, none has a risky word, and the form posts to the sam
 Send button, right after Stephen typed into that box, as a row of its own
 ([ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md)).
 
-The model can call 38 tools in all (23 + 6 + 9), plus `announce` on the voice path, which only speaks a line. It can
+The model can call 38 tools in all (23 + 6 + 9), plus `announce` on the voice path, which only speaks a line. There
+`play_media` can speak one too (`say`), under the same rules (#617). The model can
 **not** write memory, timers or jobs: no such tool exists. Those writes happen only in the listener, from the owner's own words.
 
 **Out of scope on purpose.** A Stephen cloud service, accounts on our side, a mobile app, Windows (later, see
