@@ -66,6 +66,9 @@ function hiddenSecret(text: string): boolean {
   });
 }
 
+/** The store's check on plain words, for the listener: it must not load the store (test/security/boundaries.test.ts). */
+export const wordsLookSecret = (words: string): boolean => memoryTextLooksSecret(words);
+
 /** How many items a spoken list or tie reply names before "and N more". */
 const SPOKEN_ITEMS = 10;
 
