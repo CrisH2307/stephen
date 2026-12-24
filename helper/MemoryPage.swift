@@ -119,7 +119,7 @@ func memoryLayout(_ nodes: [GraphNode], size: CGSize) -> (points: [String: CGPoi
 let FORGET_UNDO_SECONDS = 5.0
 
 /** R7: the Memory page states, in plain words. */
-let MEMORY_LOADING = "Loading what Stephen remembers..."
+let MEMORY_LOADING = "Loading what Stephen remembers…"
 let MEMORY_LIST_FAILED = "Couldn't load your memory right now."
 
 /** The line when nothing shows: "Nothing matches." for a search or filter, the nothing-saved line only after a good read

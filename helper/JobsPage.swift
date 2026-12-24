@@ -44,7 +44,7 @@ func jobFailed(_ job: JobRow) -> Bool { return !job.isRunning && jobStatusWord(j
 func jobsEarlierTitle(_ jobs: [JobRow]) -> String { return "Earlier (\(jobs.count))" }
 
 /** R7d: the Jobs page states, in plain words. */
-let JOBS_LOADING = "Loading your jobs..."
+let JOBS_LOADING = "Loading your jobs…"
 let JOBS_LIST_FAILED = "Couldn't load your jobs right now."
 let JOBS_EMPTY = "No jobs yet. Say \"start a job to\" and then the task."
 
