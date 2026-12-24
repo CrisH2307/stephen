@@ -34,7 +34,7 @@ import type { AudioSource } from './audio.js';
 import { LockedError } from '../desktop/system.js';
 import { DEFAULT_DUCK_VOLUME, HOLD_F5, mediaCommand, type SoundControl } from './media-command.js';
 import { parseMemoryIntent } from '../memory/intent.js';
-import type { MemorySource } from '../memory/store.js';
+import { memoryTextLooksSecret, type MemorySource } from '../memory/store.js';
 import { correctNames } from './names.js';
 import type { KeywordHit, Spotter, Transcriber, Vad } from './engine.js';
 import type { HelperBridge, MenuState } from './helper-link.js';
@@ -153,10 +153,12 @@ export function endsUnfinished(text: string): boolean {
 
 /**
  * `raw` with the names of `text` (the corrected words) in it, so a saved memory keeps its capitals. Only for a
- * "remember": the timer and job routers read `raw` too and get it as heard. As heard also when the two disagree.
+ * "remember": the timer and job routers read `raw` too and get it as heard. As heard also when the two disagree,
+ * and when the plain words look secret: then the router falls back to those words, and marks cannot hide a code.
  */
 export function rawForMemory(raw: string, text: string, source: MemorySource, names: readonly string[], dict?: ReadonlySet<string>): string {
-  if (parseMemoryIntent(text, { raw, source })?.kind !== 'remember') return raw;
+  const intent = parseMemoryIntent(text, { raw, source });
+  if (intent?.kind !== 'remember' || memoryTextLooksSecret(intent.text)) return raw;
   const fixed = correctNames(raw, names, dict);
   return plainWords(fixed).endsWith(plainWords(text)) ? fixed : raw;
 }
