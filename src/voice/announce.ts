@@ -4,6 +4,8 @@
  * the voice never talks over the music. Registered only when the server runs as `stephen serve --voice` (the
  * voice listener's MCP config passes it); a normal Claude Code session never gets this tool.
  *
+ * play_media speaks its own `say` line through the same sayLineFor (#617), so every rule below holds for it too.
+ *
  * Guards: ≤ 120 characters of plain text (control/format characters and markdown removed), at most
  * ANNOUNCE_MAX_PER_MINUTE calls per minute per server process (each voice command starts its own server, so
  * that is also a per-command cap), every call audited.
@@ -69,9 +71,22 @@ export function cleanAnnouncement(text: string): string {
   return stripForSpeech(text.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, ' '), ANNOUNCE_MAX_CHARS);
 }
 
-export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[], opts?: AnnounceOptions): void {
-  const o = opts ?? (hub.deps as ServerDepsWithVoice).voice;
-  if (!o) return;
+/** Says one line. Resolves with the reply for the model; throws a NoticeError when nothing was said. */
+export type SayLine = (text: string, signal?: AbortSignal) => Promise<string>;
+
+/** One per hub, so announce and play_media's `say` share one rate limit, one voice, one set of checks and one audit path. */
+const sayers = new WeakMap<Hub, SayLine>();
+
+/** null when this server has no voice (`serve` without --voice). */
+export function sayLineFor(hub: Hub): SayLine | null {
+  const o = (hub.deps as ServerDepsWithVoice).voice;
+  if (!o) return null;
+  let say = sayers.get(hub);
+  if (!say) sayers.set(hub, (say = createSayLine(hub, o)));
+  return say;
+}
+
+function createSayLine(hub: Hub, o: AnnounceOptions): SayLine {
   const now = o.now ?? Date.now;
   const maxWait = o.maxWaitMs ?? ANNOUNCE_MAX_WAIT_MS;
   const recent: number[] = [];
@@ -85,10 +100,7 @@ export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[], 
     return speaker;
   };
 
-  const inputSchema = {
-    text: z.string().min(1).max(ANNOUNCE_MAX_CHARS).describe('The line to say, e.g. "Playing Say So by Doja Cat". Plain text, ≤ 12 words.'),
-  };
-  const handler = async ({ text }: { text: string }): Promise<CallToolResult> => {
+  return async (text, signal) => {
     const line = cleanAnnouncement(text);
     if (!line) throw new NoticeError('Nothing to say: the text was empty after removing markup and control characters.');
     const refusal = announcementRefusal(line);
@@ -109,7 +121,7 @@ export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[], 
     recent.push(t);
     if (o.silent) {
       await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line, skipped: 'spoken replies off' }, outcome: 'ok' });
-      return okResult(ANNOUNCE_SILENT);
+      return ANNOUNCE_SILENT;
     }
     let sp: Speaker;
     try {
@@ -120,23 +132,35 @@ export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[], 
     }
     const h = sp.speak(line);
     let timer: NodeJS.Timeout | undefined;
+    let stop: (() => void) | undefined;
     const finished = await Promise.race([
       h.done.then(() => true),
       new Promise<boolean>((resolve) => {
-        timer = setTimeout(() => resolve(false), maxWait);
+        stop = () => resolve(false);
+        timer = setTimeout(stop, maxWait);
+        if (signal?.aborted) stop();
+        signal?.addEventListener('abort', stop, { once: true });
       }),
     ]);
     clearTimeout(timer);
+    if (stop) signal?.removeEventListener('abort', stop);
     if (!finished) h.cancel();
     const provider = (sp as Partial<TtsSpeaker>).lastProvider ?? null;
-    await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line, ...(provider && finished ? { voice: provider } : {}), ...(finished ? {} : { timedOut: true }) }, outcome: 'ok' });
-    return okResult(finished ? `Said: "${line}". Go ahead.` : `Stopped speaking after ${Math.round(maxWait / 1000)} s. Go ahead.`);
+    await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line, ...(provider && finished ? { voice: provider } : {}), ...(finished ? {} : signal?.aborted ? { stopped: true } : { timedOut: true }) }, outcome: 'ok' });
+    return finished ? `Said: "${line}". Go ahead.` : `Stopped speaking after ${Math.round(maxWait / 1000)} s. Go ahead.`;
   };
+}
 
-  const cb = (async (args: { text: string }) => {
+export function registerAnnounceTool(mcp: McpServer, hub: Hub, names: string[]): void {
+  const say = sayLineFor(hub);
+  if (!say) return;
+  const inputSchema = {
+    text: z.string().min(1).max(ANNOUNCE_MAX_CHARS).describe('The line to say, e.g. "Playing Say So by Doja Cat". Plain text, ≤ 12 words.'),
+  };
+  const cb = (async ({ text }: { text: string }, extra?: { signal?: AbortSignal }): Promise<CallToolResult> => {
     try {
       hub.safety(); // created lazily on the first call, once client capabilities are known
-      return await handler(args);
+      return okResult(await say(text, extra?.signal));
     } catch (e) {
       return toErrorResult(e);
     }
