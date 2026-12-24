@@ -16,9 +16,9 @@ func claudeSetupLine(_ word: String) -> String {
   switch word {
   case "checking": return "Checking Claude Code..."
   case "missing": return "Claude Code is not on this Mac yet. Open its page, follow the install steps there, then press Check again."
-  case "signed_out": return "Claude Code is installed but not signed in. Open Terminal, type claude, press Return and sign in. Then press Check again."
+  case "signed_out": return "Claude Code is installed but not signed in. Open Terminal, paste the command below, press Return and sign in. Then press Check again."
   case "ok": return "Claude Code is ready and signed in."
-  case "no_launch_info": return "Stephen Helper doesn't know where Stephen is yet. Run stephen install-helper once in Terminal, then press Check again."
+  case "no_launch_info": return "Stephen Helper doesn't know where Stephen is yet. Open Terminal, paste the command below and press Return. Then press Check again."
   default: return "Stephen couldn't check Claude Code. Press Check again."
   }
 }
@@ -34,7 +34,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
       switch p.reason {
       case "keywords": return "The voice models are in place, but Stephen can't use your wake phrase with them. Change it in Settings, Voice, then press Check again."
       case "busy": return "Another download of the voice models is running. Wait for it to finish, then press Check again."
-      case "config": return "Stephen's settings file has a problem. Run stephen doctor in Terminal, then press Check again."
+      case "config": return "Stephen's settings file has a problem. Open Terminal, paste the command below and press Return to see what to fix. Then press Check again."
       default: return "The download stopped. Check the internet, then press Try again. What was already downloaded is kept."
       }
     default: break
@@ -60,7 +60,7 @@ struct OnboardingSheet: View {
   @State private var models = "checking"
   @State private var progress: ModelProgress? = nil
   @State private var downloading = false
-  @State private var copied = false
+  @State private var copied = ""  // the command copied last: two can show at once
   @State private var permissions: [String: Bool] = [:]
   @State private var startProblem: String? = nil
 
@@ -103,6 +103,7 @@ struct OnboardingSheet: View {
       }
       Text(verbatim: claudeSetupLine(claude)).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
       if claude == "signed_out" { command("claude") }
+      if claude == "no_launch_info" { command("stephen install-helper") }
       if claude == "missing" {
         PrimaryButton("Open the Claude Code page") { if let u = URL(string: CLAUDE_CODE_PAGE) { _ = NSWorkspace.shared.open(u) } }
       }
@@ -122,6 +123,7 @@ struct OnboardingSheet: View {
         Text(verbatim: "Voice models").font(TypeScale.section).foregroundColor(t.ink)
       }
       Text(verbatim: modelSetupLine(models, progress)).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
+      if progress?.event == "failed" && progress?.reason == "config" { command("stephen doctor") }
       if downloading, let p = progress, p.total > 0 {
         ProgressView(value: Double(p.event == "installed" ? p.index : p.index - 1), total: Double(p.total)).tint(t.accent)
       }
@@ -158,10 +160,10 @@ struct OnboardingSheet: View {
     HStack(spacing: Space.s) {
       Text(verbatim: text).font(TypeScale.mono).foregroundColor(t.ink).textSelection(.enabled)
       Spacer()
-      QuietButton(copied ? "Copied" : "Copy") {
+      QuietButton(copied == text ? "Copied" : "Copy") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        copied = true
+        copied = text
       }
     }
     .padding(Space.s)
@@ -183,7 +185,7 @@ struct OnboardingSheet: View {
     claude = "checking"
     models = "checking"
     progress = nil
-    copied = false
+    copied = ""
     startProblem = nil
     permissions = readPermissions()
     control.setupStatus { c, m in claude = c; models = m }
