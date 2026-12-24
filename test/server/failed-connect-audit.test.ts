@@ -23,17 +23,18 @@ const tmp = mkdtempSync(join(tmpdir(), 'stephen-779-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 
-async function realServer(overrides: UserConfig = {}, confirmer = new FakeConfirmer()) {
+async function realServer(overrides: UserConfig = {}, confirmer = new FakeConfirmer(), elements: Parameters<typeof makeEngine>[0] = {}) {
   const home = join(tmp, `home-${++n}`);
   const cfg = loadConfig(overrides, { HOME: tmp, STEPHEN_HOME: home });
   const manager = new FakeManager();
   manager.addPage('z1', new FakePage('https://example.com/page', 'Example'));
   const mac = standardMac();
+  const engine = makeEngine(elements);
   const log = join(home, 'tools.jsonl');
   const deps = {
     cfg,
     manager,
-    engine: makeEngine(),
+    engine,
     safetyFactory: (c, d) => createSafety(c, { ...d, confirmer }),
     confirmerFactory: () => confirmer,
     orphanWaitMs: 200,
@@ -46,7 +47,7 @@ async function realServer(overrides: UserConfig = {}, confirmer = new FakeConfir
   const call = async (name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as CallToolResult;
   const audit = async () => (await new AuditLog({ path: cfg.auditLogPath }).recent(100)).reverse();
   const steps = async () => commandSteps(await audit(), readToolLog(log), 0, Date.now() + 10_000);
-  return { manager, mac, call, audit, steps };
+  return { manager, mac, engine, call, audit, steps };
 }
 
 const intent = 'open the page';
@@ -147,5 +148,50 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
       { text: 'Connected a browser', status: 'ok' },
       { text: 'Tried to connect a browser, it failed', status: 'failed' },
     ]);
+  });
+});
+
+describe('a step says "done" only for what happened (#142)', () => {
+  const FIELDS = {
+    'z1:e2': { role: 'textbox', name: 'Name', tag: 'input', inputType: 'text', isEditable: true, text: '' },
+    'z1:e3': { role: 'textbox', name: 'Password', tag: 'input', inputType: 'password', isEditable: true, text: '' },
+    'z1:e4': { role: 'textbox', name: 'City', tag: 'input', inputType: 'text', isEditable: true, text: '' },
+  };
+  const fill = (...targets: string[]) => ({ fields: targets.map((target) => ({ target, value: 'hi' })), intent });
+
+  it('fill_form: a refused second field shows no typed field', async () => {
+    const s = await realServer({}, new FakeConfirmer(), FIELDS);
+    expect((await s.call('fill_form', fill('z1:e2', 'z1:e3'))).isError).toBe(true);
+    expect((await s.audit()).map((e) => e.outcome)).toEqual(['ok', 'denied']);
+    expect((await s.steps()).map((x) => x.status)).toEqual(['refused']);
+  });
+
+  it('fill_form: the first field fails, then two good fields show once each', async () => {
+    const s = await realServer({}, new FakeConfirmer(), FIELDS);
+    s.engine.type.mockRejectedValueOnce(new Error('gone'));
+    expect((await s.call('fill_form', fill('z1:e2', 'z1:e4'))).isError).toBe(true);
+    expect((await s.steps()).map((x) => x.status)).toEqual(['failed']);
+    expect((await s.call('fill_form', fill('z1:e2', 'z1:e4'))).isError).toBeFalsy();
+    expect((await s.steps()).map((x) => x.text)).toEqual(['Tried to type into textbox "Name", it failed', 'Typed into textbox "Name"', 'Typed into textbox "City"']);
+  });
+
+  it('the Mac locks after the check: a reused tab shows only the refusal', async () => {
+    const s = await realServer();
+    const getPage = s.manager.getPage.bind(s.manager);
+    s.manager.getPage = async (tab) => {
+      s.mac.status.locked = true;
+      return getPage(tab);
+    };
+    expect((await s.call('open_url', { url: 'https://example.com/page', intent })).isError).toBe(true);
+    expect((await s.audit()).map((e) => e.outcome)).toEqual(['ok', 'denied']);
+    expect(await s.steps()).toEqual([{ text: 'Refused: open a tab. screen locked', status: 'refused' }]);
+  });
+
+  it('tab_focus and tab_close that work show one step each', async () => {
+    const s = await realServer();
+    s.manager.addPage('z2', new FakePage('https://example.org/', 'Two'));
+    expect((await s.call('tab_focus', { tab: 'z2' })).isError).toBeFalsy();
+    expect((await s.call('tab_close', { tab: 'z2', intent })).isError).toBeFalsy();
+    expect((await s.steps()).map((x) => x.text)).toEqual(['Switched tabs', 'Closed a tab']);
   });
 });
