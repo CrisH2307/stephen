@@ -120,7 +120,29 @@ struct ConfirmButtons: View {
       try? await Task.sleep(nanoseconds: 750_000_000)
       if !Task.isCancelled { armed = question.id }
     }
+    .modifier(WaitWords(waiting: !live))
   }
+}
+
+/// Says why Allow and Deny are grey (#139). The line keeps its room when the words go, so no button moves under the
+/// pointer, and it sits outside the buttons' dimming, so it stays readable.
+struct WaitWords: ViewModifier {
+  @Environment(\.stephenTheme) var t
+  let waiting: Bool
+  func body(content: Content) -> some View {
+    VStack(alignment: .trailing, spacing: Space.xs) {
+      Text(verbatim: "Ready in a moment").font(TypeScale.secondary).foregroundColor(t.ink2)
+        .opacity(waiting ? 1 : 0).accessibilityHidden(!waiting)
+      content
+    }
+  }
+}
+
+/// What VoiceOver says when a question reaches the front, or nil when `last` was already said (#145). Only the shown
+/// question: naming one that waits behind it would pair its title with the wrong Allow. It never asks for a spoken yes.
+func questionAnnouncement(_ confirms: [PendingConfirm], last: String?) -> String? {
+  guard let q = confirms.first, q.id != last else { return nil }
+  return "Stephen asks first: \(q.title)"
 }
 
 struct AskBoxView: View {
@@ -336,6 +358,8 @@ final class AskBoxController: NSObject {
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
   private var confirmWatch: AnyCancellable? = nil
+  /** The id of the question VoiceOver was told about last. */
+  private var announced: String? = nil
   /** The menu bar button the box hangs under. */
   var anchor: () -> NSStatusBarButton? = { nil }
   var openWindow: (Page?) -> Void = { _ in }
@@ -352,8 +376,20 @@ final class AskBoxController: NSObject {
     // A question from the gate opens the box (focused, so Esc works, but no button is the default).
     confirmWatch = model.$confirms.receive(on: DispatchQueue.main).sink { [weak self] list in
       guard !list.isEmpty else { return }
-      MainActor.assumeIsolated { self?.show(focus: true, selectField: false) }
+      MainActor.assumeIsolated {
+        self?.show(focus: true, selectField: false)
+        self?.announce(list)
+      }
     }
+  }
+
+  /// Here and not in the card: the Ask box and the window can both show the question, and it is said once.
+  private func announce(_ list: [PendingConfirm]) {
+    guard let words = questionAnnouncement(list, last: announced) else { return }
+    announced = list.first?.id
+    var said = AttributedString(words)
+    said.accessibilitySpeechAnnouncementPriority = .high  // the box takes focus now, and that would cut it off
+    AccessibilityNotification.Announcement(said).post()
   }
 
   var isShown: Bool { return panel?.isVisible ?? false }
