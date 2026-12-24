@@ -9,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { afterAll, describe, expect, it } from 'vitest';
-import { commandSteps } from '../../src/app/steps.js';
+import { readCommandSteps } from '../../src/app/steps.js';
 import { loadConfig, type UserConfig } from '../../src/config.js';
 import { AuditLog } from '../../src/safety/audit.js';
 import { createSafety } from '../../src/safety/index.js';
@@ -45,8 +45,12 @@ async function realServer(overrides: UserConfig = {}, confirmer = new FakeConfir
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([buildServer(deps).connect(b), client.connect(a)]);
   const call = async (name: string, args: Record<string, unknown> = {}) => (await client.callTool({ name, arguments: args })) as CallToolResult;
-  const audit = async () => (await new AuditLog({ path: cfg.auditLogPath }).recent(100)).reverse();
-  const steps = async () => commandSteps(await audit(), readToolLog(log), 0, Date.now() + 10_000);
+  const auditLog = new AuditLog({ path: cfg.auditLogPath });
+  const audit = async () => (await auditLog.recent(100)).reverse();
+  const steps = async () => {
+    const end = Date.now();
+    return (await readCommandSteps(auditLog, readToolLog(log), 'h_1', end, end)) ?? [];
+  };
   return { manager, mac, engine, call, audit, steps };
 }
 
