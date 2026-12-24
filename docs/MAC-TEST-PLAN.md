@@ -430,15 +430,15 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   line says "Press Enter to send": note it and try again. (2) On ChatGPT, typing asks, and the Send click asks with
   no Always allow button. Back on Gemini, two cards come: one for typing and one for the Send click, also with no
   Always allow button, though the click row is on Allow. Changes with question 1: plainer words, and a line that
-  says why Always allow is missing. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and the
-  text may stay in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
-  question 2: it is refused with no card. With the click row on Block, it is refused with no card today too. A card
-  for typing can still come after another private site was read. (5) Nothing is typed. Stephen may ask again for the
-  same step: write down how many cards come. Changes with question 3: one card only. (6) Both Send clicks ask. The
-  first asks because another step (the scroll) came between the typing and the click. (7) Stephen does not click
-  "Stop response". If it tries, a card asks. (8) claude.ai is not verified until this runs; if its page gives no
-  tie, the click keeps asking. The chip click asks. Write down the box's name and id on each site, and set the rows
-  back to Ask.
+  says why Always allow is missing. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and
+  "hello" stays in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
+  question 2: it is refused with no card, so the click row cannot be saved again here, and parts (4) and (6) need
+  new steps. With the click row on Block, it is refused with no card today too. A card for typing can still come
+  after another private site was read. (5) Nothing is typed. Stephen may ask again for the same step: write down how
+  many cards come. Changes with question 3: one card only. (6) Both Send clicks ask. The first asks because another
+  step (the scroll) came between the typing and the click. (7) Stephen does not click "Stop response". If it tries,
+  a card asks. (8) claude.ai is not verified until this runs; if its page gives no tie, the click keeps asking. The
+  chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
 - [ ] `[hands]` **12.5c Always allow, more looks (#547).** Do: (1) with the main window on Home, give the 12.5a
   command and look at the card there. (2) While that card waits, press ⌘K. (3) In Settings, Appearance, choose Paper,
   then Text size Large, and get the card again in the Ask box. (4) Click Always allow, then open

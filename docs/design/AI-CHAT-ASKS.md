@@ -69,10 +69,13 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
 
 - **Why:** Block belongs to one kind of step on one site (`remembered.ts:296`). Three things follow.
   - Typing is not sending. After another private site was read, typing on its own still asks (case 2).
-  - When Stephen types and presses Enter as one step, Block refuses the whole step with no card.
+  - When Stephen types and presses Enter as one step, Block on the Enter row refuses with no card. If Enter is the only
+    reason to ask, the text is typed first, stays in the box, and only the Enter is refused (`typeBeforeAsk`,
+    `src/server/tools.ts:141-219`). After another private site was read, or when the text has a line break, the whole
+    step is refused and nothing is typed.
   - Block on the Enter row does not cover a click on Send. That click still asks.
 - **Should see:** with either send row on Block, Stephen does not send there, by Enter or by click, and shows no card
-  for sending. A typing card may still come, because a draft you send yourself is useful.
+  for sending. The text may stay in the box, and a typing card may still come: a draft you send yourself is useful.
 - **Smallest changes:** (a) Settings says it: "Block: Stephen does not send here. It may still type, and may ask first."
   (b) A Block on either send row also refuses the other way of sending. For a click, only when the button has nothing
   but send words, so Block on the Enter row does not start to refuse Submit or Post. Both make the gate stricter or
