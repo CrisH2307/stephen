@@ -29,6 +29,7 @@ export const SAFETY_PATHS: readonly string[] = [
   'src/server/',
   'src/serve-args.ts',
   'src/desktop/index.ts',
+  'src/desktop/system.ts',
   'src/voice/announce.ts',
   'src/accounts/',
   'src/lib/keychain.ts',
