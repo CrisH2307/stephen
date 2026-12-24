@@ -786,7 +786,7 @@ final class AppModel: ObservableObject {
     addBubble(outcome == "error" ? .problem : .reply, reply, detail: detailParts.joined(separator: " · "), steps: steps)
   }
 
-  /** One fixed info line in the chat about a question's answer. Internal for AppConfirm.swift; never wire text. */
+  /** One info line in the chat about a question's answer. Internal for AppConfirm.swift. The only wire text in it is the title the card showed. */
   func confirmNote(_ line: String) { addBubble(.info, line, detail: "") }
 
   private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil, entry: HistoryEntry? = nil) {
