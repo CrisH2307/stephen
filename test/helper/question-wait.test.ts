@@ -129,6 +129,9 @@ describe('#139, #145: the question card', () => {
     expect(said).not.toMatch(/body|rememberable|yes|allow/i);
     expect(box.match(/AccessibilityNotification\.Announcement\(/g)).toHaveLength(1);
     expect(box.match(/questionAnnouncement\(/g)).toHaveLength(2);
+    // The said question is remembered, or the first one is read again each time another joins the list.
+    expect(box).toContain('guard let words = questionAnnouncement(list, last: announced) else { return }\n    announced = list.first?.id\n');
+    expect(box.match(/\bannounced = /g)).toHaveLength(1);
     const chat = read('Components/ChatThread.swift');
     expect(chat).not.toContain('AccessibilityNotification');
     expect(chat).toContain('Text(verbatim: "Needs your OK").safetyLabelStyle(t).accessibilityAddTraits(.isHeader)');
