@@ -51,6 +51,17 @@ describe('stop-reply', () => {
     // Last word: German, Dutch, Japanese, Korean.
     'Antwort stoppen', 'Antwort anhalten', 'Generierung unterbrechen', 'Reactie stoppen', 'Antwoord onderbreken',
     '回答を停止', '生成を停止する', '回答を中止', 'ストップ', '응답 중지', '생성 중단', '대답 멈추기', '응답 중지하기',
+    // The command form of the same verbs.
+    'Arrête la réponse', 'Arrêtez', 'Interrompez la réponse', 'Detén', 'Detén la respuesta', 'Detenga la respuesta',
+    'Interrumpe la respuesta', 'Interrumpa la respuesta', 'Interrompa a resposta', 'Остановите ответ', 'Прервите ответ',
+    'Прекратите ответ',
+    // "Interrupt" and "halt" in Chinese, Japanese and Korean, first and last.
+    '中断回答', '中斷回答', '응답 멈춤', '멈춤', '応答を中断', '応答を中断する', '応答を中断します', '応答を中止します', '응답 정지하기',
+    // "abbrechen" next to the reply.
+    'Generierung abbrechen', 'Antwort abbrechen', 'Antwortgenerierung abbrechen', 'Die Antwort  abbrechen',
+    // Upper case, and accents or syllables written as separate characters.
+    'DETÉN', 'GENERIERUNG ABBRECHEN', 'Detén'.normalize('NFD'), 'Arrêter la réponse'.normalize('NFD'), '응답 멈춤'.normalize('NFD'),
+    'Stop\u0301',
     // Marks and spaces after the last word.
     'Antwort stoppen.', '回答を停止 ',
   ])('"%s" is a stop control', (name) => {
@@ -60,6 +71,13 @@ describe('stop-reply', () => {
   it.each([
     'Stopwatch', 'Send, or stop later', 'Nonstop', 'Send message', 'Stoppuhr', 'ストップウォッチ', 'Unstoppen',
     'Send and never stop', 'Fermata',
+    // The plain Cancel of a dialog or a form, and other things it cancels.
+    'Cancel', 'Abbrechen', 'Upload abbrechen', 'Bearbeitung abbrechen', 'Abbrechen und Antwort senden', 'Cancelar', 'Annuler', '取消',
+    'キャンセル', '취소',
+    // Words that only hold a stop word, and the preposition "para".
+    'Detención', 'Detenido', 'Interrumpido', 'Arrêtée', 'Musterantwort abbrechen', 'Para ti', 'Para você',
+    // The word in the middle: a chat about it, not a control.
+    '通信の中断について', '발표 멈춤 방법',
   ])('"%s" is not a stop control', (name) => {
     expect(isStopControl(button(name))).toBe(false);
   });
