@@ -37,7 +37,7 @@ export const ANNOUNCE_PRIVATE_REFUSAL =
 export const ANNOUNCE_SILENT = 'Spoken replies are off. Nothing was said; go ahead.';
 
 export const ANNOUNCE_DESCRIPTION =
-  "Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by Doja Cat'. Don't use it for anything else. " +
+  "Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by Doja Cat'. Not for play_media: it speaks its own line (say). Don't use it for anything else. " +
   `Plain text, at most ${ANNOUNCE_MAX_CHARS} characters (about 12 words). Returns when the line has been spoken; then start the sound.`;
 
 export interface AnnounceOptions {
@@ -102,7 +102,10 @@ function createSayLine(hub: Hub, o: AnnounceOptions): SayLine {
 
   return async (text, signal) => {
     const line = cleanAnnouncement(text);
-    if (!line) throw new NoticeError('Nothing to say: the text was empty after removing markup and control characters.');
+    if (!line || text.length > ANNOUNCE_MAX_CHARS) {
+      await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line }, outcome: 'denied', error: line ? 'too long' : 'empty' });
+      throw new NoticeError(line ? `Nothing was said: the line is over ${ANNOUNCE_MAX_CHARS} characters.` : 'Nothing to say: the text was empty after removing markup and control characters.');
+    }
     const refusal = announcementRefusal(line);
     if (refusal) {
       await hub.audit({ tool: ANNOUNCE_TOOL, args: { text: line }, outcome: 'denied', error: 'steering words' });
