@@ -20,22 +20,24 @@ func run(_ s: Double) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 func check(_ ok: Bool, _ what: String) { if !ok { print("FAILED: " + what) } }
 NSApplication.shared.setActivationPolicy(.prohibited)
 let model = AppModel(socketPath: "/nonexistent/app.sock", log: { _ in })
-final class Shown: ObservableObject { @Published var open = false; @Published var id = "a" }
+final class Shown: ObservableObject { @Published var id = "a" }
 let shown = Shown()
+let nav = WindowNav()  // the real one: it counts the closes
 var hits: [String] = []
 let offer = [RememberPair(host: "example.com", rule: "high-risk-click")]
 struct Buttons: View {
   @ObservedObject var shown: Shown
+  @ObservedObject var palette = nav
   var body: some View {
     ConfirmButtons(
       question: PendingConfirm(id: shown.id, title: "t", body: "", rememberable: offer), waiting: 1,
       answer: { hits.append($0 ? "allow" : "deny") }, always: { hits.append("always") }
-    ).environment(\.paletteOpen, shown.open).stephenThemedBySettings()
+    ).environment(\.paletteOpen, palette.paletteOpen).environment(\.paletteCloses, palette.paletteCloses).stephenThemedBySettings()
   }
 }
 struct Card: View {
-  @ObservedObject var shown: Shown
-  var body: some View { ChatThreadView(model: model).environment(\.paletteOpen, shown.open).stephenThemedBySettings() }
+  @ObservedObject var palette = nav
+  var body: some View { ChatThreadView(model: model).environment(\.paletteOpen, palette.paletteOpen).environment(\.paletteCloses, palette.paletteCloses).stephenThemedBySettings() }
 }
 func window<V: View>(_ v: V) -> NSWindow {
   let size = NSSize(width: 328, height: 340)
@@ -72,9 +74,9 @@ guard spot.count == 3, let allow = spot["allow"] else { print("FAILED: found onl
 func draw() { win.contentView!.layoutSubtreeIfNeeded(); win.displayIfNeeded() }
 func allOff(_ when: String) { for (b, p) in spot { check(click(win, p) == nil, "\(b) worked " + when) } }
 
-shown.open = true; run(0.05); allOff("just after the palette opened")
+nav.paletteOpen = true; run(0.05); allOff("just after the palette opened")
 run(1); allOff("behind the open palette")
-shown.open = false; draw()
+nav.paletteOpen = false; draw()
 let closed = Date()
 check(click(win, allow) == nil, "Allow was live in the first frame after the palette closed")
 allOff("right after the palette closed")
@@ -86,20 +88,24 @@ for (b, p) in spot { check(click(win, p) == b, "\(b) did not work after the wait
 
 // Opened during the first wait: neither the time before it nor the time behind it counts.
 shown.id = "b"; run(0.4)
-shown.open = true; run(0.5)
-shown.open = false; run(0.3); allOff("too soon after a palette that opened during the wait")
+nav.paletteOpen = true; run(0.5)
+nav.paletteOpen = false; run(0.3); allOff("too soon after a palette that opened during the wait")
 run(1.2)
 check(click(win, allow) == "allow", "Allow did not work after that wait")
 
-for open in [true, false] { shown.open = open; draw() }
+for open in [true, false] { nav.paletteOpen = open; draw() }
 allOff("after a very fast open and close")
+run(1.2)
+check(click(win, allow) == "allow", "Allow did not work after the wait that follows a fast open and close")
+nav.paletteOpen = true; nav.paletteOpen = false; draw()
+allOff("after an open and close in one screen update")
 
 // The whole card: Esc still denies at once.
-let card = window(Card(shown: shown))
+let card = window(Card())
 model.confirms = [PendingConfirm(id: "c", title: "t", body: "facts", rememberable: offer)]
 run(1.2)
-shown.open = true; run(0.3)
-shown.open = false; run(0.05)
+nav.paletteOpen = true; run(0.3)
+nav.paletteOpen = false; run(0.05)
 _ = card.performKeyEquivalent(with: NSEvent.keyEvent(
   with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: card.windowNumber,
   context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!)
@@ -129,11 +135,14 @@ describe('the question card after the palette closes', () => {
 
   it('the wait starts again on every close, and the palette has one way to close', () => {
     const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
-    expect(buttons).toMatch(/armed = nil\n {6}if paletteOpen \{ return \}[^\n]*\n {6}try\? await Task\.sleep\(nanoseconds: 750_000_000\)/);
-    expect(buttons).toMatch(/\.modifier\(WaitWords\(waiting: !live\)\)\n {4}\.id\(paletteOpen\)/);
+    expect(buttons).toContain('let wait = "\\(paletteCloses) \\(question.id)"\n    let live = armed == wait\n');
+    expect(buttons).toMatch(/\.task\(id: wait\) \{\n {6}armed = nil\n {6}try\? await Task\.sleep\(nanoseconds: 750_000_000\)\n {6}if !Task\.isCancelled \{ armed = wait \}/);
+    const main = read('MainWindow.swift');
+    expect(main).toContain('didSet { if oldValue && !paletteOpen { paletteCloses += 1 } }');
+    expect(main).toContain('.environment(\\.paletteOpen, nav.paletteOpen)\n          .environment(\\.paletteCloses, nav.paletteCloses)\n');
     // Return, Esc, a click outside, a row and a page change all go through close().
     const swift = readdirSync(helperSourceDir(), { recursive: true }).map(String).filter((f) => f.endsWith('.swift'));
     const closes = swift.flatMap((f) => (read(f).match(/paletteOpen = false\b.*/g) ?? []).map((m) => `${f}: ${m}`));
-    expect(closes.sort()).toEqual(['MainWindow.swift: paletteOpen = false', 'Palette.swift: paletteOpen = false }']);
+    expect(closes.sort()).toEqual(['MainWindow.swift: paletteOpen = false {', 'Palette.swift: paletteOpen = false }']);
   });
 });
