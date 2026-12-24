@@ -359,7 +359,7 @@ export class SafetyGate implements ISafetyGate {
     let trustHosts: string[] = [];
     let remembered = false;
     if (decision.verdict === 'deny') {
-      message = `Blocked by Stephen's safety policy — did not ${what}. ${decision.reason}`;
+      message = `Blocked by Stephen's safety policy — did not ${what}. ${decision.reason}${decision.rules.includes('stop-own-send') ? ` ${STOP_NOT_CLICKED}` : ''}`;
     } else if (decision.verdict === 'confirm') {
       const reads = [...this.privateReads.values()];
       // Always allow (#547): the saved list is read for every question, so a change in Settings applies at once.
