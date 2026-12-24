@@ -35,6 +35,12 @@ class HeldSpeaker implements Speaker {
 
 const start = (speaker: Speaker, voice: AnnounceOptions = {}, o: DesktopSetupOptions = {}) => setupDesktop({ ...o, voice: { speaker, ...voice } });
 const settle = () => new Promise((r) => setTimeout(r, 60));
+/** A stopped play: one line says so, and no play_media line lacks a kind (Activity words those "Played something"). */
+const expectStopAudited = (h: Awaited<ReturnType<typeof setupDesktop>>) => {
+  const lines = h.audit.entries.filter((e) => e.tool === 'play_media');
+  expect(lines.at(-1)).toMatchObject({ kind: 'tab_open', outcome: 'denied', error: 'stopped during the spoken line' });
+  expect(lines.filter((e) => !e.kind)).toEqual([]);
+};
 const announced = (h: Awaited<ReturnType<typeof setupDesktop>>) => h.audit.entries.filter((e) => e.tool === 'announce');
 
 describe('play_media says its own line (#617)', () => {
@@ -85,6 +91,40 @@ describe('play_media says its own line (#617)', () => {
     l.mac.status.locked = true;
     expect((await l.call('play_media', args)).isError).toBe(true);
     expect(locked.said).toEqual([]);
+  });
+
+  for (const list of ['blockedDomains', 'sensitiveDomains'] as const) {
+    it(`YouTube Music: says nothing when only music.youtube.com is on ${list}`, async () => {
+      const sp = new HeldSpeaker(true);
+      const h = await start(sp, {}, { overrides: { safety: { [list]: ['music.youtube.com'] } } });
+      h.confirmer.answer = 'declined';
+      expect((await h.call('play_media', { ...args, service: 'youtube_music' })).isError).toBe(true);
+      expect(sp.said).toEqual([]);
+      expect(h.mac.opens()).toEqual([]);
+      expect((await h.call('play_media', args)).isError).toBeFalsy(); // plain YouTube is not on the list
+      expect(sp.said).toEqual([LINE]);
+    });
+  }
+
+  it('YouTube Music: speaks, then opens music.youtube.com', async () => {
+    const sp = new HeldSpeaker(true);
+    const h = await start(sp);
+    await h.call('play_media', { ...args, service: 'youtube_music' });
+    expect(sp.said).toEqual([LINE]);
+    expect(h.mac.opens()).toEqual([['-a', '/Applications/Zen Browser.app', 'https://music.youtube.com/watch?v=BxuY9FET9Y4']]);
+  });
+
+  it.each([
+    ['empty', '', 'empty'],
+    ['only control characters', '\u0000\u200b', 'empty'],
+    ['over 120 characters', 'x'.repeat(121), 'too long'],
+  ])('a line that is %s is dropped and audited, and the play goes on', async (_what, say, error) => {
+    const sp = new HeldSpeaker(true);
+    const h = await start(sp);
+    expect((await h.call('play_media', { ...args, say })).isError).toBeFalsy();
+    expect(sp.said).toEqual([]);
+    expect(announced(h)).toMatchObject([{ outcome: 'denied', error }]);
+    expect(h.mac.opens()).toEqual([['-a', '/Applications/Zen Browser.app', WATCH]]);
   });
 
   it('says nothing when the everyday window will ask first (agent profile, not attached)', async () => {
@@ -158,6 +198,7 @@ describe('play_media says its own line (#617)', () => {
     await settle();
     expect(sp.cancelled).toBe(1);
     expect(h.mac.opens()).toEqual([]);
+    expectStopAudited(h);
   });
 
   it('opens nothing when Claude ended during the line (stdin ended, serve not gone yet)', async () => {
@@ -170,6 +211,7 @@ describe('play_media says its own line (#617)', () => {
       sp.finish();
       expect((await p).isError).toBe(true);
       expect(h.mac.opens()).toEqual([]);
+      expectStopAudited(h);
     } finally {
       ended.mockRestore();
     }
