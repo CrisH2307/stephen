@@ -1,4 +1,7 @@
-# Stephen: project context (start here in a new chat)
+# Stephen: project context
+
+> **Background, written 2026-11-01 for chats that worked on a cloud copy.** An agent in this repo starts with `AGENTS.md`.
+> `docs/README.md` names the file that owns each fact. Where this page disagrees with them, they win.
 
 Add these files to the Claude Project knowledge: `docs/PROJECT-CONTEXT.md` (this), `docs/ROADMAP.md`,
 `docs/HANDOVER.md`, `docs/STEPHEN.md`, `docs/VOICE.md`, `docs/DESKTOP.md`, `docs/HELPER.md`, `README.md`.
@@ -17,13 +20,13 @@ wants a handover doc kept current. Casual tone is fine.
 
 ## Where the code is and how to work on it
 - **Source of truth:** the owner's Mac, `~/Documents/SoftwareProject/brower-hub/browser-hub` (branch `main`),
-  pushed by the owner to **github.com/CrisH2307/browser_hub**. The owner commits/pushes; ask before committing.
+  pushed by the owner to **github.com/CrisH2307/stephen**. The owner commits/pushes; ask before committing.
 - **New chat workflow** (updated 2026-11-01):
   1. Get the code from the Mac (the desktop app links the chat; grant `~/Documents/SoftwareProject/brower-hub`):
      in device_bash `tar --exclude=node_modules --exclude=dist --exclude=.git -czf ../stephen-base.tgz browser-hub`
      from the `brower-hub` folder → device_stage_files → untar in the cloud workspace, `git init` + commit as a base.
   2. Build and test in the **cloud workspace** (Linux): `npm ci && npm run build && npx vitest run` (~8 min; real
-     Chromium, sherpa-onnx models download on first run). **~2498 passed, 11 skipped**, all green.
+     Chromium, sherpa-onnx models download on first run). All green.
   3. The real `claude` CLI works in the cloud workspace, so `node dist/cli.js eval [--only x] --model sonnet --jobs 4`
      runs the real one-shot eval there (cloud plan; dry-run tools). Last full run: 46/46.
   4. Sync back: **first** check the Mac has no owner edits (compare its files with your base snapshot, e.g.
@@ -60,5 +63,4 @@ node dist/cli.js voice-setup          # speech models
 Open Zen with **"Zen for Stephen"** (Dock) so Stephen can control it.
 
 ## Next step
-See docs/HANDOFF-PROMPT.md (master prompt for a new session) and the agreed order at the top of docs/ROADMAP.md:
-morning briefing → speed (phase 3) → Notion/Gmail → jobs while away → phone → UI pass after each.
+See the open issues on GitHub.

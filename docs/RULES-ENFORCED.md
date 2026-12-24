@@ -17,6 +17,7 @@ When you add a check, change its row here.
 | Commits authored and committed as Cris on the noreply email | `pr-rules` CI check (`scripts/pr-rules.mjs`, `test/checks/pr-rules.test.ts`) | PRs into `qa` only. Not a required check. |
 | No AI author, no Co-Authored-By, no footer | Prose only | |
 | No em dashes or en dashes | `pr-rules` CI check, on added lines | PRs into `qa` only. Skips the lookalike tables, `test/safety/` and `test/fixtures/`. Not a required check. |
+| A note that says "no code yet" is updated when the code lands | `test/checks/doc-status.test.ts` | Only when a file in `src/`, `helper/` or `scripts/` names the note. A half-built note is not seen. |
 | No secrets | GitGuardian Security Checks on each PR | |
 | No new dependency without asking | `pr-rules` CI check: a new name in `package.json` needs `[DEV REVIEW]` | The tag is checked, the asking is not. Not a required check. |
 | Workflows: pinned actions, no event text in `run:`, read-only permissions, no risky triggers | `test/checks/workflow-rules.test.ts` | |

@@ -1,5 +1,7 @@
 # Master handoff prompt (paste into a new Claude session)
 
+> **History.** Do not start from this file: read `AGENTS.md`, then `docs/README.md`.
+
 Updated 2026-11-08. Copy everything below the line into the first message of a new Claude Code session opened in
 `~/Documents/SoftwareProject/brower-hub/browser-hub` on Cris's Mac. Repo: github.com/CrisH2307/stephen.
 (The 2026-11-05 version of this file is in git history.)
