@@ -205,8 +205,9 @@ export async function openPage(hub: Hub, spec: OpenPageSpec): Promise<OpenedPage
         // closed meanwhile: a new tab instead
       }
       if (page) {
-        // Reusing a tab brings it to the front: a tab switch, refused on a locked Mac like tab_focus.
-        await hub.refuseLocked({ tool, tab: found.tab.id, args: spec.auditArgs, intent });
+        // Reusing a tab brings it to the front: a tab switch, refused on a locked Mac like tab_focus. The kind keeps
+        // Activity from saying "Played something" for a play_media that never started.
+        await hub.refuseLocked({ tool, kind: 'tab_open', tab: found.tab.id, args: spec.auditArgs, intent });
         const res =
           found.mode === 'focus'
             ? await focusExisting(hub, spec, found.tab.id, page)

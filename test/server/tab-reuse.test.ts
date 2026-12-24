@@ -179,7 +179,7 @@ describe('tab_open reuses tabs (MCP)', () => {
       const r = await h.call('tab_open', { url, intent });
       expect(r.isError).toBe(true);
       expect(textOf(r)).toBe(LOCKED_LINE);
-      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: 'screen locked' });
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', kind: 'tab_open', outcome: 'denied', error: 'screen locked' });
     }
     expect(gm.gotoCalls).toEqual([]);
     expect(focus).not.toHaveBeenCalled();
