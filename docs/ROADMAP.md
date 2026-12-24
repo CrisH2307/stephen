@@ -110,7 +110,7 @@ Reviews #7 after 1 to 3 and #8 after 4 to 5. Keep code simple; reuse modules; ke
 Done since 10-31: phase 1.9, review 5, F5 push-to-talk, Canvas + Google Calendar (2a part 1), timers/reminders, review 6.
 
 Owner: Cris (cris.huynh@ontariotechu.net). Product: Stephen, a voice assistant for the owner's Mac ("Hey Stephen…",
-or hold Fn+Option). Repo: `~/Documents/SoftwareProject/brower-hub/browser-hub` → github.com/CrisH2307/browser_hub.
+or hold Fn+Option). Repo: github.com/CrisH2307/stephen.
 
 ## Done (phases 0 to 1.7)
 - Browser control of Zen (attach-only via "Zen for Stephen") and Chrome, behind a safety gate (4 independent reviews).

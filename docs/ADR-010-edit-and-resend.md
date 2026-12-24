@@ -1,7 +1,7 @@
 # ADR-010: Edit and resend: change an earlier message (or job request) and continue from there
 
-**Status:** Proposed. Paper only; no code ships with this ADR. Build starts after UI v4 step (e), after ADR-007
-v1 (`conv` on history lines, 7 days) and the ADR-007 v2 resume path exist, and after the dev lane reviews this ADR.
+**Status:** Built in `qa`: Edit on a message (`chat.edit`) and Edit request on a job (`jobs.edit`), both in
+`src/app/server.ts`.
 **Date:** 2026-11-19
 **Deciders:** Cris (owner), dev lane (decisions below), review lane (this write-up)
 **Sources:** `docs/ADR-007-conversation-store.md` (the replay rule and resume v2), `docs/ADR-004-jobs-while-away.md`,

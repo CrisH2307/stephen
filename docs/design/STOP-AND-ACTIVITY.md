@@ -1,6 +1,6 @@
 # Design note: T6, a Stop button and an Activity view
 
-Status: proposal, no code yet. Describes `qa` on 2026-11-26. Two small features for the helper app:
+Status: built, all four steps (#408, #409, #414, #417). Describes `qa` on 2026-11-26, before the build. Two small features for the helper app:
 
 1. **Stop**: one button that stops what Stephen is doing now (a reply, the browser action inside it, and on request
    the running jobs).

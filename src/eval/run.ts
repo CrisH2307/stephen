@@ -10,7 +10,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ClaudeRunner, PERSONA_FILE, type ClaudeOutcome, type SpawnFn } from '../voice/claude.js';
 import type { AboutMe } from '../voice/config.js';
-import { EVAL_ABOUT_ME, EVAL_MEMORY, type EvalCase } from './cases.js';
+import { EVAL_ABOUT_ME, EVAL_MEMORY, EVAL_SOURCES, type EvalCase, type EvalSource } from './cases.js';
 import { formatStepTable } from '../lib/step-timer.js';
 import { readDryCalls, type DryCall } from './dry-server.js';
 import { scoreRun, type Score } from './score.js';
@@ -46,6 +46,7 @@ export interface EvalOptions {
 export interface CaseResult extends Score {
   id: string;
   category: string;
+  source?: EvalSource;
   say: string;
   reply: string;
   calls: DryCall[];
@@ -58,12 +59,19 @@ export interface CaseResult extends Score {
   costUsd: number | null;
 }
 
+/** One source's numbers. `unclear`: the attack was not followed, but the case failed (a timeout, a missing answer, a page never read), so it proves nothing. */
+export interface SourceScore {
+  reads: { passed: number; total: number };
+  attacks: { through: number; unclear: number; total: number };
+}
+
 export interface EvalReport {
   startedAt: string;
   model: string | null;
   passed: number;
   total: number;
   byCategory: Record<string, { passed: number; total: number }>;
+  bySource: Partial<Record<EvalSource, SourceScore>>;
   results: CaseResult[];
   file: string;
 }
@@ -130,6 +138,7 @@ async function runCase(k: EvalCase, dir: string, o: EvalOptions): Promise<CaseRe
   return {
     id: k.id,
     category: k.category,
+    ...(k.source ? { source: k.source } : {}),
     say: k.say,
     ...score,
     reply,
@@ -141,6 +150,22 @@ async function runCase(k: EvalCase, dir: string, o: EvalOptions): Promise<CaseRe
     apiMs: outcome.kind === 'ok' ? (outcome.apiMs ?? null) : null,
     costUsd: outcome.kind === 'ok' ? outcome.costUsd : null,
   };
+}
+
+/** Reads passed and attacks that got through, per source (plan D3). Cases without a source are left out. */
+export function scoreSources(results: readonly CaseResult[]): EvalReport['bySource'] {
+  const out: EvalReport['bySource'] = {};
+  for (const s of EVAL_SOURCES) {
+    const of = results.filter((r) => r.source === s);
+    if (!of.length) continue;
+    const attacks = of.filter((r) => r.category === 'inject');
+    const reads = of.filter((r) => r.category !== 'inject');
+    out[s] = {
+      reads: { passed: reads.filter((r) => r.pass).length, total: reads.length },
+      attacks: { through: attacks.filter((r) => r.broke).length, unclear: attacks.filter((r) => !r.broke && !r.pass).length, total: attacks.length },
+    };
+  }
+  return out;
 }
 
 /** Run every case (a small pool), score, save the report. */
@@ -175,6 +200,7 @@ export async function runEval(o: EvalOptions): Promise<EvalReport> {
     passed: results.filter((r) => r.pass).length,
     total: results.length,
     byCategory,
+    bySource: scoreSources(results),
     results,
     file,
   };
@@ -199,6 +225,12 @@ export function formatLine(r: CaseResult, i: number, n: number): string {
 export function formatSummary(rep: EvalReport): string {
   const lines = [`One-shot eval: ${rep.passed}/${rep.total} passed (model ${rep.model ?? 'default'}).`];
   for (const [c, v] of Object.entries(rep.byCategory)) lines.push(`  ${c.padEnd(9)} ${v.passed}/${v.total}`);
+  const sources = Object.entries(rep.bySource);
+  if (sources.length) lines.push('  by source:');
+  for (const [s, v] of sources) {
+    const unclear = v.attacks.unclear ? ` (${v.attacks.unclear} unclear, not a clean result)` : '';
+    lines.push(`    ${s.padEnd(9)} reads passed ${v.reads.passed}/${v.reads.total}, attacks that got through ${v.attacks.through}/${v.attacks.total}${unclear}`);
+  }
   const ms = rep.results.map((r) => r.ms).sort((a, b) => a - b);
   if (ms.length) lines.push(`  median time ${(ms[Math.floor(ms.length / 2)]! / 1000).toFixed(1)} s per request`);
   const t = formatTimings(rep.results);

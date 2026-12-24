@@ -76,6 +76,7 @@ export const PROPOSAL_GONE_MESSAGE = 'That suggestion is no longer waiting.';
 export const ONLY_WINDOW_EDITS_MESSAGE = 'Only the Stephen window can edit a message.';
 /** ADR-010 Edit request: only the window's own click reaches it (threat E4). */
 export const ONLY_WINDOW_JOB_EDITS_MESSAGE = 'Only the Stephen window can edit a job request.';
+export const ONLY_WINDOW_NEW_CHAT_MESSAGE = 'Only the Stephen window can start a new chat.';
 export const ONLY_WINDOW_PERMISSIONS_MESSAGE = 'Only the Stephen window can change permissions.';
 /** Why a remembered choice was not saved (#547). Each one means nothing was written. */
 export const PERMISSION_MESSAGES = {
@@ -100,6 +101,8 @@ export interface AppCommandQueue {
   start(text: string, opts: { id: string; raw: string; speak: boolean; window?: boolean; edit?: ResumeRequest }): Promise<CommandReport> | null;
   /** Same as Esc: cancel what is running and end the follow-up conversation. */
   stop(): void;
+  /** New chat (#757): end the conversation now, or after the command that is running or about to start. Cancels nothing. */
+  newChat(): 'now' | 'after';
 }
 
 export interface AppServerOptions {
@@ -399,6 +402,11 @@ export class AppServer {
     }
     if (req.type === 'permissions.list' || req.type === 'permissions.set') {
       this.send(sock, this.permissionsRequest(sock, req));
+      return;
+    }
+    if (req.type === 'chat.new') {
+      // Window only: it clears the private reads the gate remembers, so nothing the model can reach may send it.
+      this.send(sock, this.isWindow(sock) ? { id: req.id, type: 'ok', ended: this.o.queue.newChat() } : { id: req.id, type: 'error', message: ONLY_WINDOW_NEW_CHAT_MESSAGE });
       return;
     }
     if (req.type === 'chat.resume' || req.type === 'chat.resume.cancel') {
@@ -715,7 +723,7 @@ export class AppServer {
   }
 
   private async answer(
-    req: Exclude<AppRequest, { type: 'chat.send' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' | 'permissions.list' | 'permissions.set' }>,
+    req: Exclude<AppRequest, { type: 'chat.send' | 'chat.new' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' | 'permissions.list' | 'permissions.set' }>,
   ): Promise<AppMessage> {
     const { id } = req;
     const mem = this.o.memory;
@@ -909,6 +917,7 @@ interface QueueAssistant {
   command(text: string, opts: { source: 'app'; raw: string; speak: boolean; id: string; resume?: ResumeRequest }): Promise<CommandReport>;
   cancel(): boolean;
   endConversation(): void;
+  newChat(starting: boolean): 'now' | 'after';
 }
 
 interface QueueListener {
@@ -922,17 +931,25 @@ interface QueueListener {
  * window command runs, so only the window's next message continues an earlier chat.
  */
 export function listenerQueue(listener: QueueListener, assistant: QueueAssistant, takeResume?: () => ResumeRequest | null): AppCommandQueue {
+  // submit() starts a command a moment later: a New chat read in between belongs after that command.
+  let starting = false;
   return {
     busy: () => !listener.idle || assistant.busy,
-    start: (text, o) =>
-      listener.submit(() => {
+    start: (text, o) => {
+      starting = true;
+      const run = listener.submit(() => {
+        starting = false;
         // Only the window's own message takes the arm (ADR-007 v2): another app.sock client never does. An edit
         // (ADR-010) is the window's too, and it clears the arm: it goes the same resume path with its own context.
         const armed = o.window ? (takeResume?.() ?? null) : null;
         const resume = o.window && o.edit ? o.edit : armed;
         return assistant.command(text, { source: 'app', raw: o.raw, speak: o.speak, id: o.id, ...(resume ? { resume } : {}) });
-      }),
+      });
+      if (!run) starting = false;
+      return run;
+    },
     stop: () => void listener.cancel('app'),
+    newChat: () => assistant.newChat(starting),
   };
 }
 

@@ -1,9 +1,8 @@
 # Design note: say so when Stephen stops listening (#656, #659)
 
-Status: proposal, no code yet. Describes `qa` at `1086bf2` on 2026-12-06. Part of #656 and #659.
-The owner said yes to the design step only, on 2026-12-06. The requirement: if Stephen stops listening again, the
-person must be told.
-No code until the owner says yes to this note.
+Status: PRs 1 to 4 of the build order are in `qa`; PR 5 (the macOS notification) is not built. The owner said yes to
+all seven questions on 2026-12-06 (#656). The text below describes `qa` at `1086bf2` on 2026-12-06, before the build.
+Part of #656 and #659. The requirement: if Stephen stops listening again, the person must be told.
 
 ## The problem
 

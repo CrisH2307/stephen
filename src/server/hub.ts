@@ -6,9 +6,9 @@ import { HubError, errorMessage, isHubError } from '../errors.js';
 import { readCommandId } from '../lib/command-id.js';
 import { timed } from '../lib/step-timer.js';
 import { parseRef } from '../refs.js';
-import { isMultilineEditor } from '../safety/classify.js';
+import { firesOnlyOnSendWords, isMultilineEditor } from '../safety/classify.js';
 import { buildConfirmer } from '../safety/confirm.js';
-import { hostOf } from '../safety/domains.js';
+import { AI_CHAT_HOSTS, hostOf } from '../safety/domains.js';
 import { isSignInFrameOfPrivatePage } from '../safety/egress.js';
 import { redactValue, wrapUntrusted, type ElicitFn, type SafetyDeps } from '../safety/index.js';
 import type {
@@ -185,6 +185,8 @@ export class Hub {
   private readonly lockStopped = new Set<string>();
   /** Latch keys with an action that started (markActed), so a lock met later stops them with LOCK_STOPPED_LINE. */
   private readonly acted = new Set<string>();
+  /** Command, tab and AI chat site of every message Stephen sent (chatKey, #774). */
+  private readonly ownSends = new Set<string>();
 
   constructor(
     readonly deps: ServerDeps,
@@ -654,13 +656,27 @@ export class Hub {
     }
   }
 
+  private commandId(): string | undefined {
+    return this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
+  }
+
+  /**
+   * Where a message was sent or a Stop is pressed (#774). Undefined off the AI chat sites, and without a command id:
+   * a plain chat client's serve or a listener instance spans many requests, so a later one could ask to stop.
+   */
+  private chatKey(tab: TabId, url: string, element?: ElementInfo): string | undefined {
+    const host = hostOf(element?.frameUrl || url);
+    if (!AI_CHAT_HOSTS.has(host)) return undefined;
+    const cmd = this.commandId();
+    return cmd && `${cmd} ${tab} ${host}`;
+  }
+
   /**
    * The lock latch key: the command id, else the serve instance (one per Claude process of the listener, #697), else
    * the whole serve of a plain MCP client (#739).
    */
   private latchKey(): string | undefined {
-    const cmd = this.deps.commandFile ? readCommandId(this.deps.commandFile) : undefined;
-    return cmd ?? this.deps.instance ?? (this.deps.latchWholeServe ? WHOLE_SERVE : undefined);
+    return this.commandId() ?? this.deps.instance ?? (this.deps.latchWholeServe ? WHOLE_SERVE : undefined);
   }
 
   /**
@@ -693,6 +709,7 @@ export class Hub {
 
   /** The gate request for a spec. */
   request(spec: ActionSpec, urlBefore: string): ActionRequest {
+    const chat = this.ownSends.size > 0 ? this.chatKey(spec.tab, urlBefore, spec.element) : undefined;
     return {
       ...this.baseRequest(spec.tool, spec.kind, spec.tab, urlBefore, spec.intent),
       ...(spec.element ? { element: spec.element } : {}),
@@ -702,6 +719,7 @@ export class Hub {
       ...(spec.key !== undefined ? { key: spec.key } : {}),
       ...(spec.files ? { files: spec.files } : {}),
       ...(spec.dialog ? { dialog: spec.dialog } : {}),
+      ...(chat && this.ownSends.has(chat) ? { sentThisCommand: true as const } : {}),
     };
   }
 
@@ -776,6 +794,11 @@ export class Hub {
   async perform(spec: ActionSpec, g: GateResult, urlBefore: string): Promise<CallToolResult> {
     const { tab, page } = spec;
     const base = this.auditBase(spec, g, urlBefore);
+    const { rules } = g.decision;
+    const enterSent = rules.includes('high-risk-key') && spec.element !== undefined && isMultilineEditor(spec.element);
+    const sends = enterSent || (rules.includes('high-risk-click') && spec.element !== undefined && firesOnlyOnSendWords(spec.element));
+    // Read before the action: a command that starts while it runs did not send this message.
+    const sentIn = sends ? this.chatKey(tab, urlBefore, spec.element) : undefined;
     let r: RaceOutcome<string | void>;
     try {
       // A click first waits for the page to settle, so the re-check below runs after all waiting and binds the
@@ -826,6 +849,7 @@ export class Hub {
     }
     await this.audit({ ...base, urlAfter, outcome: 'ok' });
     this.noteTyped(spec, urlBefore, urlAfter);
+    if (sentIn) this.ownSends.add(sentIn);
     const detail = r.value ? ` ${r.value}` : '';
     const facts = [...(spec.facts ?? [])];
     if (spec.element) {
@@ -833,9 +857,8 @@ export class Hub {
       facts.unshift(`${spec.kind === 'press' ? 'focused element' : 'element'}: ${elementLabel(spec.element)}`);
     }
     const text = await this.outcomeText(tab, page, `${spec.done}${spec.doneNamesTab ? '' : ` in ${tab}`}${detail}`, urlBefore, spec.includeSnapshot, facts);
-    const sent = g.decision.rules.includes('high-risk-key') && spec.element !== undefined && isMultilineEditor(spec.element);
-    if (g.decision.rules.includes('stop-reply')) return okResult(`${text}\n${STOP_CLICKED_NOTE}`);
-    return okResult(sent ? `${text}\n${ENTER_SENT_NOTE}` : text);
+    if (rules.includes('stop-reply')) return okResult(`${text}\n${STOP_CLICKED_NOTE}`);
+    return okResult(enterSent ? `${text}\n${ENTER_SENT_NOTE}` : text);
   }
 
   private noteTyped(spec: ActionSpec, urlBefore: string, urlAfter: string): void {

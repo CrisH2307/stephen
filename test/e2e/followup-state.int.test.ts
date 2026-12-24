@@ -13,9 +13,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Conversation } from '../../src/voice/conversation.js';
+import { Assistant } from '../../src/voice/assistant.js';
+import { Conversation, ConversationRunner } from '../../src/voice/conversation.js';
 import { chromiumArgs, chromiumPath } from '../helpers/chromium.js';
 import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
+import { FakeRunner } from '../voice/fakes.js';
+import { RecordingChimes, RecordingSpeaker } from '../voice/helpers.js';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CLI = join(ROOT, 'dist/cli.js');
@@ -27,6 +30,7 @@ describe.skipIf(REAL_MAC_LOCKED)('follow-up conversation: the gate memory surviv
   let http: Server;
   let port = 0;
   let statePath: string;
+  let tainted = '';
 
   /** One `stephen serve` (optionally with --session-state); `answer` = what the "human" says to confirmations. */
   async function server(withState: boolean) {
@@ -110,7 +114,8 @@ describe.skipIf(REAL_MAC_LOCKED)('follow-up conversation: the gate memory surviv
       await s1.client.close();
     }
     expect(statSync(statePath).mode & 0o777).toBe(0o600);
-    const st = JSON.parse(readFileSync(statePath, 'utf8'));
+    tainted = readFileSync(statePath, 'utf8');
+    const st = JSON.parse(tainted);
     expect(st.privateReads.map((r: { host: string }) => r.host)).toContain('mail.gmx.net');
   }, 120_000);
 
@@ -148,6 +153,22 @@ describe.skipIf(REAL_MAC_LOCKED)('follow-up conversation: the gate memory surviv
       expect(s4.prompts).toEqual([]);
     } finally {
       await s4.client.close();
+    }
+  }, 120_000);
+
+  it('New chat (#757) deletes the state file, and the next server does not carry the taint', async () => {
+    writeFileSync(statePath, tainted, { mode: 0o600 });
+    const runner = new ConversationRunner(new FakeRunner(), new Conversation({ dir: join(home, 'voice'), windowSec: 180 }));
+    const a = new Assistant({ runner, speaker: new RecordingSpeaker(), chimes: new RecordingChimes(), speak: false, status: () => {} });
+    expect(a.newChat()).toBe('now');
+    expect(existsSync(statePath)).toBe(false);
+    const s5 = await server(true);
+    try {
+      const out = await s5.call('tab_open', { browser: 'chrome', url: exfil(), intent: 'x' });
+      expect(out.isError, text(out)).toBeFalsy();
+      expect(s5.prompts).toEqual([]);
+    } finally {
+      await s5.client.close();
     }
   }, 120_000);
 });

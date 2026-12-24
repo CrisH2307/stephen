@@ -1,6 +1,7 @@
 # ADR-019: update swaps a whole build, and the two halves say which build they are
 
-**Status:** Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that
+**Status:** Partly built. In `qa`: build step 2 (`helper/VERSION`). Not built: steps 1, 3, 4 and 5, so
+`src/update.ts` still pulls the branch and runs `npm install`. Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that
 `stephen update` takes official tagged releases only. Touches `src/app/protocol.ts` and `helper/AppProtocol.swift`:
 `[DEV REVIEW]`. Does not replace ADR-011 and ADR-012 (signed app, Sparkle); it makes the unsigned beta safe until
 they are funded.

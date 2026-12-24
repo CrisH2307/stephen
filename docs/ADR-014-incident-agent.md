@@ -1,6 +1,7 @@
 # ADR-014: Incident loop phases 2 and 3: an event workflow, a strict parser, a read-only agent, Cris's Auto-fix switch
 
-**Status:** Proposed 2026-11-25. Adds a CI trigger and a secret, so Cris must OK it. Needs decision D3 (who pays).
+**Status:** Not built, replaced by ADR-017 (a script on the Mac, no workflow and no token in GitHub). Proposed
+2026-11-25. Adds a CI trigger and a secret, so Cris must OK it. Needs decision D3 (who pays).
 **Cris, 2026-11-25 (D3):** no paid key. The agent runs through `claude-code-action` (pinned to a full SHA) with
 Cris's own Claude sign-in token as a secret in the `incident` environment, which Cris adds himself. All the limits
 below stay (allow-list, edit window, strict parser, path limits, output parser, Auto-fix off by default).

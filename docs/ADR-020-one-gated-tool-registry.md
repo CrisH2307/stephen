@@ -1,6 +1,9 @@
 # ADR-020: one gated tool registry, and CI guards every file that decides
 
-**Status:** Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that when the
+**Status:** Partly built. In `qa`: build step 1 except the rest of `src/desktop/` (`scripts/safety-paths.mjs` lists only
+`src/desktop/index.ts`), step 2 (the pin tests, #520) and the browser tools of step 3 (`src/server/registry.ts`, #536).
+Not built: desktop, account and announce tools in the registry, step 4
+(the plain serve guard) and step 5 (no act without a safety log). Proposed 2026-11-30 by the sys-design team. Cris said on 2026-11-30 that when the
 safety log cannot be written, Stephen refuses the risky action and asks the person (decision 5). All of it is safety
 work: `[DEV REVIEW]`, an independent Opus or Fable review per PR. Fits in front of the planned tools split
 (`docs/design/tools-split.md`) as its step 0.

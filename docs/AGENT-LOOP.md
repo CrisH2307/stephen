@@ -7,11 +7,11 @@ work. Claude plans, writes the safety code and reviews every diff. Cris is asked
 
 | Role | Does | Never does |
 |---|---|---|
-| Claude dev lead | Plans, design notes, all safety code, writes free-agent tasks, reviews every free-agent diff, decides `[DEV REVIEW]` PRs | Merges into `main` |
-| Review lane (Claude) | Reviews and merges PRs into `qa`, prepares the release PR `qa` to `main` | Merges into `main`, merges its own safety code without a dev review |
+| Claude dev lead | Plans, design notes, all safety code, writes free-agent tasks, reviews every free-agent diff, decides `[DEV REVIEW]` PRs | Merges (`docs/BRANCHING.md`) |
+| Review lane (Claude) | Reviews PRs into `qa`, prepares the release PR `qa` to `main` | Merges (`docs/BRANCHING.md`) |
 | OpenCode intern (`opencode run`, inbox #273) | Docs, test audits, new tests, small non-safety code from a written plan | Safety code, design choices, merges, pushes to `qa` |
 | freellm (free LLM API) | Text in, text out: first drafts, summaries, format changes | Tools, files, git, the web, secrets, private data |
-| Cris (owner) | Goals, requirements, strategy, permission clicks, merges `qa` to `main`, Mac click checks | |
+| Cris (owner) | Goals, requirements, strategy, permission clicks, every merge (`docs/BRANCHING.md`), Mac click checks | |
 
 ## The loop
 
@@ -20,7 +20,7 @@ work. Claude plans, writes the safety code and reviews every diff. Cris is asked
 3. **Code:** safety code by Claude. The rest by OpenCode from the plan, or by Claude when the plan would be as long
    as the code.
 4. **Test:** whoever wrote the code runs the checks in `AGENTS.md`. One full suite per machine.
-5. **Review:** Claude dev lead reviews every free-agent diff. The review lane reviews and merges into `qa`.
+5. **Review:** Claude dev lead reviews every free-agent diff. The review lane reviews PRs into `qa`.
    `[DEV REVIEW]` PRs need "Dev-lane review: approve." first.
 
 ## Task template for a free agent
@@ -91,5 +91,5 @@ Cris as a decision.
 
 ## When to ask Cris
 
-Only goals, requirements, strategy, permissions, and merges to `main`. Everything else the loop decides, and says
+Only goals, requirements, strategy, permissions, and merges. Everything else the loop decides, and says
 what it decided on #10.

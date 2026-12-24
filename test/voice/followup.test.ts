@@ -220,6 +220,39 @@ describe('Assistant: "(follow-up)" status', () => {
   });
 });
 
+describe('New chat (#757)', () => {
+  it('the next command has a new conversation id, no --resume and no private reads; without New chat it is a follow-up', async () => {
+    const h = harness();
+    const convs: (string | undefined)[] = [];
+    const a = new Assistant({ runner: h.runner, speaker: new RecordingSpeaker(), chimes: new RecordingChimes(), speak: false, status: () => {}, onDone: (r) => convs.push(r.conv) });
+    await a.handle('one');
+    await a.handle('two');
+    h.plantState();
+    expect(a.newChat()).toBe('now');
+    expect(existsSync(h.conv.statePath)).toBe(false);
+    expect(existsSync(join(h.dir, CONVERSATION_FILE))).toBe(false);
+    await a.handle('three');
+    expect(h.inner.resumes()).toEqual([null, 'sess-1', null]);
+    expect(convs[1]).toBe(convs[0]);
+    expect(convs[2]).not.toBe(convs[0]);
+  });
+
+  it('during a run: the run ends normally, then its session and private reads are gone', async () => {
+    const h = harness();
+    const a = new Assistant({ runner: h.runner, speaker: new RecordingSpeaker(), chimes: new RecordingChimes(), speak: false, status: () => {} });
+    h.inner.next = () => {
+      h.plantState();
+      expect(a.newChat()).toBe('after');
+      return OK();
+    };
+    expect(await a.handle('one')).toBe('ok');
+    expect(existsSync(h.conv.statePath)).toBe(false);
+    h.inner.next = OK('sess-2');
+    await a.handle('two');
+    expect(h.inner.resumes()).toEqual([null, null]);
+  });
+});
+
 // ───────────── Listener: Esc / "Stephen stop" / cancels end the conversation ─────────────
 
 const OPTS: ListenerOptions = { wakePhrase: 'hey stephen', stopPhrase: 'stephen stop', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false };

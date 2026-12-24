@@ -132,13 +132,15 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 
 - If the helper itself crashes (or is killed without its quit path, like the relaunch macOS does after Input
   Monitoring is granted), its listener keeps running with no supervisor. The next helper takes it over (#792):
-  `<home>/run/listen.pid` names it and `isStephenListen` confirms it, so it counts as ours (`adoptedListener`). While
+  `<home>/run/listen.pid` names it, and it counts as ours until `listenCheck` says no (`adoptedListener`). While
   it runs, no second listener starts, the state is `.starting` until app.sock answers, and Stop and Quit reach it.
   Every signal to it goes only right after that check, so a pid reused by another program is never signalled.
 - The new helper is not that listener's parent, so it sees no exit. The next look (the 2 s tick, or any refresh)
-  notices the pid is no longer a listener, logs `stephen listen pid N (from an earlier helper) is gone` once and
-  removes listen.pid. Then the 2 s rule (#656) starts a new child, and every exit after that goes through the restart
-  rule and its give-up count. The adopted exit itself is not counted.
+  notices the process is gone, or can be read and is not a listener (a failed read of a live process of ours is not
+  known yet, #814: nothing is forgotten, started or signalled), logs
+  `stephen listen pid N (from an earlier helper) is gone` once and removes listen.pid. Then the 2 s rule (#656)
+  starts a new child, and every exit after that goes through the restart rule and its give-up count. The adopted exit
+  itself is not counted.
 - An adopted listener that stays alive and never answers app.sock keeps the state at `.starting`, like a child that
   hangs while starting. Stop is the way out.
 - A helper that died without its quit path leaves the old build's listener running until its next exit. An update

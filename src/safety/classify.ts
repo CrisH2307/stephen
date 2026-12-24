@@ -192,17 +192,30 @@ export function firesOnlyOnSendWords(el: ElementInfo): boolean {
 }
 
 /**
- * First word of an AI chat's Stop control: Gemini and Claude "Stop response", ChatGPT "Stop streaming" (#768).
- * Start of the label only, so "Send, or stop later" and "Stopwatch" do not count.
+ * First word of an AI chat's Stop control: Gemini and Claude "Stop response", ChatGPT "Stop streaming" (#768), in the
+ * languages of the send words (#774). Start of the label only, so "Send, or stop later" and "Stopwatch" do not count.
  */
-export const STOP_WORDS: readonly string[] = ['stop', 'arrêter', 'detener', 'parar', 'interrompi'];
-export const STOP_CJK: readonly string[] = ['停止'];
+export const STOP_WORDS: readonly string[] = [
+  'stop', 'arrêter', 'interrompre', 'stopper', 'detener', 'interrumpir', 'parar', 'interromper', 'interrompi',
+  'interrompere', 'ferma', 'fermare', 'stopp', 'stoppe', 'остановить', 'прервать', 'прекратить', 'стоп',
+];
+export const STOP_CJK: readonly string[] = ['停止', '中止', '终止', '終止', '중지', '중단', '멈추'];
+/** The same for languages that put the verb last ("Antwort stoppen", "回答を停止", "응답 중지"): end of the label only. */
+export const STOP_LAST_WORDS: readonly string[] = ['stoppen', 'anhalten', 'unterbrechen', 'onderbreken', 'stopzetten'];
+export const STOP_LAST_CJK: readonly string[] = [
+  '停止', '停止する', '停止します', '中止', '中止する', 'ストップ', '중지', '중지하기', '중단', '중단하기', '정지', '멈추기',
+];
 const STOP_START_RE = new RegExp(`^(?:${wordsRe(STOP_WORDS).source}|${substringRe(STOP_CJK).source})`, 'iu');
+const STOP_END_RE = new RegExp(`(?:${wordsRe(STOP_LAST_WORDS).source}|${substringRe(STOP_LAST_CJK).source})[\\s\\p{P}]*$`, 'iu');
 
-/** A button-like control whose label starts with a stop word. Links and text fields never count. */
+/** A button-like control whose label starts, or in verb-last languages ends, with a stop word. Links and text fields never count. */
 export function isStopControl(el: ElementInfo): boolean {
   if (!isActivatable(el) || el.isEditable || el.role === 'link' || el.href) return false;
-  return [el.name, el.text, el.ariaLabel].some((v) => !!v && STOP_START_RE.test(stripUnsafe(v).trimStart()));
+  return [el.name, el.text, el.ariaLabel].some((v) => {
+    if (!v) return false;
+    const flat = stripUnsafe(v).trimStart();
+    return STOP_START_RE.test(flat) || STOP_END_RE.test(flat);
+  });
 }
 
 /** contenteditable / textarea: Enter there usually sends (chat composers) rather than adding a line. */

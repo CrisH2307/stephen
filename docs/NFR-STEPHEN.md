@@ -87,10 +87,10 @@ and compare turns. ADR-008 measurement 4 (F5 "open Safari" x20) is still open an
 
 | | Value |
 |---|---|
-| Today | `git pull`, `npm install`, build, `install-helper`. If the helper was rebuilt, macOS asks for Input Monitoring again. No version check. Going back is documented in `docs/RELEASE-CHECKLIST.md`. |
+| Today | `stephen update` runs `git pull`, `npm install`, build and `install-helper` (`src/update.ts`). If the helper was rebuilt, macOS asks for Input Monitoring again. No version check. Going back is documented in `docs/RELEASE-CHECKLIST.md`. |
 | Target | A friend sees "update ready" and updates with one command, permissions kept, and can go back with one command. |
-| Gap | Four steps; permissions lost when the helper changes (unsigned build). |
-| Next step | `stephen update` that does the four steps and says when a permission click is needed. Signing the helper (keeps permissions) comes after the friends release (Cris, 2026-11-23). |
+| Gap | No "update ready" note; going back is by hand; permissions lost when the helper changes (unsigned build). |
+| Next step | The open steps of ADR-019. Signing the helper (keeps permissions) comes after the friends release (Cris, 2026-11-23). |
 
 ## 9. Observability without content (telemetry rules)
 

@@ -15,6 +15,8 @@ export const SAFETY_PATHS = [
   'src/server/',
   'src/serve-args.ts',
   'src/desktop/index.ts',
+  // Does nothing while the Mac is locked or cannot tell, and turns a failed app signature into a question (#820).
+  'src/desktop/system.ts',
   'src/voice/announce.ts',
   // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
   'src/accounts/',
@@ -36,6 +38,10 @@ export const SAFETY_PATHS = [
   // The saved Always allow list in Settings: the requests that set a saved choice to Allow or Block or remove it, and the page that draws the rows and sends them (#547).
   'helper/RememberedList.swift',
   'helper/SettingsPage.swift',
+  // Signs Stephen Helper: macOS ties Input Monitoring, Accessibility and Full Disk Access to that signature (#818).
+  'src/helper/install.ts',
+  // Holds HELPER_BUNDLE_ID, the identifier the helper is signed with (#818).
+  'src/helper/paths.ts',
   // Memory, timer and job writes: the whole folders, plus the atomic private write they share.
   'src/memory/',
   'src/timers/',

@@ -1,7 +1,7 @@
 # Design note: say when an Allow question ran out of time
 
-Status: proposal, no code yet. [DEV REVIEW]. Describes `qa` at 47e143f on 2026-12-06. Issue #649 item B (part of #551).
-Cris said yes to the design step only. No code until he says yes to this note.
+Status: built (#665). [DEV REVIEW]. Describes `qa` at 47e143f on 2026-12-06, before the build. Issue #649 item B (part
+of #551).
 
 ## The problem
 

@@ -596,3 +596,31 @@ describe('the Send click record (#547, owner decision 2026-12-16)', () => {
     expect(JSON.stringify(t.gate.exportState())).not.toContain(BOX);
   });
 });
+
+describe('a saved Send row and the Stop button (#774)', () => {
+  const GEMINI = 'https://gemini.google.com/app';
+  const box = el({ ref: 'z1:e1', tag: 'div', role: 'textbox', inputType: null, name: 'Enter a prompt', isEditable: true, frameUrl: GEMINI });
+  // Same element, same chat box, right after a type: only the label differs.
+  const chatButton = (name: string) =>
+    req({ pageUrl: GEMINI, element: button(name, { ref: 'z1:e2', frameUrl: GEMINI, composer: { tie: 'near', element: box } }) });
+
+  it('Always allow for Send presses Send with no card, and never covers the button once it reads Stop', async () => {
+    const path = join(dir, `perm-${++n}.json`);
+    expect(writePermissions(path, [row('allow', 'gemini.google.com', 'high-risk-click'), row('allow', 'gemini.google.com', 'high-risk-key')])).toBe('saved');
+    const confirmer = new FakeConfirmer('declined');
+    const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit: new MemAudit(), now: () => 1_000_000, permissionsPath: path });
+
+    gate.noteTyped('z1', 'z1:e1', GEMINI);
+    expect((await gate.check(chatButton('Send message'))).allowed).toBe(true);
+    expect(confirmer.prompts).toHaveLength(0);
+
+    let asked = 0;
+    for (const name of ['Stop', 'Stop response', 'Antwort stoppen', '응답 중지']) {
+      gate.noteTyped('z1', 'z1:e1', GEMINI);
+      const g = await gate.check(chatButton(name));
+      expect(g.allowed, name).toBe(false);
+      expect(confirmer.prompts, name).toHaveLength(++asked);
+      expect(confirmer.prompts.at(-1)!.rememberable, name).toBeUndefined();
+    }
+  });
+});

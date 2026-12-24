@@ -1,6 +1,6 @@
 # Review 8: background jobs (ADR-004), phone channel (ADR-005), B1 fix, shared helpers
 
-Date: 2026-11-06. Repo `/Users/crishuynh/Documents/SoftwareProject/brower-hub/browser-hub`, branch `phone_remote_control`
+Date: 2026-11-06. Repo `<repo>`, branch `phone_remote_control`
 @ `de66527`. Independent reviewer (did not build this code). The repo was not changed except for this file. Probes ran
 on the owner's Mac (macOS 26, Node 24, Claude Code **2.1.319**, one patch newer than the 2.1.318 named in the brief)
 against `dist/` (built 09:34, no `src/` file newer). Probe scripts and outputs are in `/private/tmp/claude-501/r8.9HH1/`
