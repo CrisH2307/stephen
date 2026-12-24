@@ -145,7 +145,7 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
       service: z.enum(['youtube', 'youtube_music']).optional().describe('Default "youtube". "youtube_music" opens music.youtube.com.'),
       browser: z.enum(['zen', 'chrome']).optional().describe('Which browser; defaults to the configured default browser.'),
       ...(sayLine
-        ? { say: z.string().min(1).max(ANNOUNCE_MAX_CHARS).optional().describe('The short line Stephen says before the sound starts, e.g. "Playing Say So by Doja Cat". Plain text, ≤ 12 words.') }
+        ? { say: z.string().optional().describe(`The short line Stephen says before the sound starts, e.g. "Playing Say So by Doja Cat". Plain text, ≤ 12 words, at most ${ANNOUNCE_MAX_CHARS} characters; a longer line is not spoken.`) }
         : {}),
       intent: intentArg,
     },

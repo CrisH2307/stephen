@@ -112,7 +112,8 @@ export class MediaPlayer {
     // asking. The server-side search sends the query to YouTube, so it only runs when the gate would allow that.
     const gate = this.hub.safety().gate;
     const search = searchUrl(q);
-    const pre = gate.evaluate({ kind: 'tab_open', tool: TOOL, browser, tab: 'new', pageUrl: 'about:blank', targetUrl: search, intent });
+    const check = (targetUrl: string) => gate.evaluate({ kind: 'tab_open', tool: TOOL, browser, tab: 'new', pageUrl: 'about:blank', targetUrl, intent });
+    const pre = check(search);
     if (pre.verdict === 'deny') {
       await d.audit({ tool: TOOL, browser, args: { query: q, rules: pre.rules }, risk: pre.risk, verdict: 'deny', outcome: 'denied', error: pre.reason, intent: why });
       throw new NoticeError(`Not played — blocked by Stephen's safety policy: ${pre.reason}`);
@@ -122,17 +123,24 @@ export class MediaPlayer {
     let failure = '';
     if (pre.verdict === 'allow') {
       // A refused or failed line never stops the play: sayLine audited why.
-      const line = this.sayLine && voice.say && !this.mayAskLater(browser) ? this.sayLine(voice.say, voice.signal).catch(() => {}) : null;
+      // YouTube Music opens on another host than the search, so that host must be allowed too before a line is said.
+      const line =
+        this.sayLine && voice.say !== undefined && !this.mayAskLater(browser) && check(searchPageUrl(q, service)).verdict === 'allow'
+          ? this.sayLine(voice.say, voice.signal).catch(() => {})
+          : null;
       const started = Date.now();
       try {
         hit = await timed('media.resolve', () => resolveYouTube(q, d.deps.fetch ?? nodeFetch));
       } catch (e) {
         failure = e instanceof ResolveError ? e.message : 'the YouTube search could not be read';
       }
-      // A read of a public page: audited, never noted as a private read (no taint).
+      // A read of a public page: audited, never noted as a private read (no taint). Without a kind, Activity would say
+      // "Played something" for a search alone.
       await d.audit({
         tool: TOOL,
         browser,
+        kind: 'read',
+        urlBefore: redactUrl(search),
         args: { fetch: redactUrl(search), query: q, publicRead: true, ms: Date.now() - started, ...(hit ? { videoId: hit.videoId, kind: hit.kind } : {}) },
         outcome: hit ? 'ok' : 'error',
         ...(failure ? { error: failure } : {}),
@@ -141,7 +149,10 @@ export class MediaPlayer {
       if (line) {
         await line;
         // A stopped command ends Claude, and its serve may live a moment longer: its stdin has ended by then.
-        if (voice.signal?.aborted || process.stdin.readableEnded) throw new NoticeError('Not played: the command was stopped.');
+        if (voice.signal?.aborted || process.stdin.readableEnded) {
+          await d.audit({ tool: TOOL, browser, kind: 'tab_open', args: { query: q }, outcome: 'denied', error: 'stopped during the spoken line', intent: why });
+          throw new NoticeError('Not played: the command was stopped.');
+        }
         await d.assertUnlocked(TOOL, intent, { query: q });
       }
     } else {
