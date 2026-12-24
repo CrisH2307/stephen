@@ -187,6 +187,8 @@ describe('app.sock protocol v1 fixture', () => {
     }
     expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && Array.isArray(msg.rememberable))).toBe(true);
     expect(requests.some(({ msg }) => msg.type === 'confirm.answer' && msg.always === true)).toBe(true);
+    expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && /^h_[0-9a-f]{16}$/.test(String(msg.cmd)))).toBe(true);
+    expect(pushes.some(({ msg }) => msg.type === 'confirm' && msg.source === 'app')).toBe(true);
     expect(responses.filter(({ msg }) => msg.type === 'ok' && typeof msg.saved === 'boolean').map(({ msg }) => msg.saved)).toEqual([true, false]);
     for (const { msg } of [...responses, ...pushes]) {
       switch (msg.type) {
@@ -340,6 +342,7 @@ describe('app.sock protocol v1 fixture', () => {
             expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
             for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
           }
+          if (msg.source !== undefined) expect(typeof msg.source).toBe('string');
           break;
         case 'ok':
           if (msg.saved !== undefined) {
@@ -434,7 +437,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(offer).not.toMatch(/title|body|question/);
     // The push's pairs reach the question whole or not at all, and only a confirm push has them.
     expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
-    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))');
+    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? [], source: msg.source))');
     // The card: Deny, Allow, then Always allow. One delay and one off switch cover all three; no key reaches any.
     const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const order = ['QuietButton("Deny", minWidth: 76) { answer(false) }', 'PrimaryButton("Allow", minWidth: 76) { answer(true) }', 'QuietButton(offer.button, action: always)'];
