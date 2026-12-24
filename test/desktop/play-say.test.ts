@@ -127,6 +127,19 @@ describe('play_media says its own line (#617)', () => {
     expect(h.mac.opens()).toEqual([['-a', '/Applications/Zen Browser.app', WATCH]]);
   });
 
+  for (const [service, page] of [['youtube', 'youtube.com/watch'], ['youtube_music', 'music.youtube.com/watch']] as const) {
+    it(`says nothing when only ${page} is sensitive: Stephen asks once, for the video`, async () => {
+      const sp = new HeldSpeaker(true);
+      const h = await start(sp, {}, { overrides: { safety: { sensitiveDomains: [page] } } });
+      h.confirmer.answer = 'approved';
+      expect((await h.call('play_media', { ...args, service })).isError).toBeFalsy();
+      expect(sp.said).toEqual([]);
+      expect(announced(h)).toEqual([]);
+      expect(h.confirmer.prompts).toHaveLength(1);
+      expect(h.audit.entries.map((e) => [e.kind, e.verdict])).toEqual([['read', undefined], ['tab_open', 'confirm'], [undefined, 'confirm']]);
+    });
+  }
+
   it('says nothing when the everyday window will ask first (agent profile, not attached)', async () => {
     const sp = new HeldSpeaker(true);
     const h = await start(sp, {}, { overrides: { zen: { mode: 'agent' } } });

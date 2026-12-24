@@ -123,9 +123,10 @@ export class MediaPlayer {
     let failure = '';
     if (pre.verdict === 'allow') {
       // A refused or failed line never stops the play: sayLine audited why.
-      // YouTube Music opens on another host than the search, so that host must be allowed too before a line is said.
+      // The search page and a video page of this service must both open without a question before a line is said: they
+      // differ from the search in host and path. The id is made up, the gate never judges it.
       const line =
-        this.sayLine && voice.say !== undefined && !this.mayAskLater(browser) && check(searchPageUrl(q, service)).verdict === 'allow'
+        this.sayLine && voice.say !== undefined && !this.mayAskLater(browser) && [searchPageUrl(q, service), watchUrl('AAAAAAAAAAA', service)].every((u) => check(u).verdict === 'allow')
           ? this.sayLine(voice.say, voice.signal).catch(() => {})
           : null;
       const started = Date.now();
