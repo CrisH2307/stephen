@@ -129,6 +129,22 @@ func plainFailure(_ message: String?, _ fallback: String) -> String {
   return m
 }
 
+/**
+ * #808: the helper.log line for a Stop on a running command. Takes no text from the chat or the answer, so the person's
+ * words cannot reach the log. The listener answers ok even with nothing to stop, so `running` (what the app showed at
+ * the click) tells those two apart.
+ */
+func commandStopLine(file: String, running: Bool, answer: String) -> String {
+  let button: String
+  switch file.split(separator: "/").last {
+  case "ChatThread.swift": button = "Chat Stop"
+  case "AskBox.swift": button = "Ask box Esc"
+  case "main.swift": button = "Menu bar Stop"
+  default: button = "Stop command"
+  }
+  return pressedLine(button, answer == "error" ? "failed" : running ? "stopped" : "nothing was running")
+}
+
 /** #548: one Conversations row: the turns of one conv in the loaded pages, newest first. A line with no conv is its own. */
 struct Conversation: Identifiable, Equatable {
   let conv: String
@@ -717,8 +733,11 @@ final class AppModel: ObservableObject {
     request(AppRequest.chatResumeCancel(newId())) { _ in }
   }
 
-  func stopChat() {
+  /** #808: `file` is the caller's own file, filled in by Swift, so helper.log names the button with no change to the callers. */
+  func stopChat(file: String = #fileID) {
+    let running = canStop
     request(AppRequest.chatStop(newId())) { [weak self] msg in
+      self?.log(commandStopLine(file: file, running: running, answer: msg.type))
       if msg.type == "error" { self?.addBubble(.problem, plainFailure(msg.message, CHAT_STOP_FAILED), detail: "") }
     }
   }
