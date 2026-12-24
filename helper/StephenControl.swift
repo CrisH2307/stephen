@@ -56,13 +56,25 @@ func processArgv(_ pid: pid_t) -> [String]? {
  */
 func listenCheck(_ pid: pid_t) -> Bool? {
   if let a = processArgv(pid) { return a.count >= 3 && a[1].hasSuffix("/dist/cli.js") && a[2] == "listen" }
+  guard let p = processLook(pid) else { return nil }
+  return p.runs && p.uid == geteuid() ? nil : false
+}
+
+/** Whether a pid runs, and as whom. nil: the look failed. */
+func processLook(_ pid: pid_t) -> (runs: Bool, uid: uid_t)? {
   var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
   var info = kinfo_proc()
   var size = MemoryLayout<kinfo_proc>.stride
   guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
   let runs = size > 0 && info.kp_proc.p_flag & P_WEXIT == 0  // set from the start of the exit, and on a zombie
-  return runs && info.kp_eproc.e_ucred.cr_uid == geteuid() ? nil : false
+  return (runs, info.kp_eproc.e_ucred.cr_uid)
 }
+
+/**
+ * #656: surely no such process, whatever its name: a Terminal listener started through `npm link` is not
+ * `/dist/cli.js`. Never a reason to signal (isStephenListen).
+ */
+func processGone(_ pid: pid_t) -> Bool { return processLook(pid)?.runs == false }
 
 /** The yes that every signal to a pid that is not our child needs, right before it. */
 func isStephenListen(_ pid: pid_t) -> Bool { return listenCheck(pid) == true }
@@ -261,7 +273,7 @@ func stopNoticeArgv(_ text: String) -> [String] {
   return ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"Stephen\"", "-e", "end run", text]
 }
 
-/** Best effort: a failure is one helper.log line and changes nothing else. osascript needs no new permission. */
+/** Best effort: a failure is one helper.log line and changes nothing else. Not proven: that macOS asks for no permission. */
 func showStopNotice(_ text: String, log: @escaping (String) -> Void) {
   let p = Process()
   p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -329,6 +341,8 @@ final class StephenControl: ObservableObject {
   /** The pid that last answered app.sock, until its process is gone (#656). */
   private var answered: pid_t? = nil
   private var toldGaveUp = false
+  /** processGone, but for the harness. */
+  var gone: (pid_t) -> Bool = processGone
   /** Shows a notification. Silent outside the built app: a bare test program has no bundle id. */
   var notify: (String) -> Void
   /** Called after Start launched the listener (main.swift: the window connection retries soon again). */
@@ -390,10 +404,13 @@ final class StephenControl: ObservableObject {
     tellIfStopped()
   }
 
-  /** A silent app.sock is not enough (a busy listener): only a process that is surely gone has stopped. */
+  /**
+   * A silent app.sock is not enough (a busy listener): only a process that is surely gone has stopped. Our own child
+   * waits for childExited: its link drops first, and only childExited knows whether this is a restart or the give-up.
+   */
   private func tellIfStopped() {
     if case .running = listener { return toldGaveUp = false }
-    let ended = answered.map { check($0) == false } ?? false
+    let ended = answered.map { $0 != child?.processIdentifier && gone($0) } ?? false
     if ended { answered = nil }
     let text = stopNotice(
       ended: ended, stopPressed: stopPressed, gaveUp: gaveUp && !toldGaveUp, comingBack: !gaveUp && (listener == .starting || wantListening))
