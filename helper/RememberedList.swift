@@ -16,6 +16,15 @@ let REMEMBERED_CHANGE_FAILED = "That change was not saved."
 let REMEMBERED_FOOTER =
   "Allow: Stephen does that step on that site without asking. Block: Stephen refuses it without asking. Ask removes the choice, so Stephen asks again."
 
+/**
+ * What a row on Block also stops (#763). Allow covers only the step the row names, but Block refuses every step on that
+ * host that its rule fires on (rememberedVerdict in src/safety/remembered.ts). Must name every id in REMEMBERABLE_RULES there.
+ */
+let REMEMBERED_BLOCK_ALSO: [String: String] = [
+  "high-risk-key": "Block also stops Enter in text fields, except search boxes, and Command Enter on this site.",
+  "high-risk-click": "Block also stops other risky buttons on this site, like Submit, Post or Delete.",
+]
+
 /** Why the list could not be read or changed, keyed by the listener's fixed text (PERMISSION_MESSAGES in src/app/server.ts). */
 let REMEMBERED_PROBLEMS: [String: String] = [
   "This step cannot be remembered.": "Stephen cannot always allow this step on this site. Nothing was changed.",
@@ -79,7 +88,8 @@ func rememberedShown(_ rows: [RememberedRow]) -> RememberedList {
       continue
     }
     let detail = rememberedDateShown(r.since) ? "\(words), since \(r.since)" : words
-    let row = RememberedShown(host: r.host, rule: r.rule, choice: r.choice, detail: detail, label: "\(words), on \(r.host)")
+    let also = r.choice == "block" ? REMEMBERED_BLOCK_ALSO[r.rule].map { ". " + $0 } ?? "" : ""
+    let row = RememberedShown(host: r.host, rule: r.rule, choice: r.choice, detail: detail + also, label: "\(words), on \(r.host)" + also)
     if seen.contains(row.id) {
       hidden += 1
       continue

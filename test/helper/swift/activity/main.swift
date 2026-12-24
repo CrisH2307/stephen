@@ -351,6 +351,25 @@ MainActor.assumeIsolated {
   check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
 }
 
+// #808: each Stop on a running command leaves one fixed line in helper.log: which button, what came of it.
+let stopButtons = [("ChatThread.swift", "Chat Stop"), ("AskBox.swift", "Ask box Esc"), ("main.swift", "Menu bar Stop"), ("Other.swift", "Stop command")]
+for (file, name) in stopButtons {
+  for module in ["Stephen_Helper", "activity"] {
+    for (running, answer, outcome) in [(true, "ok", "stopped"), (false, "ok", "nothing was running"), (true, "error", "failed"), (false, "error", "failed")] {
+      let got = commandStopLine(file: "\(module)/\(file)", running: running, answer: answer)
+      check(got == "\(name) pressed: \(outcome)", "command Stop line: \(got)")
+    }
+  }
+}
+var commandStopLog: [String] = []
+let stopModel = AppModel(socketPath: "/nonexistent/app.sock", log: { commandStopLog.append($0) })
+stopModel.openRow(groupConversations([line(#"{"id":"h7","said":"my secret plan","reply":"a private reply"}"#)])[0])
+check(stopModel.thread.first?.text == "my secret plan", "the chat with the person's words is open")
+for (file, _) in stopButtons { stopModel.stopChat(file: "activity/\(file)") }
+stopModel.stopChat()  // This file is a main.swift too, so the filled-in default reads as the menu bar's.
+check(commandStopLog == ["Chat Stop pressed: failed", "Ask box Esc pressed: failed", "Menu bar Stop pressed: failed", "Stop command pressed: failed", "Menu bar Stop pressed: failed"],
+      "one line per Stop, none of the person's words: \(commandStopLog)")
+
 // #656: what the menu bar shows when the helper looks by itself.
 func look(_ state: UIState, _ l: ListenerStatus, stop: Bool = false, gaveUp: Bool = false, starting: Double = 0) -> String {
   let m = menuLook(state: state, listener: l, stopPressed: stop, gaveUp: gaveUp, startingFor: starting)
@@ -406,6 +425,7 @@ check(adoptedListener(recorded: 42, child: nil, isListen: fakeList) == nil, "lis
 check(adoptedListener(recorded: nil, child: nil, isListen: fakeList) == nil, "no listen.pid: nothing adopted")
 check(adoptedListener(recorded: 41, child: 41, isListen: fakeList) == nil, "listen.pid names our own child: the child path, not adopted")
 check(adoptedListener(recorded: 0, child: nil, isListen: { _ in true }) == nil, "pid 0 is never adopted")
+check(adoptedListener(recorded: 41, child: nil, isListen: { _ in nil }) == 41, "#814: a listener that can't be checked stays adopted")
 
 // #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
 let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
@@ -455,8 +475,8 @@ func fakeListener() -> pid_t {
 }
 func gone(_ pid: pid_t) -> Bool {
   let end = Date().addingTimeInterval(3)
-  while isStephenListen(pid) && Date() < end { usleep(20_000) }
-  return !isStephenListen(pid)
+  while listenCheck(pid) != false && Date() < end { usleep(20_000) }
+  return listenCheck(pid) == false
 }
 var adoptLog: [String] = []
 let fake1 = fakeListener()
@@ -493,6 +513,73 @@ let fake2 = fakeListener()
 let quitter = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
 quitter.stopForQuit(byClick: false)
 check(gone(fake2) && adoptLog.last == "quit: stopping stephen listen, pid \(fake2)", "Quit stops the adopted listener")
+
+// #814: listen.pid is forgotten only when its process is gone, or can be read and is not a Stephen listener.
+func forgets(_ pid: pid_t) -> Bool {
+  try! "\(pid)\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+  var lines: [String] = []
+  let c = StephenControl(home: adoptHome, log: { lines.append($0) })
+  c.refresh()
+  c.refresh()
+  return lines == ["stephen listen pid \(pid) (from an earlier helper) is gone"] && c.listener == .stopped
+    && !FileManager.default.fileExists(atPath: adoptPidFile)
+}
+func spawned(_ path: String, _ args: [String]) -> pid_t {
+  var pid: pid_t = 0
+  var argv: [UnsafeMutablePointer<CChar>?] = ([path] + args).map { strdup($0) } + [nil]
+  var quiet: posix_spawn_file_actions_t? = nil
+  posix_spawn_file_actions_init(&quiet)
+  posix_spawn_file_actions_addopen(&quiet, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+  check(posix_spawn(&pid, path, &quiet, nil, &argv, environ) == 0, "\(path) runs")
+  posix_spawn_file_actions_destroy(&quiet)
+  argv.forEach { free($0) }
+  return pid
+}
+// Gone. WNOWAIT waits for the exit and leaves the zombie, which kill(pid, 0) still calls alive.
+let ended = spawned("/usr/bin/true", [])
+var endedInfo = siginfo_t()
+check(waitid(P_PID, id_t(ended), &endedInfo, WEXITED | WNOWAIT) == 0 && kill(ended, 0) == 0, "an ended child is a zombie")
+check(listenCheck(ended) == false && forgets(ended), "a zombie is gone: forgotten, logged once")
+var endedStatus: Int32 = 0
+check(waitpid(ended, &endedStatus, 0) == ended, "the zombie is reaped")
+check(listenCheck(ended) == false && forgets(ended), "a pid with no process is gone: forgotten, logged once")
+// Alive and surely not ours.
+check(listenCheck(getpid()) == false && forgets(getpid()), "a readable process that is no Stephen listener is forgotten")
+check(listenCheck(1) == false && forgets(1), "another user's process is forgotten, though it can't be read")
+// top is setuid root: our real uid, another effective one, like Terminal's login.
+let rootly = spawned("/usr/bin/top", ["-l", "0", "-s", "5"])
+check(processArgv(rootly) == nil && kill(rootly, 0) == 0, "top lives and can't be read")
+check(listenCheck(rootly) == false && forgets(rootly), "a process with our real uid only is forgotten")
+kill(rootly, SIGKILL)
+check(waitpid(rootly, &endedStatus, 0) == rootly, "top is reaped")
+
+// Alive, but the read failed: not known yet. The pid is this test's own, so a signal to it would end the run.
+try! "\(getpid())\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+_ = FileManager.default.createFile(atPath: adoptHome + "/run/want-listening", contents: nil)
+var looked: Bool? = nil
+var unsureLog: [String] = []
+let unsure = StephenControl(home: adoptHome, log: { unsureLog.append($0) }, check: { _ in looked })
+func pidKept(_ pid: pid_t) -> Bool { return (try? String(contentsOfFile: adoptPidFile, encoding: .utf8)) == "\(pid)\n" }
+unsure.refresh()
+unsure.startIfWanted()
+check(pidKept(getpid()) && unsure.listener == .starting && unsureLog.isEmpty && !unsure.gaveUp, "one failed read forgets nothing, starts nothing, logs nothing: \(unsureLog)")
+unsure.start { startWhy = $0 }
+check(startWhy == nil && unsureLog == ["Start pressed: already starting"] && pidKept(getpid()), "Start starts no second listener")
+unsure.stop { stopWhy = $0 }
+check(stopWhy == "Stephen couldn't stop just now. Press Stop again." && unsureLog.last == "Stop pressed: could not check the listener", "Stop says it could not stop: \(stopWhy ?? "nil")")
+check(pidKept(getpid()) && unsure.listener == .starting && !unsure.stopPressed, "that Stop sends no signal and keeps listen.pid")
+unsure.stopForQuit(byClick: false)
+check(pidKept(getpid()) && unsureLog.last == "quit: could not check stephen listen, pid \(getpid())", "Quit sends no signal and keeps listen.pid")
+let fake3 = fakeListener()
+unsure.refresh()
+looked = true
+unsure.stop { stopWhy = $0 }
+check(stopWhy == nil && gone(fake3), "once it can be checked, Stop reaches it")
+if isStephenListen(fake3) { kill(fake3, SIGKILL) }  // left running, it holds this test's output open
+looked = false
+unsure.refresh()
+unsure.refresh()
+check(unsureLog.filter { $0.hasSuffix("is gone") }.count == 1 && !FileManager.default.fileExists(atPath: adoptPidFile), "then it is forgotten once")
 try? FileManager.default.removeItem(atPath: adoptHome)
 
 // #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
@@ -645,16 +732,35 @@ for message in unknownReasons {
   check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
 }
 
-// #791 Conversations, an older line without stored steps: a decline says the person did not allow it, a rule says the rules.
+// #791, #800 Conversations, an older line without stored steps: the same cases as test/app/steps.test.ts. A private site's
+// line arrives with its error already hidden.
 let turn = try! JSONDecoder().decode(HistoryEntry.self, from: Data(#"{"id":"h_791","ts":"2026-11-26T14:00:10Z","ms":5000}"#.utf8))
 func refusedLine(_ fields: String) -> String {
-  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"tab_close","outcome":"denied",\#(fields)}"#)], parse: parse).first?.text ?? ""
+  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"x","outcome":"denied"\#(fields.isEmpty ? "" : ",")\#(fields)}"#)], parse: parse).first?.text ?? ""
 }
-check(refusedLine(#""kind":"tab_close","verdict":"allow","confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "tab_close declined")
-check(refusedLine(#""confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "declined, no verdict")
-check(refusedLine(#""verdict":"confirm""#) == "Refused: tab_close. you did not allow it", "gate question, error hidden")
-check(refusedLine(#""verdict":"deny","confirmation":"not-needed""#) == "Refused: tab_close. Stephen's safety rules", "rule refusal")
-check(refusedLine(#""confirmation":"declined","error":"screen locked""#) == "Refused: tab_close. screen locked", "own error kept")
+let refusedCases: [(String, String, String)] = [
+  ("gate, declined or unanswered", #""verdict":"confirm","confirmation":"declined","error":"The user declined: did not click. Do not retry this action.""#, "you did not allow it"),
+  ("gate, a saved Block", #""verdict":"confirm","confirmation":"declined","error":"The user declined: did not click.","args":{"remembered":true}"#, "you did not allow it"),
+  ("gate, safety.confirm is deny", #""verdict":"confirm","confirmation":"declined","error":"Not performed: Stephen is configured to decline such actions.""#, "you did not allow it"),
+  ("gate, could not be shown", #""verdict":"confirm","confirmation":"unavailable","error":"Not performed: use an MCP client that supports elicitation.""#, "Stephen could not ask you"),
+  ("gate, a rule refused", #""verdict":"deny","confirmation":"not-needed","error":"Blocked by Stephen's safety policy: ask the user.""#, "Stephen's safety rules"),
+  ("private site or desktop question, declined", #""verdict":"confirm","confirmation":"declined""#, "you did not allow it"),
+  ("private site or desktop question, could not be shown", #""verdict":"confirm","confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("private site, a rule refused", #""verdict":"deny","confirmation":"not-needed""#, "Stephen's safety rules"),
+  ("private site, allowed, then the Mac locked", #""verdict":"confirm","confirmation":"approved""#, "Stephen's safety rules"),
+  ("desktop rule refusal", #""verdict":"deny","error":"Rate limit: 30 actions in the last minute. Check with the user.""#, "Stephen's safety rules"),
+  ("tab_close, declined", #""verdict":"allow","confirmation":"declined""#, "you did not allow it"),
+  ("tab_close, could not be shown", #""verdict":"allow","confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("browser_connect and job_start, declined", #""confirmation":"declined""#, "you did not allow it"),
+  ("browser_connect and job_start, could not be shown", #""confirmation":"unavailable""#, "Stephen could not ask you"),
+  ("an older question line with no answer field", #""verdict":"confirm""#, "you did not allow it"),
+  ("allowed, then the Mac locked", #""verdict":"confirm","confirmation":"approved","error":"screen locked""#, "screen locked"),
+  ("a line with only its own error", #""error":"rate limit""#, "rate limit"),
+  ("a line with nothing", "", "Stephen's safety rules"),
+]
+for (name, fields, why) in refusedCases {
+  check(refusedLine(fields) == "Refused: x. \(why)", "\(name): \(refusedLine(fields))")
+}
 
 // #785: the Edit menu is there at launch, before any window, so Cmd+V and friends work in the Ask box. The window then
 // adds the Stephen menu in front: the same menu in either order, never doubled.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isStopControl } from '../../src/safety/classify.js';
+import { isStopControl, SEND_CJK, SEND_WORDS } from '../../src/safety/classify.js';
 import { buildPrompt } from '../../src/safety/confirm.js';
 import { compileLists, evaluate } from '../../src/safety/policy.js';
 import { canRemember, REMEMBERABLE_RULES } from '../../src/safety/remembered.js';
@@ -43,7 +43,24 @@ describe('stop-reply', () => {
     expect(evaluate(stopOn('gemini.google.com', 'Stop sharing'), state()).rules).toEqual(['stop-reply']);
   });
 
-  it.each(['Stopwatch', 'Send, or stop later', 'Nonstop', 'Send message', 'Stopp'])('"%s" is not a stop control', (name) => {
+  it.each([
+    // First word: English, French, Spanish, Portuguese, Italian, German, Dutch, Russian, Chinese, Korean.
+    'Stop generating', 'Arrêter la réponse', 'Interrompre la réponse', 'Detener la respuesta', 'Interrumpir respuesta',
+    'Parar resposta', 'Interromper resposta', 'Interrompi risposta', 'Interrompere la risposta', 'Ferma risposta',
+    'Stopp', 'Stoppen', 'Остановить ответ', 'Прервать ответ', 'Стоп', '停止生成', '终止回答', '중지',
+    // Last word: German, Dutch, Japanese, Korean.
+    'Antwort stoppen', 'Antwort anhalten', 'Generierung unterbrechen', 'Reactie stoppen', 'Antwoord onderbreken',
+    '回答を停止', '生成を停止する', '回答を中止', 'ストップ', '응답 중지', '생성 중단', '대답 멈추기', '응답 중지하기',
+    // Marks and spaces after the last word.
+    'Antwort stoppen.', '回答を停止 ',
+  ])('"%s" is a stop control', (name) => {
+    expect(isStopControl(button(name))).toBe(true);
+  });
+
+  it.each([
+    'Stopwatch', 'Send, or stop later', 'Nonstop', 'Send message', 'Stoppuhr', 'ストップウォッチ', 'Unstoppen',
+    'Send and never stop', 'Fermata',
+  ])('"%s" is not a stop control', (name) => {
     expect(isStopControl(button(name))).toBe(false);
   });
 
@@ -78,6 +95,10 @@ describe('stop-reply', () => {
     expect(d.reason).toMatch(/^Pressing Enter on/);
   });
 
+  it('no send word reads as a stop control, in any language', () => {
+    for (const w of [...SEND_WORDS, ...SEND_CJK]) expect(isStopControl(button(w)), w).toBe(false);
+  });
+
   it('the Send click still fires only high-risk-click', () => {
     expect(evaluate(stopOn('gemini.google.com', 'Send message'), state()).rules).toEqual(['high-risk-click']);
   });
@@ -93,5 +114,33 @@ describe('stop-reply', () => {
     const p = buildPrompt(r, evaluate(r, state()));
     expect(p.title).toBe("gemini.google.com: Stephen wants to press the Stop button, which cuts the AI's answer off");
     expect(p.body).toContain("Why you are asked: Pressing button c1:e7 stops the AI's answer and cuts it off.");
+  });
+});
+
+// #774: the words of a command are older than the reply to a message sent in it, so they cannot ask to stop that reply.
+describe('stop-own-send', () => {
+  const own = (over = {}) => ({ ...stopOn('gemini.google.com', 'Stop response'), sentThisCommand: true as const, ...over });
+
+  it('a Stop click after a send in the same command is denied, in place of the question', () => {
+    const d = evaluate(own(), state());
+    expect(d.verdict).toBe('deny');
+    expect(d.rules).toEqual(['stop-own-send']);
+    expect(d.reason).not.toContain('Stop response');
+  });
+
+  it.each(['Enter', 'Space', ' '])('"%s" on the focused Stop control is denied too', (key) => {
+    const d = evaluate(own({ kind: 'press', tool: 'press_key', key, focus: 'element' }), state());
+    expect(d.verdict).toBe('deny');
+    expect(d.rules).toContain('stop-own-send');
+  });
+
+  it('changes nothing for any other control, or on a site that is not an AI chat', () => {
+    for (const r of [
+      stopOn('gemini.google.com', 'Send message'),
+      stopOn('gemini.google.com', 'Copy'),
+      req({ element: button('Stop') }),
+    ]) {
+      expect(evaluate({ ...r, sentThisCommand: true }, state())).toEqual(evaluate(r, state()));
+    }
   });
 });

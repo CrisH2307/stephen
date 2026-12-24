@@ -85,12 +85,19 @@ export function connectWithTimeout(connect: ConnectFn, options: ConnectOptions, 
 }
 
 export function errText(e: unknown): string {
+  return readError(e).trim() || 'unknown error';
+}
+
+/** A failed WebSocket rejects with an event object, not an Error: the reason is in its `error` or `message`. */
+function readError(e: unknown): string {
   if (e instanceof Error) {
     const code = (e as NodeJS.ErrnoException).code;
     const cause = e.cause instanceof Error ? ` (${e.cause.message})` : '';
     return `${code ? `${code} ` : ''}${e.message}${cause}`;
   }
-  return String(e);
+  if (typeof e !== 'object' || e === null) return String(e);
+  const { error, message } = e as { error?: unknown; message?: unknown };
+  return (error ? readError(error) : '') || (typeof message === 'string' ? message : '');
 }
 
 /**

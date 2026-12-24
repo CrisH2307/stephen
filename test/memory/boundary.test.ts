@@ -291,6 +291,7 @@ describe('edit and resend has one entry point: the window', () => {
       command: async (_t: string, o: unknown) => (seen.push(o), {} as never),
       cancel: () => false,
       endConversation: () => undefined,
+      newChat: () => 'now' as const,
     };
     const q = listenerQueue({ idle: true, submit: (run) => run(), cancel: () => false }, assistant);
     const edit = { saved: () => true, prompt: (m: string) => m, edit: { conv: 'c_00112233aabbccdd', id: 'h_1', ts: 1, source: 'app' as const } };

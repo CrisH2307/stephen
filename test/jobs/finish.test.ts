@@ -184,7 +184,7 @@ describe('jobs.list / jobs.stop over app.sock', () => {
     const server = new AppServer({
       home: h?.home ?? tmp,
       socketPath: join(tmp, `app-${Math.random().toString(36).slice(2, 8)}.sock`),
-      queue: { busy: () => false, start: () => null, stop: () => undefined },
+      queue: { busy: () => false, start: () => null, stop: () => undefined, newChat: () => 'now' },
       listening: () => true,
       model: 'sonnet',
       memory: null,

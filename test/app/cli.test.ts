@@ -88,7 +88,7 @@ describe('askListener (real app.sock)', () => {
     let helperUp = true;
     const server = new AppServer({
       home,
-      queue: { busy: () => false, start: () => null, stop: () => undefined },
+      queue: { busy: () => false, start: () => null, stop: () => undefined, newChat: () => 'now' },
       listening: () => true,
       model: 'sonnet',
       memory: null,
