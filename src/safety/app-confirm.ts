@@ -32,9 +32,13 @@ export class AppConfirmer implements Confirmer {
   constructor(
     private readonly socketPath: string,
     private readonly timeoutMs: number,
+    /** The asking command's id: the listener turns it into the card's "From:" line (#139). */
+    private readonly commandId?: () => string | undefined,
   ) {}
 
   confirm(prompt: ConfirmPrompt): Promise<ConfirmOutcome> {
+    // Read before the socket opens: its callbacks may not run in the tool call's own context.
+    const cmd = this.commandId?.();
     return new Promise((resolve) => {
       let settled = false;
       let buf = '';
@@ -69,6 +73,7 @@ export class AppConfirmer implements Confirmer {
             body: truncate(prompt.body, APP_CONFIRM_BODY_MAX),
             timeoutMs: this.timeoutMs,
             ...(pairs.length > 0 ? { rememberable: pairs } : {}),
+            ...(cmd ? { cmd } : {}),
           })}\n`,
         );
       });

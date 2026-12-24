@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { basename, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -35,6 +36,7 @@ import { Assistant, type CommandReport, type CommandRunner, type RunHooks } from
 import { mcpConfig, type ClaudeOutcome } from '../../src/voice/claude.js';
 import { historyRecorder, ToolLogRunner } from '../../src/voice/command-log.js';
 import { ConversationRunner, Conversation } from '../../src/voice/conversation.js';
+import { FakeMac } from '../desktop/fakes.js';
 import { REAL_MAC_LOCKED } from '../helpers/mac-lock.js';
 import { button, el, req } from '../safety/fixtures.js';
 import { RecordingChimes, RecordingSpeaker } from '../voice/helpers.js';
@@ -270,6 +272,54 @@ describe('a bad command file never fails a tool call', () => {
     expect(audit.filter((e) => e.cmd !== undefined).every((e) => e.cmd === ID_A)).toBe(true);
     expect(audit.filter((e) => e.cmd === undefined).length).toBeGreaterThanOrEqual(badFiles(h).length);
     expect(readFileSync(h.log, 'utf8') + readFileSync(s.cfg.auditLogPath, 'utf8')).not.toMatch(/evil\.example|hunter2/);
+  });
+});
+
+describe('#139 a question carries the command id its tool call started with', () => {
+  it.each([true, false])('from a page tool and from a desktop tool, all the way to app.sock (command file: %s)', async (withFile) => {
+    const h = mkdtempSync('/tmp/st-from-'); // short: a socket path has a small limit
+    for (const d of ['voice', 'run']) mkdirSync(join(h, d), { mode: 0o700 });
+    const cmd = join(h, 'voice', COMMAND_FILE);
+    const asks: { title: string; cmd?: string }[] = [];
+    const listener = createServer((s) =>
+      s.on('data', (d) => {
+        for (const line of d.toString().split('\n').filter(Boolean)) {
+          const m = JSON.parse(line) as { id: string; type: string; title: string; cmd?: string };
+          if (m.type === 'hello') s.write(`${JSON.stringify({ id: m.id, type: 'hello', version: '1', confirms: true })}\n`);
+          if (m.type !== 'confirm.ask') continue;
+          asks.push(m);
+          s.write(`${JSON.stringify({ id: m.id, type: 'confirm.result', outcome: 'declined' })}\n`);
+        }
+      }),
+    );
+    await new Promise<void>((r) => listener.listen(join(h, 'run', 'app.sock'), r));
+    try {
+      const cfg = loadConfig({}, { HOME: h, STEPHEN_HOME: h });
+      cfg.safety.confirm = 'app';
+      const manager = new FakeManager();
+      manager.addPage('z1', new FakePage('https://example.com/form', 'Form'));
+      const deps = {
+        cfg,
+        manager,
+        engine: makeEngine({ 'z1:e1': button('Send') }),
+        safetyFactory: (c, d) => createSafety(c, { ...d, platform: 'darwin' }),
+        toolLog: join(h, 'voice', TOOL_LOG_FILE),
+        desktop: new FakeMac().deps(),
+        ...(withFile ? { commandFile: cmd } : {}),
+      } as ServerDeps;
+      const client = new Client({ name: 't', version: '1' });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await Promise.all([buildServer(deps).connect(b), client.connect(a)]);
+      writeCommandFile(cmd, ID_A);
+      await client.callTool({ name: 'click', arguments: click });
+      writeCommandFile(cmd, ID_B);
+      await client.callTool({ name: 'open_url', arguments: { url: 'http://example.com/', intent: 'open it' } });
+      expect(asks).toHaveLength(2);
+      expect(asks.map((x) => x.cmd)).toEqual(withFile ? [ID_A, ID_B] : [undefined, undefined]);
+    } finally {
+      listener.close();
+      rmSync(h, { recursive: true, force: true });
+    }
   });
 });
 
