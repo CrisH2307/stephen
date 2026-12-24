@@ -1814,6 +1814,20 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(line).toContain('tools.isEmpty && steps.isEmpty ? "Stopped." : "Stopped. The last browser step may already have happened."');
   });
 
+  it('#808: every file that stops a command has its own name in the helper.log line', () => {
+    const client = read('AppClient.swift');
+    const line = client.match(/func commandStopLine\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const named = [...line.matchAll(/case "([^"]+)": button = "[^"]+"/g)].map((m) => m[1]).sort();
+    const callers = HELPER_SOURCES.filter((f) => /\.stopChat\(/.test(read(f))).map((f) => f.split('/').at(-1)).sort();
+    expect(callers).toEqual(['AskBox.swift', 'ChatThread.swift', 'main.swift']);
+    expect(named).toEqual(callers);
+    const stop = client.match(/func stopChat\(file: String = #fileID\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    // Read before the request: the state can change before the answer.
+    expect(stop.indexOf('let running = canStop')).toBeGreaterThan(-1);
+    expect(stop.indexOf('let running = canStop')).toBeLessThan(stop.indexOf('request('));
+    expect(stop).toContain('log(commandStopLine(file: file, running: running, answer: msg.type))');
+  });
+
   it('T6 step 2: Stop leaves jobs alone, then offers Stop them too under the stopped line; Stop also while speaking', () => {
     const client = read('AppClient.swift');
     // The cancelled path marks its line and reads jobs.list; Stop them too sends jobs.stop per running job.
