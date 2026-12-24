@@ -207,6 +207,8 @@ struct MemoryPage: View {
       .frame(maxWidth: .infinity, alignment: .topLeading)
     }
     .onAppear { model.refreshMemoryPage() }
+    // Not onChange: the refresh after a save can clear the notice before the next redraw, and VoiceOver would miss it (#145).
+    .onReceive(model.$memoryNotice.dropFirst()) { n in if let n = n { AccessibilityNotification.Announcement(n).post() } }
     // Esc only ends an edit. It never leaves the page (D1: no back link).
     .onExitCommand { editing = false; editingProposal = nil }
     .alert("Forget everything?", isPresented: $confirmClear) {
