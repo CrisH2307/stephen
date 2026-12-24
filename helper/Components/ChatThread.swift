@@ -18,6 +18,8 @@ struct ChatThreadView: View {
   @Environment(\.accessibilityReduceMotion) var reduceMotion
   @ObservedObject var model: AppModel
   var links = ChatLinks()
+  /** How many times this view's window came on screen. */
+  @State private var shows = 0
   /// The main window's ⌘K palette is open: the hidden Esc button is off, so Esc only closes the palette (plan 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
 
@@ -52,7 +54,9 @@ struct ChatThreadView: View {
                 Button("") { model.denyFirstConfirm() }.keyboardShortcut(.cancelAction).disabled(paletteOpen)
                   .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
               )
-              .id("confirm")
+              // A new card for each question and each time the window opens: the 0.75 s wait starts again and the
+              // facts start at the top (R10a-4, R10a-11).
+              .id("confirm \(q.id) \(shows)")
           } else if model.canStop {
             // T6: a visible Stop (Esc still works). It sends chat.stop only; running jobs keep going.
             HStack(spacing: Space.s) {
@@ -73,6 +77,7 @@ struct ChatThreadView: View {
       .onChange(of: model.confirms.first?.id) { _ in proxy.scrollTo("end", anchor: .bottom) }
       .onChange(of: model.isWorking) { _ in toEnd(proxy) }
     }
+    .background(WindowShown { shows += 1 })
   }
 
   private func toEnd(_ proxy: ScrollViewProxy) {
@@ -377,6 +382,23 @@ private struct PaperBacking: ViewModifier {
         .padding(.trailing, 4).padding(.bottom, 4)
     } else {
       content
+    }
+  }
+}
+
+/// Calls `onShow` when the view's window comes on screen. SwiftUI sends no appear for a closed window that opens again.
+private struct WindowShown: NSViewRepresentable {
+  let onShow: () -> Void
+  func makeNSView(context: Context) -> Watcher { return Watcher() }
+  func updateNSView(_ v: Watcher, context: Context) { v.onShow = onShow }
+
+  final class Watcher: NSView {
+    var onShow: () -> Void = {}
+    private var watch: NSKeyValueObservation? = nil
+    override func viewDidMoveToWindow() {
+      watch = window?.observe(\.isVisible, options: [.new]) { [weak self] _, change in
+        if change.newValue == true { self?.onShow() }
+      }
     }
   }
 }
