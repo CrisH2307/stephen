@@ -10,11 +10,13 @@ describe('#142 plain words in Settings, Activity and the search palette', () => 
   it('it is the settings file everywhere, and an unknown place is said in words', () => {
     expect(settings).toContain('FormRow("Settings file", detail: model.configPath ?? "Not known yet")');
     expect(palette).toContain('title: "Open settings file"');
-    for (const src of [settings, palette]) expect(src).not.toMatch(/"[^"\n]*\bconfig file\b[^"\n]*"/i);
+    // The palette keeps the old words only as a hidden alias.
+    for (const src of [settings, palette.replace('alias: "Open config file"', '')]) expect(src).not.toMatch(/"[^"\n]*\bconfig file\b[^"\n]*"/i);
   });
 
-  it('typing config in the palette still finds the settings file', () => {
-    expect(palette).toMatch(/title: "Open settings file", [^\n]*alias: "config"\)/);
+  it('the old searches in the palette still find the settings file', () => {
+    const [, title, alias] = palette.match(/title: "(Open settings file)", [^\n]*alias: "([^"]*)"\)/) ?? [];
+    for (const q of ['config', 'open config', 'config file', 'Open config file', 'settings file']) expect(`${title} ${alias}`.toLowerCase(), q).toContain(q.toLowerCase());
     expect(palette).toContain('rows.filter { "\\($0.title) \\($0.alias ?? "")".localizedCaseInsensitiveContains(q) }');
   });
 

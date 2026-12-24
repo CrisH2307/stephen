@@ -28,7 +28,7 @@ struct PaletteItem: Identifiable {
   let symbol: String
   /// A second line, for a conversation's source · time.
   var detail: String? = nil
-  /// Another word that finds the row. Never shown.
+  /// Other words that find the row. Never shown.
   var alias: String? = nil
   let run: () -> Void
 }
@@ -196,7 +196,7 @@ struct CommandPalette: View {
       PaletteItem(id: "refresh.conversations", section: "Actions", title: "Refresh conversations", symbol: "arrow.clockwise") { model.refreshHistory() },
       PaletteItem(id: "refresh.jobs", section: "Actions", title: "Refresh jobs", symbol: "arrow.clockwise") { model.refreshJobs() },
       PaletteItem(id: "refresh.memory", section: "Actions", title: "Refresh memory", symbol: "arrow.clockwise") { model.refreshMemoryPage() },
-      PaletteItem(id: "config", section: "Actions", title: "Open settings file", symbol: "doc.text", alias: "config") { openConfigFile(model.configPath) },
+      PaletteItem(id: "config", section: "Actions", title: "Open settings file", symbol: "doc.text", alias: "Open config file") { openConfigFile(model.configPath) },
       // Read only. The result shows in Settings > About.
       PaletteItem(id: "doctor", section: "Actions", title: "Run doctor", symbol: "stethoscope") {
         pane = .about
