@@ -7,7 +7,8 @@ Status: draft for the owner, 2026-12-23. Read in the code at qa `52177611`. Noth
 
 - You used Gemini and ChatGPT in one chat, and the questions looked random. They follow one rule: after Stephen
   reads one private site, it asks before it puts text or a form into another one. An AI chat counts as a private site.
-- That rule is why ChatGPT had no Always allow button, and why Gemini asked at every typing step.
+- That rule is why ChatGPT had no Always allow button, and why Gemini asked at every typing step
+  and again at sending.
 - This note keeps that rule. It changes the words, and it makes No and Block count for more. Nothing here makes
   Stephen ask less about a step that could carry private text to another site.
 - There are four yes or no questions at the end. Three make Stephen stricter or clearer. The one that would loosen
@@ -43,8 +44,11 @@ ends: Esc, or 3 quiet minutes (`src/voice/config.ts:138`). In a plain chat clien
 - **Why:** Stephen had read ChatGPT, so text typed into Gemini could carry some of it (`policy.ts:587-591`). A yes
   covers one typing step, because the next text is a different text. The saved Enter row does not help: it covers
   Enter, not this reason (`remembered.ts:297`).
-- **Should see:** one card per text, in plain words. Today the reason ends with "the usual shape of data
-  exfiltration" (`policy.ts:594`). It should say: "Stephen read chatgpt.com earlier in this chat. This text could
+- **The send card:** a saved Allow does not count either while another private site was read (`remembered.ts:113`,
+  used at `:183` and `:297`). So when typing and sending are two steps, two cards come, and the send card has no
+  Always allow, even with the row on Allow. When Stephen types and presses Enter as one step, one card covers both.
+- **Should see:** one card per text, plus one card for a separate send, in plain words. The send card gets the line
+  from case 1. Today the typing the reason ends with "the usual shape of data exfiltration" (`policy.ts:594`). It should say: "Stephen read chatgpt.com earlier in this chat. This text could
   carry some of it to gemini.google.com. Read the text before you allow it."
 - **Smallest change:** the words of that one reason. It does not loosen the gate. Question 1.
 - **Not advised:** one yes that covers all typing between AI chats. That loosens the gate: a hidden instruction in one
