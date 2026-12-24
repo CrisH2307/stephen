@@ -196,6 +196,73 @@ describe('play_media — fallback when the search cannot be resolved', () => {
   });
 });
 
+/** The lines that Activity shows as "Played something, Done": no kind, outcome ok. */
+const played = (h: Setup) => h.audit.entries.filter((e) => e.tool === 'play_media' && !e.kind && e.outcome === 'ok');
+
+describe('play_media: one "Played something" line for a play that worked (#617)', () => {
+  const RESULTS = 'https://www.youtube.com/results?search_query=One+Call+Away';
+  const attached = async (state: 'playing' | 'paused' | 'none', path: 'video' | 'search') => {
+    const h = await setupDesktop();
+    h.manager.connected.zen = true;
+    if (path === 'search') h.mac.yt.fails = new Error('offline');
+    const p = player(h, state);
+    if (path === 'search') {
+      h.engine.snapshot.mockImplementation(async (_p: Page, tab: string) => ({ text: `- link "One Call Away" [ref=${tab}:e5]`, url: RESULTS, title: 'YouTube', refCount: 1, hiddenOmitted: 0, truncated: false }));
+      h.engine.describe.mockImplementation(async (_p: Page, ref: string) =>
+        element(ref, ref.endsWith(':e5') ? { role: 'link', tag: 'a', name: 'One Call Away', text: null, href: WATCH, frameUrl: RESULTS } : { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }),
+      );
+    }
+    return { h, p };
+  };
+
+  for (const path of ['video', 'search'] as const) {
+    for (const state of ['playing', 'paused'] as const) {
+      it(`${path} page, player ${state} at first: exactly one line, the last one`, async () => {
+        const { h } = await attached(state, path);
+        expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/^Playing /);
+        expect(played(h)).toHaveLength(1);
+        expect(h.audit.entries.at(-1)).toEqual(played(h)[0]);
+      });
+    }
+
+    it(`${path} page, player never shows up: no line`, async () => {
+      const { h } = await attached('none', path);
+      expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/could not confirm it is playing/);
+      expect(played(h)).toEqual([]);
+    });
+
+    it(`${path} page, still paused after Play was clicked: no line`, async () => {
+      const { h } = await attached('paused', path);
+      h.engine.click.mockImplementation(async () => {});
+      expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/still looked paused/);
+      expect(played(h)).toEqual([]);
+    });
+  }
+
+  it('everyday browser: the `open -a` line is the only one', async () => {
+    const h = await setupDesktop();
+    await h.call('play_media', { query: 'One Call Away', intent });
+    expect(played(h)).toMatchObject([{ args: { via: 'open -a' } }]);
+  });
+
+  it('when the gate asks first: no line after a no, one line after a yes', async () => {
+    for (const [answer, lines] of [['declined', 0], ['approved', 1]] as const) {
+      const h = await setupDesktop();
+      h.gate.noteRead('https://mail.google.com/mail/u/0/#inbox');
+      h.confirmer.answer = answer;
+      await h.call('play_media', { query: 'One Call Away', intent });
+      expect(played(h)).toHaveLength(lines);
+      expect(h.audit.entries.find((e) => e.args?.fetch === 'skipped')).toMatchObject({ kind: 'read', outcome: 'denied' });
+    }
+  });
+
+  it('a blocked YouTube: no line', async () => {
+    const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
+    await h.call('play_media', { query: 'a', intent });
+    expect(played(h)).toEqual([]);
+  });
+});
+
 describe('play_media — safety', () => {
   it('after a private read, it does not search on its own: the search URL goes through the gate, which asks', async () => {
     const h = await setupDesktop();
