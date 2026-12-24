@@ -217,7 +217,7 @@ describe('MemoryRouter + Assistant: forget and list replies', () => {
 describe('the listener: source and trust', () => {
   const OPTS: ListenerOptions = { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: true, cooldownSec: 0 };
 
-  function setup(o: { texts: string[]; ptt?: boolean; answer?: ConfirmOutcome; confirmWakeWord?: boolean }) {
+  function setup(o: { texts: string[]; ptt?: boolean; answer?: ConfirmOutcome; confirmWakeWord?: boolean; names?: string[]; pattern?: string; continueSec?: number }) {
     const home = freshHome();
     const store = new MemoryStore({ home });
     const confirmer = new FakeConfirmer(o.answer ?? 'approved');
@@ -234,11 +234,11 @@ describe('the listener: source and trust', () => {
       gates.set(5, () => fake.emit({ type: 'ptt_down', at: Date.now() }));
       gates.set(90, () => fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 85 * msPerFrame }));
     }
-    const pattern = o.ptt ? '.'.repeat(40) + 's'.repeat(30) + '.'.repeat(60) : '.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40);
+    const pattern = o.pattern ?? (o.ptt ? '.'.repeat(40) + 's'.repeat(30) + '.'.repeat(60) : '.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40));
     const source = new ScriptedSource(frames(pattern), gates as Map<number, () => Promise<void>>);
     const listener = new Listener(
-      { ...OPTS, once: !o.ptt },
-      { source, spotter: new ScriptedSpotter(o.ptt ? {} : { 8: 'WAKE' }), vad: new FakeVad(), transcriber: new FakeTranscriber(o.texts), assistant, chimes, status: () => {}, helper: bridge },
+      { ...OPTS, once: !o.ptt, continueSec: o.continueSec ?? 0 },
+      { source, spotter: new ScriptedSpotter(o.ptt ? {} : { 8: 'WAKE' }), vad: new FakeVad(), transcriber: new FakeTranscriber(o.texts), assistant, chimes, status: () => {}, helper: bridge, ...(o.names ? { names: () => o.names! } : {}) },
     );
     return { store, confirmer, runner, speaker, listener };
   }
@@ -266,6 +266,20 @@ describe('the listener: source and trust', () => {
     await t.listener.run();
     expect(t.confirmer.prompts).toHaveLength(0);
     expect((await t.store.list()).map((i) => i.text)).toEqual(['my gym is goodlife']);
+  });
+
+  it('#837 a corrected name: the dialog shows and the store gets the sentence as said, with the name', async () => {
+    const t = setup({ texts: ['Hey Stephen, remember that Dr. Patel works at Goodlive.'], names: ['Goodlife'] });
+    await t.listener.run();
+    expect(t.confirmer.prompts[0]!.body).toContain('Remember this? "Dr. Patel works at Goodlife"');
+    expect((await t.store.list()).map((i) => i.text)).toEqual(['Dr. Patel works at Goodlife']);
+  });
+
+  it('#837 a line said in two parts keeps capitals, the corrected name and the last word', async () => {
+    const pattern = '.'.repeat(10) + 's'.repeat(30) + '.'.repeat(40) + 's'.repeat(30) + '.'.repeat(60);
+    const t = setup({ texts: ['Hey Stephen, remember that Dr. Patel works at Goodlive and', 'lives with Мишка.'], names: ['Goodlife'], pattern, continueSec: 4 });
+    await t.listener.run();
+    expect((await t.store.list()).map((i) => i.text)).toEqual(['Dr. Patel works at Goodlife and lives with Мишка']);
   });
 
   it('push-to-talk saves with no dialog (source voice-ptt)', async () => {
