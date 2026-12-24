@@ -34,10 +34,11 @@ import type { AudioSource } from './audio.js';
 import { LockedError } from '../desktop/system.js';
 import { DEFAULT_DUCK_VOLUME, HOLD_F5, mediaCommand, type SoundControl } from './media-command.js';
 import { parseMemoryIntent } from '../memory/intent.js';
-import { memoryTextLooksSecret, type MemorySource } from '../memory/store.js';
+import type { MemorySource } from '../memory/store.js';
 import { correctNames } from './names.js';
 import type { KeywordHit, Spotter, Transcriber, Vad } from './engine.js';
 import type { HelperBridge, MenuState } from './helper-link.js';
+import { wordsLookSecret } from './memory-router.js';
 import type { Chimes } from './speech.js';
 import { normalizeTranscript, plainWords } from './transcript.js';
 import { SAMPLE_RATE, concatSamples } from './wav.js';
@@ -158,7 +159,7 @@ export function endsUnfinished(text: string): boolean {
  */
 export function rawForMemory(raw: string, text: string, source: MemorySource, names: readonly string[], dict?: ReadonlySet<string>): string {
   const intent = parseMemoryIntent(text, { raw, source });
-  if (intent?.kind !== 'remember' || memoryTextLooksSecret(intent.text)) return raw;
+  if (intent?.kind !== 'remember' || wordsLookSecret(intent.text)) return raw;
   const fixed = correctNames(raw, names, dict);
   return plainWords(fixed).endsWith(plainWords(text)) ? fixed : raw;
 }
