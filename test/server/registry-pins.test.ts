@@ -86,7 +86,7 @@ const SCHEMA_SHA256: Record<string, string> = {
   recent_actions: '5594876bfcff0e1db83e014b4578efbf0bf9741efa7d68ff7df4d369c3efb78e',
   open_app: '738441e6592ef91c180d448a3d98e294f4f3c250f1e4bc026c7eccd29c156c36',
   open_url: '8d56d078165fe84f2c4968f8ba0b8b882755daaa7c4f8522c9581e52c5d7258a',
-  play_media: 'ea1e8d5099ae7fca314eae582a0dc5fbaef7f5be4c0635752b133a19eb71d9fd',
+  play_media: '64744e829d420b9c38df60c0008f0d0e4eddf0414b8e0ab34e6db0e352b9a118',
   media_control: 'abdbf57483ba365e8cdd8f3ff94808cfbd0536594637edb1a898f4ef389f4471',
   volume: '697d23047c5339d2ec8936320867cf6ea81f0d48f78f8582e2778a6e2bb85a02',
   desktop_status: '1ca55c371632fbd8d1cf7d7b146c7abb2b0ea9805d5ef5e746241a2db2308cf8',
@@ -99,7 +99,7 @@ const SCHEMA_SHA256: Record<string, string> = {
   gmail_search: 'd75c0a6dedbe209593cd22e050793b883295e4e05fd5cc09f8ddfe84494041c9',
   gmail_read: 'c9d24278b20ed7d46260bc107d55ec8f0564fb2eb9c60e4eeee0a320f404c430',
   weather_now: '9818c60230c5ed8ea5b55156c5271a7b374e87d5f32a7658c2d7217203b38509',
-  announce: 'd1829653d54611071419106814ae0c80e7c96d2587fd987b61ec562283cfbe30',
+  announce: '5d27d7b474f07d4fb71179c4955e4af91ca6c08ff1aaca7932ad6a48c20ea1ac',
 };
 
 const GATE_CLASS: Record<string, GateClass> = {
