@@ -279,6 +279,7 @@ private struct VoiceSettingsPane: View {
     model.saveTalk(draft.changes(from: old)) { err in
       problem = err
       saved = err == nil
+      AccessibilityNotification.Announcement(err ?? "Saved").post()  // focus stays on Save (#145)
     }
   }
 
@@ -374,6 +375,7 @@ private struct ModelSettingsPane: View {
     model.saveModel(model: name, effort: effort) { err in
       problem = err
       saved = err == nil
+      AccessibilityNotification.Announcement(err ?? "Saved").post()  // focus stays on Save (#145)
     }
   }
 }
