@@ -76,8 +76,9 @@ struct AskBoxActions {
 
 // ───────────────────────────── view ─────────────────────────────
 
-/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes, so a double
-/// click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner hasn't seen (R9-6).
+/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes or the palette
+/// closes, so a double click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner
+/// hasn't seen (R9-6).
 /// "Always allow" (#547) shows under them only when the question came with an offer (rememberOffer): a quiet button,
 /// click only, behind the same delay. Its text and the lines under it come from the structured pairs, never the body.
 struct ConfirmButtons: View {
@@ -117,10 +118,12 @@ struct ConfirmButtons: View {
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
     .task(id: question.id) {
       armed = nil
+      if paletteOpen { return }  // never armed behind the palette, so nothing is live in the frame that closes it
       try? await Task.sleep(nanoseconds: 750_000_000)
       if !Task.isCancelled { armed = question.id }
     }
     .modifier(WaitWords(waiting: !live))
+    .id(paletteOpen)  // stops the timer when the palette opens and starts a full wait when it closes
   }
 }
 
