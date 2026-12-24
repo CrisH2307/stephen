@@ -1,7 +1,6 @@
 # Incident on-call ladder
 
-Status: design, 2026-11-25, revised after an independent review. Waits on Cris's OK. Replaces the GitHub workflow in
-#330. Decision record: ADR-017.
+Status: built in #365 (`scripts/incident-ladder.mjs`). Design of 2026-11-25. Replaces the GitHub workflow in #330. Decision record: ADR-017.
 
 ## In short
 

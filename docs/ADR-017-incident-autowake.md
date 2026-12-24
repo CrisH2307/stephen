@@ -1,6 +1,7 @@
 # ADR-017: Incident on-call ladder on Cris's Mac
 
-**Status:** Proposed 2026-11-25, second version. `[DEV REVIEW]`. Waits on Cris's OK.
+**Status:** Proposed 2026-11-25, second version. `[DEV REVIEW]`. Built in #365:
+`scripts/incident-ladder.mjs`, run by hand.
 **Deciders:** Cris (owner), dev lane.
 **Supersedes:** the first ADR-017 in #330 (a GitHub workflow with Cris's Claude sign-in token).
 **Sources:** `docs/INCIDENT-LADDER.md` (the design), ADR-014, ADR-016 (rule T3), `docs/research/GH-AGENTIC-WORKFLOWS.md`,
