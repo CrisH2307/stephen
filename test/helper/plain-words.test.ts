@@ -138,4 +138,8 @@ describe('#142 plain words in setup and Settings', () => {
     expect(sheet).toContain('QuietButton(copied == text ? "Copied" : "Copy")');
     expect(sheet).toContain('copied = text');
   });
+
+  it('waiting lines end in one ellipsis character, not three dots', () => {
+    for (const f of ['OnboardingSheet.swift', 'JobsPage.swift', 'MemoryPage.swift']) expect(read(f), f).not.toMatch(/"[^"\n]*\.\.\."/);
+  });
 });

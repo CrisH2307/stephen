@@ -14,7 +14,7 @@ let CLAUDE_CODE_PAGE = "https://claude.com/claude-code"
 /** The fixed line for each code word. Pure (tested from the TypeScript side by reading this file). */
 func claudeSetupLine(_ word: String) -> String {
   switch word {
-  case "checking": return "Checking Claude Code..."
+  case "checking": return "Checking Claude Code…"
   case "missing": return "Claude Code is not on this Mac yet. Open its page, follow the install steps there, then press Check again."
   case "signed_out": return "Claude Code is installed but not signed in. Open Terminal, paste the command below, press Return and sign in. Then press Check again."
   case "ok": return "Claude Code is ready and signed in."
@@ -27,8 +27,8 @@ func claudeSetupLine(_ word: String) -> String {
 func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
   if let p = p {
     switch p.event {
-    case "downloading": return "Downloading voice model \(p.index) of \(p.total) (about \(p.mb) MB)..."
-    case "extracting": return "Unpacking voice model \(p.index) of \(p.total)..."
+    case "downloading": return "Downloading voice model \(p.index) of \(p.total) (about \(p.mb) MB)…"
+    case "extracting": return "Unpacking voice model \(p.index) of \(p.total)…"
     case "installed": return "Voice model \(p.index) of \(p.total) is ready."
     case "failed":
       switch p.reason {
@@ -41,7 +41,7 @@ func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
     }
   }
   switch word {
-  case "checking": return "Checking the voice models..."
+  case "checking": return "Checking the voice models…"
   case "missing": return "Stephen needs its voice models on this Mac (wake word and speech to text). They stay on this Mac."
   case "ok": return "The voice models are ready."
   default: return "Stephen couldn't check the voice models. Press Check again."
