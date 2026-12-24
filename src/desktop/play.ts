@@ -115,7 +115,7 @@ export class MediaPlayer {
     const check = (targetUrl: string) => gate.evaluate({ kind: 'tab_open', tool: TOOL, browser, tab: 'new', pageUrl: 'about:blank', targetUrl, intent });
     const pre = check(search);
     if (pre.verdict === 'deny') {
-      await d.audit({ tool: TOOL, browser, args: { query: q, rules: pre.rules }, risk: pre.risk, verdict: 'deny', outcome: 'denied', error: pre.reason, intent: why });
+      await d.audit({ tool: TOOL, browser, kind: 'tab_open', args: { query: q, rules: pre.rules }, risk: pre.risk, verdict: 'deny', outcome: 'denied', error: pre.reason, intent: why });
       throw new NoticeError(`Not played — blocked by Stephen's safety policy: ${pre.reason}`);
     }
 

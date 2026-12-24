@@ -56,6 +56,9 @@ const OPEN_TIMEOUT_MS = 15_000;
 /** The pseudo tab id desktop actions use in gate requests and audit entries. */
 export const DESKTOP_TAB = 'desktop';
 
+/** Without a kind, Activity would say "Played something" for a play that never opened. */
+const unplayed = (tool: string): Pick<AuditEntry, 'kind'> => (tool === 'play_media' ? { kind: 'tab_open' } : {});
+
 const ACT: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 const LOCAL_READ: ToolAnnotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
@@ -227,7 +230,7 @@ export class Desktop {
     const s = await queryStatus(this.deps);
     const no = await this.hub.lockedNow(refusalFor(s.locked));
     if (!no) return s;
-    await this.audit({ tool, args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
+    await this.audit({ tool, ...unplayed(tool), args, outcome: 'denied', error: no.error, intent: clean(intent, 200) });
     throw new NoticeError(no.line);
   }
 
@@ -580,7 +583,7 @@ export class Desktop {
     const appPath = await findBrowserApp(this.deps, this.hub.cfg, browser);
     if (!appPath) {
       const msg = `${label} is not installed (looked for ${browserAppCandidates(this.hub.cfg, browser, this.deps.homeDir).join(', ')}).`;
-      await this.audit({ tool, browser, args: { url: auditUrl }, confirmation, outcome: 'error', error: msg, intent: why });
+      await this.audit({ tool, browser, ...unplayed(tool), args: { url: auditUrl }, confirmation, outcome: 'error', error: msg, intent: why });
       const other: BrowserName = browser === 'zen' ? 'chrome' : 'zen';
       throw new NoticeError(`Not opened: ${msg} Try browser: "${other}", or ask the user to install ${label} (or set its path in config.json).`);
     }
@@ -588,7 +591,7 @@ export class Desktop {
     const category = id ? hardBlockCategory(id) : 'app without a readable bundle id';
     if (!id || category) {
       const msg = `${appPath} is not a browser Stephen can use (${category}).`;
-      await this.audit({ tool, browser, args: { url: auditUrl, app: appPath }, outcome: 'denied', error: msg, intent: why });
+      await this.audit({ tool, browser, ...unplayed(tool), args: { url: auditUrl, app: appPath }, outcome: 'denied', error: msg, intent: why });
       throw new NoticeError(`Not opened: ${msg} Check ${browser}.executablePath in config.json.`);
     }
     // No landing check on this path, and the page opens in the user's everyday profile: ask first when they chose an
@@ -599,6 +602,7 @@ export class Desktop {
       const rule = [agent ? 'agent-mode' : '', redirects.length ? 'redirector' : ''].filter(Boolean).join('+');
       const answer = await this.ask(everydayPrompt(browser, href, agent, redirects, intent));
       if (answer !== 'approved') {
+        // No kind, also for play_media: commandSteps (src/app/steps.ts) needs that to take this as the open's refusal.
         await this.audit({ tool, browser, args: { url: auditUrl, app: appPath, rule }, risk: 'medium', verdict: 'confirm', confirmation: answer, outcome: 'denied', intent: why });
         const what = agent
           ? `opening ${href} in their everyday, signed-in ${label} (${browser}.mode is "agent" and Stephen is not attached to the agent window)`
@@ -618,7 +622,7 @@ export class Desktop {
       await this.deps.execFile(BIN.open, ['-a', appPath, href], { timeoutMs: OPEN_TIMEOUT_MS });
     } catch (e) {
       const msg = execErrorText(e);
-      await this.audit({ tool, browser, args: { url: auditUrl, app: appPath }, confirmation, outcome: 'error', error: msg, intent: why });
+      await this.audit({ tool, browser, ...unplayed(tool), args: { url: auditUrl, app: appPath }, confirmation, outcome: 'error', error: msg, intent: why });
       throw new NoticeError(`Could not open ${href} in ${label}: ${msg || 'open failed'}.`);
     }
     // No tab: Activity folds two of these lines in one tab into one row.
