@@ -23,7 +23,8 @@
  *   high-risk-click      confirm  click (or Enter/Space on a focused control) whose label matches the
  *                                 multilingual high-risk words, or a submit control
  *   stop-reply           confirm  click (or Enter/Space on a focused control) on an AI chat host whose label starts
- *                                 with a stop word: it cuts the reply short (#768)
+ *                                 or ends with a stop word: it cuts the reply short (#768)
+ *   stop-own-send        deny     the same click after Stephen sent a message there in the same command (#774)
  *   high-risk-key        confirm  Meta/Ctrl+Enter anywhere; Enter (press, or type with key 'Enter' = submit) in a
  *                                 single-line field (not a search box) or a textarea/contenteditable
  *   destructive-shortcut confirm  Delete/Backspace/'#'/'!' when no text field has focus (web-app shortcuts)
@@ -527,9 +528,14 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
 
   // ── stop-reply (confirm): the Stop control of an AI chat cuts the reply short (#768). It sits where Send was, so a
   // model that means Send can hit it. Asks rather than denies: the gate does not see whether the person said "stop".
+  // After a send in the same command it denies: the person spoke before the reply began (#774).
   if (clickLike && el && AI_CHAT_HOSTS.has(hostOf(frameUrl ?? req.pageUrl)) && isStopControl(el)) {
     const how = kind === 'click' ? 'Pressing' : `Pressing ${clean(req.key, 20)} on`;
-    fire('stop-reply', 'confirm', 'high', `${how} ${elementRef(el)} stops the AI's answer and cuts it off. It does not send anything: a message sent just before is already sent.`);
+    if (req.sentThisCommand) {
+      fire('stop-own-send', 'deny', 'high', `${how} ${elementRef(el)} would cut off the answer to the message Stephen sent in this same command. The user spoke before that answer began, so they did not ask to stop it. If they want it stopped, they can ask now or press Stop themselves.`);
+    } else {
+      fire('stop-reply', 'confirm', 'high', `${how} ${elementRef(el)} stops the AI's answer and cuts it off. It does not send anything: a message sent just before is already sent.`);
+    }
   }
 
   // ── high-risk-key (confirm)
