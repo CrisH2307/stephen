@@ -1897,7 +1897,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
     expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
-      ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
+      ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know where Stephen is yet. To fix it, run this command in Terminal, then try again:\\nstephen install-helper"],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
