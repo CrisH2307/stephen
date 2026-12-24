@@ -23,8 +23,10 @@ rewritten to match. No code before the note." Checked by reading the code. The n
 ## The rule behind cases 1 and 2
 
 The four AI chat sites are on the private list (`src/safety/domains.ts:385`, `:407`). Reading one marks the
-conversation as "has read something private" (`noteRead`, `src/safety/gate.ts:246`). The mark stays until the conversation
-ends: Esc, or 3 quiet minutes (`src/voice/config.ts:138`). In a plain chat client it stays until the server stops. New chat does not clear it yet (#757).
+conversation as "has read something private" (`noteRead`, `src/safety/gate.ts:246`). The mark stays until the
+conversation ends. The common ends are 3 quiet minutes (`src/voice/config.ts:138`), Esc, "Stephen stop", any other
+cancel, an error, and a memory change. The full list is in `src/voice/conversation.ts:343-352`. In a plain chat client
+the mark stays until the server stops. New chat does not clear it yet (#757).
 
 ## The five cases
 
