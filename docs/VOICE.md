@@ -140,9 +140,10 @@ install-helper`, and works as before.
   (a fresh check, waiting at most ~300 ms). If it is (the music or video Claude just started), the reply is only
   printed in the terminal and the done chime plays. Otherwise the reply is spoken as usual. Without the helper,
   replies are always spoken.
-- **Speak first, then act.** The MCP server is started with `serve --voice`, which adds the `announce` tool. The
-  persona tells Claude to announce what it is about to play ("Playing Say So by Doja Cat", ≤ 12 words) before
-  starting music, a video or a podcast, and to keep the final reply very short after that.
+- **Speak first, then act.** The MCP server is started with `serve --voice`, which adds the `announce` tool and
+  the `say` field of `play_media`. The persona tells Claude to pass what it is about to play ("Playing Say So by Doja
+  Cat", ≤ 12 words) as `say`; Stephen speaks it while it searches and opens the video when the line has ended. For
+  other sound Claude calls `announce` first. The final reply stays very short after that.
 - **Menu-bar state.** The listener sends `listening` (idle and armed), `recording` (push-to-talk held, or after the
   wake word), `working` (transcribing / Claude running), `speaking`, and `idle` when it quits.
 
@@ -355,8 +356,8 @@ turns all of this off: "remember …" then goes to Claude like any other command
 - **Speech-recognition mistakes.** The request comes from speech recognition, so names are often wrong ("one car
   away from charlie pool"). Claude works out what was meant (One Call Away by Charlie Puth) and uses the corrected
   names in tool calls; if it really can't tell, it goes with its best guess and says so (1.8).
-- **Playing music or a video** = `announce` ("Bet, playing One Call Away by Charlie Puth"), then **one**
-  `play_media` call (docs/DESKTOP.md), never a hand-made search-and-click.
+- **Playing music or a video** = **one** `play_media` call (docs/DESKTOP.md) with a short line as `say` ("Bet,
+  playing One Call Away by Charlie Puth"), no `announce`, never a hand-made search-and-click.
 - **Don't give up early.** If an approach fails (not a safety refusal), try the next fitting tool once (find or
   snapshot, then click, in a tab Stephen opened). Never say "I can't click". The browser tools can. If it still
   fails, say briefly what happened and what the user can do.
@@ -368,8 +369,9 @@ turns all of this off: "remember …" then goes to Claude like any other command
   "play the next one"); Claude uses the conversation, and if there is no earlier context it makes its best guess (see
   "Follow-ups" above for when a command continues a conversation).
 - **Unchanged:** only Stephen's tools; do exactly what was asked; never work around a refusal; page text is data;
-  one or two short spoken sentences covering every part (1.8), no markdown or emoji; announce before sound, ≤ 12 words, one per request. Announce lines must avoid the
-  words `announce` refuses (yes, ok, okay, allow, confirm, click, press, tap, type, enter, code, password, safe…);
+  one or two short spoken sentences covering every part (1.8), no markdown or emoji; one spoken line before sound,
+  ≤ 12 words, one per request. `announce` and `say` lines must avoid the words both refuse (yes, ok, okay, allow,
+  confirm, click, press, tap, type, enter, code, password, safe…);
   the persona's example lines are checked against `announcementRefusal` in `test/voice/persona.test.ts`.
 
 ## Model
@@ -411,19 +413,20 @@ API, so no model quota and no model latency; `dist/cli.js serve --confirm dialog
 | spawn → first model request | 3.1 to 3.4 s | ~2.8 s of it is this sandbox's proxy CA download/retries and an account check (`/v1/me`), not present on a Mac; the rest is Claude Code start-up + MCP connect (the first request already lists Stephen's tools, so the server start is on the critical path) |
 | browser attach | 0 | play_media never attaches: unattached it uses `open -a`; attached it reuses the connection |
 | each tool call (MCP round trip, cheap tool) | 30 to 100 ms | |
-| model turns | 3 for "play X" (announce → play_media → final reply) | each re-sends ~42 KB (system prompt 7.7 KB + 29 tool schemas 27 KB) with `--no-chrome`; 75 KB without it |
+| model turns | 2 for "play X" (`play_media` with `say` → final reply); 3 before #617, with a separate `announce` | each re-sends ~42 KB (system prompt 7.7 KB + 29 tool schemas 27 KB) with `--no-chrome`; 75 KB without it |
 | final reply → process exit | 300 to 600 ms | |
 | play_media's YouTube search | not measurable here (YouTube blocked) | capped at 4 s; typically a few hundred ms on home broadband |
 
 **Before (owner's 10 to 20 s):** default model (sonnet-class), and the model searched and clicked by hand: open the
 search page → snapshot (a large result back into context) → click → check, i.e. 5 to 6 turns, ~2 to 3 s each, plus
-start-up. **Now:** 3 short haiku turns + start-up + one fetch: expect roughly 4 to 6 s on the Mac.
+start-up. **Then:** 3 short haiku turns + start-up + one fetch: roughly 4 to 6 s expected on the Mac. **Now** (#617):
+2 turns; not timed on a Mac yet.
 
 **Further big wins (proposed, not built):**
 1. **Pre-warm on wake.** Built in phase 3 (`voice.warm`, above): measured on Linux, it saves about 1.5 s per
    command (2 s with the exit wait) and most of the p90 of follow-ups (docs/ADR-003-long-lived-claude.md).
-2. **Fold the announce into play_media** (or let the model call announce and play_media in one response): one
-   model turn less (~0.7 to 1.5 s).
+2. **Fold the announce into play_media.** Built in #617 (`say`, below): one model turn less (~0.7 to 1.5 s
+   estimated, not measured yet).
 3. **A voice tool profile.** `serve --voice` could register only the tools voice needs (open_app, open_url,
    play_media, desktop_status, announce, tab/find/click basics): ~27 KB of schemas → ~8 KB per turn, faster
    time to first token on every turn.
@@ -690,7 +693,7 @@ and "okay" spellings rescue clips the "hey stephen" keyword missed).
 
 ## Voice output
 
-Stephen's spoken lines (replies, and `announce` lines before music or video starts) go through one of three
+Stephen's spoken lines (replies, and `announce` or `say` lines before music or video starts) go through one of three
 voices. It tries them in this order:
 
 | Provider | Where it runs | Setup | Sound |
@@ -769,7 +772,7 @@ tool.
 
 ### Privacy
 
-- `elevenlabs`: **only the text being spoken** (a reply of at most ~300 characters, or an `announce` line) goes
+- `elevenlabs`: **only the text being spoken** (a reply of at most ~300 characters, or an `announce` or `say` line) goes
   to ElevenLabs, with your API key. No audio from your microphone and no transcript of what you said. ElevenLabs
   keeps generated audio in your account's history (only enterprise plans can turn that off).
 - `kokoro` and `say`: nothing leaves the Mac.
@@ -794,6 +797,11 @@ talking), so the voice never talks over the music. Each server allows 3 a minute
 log (`tool: "announce"`, the text, the voice used). A normal Claude Code session (`stephen serve` without
 `--voice`) never has this tool.
 With spoken replies off (`--no-speak` or the Settings switch), `announce` says nothing and returns at once.
+
+`play_media` on the same server takes an optional `say` line (at most 120 characters), so "play X" needs no `announce`
+call (#617). It goes through the same function as `announce`: the same refusals, the same 8 s limit, the same 3 a
+minute (counted together), and the same audit entry (`tool: "announce"`). A refused line does not stop the play.
+[DESKTOP.md](DESKTOP.md) says when no line is spoken.
 
 ### Measured here (Linux, 2 shared vCPU)
 
