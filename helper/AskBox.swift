@@ -120,6 +120,21 @@ struct ConfirmButtons: View {
       try? await Task.sleep(nanoseconds: 750_000_000)
       if !Task.isCancelled { armed = question.id }
     }
+    .modifier(WaitWords(waiting: !live))
+  }
+}
+
+/// Says why Allow and Deny are grey (#139). The line keeps its room when the words go, so no button moves under the
+/// pointer, and it sits outside the buttons' dimming, so it stays readable.
+struct WaitWords: ViewModifier {
+  @Environment(\.stephenTheme) var t
+  let waiting: Bool
+  func body(content: Content) -> some View {
+    VStack(alignment: .trailing, spacing: Space.xs) {
+      Text(verbatim: "Ready in a moment").font(TypeScale.secondary).foregroundColor(t.ink2)
+        .opacity(waiting ? 1 : 0).accessibilityHidden(!waiting)
+      content
+    }
   }
 }
 
