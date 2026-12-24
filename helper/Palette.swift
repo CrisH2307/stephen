@@ -178,7 +178,7 @@ struct CommandPalette: View {
     var list = [
       PaletteItem(id: "newchat", section: "Actions", title: "New chat", symbol: "plus") {
         nav.draft = ""
-        model.newChat()
+        model.startNewChat()
         nav.page = .home
       },
       PaletteItem(id: "askbox", section: "Actions", title: "Open the Ask box", symbol: "rectangle.and.pencil.and.ellipsis") { actions.ask() },

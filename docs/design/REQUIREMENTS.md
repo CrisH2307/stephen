@@ -31,7 +31,7 @@ What Stephen does. Each line names where it lives.
 | F9 | **Speak the answer.** In order of preference: ElevenLabs (only if the owner set a key), Kokoro (a voice that runs on the Mac), then the Mac voice `say`. | `src/voice/tts/` |
 | F10 | **Remember things** the owner asked it to remember, and suggest memories the owner can keep or skip. | `src/memory/` |
 | F11 | **Run longer background jobs** ("research X while I'm away") in a sandbox, after a click. | `src/jobs/` |
-| F12 | **Keep a short history** of conversations, shown in the window. New chat starts a fresh conversation, after a running command if there is one (#757, [NEW-CHAT.md](NEW-CHAT.md)): the listener can do it, the window does not ask for it yet. | `src/history/`, `helper/ConversationsPage.swift` |
+| F12 | **Keep a short history** of conversations, shown in the window. New chat starts a fresh conversation, after a running command if there is one (#757, [NEW-CHAT.md](NEW-CHAT.md)). Only your own New chat click does this. | `src/history/`, `helper/ConversationsPage.swift` |
 | F13 | **Talk from the phone** through Claude Code's remote control, only while the owner turns it on. | `src/phone/` |
 | F14 | **Set up, check and update itself:** `stephen setup`, `stephen doctor`, `stephen update`. | `src/setup.ts`, `src/update.ts` |
 | F15 | **Report a crash without content:** `stephen report` shows an incident file and files it only after the owner types y (or yes). | `src/telemetry/` |

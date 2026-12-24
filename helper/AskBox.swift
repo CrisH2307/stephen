@@ -263,7 +263,7 @@ struct AskBoxView: View {
 
   private func newChat() {
     box.draft = ""
-    model.newChat()
+    model.startNewChat()
   }
 
   private func escape(_ mode: AskBoxMode) {

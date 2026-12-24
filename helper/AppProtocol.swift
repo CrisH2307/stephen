@@ -170,6 +170,8 @@ struct AppRequest: Encodable {
     return AppRequest(id: id, type: "chat.send", text: text)
   }
   static func chatStop(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.stop") }
+  /** Only the owner's own New chat click sends this (AppModel.startNewChat). It ends the listener's conversation and never stops a command (#757). */
+  static func chatNew(_ id: String) -> AppRequest { return AppRequest(id: id, type: "chat.new") }
   /** ADR-007 rule 1: only the owner's first Send after opening an earlier chat sends this (AppModel.sendChat). It arms; it sends nothing to the model. */
   static func chatResume(_ id: String, conv: String) -> AppRequest { return AppRequest(id: id, type: "chat.resume", conv: conv) }
   /** Read one conversation's branch view (AppModel.openConversation). Read only. */

@@ -276,7 +276,7 @@ private struct WindowToolbar: View {
     case .home:
       if !homeChatEmpty(model) {
         // Back to the empty Home. The chat is not lost: it stays in Conversations.
-        QuietButton("New chat", symbol: "plus") { nav.draft = ""; model.newChat() }
+        QuietButton("New chat", symbol: "plus") { nav.draft = ""; model.startNewChat() }
           .keyboardShortcut("n").help("New chat (⌘N)")
       }
     case .conversations:

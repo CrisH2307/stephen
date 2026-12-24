@@ -1,8 +1,8 @@
 # New chat starts a new conversation (#757, design note)
 
 Status: reviewed, and the owner said yes to all three questions on 2026-12-16. Read at qa `6f68908a`. The code comes in
-two `[DEV REVIEW]` PRs. Part 1, the listener, is built: it answers `chat.new`, and nothing sends it yet. Part 2 is the
-helper that sends it, with the Swift side and the fixture lines of the protocol pair. In part 1 the `after` flag lives in
+two `[DEV REVIEW]` PRs, both built: part 1 is the listener, which answers `chat.new`; part 2 is the helper, which sends it.
+The owner has not run the Mac steps (section 6) yet. The `after` flag lives in
 the `Assistant` (its `command()` ends the conversation in its `finally`), not in the server as section 4 says: one place
 then covers a normal end and a throw.
 
@@ -88,6 +88,11 @@ a local process that says hello as the window can send it, and gains only a forg
   not settle, answer or remove a card.
 - Clicked twice: safe; `endConversation()` never throws and the flag is a boolean. A voice follow-up in its 3
   minutes ends too: voice and the window share one conversation.
+
+Known limit: the waiting end lives in memory only. New chat is clicked while a command runs, and the listener is
+killed before that command has ended: with `voice.warm` off, the next message can still continue the old chat inside the
+3 quiet minutes. It then keeps the private reads too, so Stephen asks more, not less. When `chat.new` cannot reach the
+listener at all, the old conversation goes on the same way: the window clears, and the helper writes one log line.
 
 ### 5. What stays
 

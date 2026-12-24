@@ -23,6 +23,8 @@ const RESPONSES: Record<string, string[]> = {
   hello: ['hello', 'error'],
   'chat.send': ['chat.accepted', 'error'],
   'chat.stop': ['ok', 'error'],
+  // #757: the owner's own New chat click ends the listener's conversation. Window only.
+  'chat.new': ['ok', 'error'],
   'history.list': ['history', 'error'],
   'history.clear': ['ok', 'error'],
   'memory.list': ['memory', 'error'],
@@ -1503,6 +1505,18 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // #757 [DEV REVIEW]: only the owner's New chat click ends the listener's conversation (and its private reads); a heard
+    // command, openConversation and openRow (pinned here) clear the view only. A failure is logged, never shown.
+    expect(uses(/AppRequest\.chatNew\(/g)).toEqual(['AppClient.swift']);
+    expect(app).toMatch(/func startNewChat\(\) \{\s*newChat\(\)\s*request\(AppRequest\.chatNew\(newId\(\)\)\) \{ \[weak self\] msg in\s*if msg\.type == "error" \{ self\?\.log\("[^"]*"\) \}\s*\}\s*\}/);
+    expect(uses(/\bmodel\.startNewChat\b/g).sort()).toEqual(['AskBox.swift', 'MainWindow.swift', 'Palette.swift']);
+    expect(uses(/\bmodel\.newChat\b/g)).toEqual([]);
+    expect(read('MainWindow.swift')).toMatch(/QuietButton\("New chat", symbol: "plus"\) \{ nav\.draft = ""; model\.startNewChat\(\) \}\s*\.keyboardShortcut\("n"\)/);
+    const ask = read('AskBox.swift');
+    expect(ask).toMatch(/private func newChat\(\) \{\s*box\.draft = ""\s*model\.startNewChat\(\)\s*\}/);
+    expect(ask).toContain('Button("New chat  ⌘N") { newChat() }');
+    expect(ask).toContain('Button("") { newChat() }.keyboardShortcut("n")');
+    expect(ask.match(/\bnewChat\(\)/g)).toHaveLength(3);
     // #548 PR 4: the one caller is openRow, which a Conversations row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
     expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
@@ -2026,7 +2040,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   // The palette's allow list (plan 7.3, review of #246). Any member of model or control (any spacing, line breaks,
   // trailing closures), any free function call, raw requests and rebinding model or control to another name.
-  const PALETTE_MEMBERS = ['newChat', 'refreshHistory', 'refreshJobs', 'refreshMemoryPage', 'loadOlderHistory', 'runDoctor', 'confirms', 'configPath'];
+  const PALETTE_MEMBERS = ['startNewChat', 'refreshHistory', 'refreshJobs', 'refreshMemoryPage', 'loadOlderHistory', 'runDoctor', 'confirms', 'configPath'];
   // Step e's Conversations source reads the loaded history (both private(set) in AppModel) and formats it. Reads only:
   // none sends a request or changes state (checked in the Conversations source test).
   const PALETTE_READS = ['history', 'audit', 'parseDate', 'sourceLabel', 'timeText'];
@@ -2083,7 +2097,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       'control.start { _ in }', 'control.phoneOn { _ in }', 'appRequestOnce(appSocketPath, .phoneOn("p")) { _ in }',
       'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.openConversation(r.entry.conv)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
     ]) expect(paletteCallProblems(`struct P { func go() { ${planted} } }`), planted).not.toEqual([]);
-    expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.newChat() } }')).toEqual([]);
+    expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.startNewChat() } }')).toEqual([]);
   });
 
   // UI v4 step a, docs/research/UI-V4-IA-PLAN.md section 7.5.6: the palette is an allow list, not a block list.
