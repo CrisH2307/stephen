@@ -7,8 +7,7 @@ Status: draft for the owner, 2026-12-23. Read in the code at qa `52177611`. Noth
 
 - You used Gemini and ChatGPT in one chat, and the questions looked random. They follow one rule: after Stephen
   reads one private site, it asks before it puts text or a form into another one. An AI chat counts as a private site.
-- That rule is why ChatGPT had no Always allow button, and why Gemini asked at every typing step
-  and again at sending.
+- That rule is why ChatGPT had no Always allow button, and why Gemini asked at every typing step and again at sending.
 - This note keeps that rule. It changes the words, and it makes No and Block count for more. Nothing here makes
   Stephen ask less about a step that could carry private text to another site.
 - There are four yes or no questions at the end. Three make Stephen stricter or clearer. The one that would loosen
@@ -50,8 +49,9 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
   used at `:183` and `:297`). So when typing and sending are two steps, two cards come, and the send card has no
   Always allow, even with the row on Allow. When Stephen types and presses Enter as one step, one card covers both.
 - **Should see:** one card per text, plus one card for a separate send, in plain words. The send card gets the line
-  from case 1. Today the typing the reason ends with "the usual shape of data exfiltration" (`policy.ts:594`). It should say: "Stephen read chatgpt.com earlier in this chat. This text could
-  carry some of it to gemini.google.com. Read the text before you allow it."
+  from case 1. Today the typing reason ends with "the usual shape of data exfiltration" (`policy.ts:594`). It should
+  say: "Stephen read chatgpt.com earlier in this chat. This text could carry some of it to gemini.google.com. Read the
+  text before you allow it."
 - **Smallest change:** the words of that one reason. It does not loosen the gate. Question 1.
 - **Not advised:** one yes that covers all typing between AI chats. That loosens the gate: a hidden instruction in one
   chat could then move your text into the other with no question. Question 4.
@@ -88,11 +88,12 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
 - **Should see:** one card. After Deny, Stephen stops that step and says what it did not do. If you ask again in a new
   command, it may ask again.
 - **Smallest change:** the gate remembers a Deny until the command ends, for the same kind of step on the same site,
-  and refuses it with no card. This is stricter. Reuse what is there: the hub already keys a stop
-  for the rest of a command on the command id (`latchKey`, `src/server/hub.ts:661`), and the log uses the same id
+  and refuses it with no card. This is stricter. Reuse what is there: the hub already keys a stop for the rest of a
+  command on the command id (`latchKey`, `src/server/hub.ts:661`), and the log uses the same id
   (`src/server/tool-log.ts:77-78`). Take only the command id from it. Its fallbacks (the serve process, or the whole
-  server) would make a Deny last longer than the command. #774 needs the same thing (refuse Stop after Stephen's own send in
-  one command), so build it once, there first. A plain chat client has no command id and keeps asking. Question 3.
+  server) would make a Deny last longer than the command. #774 needs the same thing (refuse Stop after Stephen's own
+  send in one command), so build it once, there first. A plain chat client has no command id and keeps asking.
+  Question 3.
 
 ## Build order, after the owner's answers
 
