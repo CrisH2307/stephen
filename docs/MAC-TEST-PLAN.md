@@ -408,19 +408,37 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   See: note which button gets the ring first and whether Space presses the one in focus. Read from the code and
   not yet seen on a Mac: Deny is first, then Allow, then Always allow, and Space presses the one in focus. Turn the
   setting off again, and set the row to Ask in Settings (step 17.2a) if a choice was saved.
-- [ ] `[hands]` **12.5d Always allow for the Send click (#547).** Use a freshly built Helper app, after 12.5a.
-  Do: (1) on gemini.google.com and then on chatgpt.com, say "type hello in the chat box, then click Send". When the
-  card comes, click Always allow. Give the same command again, then once more on Gemini with a message longer than 200
-  characters (paste a long paragraph into the command). (2) Open Privacy and permissions. Set the click row to
-  Block and give the command again. (3) On Gemini, with the click row on Allow, open "Send feedback", have Stephen type
-  in it and click its Send; do not send it. Then have Stephen type in the chat box, click Deny on any card, and click
-  Send. (4) While Gemini writes a reply, watch the Stop button. (5) On claude.ai too, if you are signed in there. If a
-  page shows a connector chip such as "Send email", have Stephen click it.
-  See: (1) the click card has the button "Always allow on (site)" and the line "Click Send in the chat box, on
-  (site)". The second time, and with the long message, it goes with no card. (2) Settings shows two rows for the site, the Enter row
-  and "Click Send in the chat box"; with Block the click is refused without a card. (3) Both clicks ask. (4) Stephen
-  does not click "Stop response". (5) claude.ai is not verified until this runs; if its page gives no tie, the click
-  keeps asking. The chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
+- [ ] `[hands]` **12.5d Questions in AI chats (#547, #769).** Use a freshly built Helper app, after 12.5a. Set all
+  saved rows back to Ask first. Wait until a new conversation starts before each numbered part (3 quiet minutes after
+  the last command; New chat does not clear it yet, #757): Stephen asks more after it has read another private site.
+  "Changes" marks what would be different if the owner says yes to that question in `docs/design/AI-CHAT-ASKS.md`.
+  Do: (1) On gemini.google.com only, say "type hello in the chat box without pressing Enter, then click the Send
+  button". When the card comes, click Always allow. Give the same command again, then once more with a message
+  longer than 200 characters. Then do the same on chatgpt.com, in a new conversation. (2) In one conversation, have
+  Stephen read a Gemini chat, then give the command from (1) on ChatGPT, then on Gemini again. (3) In a new
+  conversation, on Gemini, say "type hello in the chat box and press Enter", click Always allow, and open Privacy
+  and permissions. (4) Set Gemini's "Press Enter to send" row to Block and its "Click Send in the chat box" row to
+  Ask, which removes that row. In a new conversation, give the command from (3), then the command from (1). When the
+  Send click card comes, click Always allow, so the row is back. Set that row to Block and give the command from (1)
+  again. (5) Do (2) again up to the first typing card, and click Deny. (6) Set Gemini's click row to Allow. On
+  Gemini, say "type hello in the chat box without pressing Enter, then scroll the page down, then click the Send
+  button". Click Deny. Then open "Send feedback" on Gemini and have Stephen type in it and click its Send. Click
+  Deny, so nothing is sent. (7) While Gemini writes a reply, watch the Stop button. (8) On claude.ai, do (1) if you
+  are signed in there. If a page shows a connector chip such as "Send email", have Stephen click it, and click Deny.
+  See: (1) The click card has the button "Always allow on (site)" and the line "Click Send in the chat box, on
+  (site)". The second time, and with the long message, it goes with no card. If Stephen pressed Enter anyway, the
+  line says "Press Enter to send": note it and try again. (2) On ChatGPT, typing asks, and the Send click asks with
+  no Always allow button. Back on Gemini, two cards come: one for typing and one for the Send click, also with no
+  Always allow button, though the click row is on Allow. Changes with question 1: plainer words, and a line that
+  says why Always allow is missing. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and
+  "hello" stays in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
+  question 2: it is refused with no card, so the click row cannot be saved again here, and parts (4) and (6) need
+  new steps. With the click row on Block, it is refused with no card today too. A card for typing can still come
+  after another private site was read. (5) Nothing is typed. Stephen may ask again for the same step: write down how
+  many cards come. Changes with question 3: one card only. (6) Both Send clicks ask. The first asks because another
+  step (the scroll) came between the typing and the click. (7) Stephen does not click "Stop response". If it tries,
+  a card asks. (8) claude.ai is not verified until this runs; if its page gives no tie, the click keeps asking. The
+  chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
 - [ ] `[hands]` **12.5c Always allow, more looks (#547).** Do: (1) with the main window on Home, give the 12.5a
   command and look at the card there. (2) While that card waits, press ⌘K. (3) In Settings, Appearance, choose Paper,
   then Text size Large, and get the card again in the Ask box. (4) Click Always allow, then open
