@@ -6,6 +6,7 @@ import { BUILTIN_PRIVATE, commandSteps, hidePrivateFields, MAX_CHAT_STEPS, MAX_S
 import { HistoryStore } from '../../src/history/store.js';
 import type { AuditEntry } from '../../src/types.js';
 import type { CommandReport } from '../../src/voice/assistant.js';
+import { LATENCY_TOOLS } from '../../src/telemetry/latency.js';
 import { finishCommand, historyRecorder } from '../../src/voice/command-log.js';
 
 const at = (s: number) => new Date(Date.UTC(2026, 10, 9, 12, 0, s)).toISOString();
@@ -26,16 +27,16 @@ describe('commandSteps (the action chain under a reply)', () => {
       { tool: 'weather_now', isError: true, ms: 10 },
     ];
     expect(commandSteps(audit, calls, T0, T1)).toEqual([
-      { text: 'type textbox "Search"', status: 'ok' },
-      { text: 'Tried click link "Hai Phan", it failed', status: 'failed' },
+      { text: 'Typed into textbox "Search"', status: 'ok' },
+      { text: 'Tried to click link "Hai Phan", it failed', status: 'failed' },
       { text: 'Refused: click button "Send". you did not allow it', status: 'refused' },
-      { text: 'Used gmail_search', status: 'ok' },
-      { text: 'Tried weather_now, it failed', status: 'failed' },
+      { text: 'Searched your mail', status: 'ok' },
+      { text: 'Tried to check the weather, it failed', status: 'failed' },
     ]);
   });
 
-  it('R10a-3 a failed tool-log call reads "Tried X, it failed", not "Used X"', () => {
-    expect(commandSteps([], [{ tool: 'gmail_search', isError: true, ms: 5 }], T0, T1)).toEqual([{ text: 'Tried gmail_search, it failed', status: 'failed' }]);
+  it('R10a-3 a failed tool-log call reads "Tried to X, it failed", not as done', () => {
+    expect(commandSteps([], [{ tool: 'gmail_search', isError: true, ms: 5 }], T0, T1)).toEqual([{ text: 'Tried to search your mail, it failed', status: 'failed' }]);
   });
 
   it('caps the count and the length of each line', () => {
@@ -54,18 +55,18 @@ describe('commandSteps (the action chain under a reply)', () => {
       { ts: at(50), tool: 'click', kind: 'click', element: 'button "Mine, late"', outcome: 'ok', cmd: 'h_00000000000000aa' },
       { ts: at(51), tool: 'click', kind: 'click', element: 'button "No id, outside"', outcome: 'ok' },
     ];
-    expect(commandSteps(audit, [], T0, T1, 'h_00000000000000aa').map((s) => s.text)).toEqual(['click button "Mine"', 'type textbox "No id"', 'click button "Mine, late"']);
-    expect(commandSteps(audit, [], T0, T1).map((s) => s.text)).toEqual(['click button "Mine"', 'click button "Other command"', 'type textbox "No id"']);
+    expect(commandSteps(audit, [], T0, T1, 'h_00000000000000aa').map((s) => s.text)).toEqual(['Clicked button "Mine"', 'Typed into textbox "No id"', 'Clicked button "Mine, late"']);
+    expect(commandSteps(audit, [], T0, T1).map((s) => s.text)).toEqual(['Clicked button "Mine"', 'Clicked button "Other command"', 'Typed into textbox "No id"']);
   });
 
   it('with a command id: drops entries labelled with another valid id, keeps unlabelled ones and its own out-of-window ones', () => {
     const A = 'h_aaaaaaaaaaaaaaaa';
     const audit: AuditEntry[] = [
       { ts: at(12), tool: 'click', kind: 'click', element: 'button "Send"', outcome: 'denied', cmd: 'h_bbbbbbbbbbbbbbbb' },
-      { ts: at(13), tool: 'navigate', kind: 'navigate', element: 'page', outcome: 'ok' },
+      { ts: at(13), tool: 'navigate', kind: 'navigate', outcome: 'ok' },
       { ts: at(40), tool: 'click', kind: 'click', element: 'button "Mine, late"', outcome: 'ok', cmd: A },
     ];
-    expect(commandSteps(audit, [], T0, T1, A).map((s) => s.text)).toEqual(['navigate page', 'click button "Mine, late"']);
+    expect(commandSteps(audit, [], T0, T1, A).map((s) => s.text)).toEqual(['Opened a page', 'Clicked button "Mine, late"']);
   });
 
   it('#779 a gate approval and its outcome show once, as the outcome; open_app and open_url lines have no kind', () => {
@@ -81,10 +82,10 @@ describe('commandSteps (the action chain under a reply)', () => {
       { ts: at(14), tool: 'tab_open', kind: 'tab_open', outcome: 'error' },
     ];
     expect(commandSteps(audit, [], T0, T1)).toEqual([
-      { text: 'open_app', status: 'ok' },
-      { text: 'open_url', status: 'ok' },
-      { text: 'click button "Go"', status: 'ok' },
-      { text: 'Tried tab_open, it failed', status: 'failed' },
+      { text: 'Opened an app', status: 'ok' },
+      { text: 'Opened a page', status: 'ok' },
+      { text: 'Clicked button "Go"', status: 'ok' },
+      { text: 'Tried to open a tab, it failed', status: 'failed' },
     ]);
   });
 
@@ -92,14 +93,14 @@ describe('commandSteps (the action chain under a reply)', () => {
     const connect: AuditEntry = { ts: at(11), tool: 'browser_connect', kind: 'connect', verdict: 'allow', risk: 'low', outcome: 'ok' };
     const refused: AuditEntry = { ts: at(12), tool: 'browser_connect', outcome: 'denied', error: 'the Mac is locked' };
     expect(commandSteps([connect, refused], [], T0, T1)).toEqual([
-      { text: 'connect', status: 'ok' },
-      { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
+      { text: 'Connected a browser', status: 'ok' },
+      { text: 'Refused: connect a browser. the Mac is locked', status: 'refused' },
     ]);
     expect(commandSteps([connect, { ...refused, confirmation: 'approved' }], [], T0, T1)).toEqual([
-      { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
+      { text: 'Refused: connect a browser. the Mac is locked', status: 'refused' },
     ]);
     const declined: AuditEntry = { ts: at(12), tool: 'browser_connect', confirmation: 'declined', outcome: 'denied' };
-    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: browser_connect. you did not allow it', status: 'refused' }]);
+    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: connect a browser. you did not allow it', status: 'refused' }]);
     const close: AuditEntry = { ts: at(11), tool: 'tab_close', kind: 'tab_close', verdict: 'allow', risk: 'low', outcome: 'ok' };
     const ownTab: AuditEntry = { ...close, ts: at(12), confirmation: 'declined', outcome: 'denied' };
     const gateRefusal: AuditEntry = { ...close, ts: at(12), verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
@@ -141,7 +142,49 @@ describe('commandSteps (the action chain under a reply)', () => {
       ['a line with only its own error', { tool: 'announce', error: 'rate limit' }, 'rate limit'],
       ['a line with nothing', { tool: 'announce' }, RULES],
     ])('%s', (_, a, why) => {
-      expect(step(a)).toBe(`Refused: ${a.kind ?? a.tool}. ${why}`);
+      const text = step(a);
+      expect(text?.startsWith('Refused: ')).toBe(true);
+      expect(text?.endsWith(`. ${why}`)).toBe(true);
+    });
+  });
+
+  describe('#142 a step never shows a raw tool or kind name', () => {
+    const KINDS = ['navigate', 'click', 'hover', 'type', 'select', 'press', 'scroll', 'upload', 'dialog', 'evaluate', 'tab_open', 'tab_close', 'tab_focus', 'connect', 'read'] as const;
+    // test/telemetry compares LATENCY_TOOLS with the real server.
+    const TOOLS = LATENCY_TOOLS.filter((t) => t !== 'other');
+    const line = (a: Partial<AuditEntry>) => commandSteps([{ ts: at(12), tool: 'click', outcome: 'ok', ...a }], [], T0, T1)[0]!.text;
+
+    it.each(TOOLS)('%s has words of its own: done, failed and refused', (tool) => {
+      const [done, failed] = commandSteps([], [{ tool, isError: false, ms: 1 }, { tool, isError: true, ms: 1 }], T0, T1).map((s) => s.text);
+      const refused = line({ tool, outcome: 'denied', error: 'screen locked' });
+      for (const text of [done, failed, refused]) {
+        expect(text).not.toMatch(/_|did a step|do a step/i);
+      }
+      expect(done).toMatch(/^[A-Z][a-z]+/);
+      expect(failed).toMatch(/^Tried to [a-z].*, it failed$/);
+      expect(refused).toMatch(/^Refused: [a-z].*\. screen locked$/);
+    });
+
+    it.each(KINDS)('kind %s has words, with and without an element', (kind) => {
+      for (const element of [undefined, 'button "Send"']) {
+        const text = line({ kind, urlAfter: 'https://example.com/', ...(element ? { element } : {}) });
+        expect(text).toMatch(/^[A-Z][a-z]+/);
+        expect(text).not.toMatch(/_| (at|into|in|on|with)$/);
+        if (element) expect(text.endsWith(` ${element}`)).toBe(true);
+      }
+    });
+
+    it('a kind that says less than the tool, or something else, gives way to the tool', () => {
+      expect(line({ tool: 'gmail_search', kind: 'read' })).toBe('Searched your mail');
+      expect(line({ tool: 'play_media', kind: 'read' })).toBe('Read a page');
+      expect(line({ tool: 'play_media', kind: 'tab_open', outcome: 'denied', error: 'screen locked' })).toBe('Refused: open a tab. screen locked');
+      expect(line({ tool: 'volume', kind: 'tab_open', outcome: 'denied', verdict: 'deny' })).toBe("Refused: change the volume. Stephen's safety rules");
+    });
+
+    it('a tool nobody listed says "Did a step", also for a name every object has', () => {
+      expect(line({ tool: 'new_tool' })).toBe('Did a step');
+      expect(line({ tool: 'constructor' })).toBe('Did a step');
+      expect(line({ tool: 'toString', kind: 'read' })).toBe('Read a page');
     });
   });
 
@@ -155,7 +198,7 @@ describe('readCommandSteps (one audit read, R10a-9 bound)', () => {
   const end = Date.now();
 
   it('a fast read gives the steps; no steps at all gives undefined', async () => {
-    expect(await readCommandSteps({ recent: async () => [] }, calls, 'h_1', 900, end)).toEqual([{ text: 'Used gmail_search', status: 'ok' }]);
+    expect(await readCommandSteps({ recent: async () => [] }, calls, 'h_1', 900, end)).toEqual([{ text: 'Searched your mail', status: 'ok' }]);
     expect(await readCommandSteps({ recent: async () => [] }, [], 'h_1', 900, end)).toBeUndefined();
   });
 
@@ -225,7 +268,7 @@ describe('finishCommand (ADR-007 point 6: steps built before the history append)
     expect(line!.conv).toBe('c_0123456789abcdef');
     expect(line!.steps).toEqual([
       { text: 'Refused: click button "Send". you did not allow it', status: 'refused' },
-      { text: 'Used gmail_search', status: 'ok' },
+      { text: 'Searched your mail', status: 'ok' },
     ]);
     expect(w.sent).toEqual([{ id: 'h_same', steps: line!.steps }]);
     // The tools are the ones captured when the command ended, not whatever the runner holds by now.

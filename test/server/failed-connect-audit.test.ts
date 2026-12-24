@@ -60,7 +60,7 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
     const errors = (await s.audit()).filter((e) => e.tool === 'tab_open' && e.outcome === 'error');
     expect(errors).toHaveLength(1);
     expect(errors[0]?.error).toMatch(/chrome is not open for Stephen/);
-    expect(await s.steps()).toEqual([{ text: 'Tried tab_open, it failed', status: 'failed' }]);
+    expect(await s.steps()).toEqual([{ text: 'Tried to open a tab, it failed', status: 'failed' }]);
   });
 
   it('browser_connect: the driver refuses the connection, the audit line is "error" and the step is failed', async () => {
@@ -69,7 +69,7 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
     const res = await s.call('browser_connect', { browser: 'chrome', intent });
     expect(res.isError).toBe(true);
     expect((await s.audit()).filter((e) => e.tool === 'browser_connect' && e.outcome === 'error')).toHaveLength(1);
-    expect(await s.steps()).toEqual([{ text: 'Tried connect, it failed', status: 'failed' }]);
+    expect(await s.steps()).toEqual([{ text: 'Tried to connect a browser, it failed', status: 'failed' }]);
   });
 
   it('tab_open without a url: opening the tab fails, one error line', async () => {
@@ -80,7 +80,7 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
     const res = await s.call('tab_open', { browser: 'zen', intent });
     expect(res.isError).toBe(true);
     expect((await s.audit()).filter((e) => e.tool === 'tab_open' && e.outcome === 'error')).toHaveLength(1);
-    expect(await s.steps()).toEqual([{ text: 'Tried tab_open, it failed', status: 'failed' }]);
+    expect(await s.steps()).toEqual([{ text: 'Tried to open a tab, it failed', status: 'failed' }]);
   });
 
   it('tabs_list with a browser: connecting fails, one error line', async () => {
@@ -127,14 +127,14 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
     };
     await s.call('tab_open', { browser: 'zen', url: 'https://nowhere.example', new_tab: true, intent });
     expect((await s.audit()).filter((e) => e.outcome === 'error')).toHaveLength(1);
-    expect(await s.steps()).toEqual([{ text: 'Tried tab_open, it failed', status: 'failed' }]);
+    expect(await s.steps()).toEqual([{ text: 'Tried to open a tab, it failed', status: 'failed' }]);
   });
 
   it('a tab_open that works shows one step, not two', async () => {
     const s = await realServer();
     const res = await s.call('tab_open', { browser: 'zen', url: 'https://example.org', new_tab: true, intent });
     expect(res.isError).toBeFalsy();
-    expect(await s.steps()).toEqual([{ text: 'tab_open', status: 'ok' }]);
+    expect(await s.steps()).toEqual([{ text: 'Opened a tab', status: 'ok' }]);
   });
 
   it('a browser_connect that works keeps its one step; a second one that fails shows after it', async () => {
@@ -144,8 +144,8 @@ describe('a browser that cannot be reached is audited as an error (#779)', () =>
     s.manager.unreachable.add('chrome');
     expect((await s.call('browser_connect', { browser: 'chrome', intent })).isError).toBe(true);
     expect(await s.steps()).toEqual([
-      { text: 'connect', status: 'ok' },
-      { text: 'Tried connect, it failed', status: 'failed' },
+      { text: 'Connected a browser', status: 'ok' },
+      { text: 'Tried to connect a browser, it failed', status: 'failed' },
     ]);
   });
 });

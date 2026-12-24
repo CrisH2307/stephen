@@ -135,8 +135,8 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     const done = (await c.waitFor((m) => m.type === 'chat.done' && m.entryId === a.entryId)) as unknown as { steps?: { text: string; status: string }[] };
     // Same time stamp on both lines, so the order is not part of the check.
     expect(done.steps).toHaveLength(2);
-    expect(done.steps).toContainEqual({ text: 'Tried click, it failed', status: 'failed' });
-    expect(done.steps).toContainEqual({ text: 'Tried click row "lo-fi radio", it failed', status: 'failed' });
+    expect(done.steps).toContainEqual({ text: 'Tried to click something, it failed', status: 'failed' });
+    expect(done.steps).toContainEqual({ text: 'Tried to click row "lo-fi radio", it failed', status: 'failed' });
     expect(JSON.stringify(done)).not.toContain('771204');
     c.close();
     await t.source.stop();
