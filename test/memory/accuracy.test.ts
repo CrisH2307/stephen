@@ -8,10 +8,12 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { rawTail } from '../../src/memory/intent.js';
 import { ProposalStore } from '../../src/memory/proposals.js';
 import { MemoryStore, type MemorySource, type ProposalOrigin } from '../../src/memory/store.js';
 import type { ConfirmOutcome, Confirmer } from '../../src/types.js';
-import { MemoryRouter } from '../../src/voice/memory-router.js';
+import { rawForMemory } from '../../src/voice/listener.js';
+import { MemoryRouter, REFUSED_SECRET_SAID } from '../../src/voice/memory-router.js';
 import { correctNames } from '../../src/voice/names.js';
 import { cleanTypedCommand, normalizeTranscript } from '../../src/voice/transcript.js';
 
@@ -36,7 +38,8 @@ function setup(answer: ConfirmOutcome = 'approved', now?: () => Date, names: str
     const raw = source === 'voice-wake' ? `Hey Stephen, ${phrase}.` : `${phrase}.`;
     const heard = normalizeTranscript(raw, ['hey stephen'], { anchored: source === 'voice-ptt' }).text;
     // As the listener does. An empty word list keeps the result the same on every machine.
-    return router.route(correctNames(heard, names, new Set()), { source, raw });
+    const text = correctNames(heard, names, new Set());
+    return router.route(text, { source, raw: rawForMemory(raw, text, source, names, new Set()) });
   };
   const stored = async () => (await store.list()).map((i) => ({ text: i.text, source: i.source, origin: i.origin }));
   return { home, store, say, stored };
@@ -94,7 +97,7 @@ describe('7.4 remember: 30 phrasings stored verbatim, scoped to the channel', ()
   });
 });
 
-/** Text that is not stored as said. Each stays `fails` until the code keeps it. */
+/** Text that is not stored as said, on purpose today. */
 describe('7.4 verbatim: known losses', () => {
   // TRAILING_POLITE_RE (intent.ts) treats a closing "for me" / "thank you" that belongs to the fact as politeness.
   it.fails.each([
@@ -106,28 +109,155 @@ describe('7.4 verbatim: known losses', () => {
     expect((await t.stored())[0]?.text).toBe(want);
   });
 
-  // rawTail strips every trailing quote and bracket, including one that closes a pair inside the fact.
-  it.fails.each([
-    ['Remember my favourite song is "Yellow"', 'my favourite song is "Yellow"'],
-    ['Remember my gym is Goodlife (on Main)', 'my gym is Goodlife (on Main)'],
-  ])('%j keeps its closing mark', async (phrase, want) => {
-    const t = setup();
-    await t.say(phrase, 'app');
-    expect((await t.stored())[0]?.text).toBe(want);
+});
+
+/** #837: [phrase, exact text that must be stored] on every channel. */
+const KEPT: [string, string][] = [
+  // closing marks
+  ['Remember my favourite song is "Yellow"', 'my favourite song is "Yellow"'],
+  ['Remember my gym is Goodlife (on Main)', 'my gym is Goodlife (on Main)'],
+  ['Remember my favourite song is “Yellow”', 'my favourite song is “Yellow”'],
+  ['Remember that "Yellow" is my favourite song', '"Yellow" is my favourite song'],
+  ['Remember my gym is Goodlife (the "old" one)', 'my gym is Goodlife (the "old" one)'],
+  ['Remember "my cat is Tom"', 'my cat is Tom'],
+  ['Remember my cat is Tom")', 'my cat is Tom'],
+  ["Remember I don't like the Smiths'", "I don't like the Smiths"],
+  // other scripts: at the end, the start, the middle
+  ['Remember my cat is called Мишка', 'my cat is called Мишка'],
+  ['Remember my friend is 明', 'my friend is 明'],
+  ['Remember my teacher is called さくら 先生', 'my teacher is called さくら 先生'],
+  ['Remember my friend is 민준', 'my friend is 민준'],
+  ['Remember my friend is called محمد علي', 'my friend is called محمد علي'],
+  ['Remember my friend is called "Мишка"', 'my friend is called "Мишка"'],
+  ['Remember that Мишка and Tom are my cats', 'Мишка and Tom are my cats'],
+  ['Remember my friend 明 is from Toronto', 'my friend 明 is from Toronto'],
+  ['Remember my friend is Zoë', 'my friend is Zoë'],
+  ['Remember my friend is called Élodie', 'my friend is called Élodie'],
+  ['Remember my team emoji is 🎉', 'my team emoji is 🎉'],
+  ['Remember my rent is 900 €', 'my rent is 900 €'],
+  ['Remember my share is 50 %', 'my share is 50 %'],
+  // two years in marks are not one long number
+  ['Remember my favourite album is "1979" (1995)', 'my favourite album is "1979" (1995)'],
+  // the words around the fact stay out
+  ['Remember my cat is called Мишка, please', 'my cat is called Мишка'],
+  ['Remember my cat is called Мишка for me', 'my cat is called Мишка'],
+  ['Remember my cat is called Мишка and play lofi', 'my cat is called Мишка'],
+  ['Remember my cat is called Мишка and play my cat is called Барсик', 'my cat is called Мишка'],
+  ['Remember my cat is called Tom -', 'my cat is called Tom'],
+];
+
+describe('#837 what was said is what is stored', () => {
+  describe.each(CHANNELS)('%s', (source) => {
+    it.each(KEPT)('%j', async (phrase, want) => {
+      const t = setup();
+      expect((await t.say(phrase, source))?.changed).toBe(true);
+      expect((await t.stored()).map((i) => i.text)).toEqual([want]);
+    });
+
+    it('the split command keeps its other-script words and marks', async () => {
+      const t = setup();
+      expect((await t.say('Remember my cat is called Tom and play "Группа крови"', source))?.rest).toBe('play "Группа крови"');
+    });
+
+    it.each([
+      'Remember my код is ٤٥١٢٣٤',
+      'Remember my card is 4512 ٣٤٥٦',
+      'Remember my note is пароль тайна',
+      'Remember my note is 密码 明',
+      'Remember my note is (password hunter2)',
+      'Remember my locker opens with 4417 明',
+      // in quotes or brackets
+      'Remember my locker opens with "4417"',
+      'Remember my locker opens with (4417)',
+      'Remember my locker opens with “4417”',
+      'Remember my locker opens with "٤٤١٧"',
+      'Remember my door "code" is tom',
+      'Remember my note is "пароль" тайна',
+      // the same with a name the listener corrects
+      'Remember my Goodlive locker opens with "4417"',
+      'Remember my Goodlive locker opens with (4417)',
+      'Remember my Goodlive locker opens with “4417”',
+      'Remember my Goodlive note is “password” tom',
+      // half-width letters, split letters, a stress mark, zero-width and soft hyphen, an accent
+      'Remember my note is ﾊﾟｽﾜｰﾄﾞ 明',
+      `Remember my note is ${'비밀번호'.normalize('NFD')} 민준`,
+      'Remember my note is паро\u0301ль тайна',
+      'Remember my note is па\u200bроль тайна',
+      'Remember my note is па\u00adроль тайна',
+      'Remember my note is p\u00e1ssword tom',
+      'Remember my note is код из sms тайна',
+    ])('a secret is refused: %j', async (phrase) => {
+      const t = setup('approved', undefined, ['Goodlife']);
+      const r = await t.say(phrase, source);
+      if (r) expect(r).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
+      expect(await t.stored()).toEqual([]);
+    });
+
+    it.each(['Remember 4417 明', 'Remember 4417', 'Remember my cat is called Мишка?', 'Remember? my cat is called Мишка', 'Remember to call Мишка', 'Remember Мишка', 'Remember when Мишка left'])(
+      'saves nothing: %j',
+      async (phrase) => {
+        const t = setup();
+        await t.say(phrase, source);
+        expect(await t.stored()).toEqual([]);
+      },
+    );
   });
 
-  // memoryWords (intent.ts) keeps a to z only, so a last word in another script never reaches rawTail.
-  it.fails('a name in another script is kept', async () => {
+  it.each(['Remember my locker opens with ４４１７', 'Remember my note is ｐａｓｓｗｏｒｄ tom', 'Remember my number is ①②③④⑤⑥'])('typed full-width text is refused: %j', async (phrase) => {
     const t = setup();
-    await t.say('Remember my cat is called Мишка', 'app');
-    expect((await t.stored())[0]?.text).toBe('my cat is called Мишка');
+    expect(await t.say(phrase, 'app')).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
+    expect(await t.stored()).toEqual([]);
   });
 
-  // The listener corrects names in the words but not in raw, so rawTail finds no match and stores plain words.
-  it.fails.each(['voice-ptt', 'voice-wake'] as const)('%s: a corrected name keeps the case of the sentence', async (source) => {
-    const t = setup('approved', undefined, ['Goodlife']);
+  // Any mark that hides a code from the raw check: qa refused these through the plain words.
+  it.each(['Goodlive locker opens with: 4417', 'Goodlive locker opens with #4417', 'Goodlive code is 1/2/3/4/5/6', 'Goodlive pin is, 4417', 'Goodlive api "key" is abc'])(
+    'a corrected name does not let a code through: %j',
+    async (fact) => {
+      for (const source of ['voice-ptt', 'voice-wake'] as const) {
+        const t = setup('approved', undefined, ['Goodlife']);
+        expect(await t.say(`Remember my ${fact}`, source)).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
+        expect(await t.stored()).toEqual([]);
+      }
+    },
+  );
+
+  it('2000 characters of mixed marks stay fast', () => {
+    // About 1 ms now, 16 s before. The limit is wide because the Mac can be busy.
+    const start = performance.now();
+    for (const marks of ['('.repeat(1000) + ']'.repeat(1000), '(["\''.repeat(500), ')]”’'.repeat(500)]) {
+      expect(rawTail(`Remember my cat is Tom${marks}`, 'my cat is tom')).toMatch(/^my cat is Tom/);
+    }
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  it.each(['voice-ptt', 'voice-wake'] as const)('%s: a corrected name keeps the case of the sentence', async (source) => {
+    const t = setup('approved', undefined, ['Goodlife', 'Okafor']);
     await t.say('Remember that Dr. Patel works at Goodlive', source);
-    expect((await t.stored())[0]?.text).toBe('Dr. Patel works at Goodlife');
+    await t.say('Remember that Dr. Okafer works at Goodlive, near U of T', source);
+    await t.say('Remember that Prof. Lee likes "Goodlive"', source);
+    expect((await t.stored()).map((i) => i.text)).toEqual([
+      'Dr. Patel works at Goodlife',
+      'Dr. Okafor works at Goodlife, near U of T',
+      'Prof. Lee likes "Goodlife"',
+    ]);
+  });
+});
+
+describe('#837 rawForMemory: which raw text gets the corrected names', () => {
+  const names = ['Goodlife'];
+  const raw = (said: string, heard: string) => rawForMemory(said, correctNames(heard, names, new Set()), 'voice-ptt', names, new Set());
+
+  it('only a line that is saved; timers and jobs read it as heard', () => {
+    expect(raw('Remember my gym is Goodlive.', 'remember my gym is goodlive')).toBe('Remember my gym is Goodlife.');
+    for (const s of ['Start a job to email Goodlive.', 'Remember my gym is Goodlive?', 'Remember my gym is good? life.']) {
+      expect(raw(s, s.toLowerCase().replace(/[.?]/g, ''))).toBe(s);
+    }
+  });
+
+  it('as heard when the corrected raw text and the words disagree', () => {
+    // "goodlive's" is one word for the parser and two for the raw text with a curly mark.
+    const said = 'Remember my gym is Goodlive’s first floor.';
+    expect(raw(said, "remember my gym is goodlive's first floor")).toBe(said);
   });
 });
 
