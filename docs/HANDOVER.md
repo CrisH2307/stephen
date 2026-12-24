@@ -1,13 +1,11 @@
 # Stephen — handover & progress log
 
-> New chat? Read `docs/PROJECT-CONTEXT.md` first (where the code is, how to sync), then `docs/ROADMAP.md` (what's next).
+> **History.** New here? Read `AGENTS.md`, then `docs/README.md` (which file owns which fact).
 > The cloud workspace path `/home/claude/browser-hub` below belonged to the first chat and won't exist in a new one.
-
-Read this first if you are picking up the work. Keep it current: update "Status" at the end of every step.
 
 ## Where things are
 - **Owner's repo (source of truth for the owner):** `~/Documents/SoftwareProject/brower-hub/browser-hub` on their Mac,
-  branch `main`, remote `github.com/CrisH2307/browser_hub`. The owner commits/pushes themselves.
+  branch `main`, remote `github.com/CrisH2307/stephen`. The owner commits/pushes themselves.
 - **Build/test copy (cloud workspace):** `/home/claude/browser-hub` (git, `main`). All tests run here (Linux, real
   Chromium via @sparticuz/chromium, real sherpa-onnx models). Sync to the Mac by zipping `git archive HEAD` and
   rsync-ing over the owner's tree **excluding node_modules, dist, .git** (see "Sync" below). Never run `npm install`
