@@ -597,13 +597,24 @@ final class AppModel: ObservableObject {
     return line.count > 40 ? String(line.prefix(40)).trimmingCharacters(in: .whitespaces) + "…" : line
   }
 
-  /** ⌘N: start a new chat. Nothing is deleted; the old messages stay in Conversations. An armed resume is dropped. */
+  /** The view part of a new chat. Nothing is deleted; the old messages stay in Conversations. An armed resume is dropped. */
   func newChat() {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
     namedConv = nil
     openRequest = nil
     if resumeArmed { cancelResume() }
+  }
+
+  /**
+   * [DEV REVIEW]: the owner's own New chat click, and nothing else: clears the view and ends the listener's
+   * conversation (#757). On an error (an older listener never answers) it goes on with the old one, private reads kept.
+   */
+  func startNewChat() {
+    newChat()
+    request(AppRequest.chatNew(newId())) { [weak self] msg in
+      if msg.type == "error" { self?.log("app.sock: New chat did not reach the listener, it keeps the old conversation") }
+    }
   }
 
   /** The rename field's start: the saved name, else the whole first line (the title cuts it at 40 with "…"). */
