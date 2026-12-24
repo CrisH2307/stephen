@@ -215,15 +215,12 @@ export function parseDetailed(command: string, opts: ParseOpts): { intent: Memor
   return null;
 }
 
-/**
- * The original-case words of `raw` that normalize to `words` (the last such run), so a saved memory keeps
- * "Dr. Patel" and a split command keeps "https://example.com". Trailing sentence punctuation is dropped.
- * Falls back to `words` when the run can't be found exactly.
- */
-export function rawTail(raw: string, words: string): string {
+/** A word memoryWords drops whole ("Мишка", "明", an emoji), so the parsed words don't show it was said. */
+const droppedWord = (token: string): boolean => !/[a-z0-9]/i.test(token) && /[\p{L}\p{N}\p{So}]/u.test(token);
+
+/** The last run of `tokens` that normalizes to `words`, as [start, end), with the dropped words on both sides. */
+function lastRun(tokens: readonly string[], words: string): [number, number] | null {
   const want = memoryWords(words).split(' ').filter(Boolean);
-  if (!want.length) return '';
-  const tokens = String(raw).replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
   const norm = tokens.map((t) => memoryWords(t).split(' ').filter(Boolean));
   for (let start = tokens.length - 1; start >= 0; start--) {
     if (!norm[start]!.length || norm[start]![0] !== want[0]) continue;
@@ -240,15 +237,61 @@ export function rawTail(raw: string, words: string): string {
       }
       if (!ok) break;
     }
-    if (ok && k === want.length) {
-      return tokens
-        .slice(start, end)
-        .join(' ')
-        .replace(/[.,!?;:…"'”’)\]]+$/u, '')
-        .replace(/^["'“‘(\[]+/u, '');
-    }
+    if (!ok || k !== want.length) continue;
+    let from = start;
+    for (let i = start - 1; i >= 0 && !norm[i]!.length; i--) if (droppedWord(tokens[i]!)) from = i;
+    let to = end;
+    for (let i = end; i < tokens.length && !norm[i]!.length; i++) if (droppedWord(tokens[i]!)) to = i + 1;
+    return [from, to];
   }
-  return want.join(' ');
+  return null;
+}
+
+const OPENER_OF: Readonly<Record<string, string>> = { '"': '"', "'": "'", '”': '“', '’': '‘', ')': '(', ']': '[' };
+
+/** Index to index of every opening and closing quote or bracket that belong together. */
+function markPairs(s: string): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  const alnum = (i: number) => /[\p{L}\p{N}]/u.test(s[i] ?? '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    // An apostrophe ("don't") closes nothing, and a quote right after a letter or digit (dogs', 55") opens nothing.
+    const at = /['’]/.test(c) && alnum(i - 1) && alnum(i + 1) ? -1 : open.findLastIndex((o) => s[o] === OPENER_OF[c]);
+    if (at >= 0) {
+      pairs.set(open[at]!, i).set(i, open[at]!);
+      open.length = at;
+    } else if (/[(\[]/.test(c) || (/["'“‘]/.test(c) && !alnum(i - 1))) open.push(i);
+  }
+  return pairs;
+}
+
+/** Drop the sentence's own punctuation, a mark without its partner, and one pair around the whole text. */
+function trimMarks(text: string): string {
+  let s = text;
+  for (;;) {
+    const last = s.length - 1;
+    const pairs = markPairs(s);
+    if (/[.,!?;:…。，！]$/.test(s)) s = s.slice(0, -1);
+    else if (last > 0 && pairs.get(0) === last) s = s.slice(1, -1);
+    else if (/["'”’)\]]$/.test(s) && !pairs.has(last)) s = s.slice(0, -1);
+    else if (/^["'“‘(\[]/.test(s) && !pairs.has(0)) s = s.slice(1);
+    else return s;
+  }
+}
+
+/**
+ * The original-case words of `raw` that normalize to `words` (the last such run), so a saved memory keeps
+ * "Dr. Patel" and a split command keeps "https://example.com". With `rest`, only the text before that split command
+ * is searched. Falls back to `words` when the run can't be found exactly.
+ */
+export function rawTail(raw: string, words: string, rest?: string): string {
+  if (!memoryWords(words)) return '';
+  let tokens = String(raw).split(/\s+/).filter(Boolean);
+  const cut = rest === undefined ? null : lastRun(tokens, rest);
+  if (cut) tokens = tokens.slice(0, cut[0]);
+  const run = lastRun(tokens, words);
+  return run ? trimMarks(tokens.slice(...run).join(' ')) : memoryWords(words);
 }
 
 /** Words ignored when matching "forget <query>" against saved items. */
