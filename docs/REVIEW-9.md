@@ -1,6 +1,6 @@
 # Review 9: the 2026-11-08 batch (PRs #11 to #29)
 
-Date: 2026-11-08. Repo `/Users/crishuynh/Documents/SoftwareProject/brower-hub/browser-hub`, the 19 open PR branches as
+Date: 2026-11-08. Repo `<repo>`, the 19 open PR branches as
 they are locally (tips listed under Scope). Independent reviewer (did not build this code). The repo was not changed
 except for this file. Probes ran on the owner's Mac (macOS 26, Node 24) against the branch worktrees' `dist/` and
 `src/`, read only. Probe scripts are in this session's scratchpad (`names-probe.mjs`, `names-probe2.mjs`); their
