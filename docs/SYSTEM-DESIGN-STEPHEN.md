@@ -68,8 +68,9 @@ The hard parts are not speech or the LLM call. They are:
 ```
 
 One exception by design: the voice `announce` tool (`serve --voice` only) skips `gate.check`. It touches no page,
-sends nothing off the Mac and says nothing once private data was read (#306). The `say` line of `play_media` follows
-the same rules; the play itself still goes through the gate (#617).
+sends nothing off the Mac, except the line's text to ElevenLabs when the owner set a key, and says nothing once private
+data was read (#306). The `say` line of `play_media` follows the same rules; the play itself still goes through the gate
+(#617).
 
 Two processes on purpose: **`listen`** holds the owner's trust (memory, history, the window); **`serve`** is what
 the model talks to and holds nothing it could misuse. A test proves `serve` never even loads the memory, app or
