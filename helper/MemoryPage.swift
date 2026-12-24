@@ -208,7 +208,9 @@ struct MemoryPage: View {
     }
     .onAppear { model.refreshMemoryPage() }
     // Not onChange: the refresh after a save can clear the notice before the next redraw, and VoiceOver would miss it (#145).
-    .onReceive(model.$memoryNotice.dropFirst()) { n in if let n = n { AccessibilityNotification.Announcement(n).post() } }
+    // One action can put the same text in both notices (Stephen not reachable): it is said once.
+    .onReceive(model.$memoryNotice.dropFirst()) { n in if n != model.memoryPageNotice { say(n) } }
+    .onReceive(model.$memoryPageNotice.dropFirst()) { n in if n != model.memoryNotice { say(n) } }
     // Esc only ends an edit. It never leaves the page (D1: no back link).
     .onExitCommand { editing = false; editingProposal = nil }
     .alert("Forget everything?", isPresented: $confirmClear) {
@@ -220,6 +222,10 @@ struct MemoryPage: View {
     } message: {
       Text(verbatim: "Stephen will forget all \(model.memory.count) saved items. This can't be undone.")
     }
+  }
+
+  private func say(_ notice: String?) {
+    if let n = notice { AccessibilityNotification.Announcement(n).post() }
   }
 
   /// The graph needs about 420 pt; its ideal width is fixed so ViewThatFits can tell when Selected fits beside it.
