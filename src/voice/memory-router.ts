@@ -16,8 +16,9 @@
  * as a normal Claude command in the same handle.
  */
 import type { Confirmer } from '../types.js';
+import { textLooksSecret } from '../lib/secret-fields.js';
 import { matchForget, newestWithin, parseDetailed, rawTail, type MemoryIntent } from '../memory/intent.js';
-import { MEMORY_MESSAGES, MemoryStoreError, type MemoryItem, type MemorySource, type MemoryStore } from '../memory/store.js';
+import { MEMORY_MESSAGES, MemoryStoreError, memoryTextLooksSecret, type MemoryItem, type MemorySource, type MemoryStore } from '../memory/store.js';
 
 export const PHONE_MEMORY_REPLY = "I can't change my memory from your phone. Do that at the Mac (hold F5, or the Stephen app).";
 
@@ -47,6 +48,10 @@ export interface MemoryRouterOptions {
   now?: () => Date;
   log?: (line: string) => void;
 }
+
+/** A code or secret word in another script ("٤٥١٢٣٤", "пароль"): the store's own check reads a to z and 0 to 9 only. */
+const foreignSecret = (text: string): boolean =>
+  memoryTextLooksSecret(text.replace(/\p{Nd}/gu, '0')) || textLooksSecret(text.replace(/[a-z]+/gi, ' '));
 
 /** How many items a spoken list or tie reply names before "and N more". */
 const SPOKEN_ITEMS = 10;
@@ -79,7 +84,7 @@ export class MemoryRouter {
     if (source === 'phone' && intent.kind !== 'list') return { reply: PHONE_MEMORY_REPLY, changed: false };
     switch (intent.kind) {
       case 'remember':
-        return this.remember(rawTail(raw, intent.text), source, intent.rest !== undefined ? rawTail(raw, intent.rest) : undefined, opener);
+        return this.remember(rawTail(raw, intent.text, intent.rest), source, intent.rest !== undefined ? rawTail(raw, intent.rest) : undefined, opener);
       case 'remember-code':
         return { reply: MEMORY_MESSAGES.secret, changed: false, said: REFUSED_SECRET_SAID };
       case 'list':
@@ -107,6 +112,7 @@ export class MemoryRouter {
       if (answer === 'unavailable') return { reply: "I couldn't ask you to confirm, so I didn't save it. Hold F5 and say it again.", changed: false };
       if (answer !== 'approved') return { reply: "Okay, didn't save it.", changed: false };
     }
+    if (foreignSecret(text)) return withRest({ reply: MEMORY_MESSAGES.secret, changed: false, said: REFUSED_SECRET_SAID });
     const r = await this.o.store.add(text, source);
     if (!r.ok) return withRest({ reply: r.message, changed: false, ...(r.reason === 'secret' ? { said: REFUSED_SECRET_SAID } : {}) });
     if (r.duplicate) return withRest({ reply: `Already got that one: ${r.item!.text}.`, changed: false });
