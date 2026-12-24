@@ -293,6 +293,9 @@ describe('#139 a question carries the command id its tool call started with', ()
       }),
     );
     await new Promise<void>((r) => listener.listen(join(h, 'run', 'app.sock'), r));
+    // The desktop tool's confirmer (Hub.confirmer) reads the real platform, and only macOS asks through app.sock.
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' });
     try {
       const cfg = loadConfig({}, { HOME: h, STEPHEN_HOME: h });
       cfg.safety.confirm = 'app';
@@ -317,6 +320,7 @@ describe('#139 a question carries the command id its tool call started with', ()
       expect(asks).toHaveLength(2);
       expect(asks.map((x) => x.cmd)).toEqual(withFile ? [ID_A, ID_B] : [undefined, undefined]);
     } finally {
+      Object.defineProperty(process, 'platform', platform);
       listener.close();
       rmSync(h, { recursive: true, force: true });
     }
