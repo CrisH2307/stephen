@@ -26,9 +26,11 @@ export function chromiumPath(): Promise<string> {
  * Flags for the test browser: headless everywhere (on Linux the sandbox-less CI flags include it). A visible window
  * on a Mac takes real clicks: under load on the CI runner (#195), and on the owner's Mac a stray click from the
  * person using it, which the selftest's full-page overlay check reports as "the click landed on the overlay".
+ * MacAppCodeSignClone off: at each start Chrome copies itself to a temp folder. On 2026-12-24 macOS refused to
+ * load a library from that copy, and the browser died before the tests began.
  */
 export function chromiumArgs(): string[] {
-  return process.platform === 'darwin' ? ['--headless'] : [...chromium.args];
+  return process.platform === 'darwin' ? ['--headless', '--disable-features=MacAppCodeSignClone'] : [...chromium.args];
 }
 
 export async function launchTestBrowser(protocol: TestProtocol): Promise<Browser> {

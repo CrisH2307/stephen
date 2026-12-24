@@ -153,8 +153,9 @@ through. A click still asks. It stays the fallback if the code shows the tie too
 - Only full-trust commands use a row (the window, F5, a chat client). Wake word and phone never do. With
   `safety.confirm = "deny"` no Allow row applies. Block rows refuse, as today.
 - A Stop or Delete style control never matches. "Delete" is a never word, so it asks. "Stop response" fires
-  `stop-reply` (#768), which is never remembered, so it always asks; it also fails point 3. A stale ref that now
-  points at Stop is described again right before the click, so the live label decides.
+  `stop-reply` (#768), which is never remembered, so it always asks; it also fails point 3. After a send in the same
+  command, tab and site it is refused with no card (`stop-own-send`, #774), where the command has an id. A stale ref
+  that now points at Stop is described again right before the click, so the live label decides.
 
 ### (c) Row shape
 

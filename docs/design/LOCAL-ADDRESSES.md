@@ -1,7 +1,7 @@
 # Design note: ask before a local address
 
-Status: built in the PR for issue #713. [DEV REVIEW]. Describes the branch `NEEDS_CRIS_REVIEW/local-address-gate`,
-cut from `qa` at 8442438 on 2026-12-11. Cris answered the three design questions of #713 on 2026-12-11.
+Status: built and in `qa` (issue #713, `src/safety/said-address.ts`). [DEV REVIEW]. Written on `qa` at 8442438 on
+2026-12-11. Cris answered the three design questions of #713 on 2026-12-11.
 
 ## The problem
 

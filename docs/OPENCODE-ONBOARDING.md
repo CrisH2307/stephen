@@ -1,7 +1,7 @@
 # OpenCode intern: onboarding
 
 **Who this is for:** OpenCode, Stephen's new intern lane (started 2026-11-22, on trial).
-**Who you report to:** the review lane (a Claude Code session that coordinates, reviews and merges PRs into `qa`).
+**Who you report to:** the review lane (a Claude Code session that coordinates and reviews PRs into `qa`).
 Cris (the owner) passes messages between you and the review lane. Your work comes back to the review lane as your
 reply or as a PR.
 **Read this whole file before you do anything else.** `AGENTS.md` at the repo root holds the short version of the
@@ -33,10 +33,10 @@ The core rule of the whole product is **safety**:
 | `src/voice/` | Wake word, speech to text, the Assistant that runs Claude, replies | TypeScript |
 | `src/memory/`, `src/history/`, `src/jobs/`, `src/timers/` | What Stephen keeps, past chats, background jobs, timers | TypeScript |
 | `helper/` | The Mac app: menu bar, Ask box, main window (Home, Conversations, Memory, Jobs, Settings) | SwiftUI |
-| `test/` | Vitest tests (about 3,800). `test/helper/` also compiles the Swift app | TypeScript |
+| `test/` | Vitest tests. `test/helper/` also compiles the Swift app | TypeScript |
 | `docs/` | Plans, ADRs (decisions), reviews, the Mac test plan, the release checklist | Markdown |
 
-Good first reads, in this order: `README.md`, `docs/SYSTEM-DESIGN-STEPHEN.md`, `docs/BRANCHING.md`,
+Which file owns which fact: `docs/README.md`. Good first reads, in this order: `README.md`, `docs/SYSTEM-DESIGN-STEPHEN.md`, `docs/BRANCHING.md`,
 `docs/RELEASE-CHECKLIST.md`, then the ADRs (`docs/ADR-*.md`) for any area you touch.
 
 ## 3. How work flows
@@ -50,12 +50,11 @@ flowchart LR
   E --> F[CI: linux + macos]
   F --> G[Review lane reviews]
   G -->|fixes| C
-  G -->|OK| H[Review lane merges into qa]
+  G -->|OK| H[Cris merges into qa]
   H --> I[Release PR qa to main<br/>Cris merges]
 ```
 
-- `main` is production. `qa` is the working branch. Every PR goes to `qa`. Only the release PR goes to `main`, and
-  only Cris merges it.
+- Branches, merges and releases: `docs/BRANCHING.md`. Every PR goes to `qa`, and only Cris merges.
 - GitHub blocks a merge into `qa` until the `linux` and `macos` checks pass.
 
 ## 4. Hard rules (never break these)
@@ -85,12 +84,8 @@ flowchart LR
 
 These are the safety surface. Do not change them; you may read them.
 
-- `src/safety/` (gate, egress, confirms, audit)
-- `helper/AppConfirm.swift` and every Allow or Deny path
-- How memory, timers and jobs are written (`src/memory/`, `src/timers/`, `src/jobs/` write paths)
-- The app.sock protocol (`src/app/protocol.ts`, `src/app/server.ts`) and the replay boundary
-  (`helper/AppClient.swift`, `case "replay":`)
-- `.github/workflows/`, `package.json` dependencies, `docs/RELEASE-CHECKLIST.md`
+- Every path in `SAFETY_PATHS` in `scripts/safety-paths.mjs` (the one list)
+- Every other Allow or Deny path, and the replay boundary (`helper/AppClient.swift`, `case "replay":`)
 
 ## 6. Checks before a PR
 

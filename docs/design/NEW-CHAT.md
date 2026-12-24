@@ -1,7 +1,10 @@
 # New chat starts a new conversation (#757, design note)
 
-Status: reviewed, and the owner said yes to all three questions on 2026-12-16. Read at qa `6f68908a`. Code comes in its
-own `[DEV REVIEW]` PR.
+Status: reviewed, and the owner said yes to all three questions on 2026-12-16. Read at qa `6f68908a`. The code comes in
+two `[DEV REVIEW]` PRs. Part 1, the listener, is built: it answers `chat.new`, and nothing sends it yet. Part 2 is the
+helper that sends it, with the Swift side and the fixture lines of the protocol pair. In part 1 the `after` flag lives in
+the `Assistant` (its `command()` ends the conversation in its `finally`), not in the server as section 4 says: one place
+then covers a normal end and a throw.
 
 ## For Cris
 

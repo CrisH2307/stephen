@@ -344,6 +344,8 @@ export interface ActionRequest {
   files?: string[];
   /** For dialog: dialog type ('alert'|'confirm'|'prompt'|'beforeunload') and accept flag. */
   dialog?: { type: string; message: string; accept: boolean };
+  /** Set by the hub: Stephen sent a message on this AI chat site, in this tab, in the command that is running (#774). */
+  sentThisCommand?: true;
   /** The model's one-line description of why. Shown to the human as "Claude says (unverified): …", never trusted. */
   intent: string;
 }

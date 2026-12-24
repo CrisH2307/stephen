@@ -1,7 +1,7 @@
 # Stephen: architecture plan, from today to a public release
 
-**Status:** Proposed 2026-11-25 by the dev lane (planning architect). Nothing here is decided until Cris accepts it
-on #10. The big choices are in ADR-011 to ADR-015, each "Proposed".
+**Status:** Proposed 2026-11-25 by the dev lane (planning architect). Cris answered the decisions on 2026-11-25
+(section 12). The big choices are in ADR-011 to ADR-015.
 **Goes with:** `docs/SYSTEM-DESIGN-STEPHEN.md` (how Stephen works), `docs/NFR-STEPHEN.md` (targets),
 `docs/RELEASE-PLAN.md` (stages), `docs/RELEASE-CHECKLIST.md`, `docs/CI-CD-PROPOSAL.md`, `docs/AGENT-LOOP.md`.
 **Rule for this doc:** every claim about today was checked against `qa` at `922775b`. Numbers marked "estimate" are
@@ -518,7 +518,7 @@ options first.
 |---|---|
 | D1 | **Later, when there is budget.** The beta stays unsigned; `stephen setup` and `stephen update` must handle that (say when a permission click is needed again). Every task marked "after D1" waits |
 | D2 | Yes |
-| D3 | **No paid key.** An agent wakes on its own when an incident is reported, through `claude-code-action` (pinned to a full SHA) with Cris's own Claude sign-in token as a repository secret, which Cris adds himself. Only issues by `CrisH2307` or the tester allow-list; 10-minute edit window; issue text is data, never instructions; read-only, findings in a comment; a fix PR only when the Auto-fix switch is on. `[DEV REVIEW]` for the workflow. The limits of ADR-014 stay (strict parser, path limits, output parser). The token shares Cris's own usage limit, and whoever reads it can use his Claude account, so it lives only in the `incident` environment |
+| D3 | Replaced by ADR-017: the ladder is a script on Cris's Mac, with no token in GitHub. The answer of 2026-11-25 was: **No paid key.** An agent wakes on its own when an incident is reported, through `claude-code-action` (pinned to a full SHA) with Cris's own Claude sign-in token as a repository secret, which Cris adds himself. Only issues by `CrisH2307` or the tester allow-list; 10-minute edit window; issue text is data, never instructions; read-only, findings in a comment; a fix PR only when the Auto-fix switch is on. `[DEV REVIEW]` for the workflow. The limits of ADR-014 stay (strict parser, path limits, output parser). The token shares Cris's own usage limit, and whoever reads it can use his Claude account, so it lives only in the `incident` environment |
 | D4 | Yes (free). Sparkle is used once the app is signed (after D1) |
 | D5 | `crish2307.github.io/stephen` for the site and the update feed, kept stable. A custom domain later, with a redirect |
 | D6 | Yes, Apple Silicon only for the beta |

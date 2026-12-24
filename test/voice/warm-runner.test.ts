@@ -565,6 +565,28 @@ describe('WarmConversationRunner (in-memory process, fake timers)', () => {
     expect(h.w.events).toContain('killNow:2');
   });
 
+  it('#757: New chat during a command: the process is killed only after it, the reads go, a racing pre-warm is fresh', async () => {
+    const h = harness();
+    const a = new Assistant({ runner: h.runner, speaker: new RecordingSpeaker(), chimes: new RecordingChimes(), speak: false, status: () => {} });
+    h.runner.prewarm();
+    await settle();
+    let asked: string | null = null;
+    const turn = h.procs[0]!.turn.bind(h.procs[0]!);
+    h.procs[0]!.turn = (p) => {
+      h.plantState();
+      asked = a.newChat();
+      return turn(p);
+    };
+    expect(await a.handle('one')).toBe('ok');
+    expect(asked).toBe('after');
+    h.runner.prewarm(); // before the old process is gone
+    await settle();
+    expectEndedInOrder(h.w.events, 1);
+    expect(h.stateExists()).toBe(false);
+    await a.handle('two');
+    expect(h.procs.map((p) => p.turns)).toEqual([['one'], ['two']]);
+  });
+
   it('the Assistant prints "(follow-up)" for a command on the live process', async () => {
     const h = harness();
     const lines: string[] = [];

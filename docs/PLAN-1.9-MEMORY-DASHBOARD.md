@@ -1,6 +1,6 @@
 # Phase 1.9: memory + chat dashboard (design)
 
-Status: built 2026-11-01 (HANDOVER 13:30); security review #5 pending; Swift window not yet compiled on the Mac. Seed: `docs/PLAN-1.8-ONE-SHOT.md` "After 1.8". The seed put memory
+Status: built 2026-11-01 (HANDOVER 13:30); reviewed in `docs/REVIEW-5.md`. Seed: `docs/PLAN-1.8-ONE-SHOT.md` "After 1.8". The seed put memory
 in phase 3; this design builds it now on `claude -p` and keeps it ready for the Agent SDK (section 8).
 Drafted by an Opus planning agent from the code, checked against `claude --help` 2.1.316 (section 3 facts verified).
 

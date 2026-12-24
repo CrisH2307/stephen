@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { BUILTIN_PRIVATE, commandSteps, MAX_CHAT_STEPS, MAX_STEP_CHARS, readCommandSteps, STEPS_AUDIT_WAIT_MS, type ChatStep } from '../../src/app/steps.js';
+import { BUILTIN_PRIVATE, commandSteps, hidePrivateFields, MAX_CHAT_STEPS, MAX_STEP_CHARS, readCommandSteps, STEPS_AUDIT_WAIT_MS, type ChatStep } from '../../src/app/steps.js';
 import { HistoryStore } from '../../src/history/store.js';
 import type { AuditEntry } from '../../src/types.js';
 import type { CommandReport } from '../../src/voice/assistant.js';
@@ -107,33 +107,41 @@ describe('commandSteps (the action chain under a reply)', () => {
     expect(commandSteps([close, gateRefusal], [], T0, T1)).toHaveLength(2);
   });
 
-  describe('#791 a declined step says the person did not allow it; a rule refusal says the safety rules', () => {
-    const step = (a: Omit<AuditEntry, 'ts' | 'tool' | 'outcome'> & { tool?: string }) =>
-      commandSteps([{ ts: at(12), tool: 'x', outcome: 'denied', ...a }], [], T0, T1)[0]?.text;
+  describe('#791, #800 a refused step says the real reason, never the text written for the model', () => {
+    const step = (a: Partial<AuditEntry>) =>
+      commandSteps([hidePrivateFields({ ts: at(12), tool: 'x', outcome: 'denied', ...a }, BUILTIN_PRIVATE)], [], T0, T1)[0]?.text;
     const NO = 'you did not allow it';
+    const NOT_ASKED = 'Stephen could not ask you';
     const RULES = "Stephen's safety rules";
+    const MAIL = 'https://mail.google.com/mail/u/0/';
+    const DECLINED_TEXT = 'The user declined: did not click. Do not retry this action; ask the user how they want to proceed.';
+    const UNAVAILABLE_TEXT = 'Not performed: "click" needs the user\'s confirmation, but no confirmation channel is available. Use an MCP client that supports elicitation.';
+    const RULE_TEXT = "Blocked by Stephen's safety policy: did not type. Stephen never types these, ask the user to enter it themselves.";
 
-    it.each([
-      ['the gate question (error hidden on a private site)', { kind: 'click', verdict: 'confirm', confirmation: 'declined' }],
-      ['tab_close of a tab the person opened', { tool: 'tab_close', kind: 'tab_close', verdict: 'allow', confirmation: 'declined' }],
-      ['browser_connect to the real profile', { tool: 'browser_connect', confirmation: 'declined' }],
-      ['job_start', { tool: 'job_start', confirmation: 'declined' }],
-      ['open_app question', { tool: 'open_app', verdict: 'confirm', confirmation: 'declined' }],
-      ['a saved Block or a question nobody answered (both written as declined)', { kind: 'type', verdict: 'confirm', confirmation: 'declined' }],
-    ] as const)('%s', (_, a) => {
-      expect(step(a)).toMatch(new RegExp(`\\. ${NO}$`));
-    });
-
-    it('a rule refusal still says the safety rules', () => {
-      expect(step({ kind: 'click', verdict: 'deny', confirmation: 'not-needed' })).toMatch(new RegExp(`\\. ${RULES}$`));
-      expect(step({ tool: 'announce' })).toMatch(new RegExp(`\\. ${RULES}$`));
-    });
-
-    it('a line with its own error keeps it, even after a decline', () => {
-      expect(step({ kind: 'click', verdict: 'confirm', confirmation: 'declined', error: 'The user declined: did not click' })).toBe(
-        'Refused: click. The user declined: did not click',
-      );
-      expect(step({ tool: 'open_url', confirmation: 'approved', error: 'screen locked' })).toBe('Refused: open_url. screen locked');
+    // The same cases run on the Swift copy in test/helper/swift/activity/main.swift.
+    it.each<[string, Partial<AuditEntry>, string]>([
+      ['gate, declined or unanswered (written the same)', { kind: 'click', verdict: 'confirm', confirmation: 'declined', error: DECLINED_TEXT }, NO],
+      ['gate, a saved Block', { kind: 'click', verdict: 'confirm', confirmation: 'declined', error: DECLINED_TEXT, args: { remembered: true } }, NO],
+      ['gate, safety.confirm is deny', { kind: 'click', verdict: 'confirm', confirmation: 'declined', error: 'Not performed: Stephen is configured to decline such actions.' }, NO],
+      ['gate, could not be shown', { kind: 'click', verdict: 'confirm', confirmation: 'unavailable', error: UNAVAILABLE_TEXT }, NOT_ASKED],
+      ['gate, a rule refused', { kind: 'type', verdict: 'deny', confirmation: 'not-needed', error: RULE_TEXT }, RULES],
+      ['private site, declined', { kind: 'click', urlBefore: MAIL, verdict: 'confirm', confirmation: 'declined', error: DECLINED_TEXT }, NO],
+      ['private site, could not be shown', { kind: 'click', urlBefore: MAIL, verdict: 'confirm', confirmation: 'unavailable', error: UNAVAILABLE_TEXT }, NOT_ASKED],
+      ['private site, a rule refused', { kind: 'type', urlBefore: MAIL, verdict: 'deny', confirmation: 'not-needed', error: RULE_TEXT }, RULES],
+      ['private site, allowed, then the Mac locked', { kind: 'click', urlBefore: MAIL, verdict: 'confirm', confirmation: 'approved', error: 'screen locked' }, RULES],
+      ['desktop question, declined', { tool: 'open_app', verdict: 'confirm', confirmation: 'declined' }, NO],
+      ['desktop question, could not be shown', { tool: 'open_app', verdict: 'confirm', confirmation: 'unavailable' }, NOT_ASKED],
+      ['desktop rule refusal', { tool: 'open_app', verdict: 'deny', error: 'Rate limit: 30 actions in the last minute. Check with the user.' }, RULES],
+      ['tab_close of a tab the person opened, declined', { tool: 'tab_close', kind: 'tab_close', verdict: 'allow', confirmation: 'declined' }, NO],
+      ['tab_close of a tab the person opened, could not be shown', { tool: 'tab_close', kind: 'tab_close', verdict: 'allow', confirmation: 'unavailable' }, NOT_ASKED],
+      ['browser_connect and job_start, declined', { tool: 'job_start', confirmation: 'declined' }, NO],
+      ['browser_connect and job_start, could not be shown', { tool: 'job_start', confirmation: 'unavailable' }, NOT_ASKED],
+      ['an older question line with no answer field', { kind: 'click', verdict: 'confirm' }, NO],
+      ['allowed, then the Mac locked', { kind: 'click', verdict: 'confirm', confirmation: 'approved', error: 'screen locked' }, 'screen locked'],
+      ['a line with only its own error', { tool: 'announce', error: 'rate limit' }, 'rate limit'],
+      ['a line with nothing', { tool: 'announce' }, RULES],
+    ])('%s', (_, a, why) => {
+      expect(step(a)).toBe(`Refused: ${a.kind ?? a.tool}. ${why}`);
     });
   });
 

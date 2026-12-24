@@ -129,7 +129,7 @@ describe.each(PROTOCOLS)('page engine robustness over %s', (protocol) => {
 async function launchIsolated(protocol: TestProtocol): Promise<Browser> {
   const drop = /^--(single-process|disable-site-isolation-trials|disable-web-security|disable-features=)/;
   const args = chromiumArgs().filter((a) => !drop.test(a));
-  args.push('--site-per-process', '--disable-features=AudioServiceOutOfProcess');
+  args.push('--site-per-process', '--disable-features=AudioServiceOutOfProcess,MacAppCodeSignClone');
   return puppeteer.launch({
     executablePath: await chromiumPath(),
     args,
