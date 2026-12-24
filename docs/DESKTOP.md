@@ -130,10 +130,11 @@ The model calls `play_media {query: "One Call Away Charlie Puth"}`; nothing else
 On the voice server (`serve --voice`) it also passes `say`, the short line Stephen speaks first (#617). The line and the
 search (step 3) run together, and no page opens before the line has ended (or was cut off after 8 s). Then the lock is
 read again, and nothing opens if the command was stopped or Claude has ended.
-**No line is spoken** when the Mac is locked, when the gate denies or would ask (for the search,
-or for `music.youtube.com` when that is the service), when the browser is in agent
-mode and not attached (Stephen asks before it uses the everyday window), when spoken replies are off, or when the line
-is refused by `announce`'s own rules (VOICE.md). In the last two cases the play goes on without it.
+**No line is spoken** when the Mac is locked, when the gate denies or would ask (for the search, or for the results
+page or a video page of the chosen service), when the browser is in agent mode and not attached (Stephen asks before it
+uses the everyday window), when spoken replies are off, or when the line is refused by `announce`'s own rules
+(VOICE.md). A locked Mac or a denied search ends the play. In the other cases it goes on without the line, and the open
+is still checked: it may ask or be refused.
 
 1. **Locked screen** → refused, nothing fetched.
 2. **Gate pre-check** (`gate.evaluate`, pure, counts nothing) of `tab_open https://www.youtube.com/results?search_query=…`:
