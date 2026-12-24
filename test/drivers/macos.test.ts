@@ -6,6 +6,7 @@ import {
   DEFAULT_ZEN_BUNDLE_ID,
   appBundleOf,
   appleScriptString,
+  devToolsReadErrorAdvice,
   getBrowserVersion,
   isProcessRunning,
   osascriptQuitArgv,
@@ -87,6 +88,23 @@ describe('readDevToolsActivePortResult', () => {
     tc = makeTestConfig();
     mkdirSync(join(tc.home, 'DevToolsActivePort'));
     expect(await readDevToolsActivePortResult(tc.home)).toEqual({ port: null, readError: 'EISDIR' });
+  });
+});
+
+describe('devToolsReadErrorAdvice (#793)', () => {
+  const fix = 'Open System Settings, Privacy & Security, Full Disk Access, and switch on Stephen Helper. Then ask again.';
+
+  it('EPERM names Full Disk Access', () => {
+    expect(devToolsReadErrorAdvice('EPERM')).toContain(fix);
+  });
+
+  it('EACCES names Full Disk Access', () => {
+    expect(devToolsReadErrorAdvice('EACCES')).toContain(fix);
+  });
+
+  it('another code does not name Full Disk Access', () => {
+    expect(devToolsReadErrorAdvice('EIO')).toContain('The read failed (EIO).');
+    expect(devToolsReadErrorAdvice('EIO')).not.toContain('Full Disk Access');
   });
 });
 

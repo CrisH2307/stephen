@@ -2,6 +2,7 @@
 // helper sources (every HELPER_SOURCES file except helper/main.swift). Prints "ok", or each failed check and exits 1.
 // Driven by test/helper/swift.int.test.ts.
 
+import AppKit
 import Foundation
 
 var failed = 0
@@ -301,8 +302,10 @@ check(conversationStatus(groups[1], audit: [], parse: parse)?.word == "Failed", 
 let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"2026-11-26T14:00:00Z","said":"send it","conv":"c_r","steps":[{"text":"Refused: send","status":"refused"}]}"#)])
 check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
 check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
-check(conversationEyebrow("app", time: "11:12 AM") == "Typed · 11:12 AM" && conversationEyebrow("zz", time: "") == "", "row line")
-check(conversationSourceWord("app") == "Typed" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
+check(conversationEyebrow("app", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("voice-ptt", time: "1:33 PM") == "Spoken · 1:33 PM", "row line: typed shows only the time")
+check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Wake word · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
+check(conversationEyebrow("zz", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("zz", time: "") == "" && conversationEyebrow("app", time: "") == "" && conversationEyebrow("voice-ptt", time: "") == "Spoken", "row line: unknown source and no time")
+check(conversationSourceWord("app") == "" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
 check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
 check(jobFactsText(job, now: 0).hasPrefix("Stopped"), "job facts name Stopped: \(jobFactsText(job, now: 0))")
 // The row's time, in words.
@@ -388,12 +391,21 @@ for c in [AppConnectionState.offline, .connecting] {
 }
 
 // #656 step 4: the 2 s rule. Every condition must hold for a start.
-check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "marker, silence, no child, no restart, not given up: start")
-check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false), "no marker: no start")
-check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false), "a listener answers: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false), "our child is starting: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false), "a restart waits: no start")
-check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true), "gave up: no start")
+check(autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "marker, silence, no child, no restart, not given up: start")
+check(!autoStart(wanted: false, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "no marker: no start")
+check(!autoStart(wanted: true, answers: true, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: false), "a listener answers: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: true, restartWaiting: false, gaveUp: false, adoptedAlive: false), "our child is starting: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: true, gaveUp: false, adoptedAlive: false), "a restart waits: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: true, adoptedAlive: false), "gave up: no start")
+check(!autoStart(wanted: true, answers: false, childRunning: false, restartWaiting: false, gaveUp: false, adoptedAlive: true), "#792: a listener an earlier helper left still runs: no start")
+
+// #792: the listener an earlier helper left. A fake process list: only pid 41 runs `stephen listen`.
+let fakeList: (pid_t) -> Bool = { $0 == 41 }
+check(adoptedListener(recorded: 41, child: nil, isListen: fakeList) == 41, "listen.pid names a live listener: adopted")
+check(adoptedListener(recorded: 42, child: nil, isListen: fakeList) == nil, "listen.pid names a dead pid or another program: not adopted")
+check(adoptedListener(recorded: nil, child: nil, isListen: fakeList) == nil, "no listen.pid: nothing adopted")
+check(adoptedListener(recorded: 41, child: 41, isListen: fakeList) == nil, "listen.pid names our own child: the child path, not adopted")
+check(adoptedListener(recorded: 0, child: nil, isListen: { _ in true }) == nil, "pid 0 is never adopted")
 
 // #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
 let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
@@ -417,6 +429,71 @@ c1.start { _ in }
 c1.stop { _ in }
 check(!FileManager.default.fileExists(atPath: wantFile), "Stop removes the marker")
 try? FileManager.default.removeItem(atPath: wantHome)
+
+// #792: a real helper control with a listener left by an earlier helper. The fake listener is a shell script at
+// `<dir>/dist/cli.js`, run as `/bin/sh <dir>/dist/cli.js listen`, so isStephenListen sees it as one. It makes no sound.
+// macOS /bin/sh execs bash, and the argv read fails during that exec (#812), so wait for the script itself to run.
+let adoptHome = NSTemporaryDirectory() + "stephen-adopt-\(UUID().uuidString)"
+try! FileManager.default.createDirectory(atPath: adoptHome + "/run", withIntermediateDirectories: true)
+try! FileManager.default.createDirectory(atPath: adoptHome + "/fake/dist", withIntermediateDirectories: true)
+let fakeCli = adoptHome + "/fake/dist/cli.js"
+try! "trap 'exit 0' INT TERM\ntouch \"$0.ready\"\nwhile :; do sleep 0.1; done\n".write(toFile: fakeCli, atomically: true, encoding: .utf8)
+let adoptPidFile = adoptHome + "/run/listen.pid"
+func fakeListener() -> pid_t {
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: "/bin/sh")
+  p.arguments = [fakeCli, "listen"]
+  try! p.run()
+  let ready = fakeCli + ".ready"
+  let end = Date().addingTimeInterval(3)
+  while !FileManager.default.fileExists(atPath: ready) && Date() < end { usleep(20_000) }
+  check(FileManager.default.fileExists(atPath: ready), "the fake listener script runs within 3 s")
+  try? FileManager.default.removeItem(atPath: ready)
+  check(isStephenListen(p.processIdentifier), "the running fake listener looks like stephen listen")
+  try! "\(p.processIdentifier)\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+  return p.processIdentifier
+}
+func gone(_ pid: pid_t) -> Bool {
+  let end = Date().addingTimeInterval(3)
+  while isStephenListen(pid) && Date() < end { usleep(20_000) }
+  return !isStephenListen(pid)
+}
+var adoptLog: [String] = []
+let fake1 = fakeListener()
+check(isStephenListen(fake1), "the fake listener looks like stephen listen")
+_ = FileManager.default.createFile(atPath: adoptHome + "/run/want-listening", contents: nil)
+let ac = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+ac.refresh()
+check(ac.listener == .starting, "an adopted listener that does not answer yet is starting, not stopped")
+ac.startIfWanted()
+check(!adoptLog.contains { $0.hasPrefix("want-listening") } && !ac.gaveUp, "the 2 s rule starts no second listener next to it")
+var startWhy: String? = "unset"
+ac.start { startWhy = $0 }
+check(startWhy == nil && adoptLog.last == "Start pressed: already starting", "Start next to it starts nothing and logs one line")
+var stopWhy: String? = "unset"
+ac.stop { stopWhy = $0 }
+check(stopWhy == nil && adoptLog.last == "Stop pressed: stopping pid \(fake1)", "Stop reaches the adopted listener and logs one line")
+check(gone(fake1), "the adopted listener stopped")
+ac.refresh()
+ac.refresh()
+check(adoptLog.filter { $0 == "stephen listen pid \(fake1) (from an earlier helper) is gone" }.count == 1, "its exit is logged once")
+check(!FileManager.default.fileExists(atPath: adoptPidFile) && ac.listener == .stopped, "then listen.pid is removed and the state is stopped")
+ac.stop { stopWhy = $0 }
+check(stopWhy == "Stephen isn't running." && adoptLog.last == "Stop pressed: not running", "Stop with nothing running logs one line")
+
+// The pid in listen.pid now runs another program (this test): never signalled, forgotten like a stale file.
+try! "\(getpid())\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+let reused = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+reused.stop { stopWhy = $0 }
+check(stopWhy == "Stephen isn't running.", "a reused pid is not a listener: Stop sends nothing")
+check(!FileManager.default.fileExists(atPath: adoptPidFile), "a reused pid's listen.pid is removed")
+
+// Quit stops an adopted listener too.
+let fake2 = fakeListener()
+let quitter = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
+quitter.stopForQuit(byClick: false)
+check(gone(fake2) && adoptLog.last == "quit: stopping stephen listen, pid \(fake2)", "Quit stops the adopted listener")
+try? FileManager.default.removeItem(atPath: adoptHome)
 
 // #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
 let remembered = zen(#"{"id":"a","type":"permissions","rows":[{"host":"gemini.google.com","rule":"high-risk-key","choice":"allow","since":"2026-12-11"}]}"#)
@@ -566,6 +643,48 @@ let unknownReasons: [String?] = [nil, "", "not available in this listener", "Onl
 for message in unknownReasons {
   check(rememberedProblemLine(message, REMEMBERED_CHANGE_FAILED) == "That change was not saved.", "an unknown reason gives the general line, never wire text: \(message ?? "nil")")
   check(rememberedProblemLine(message, REMEMBERED_READ_FAILED) == "Stephen could not read the saved list right now.", "an unknown reason on a read: \(message ?? "nil")")
+}
+
+// #791 Conversations, an older line without stored steps: a decline says the person did not allow it, a rule says the rules.
+let turn = try! JSONDecoder().decode(HistoryEntry.self, from: Data(#"{"id":"h_791","ts":"2026-11-26T14:00:10Z","ms":5000}"#.utf8))
+func refusedLine(_ fields: String) -> String {
+  conversationLines(entry: turn, audit: [audit(#"{"ts":"2026-11-26T14:00:08Z","tool":"tab_close","outcome":"denied",\#(fields)}"#)], parse: parse).first?.text ?? ""
+}
+check(refusedLine(#""kind":"tab_close","verdict":"allow","confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "tab_close declined")
+check(refusedLine(#""confirmation":"declined""#) == "Refused: tab_close. you did not allow it", "declined, no verdict")
+check(refusedLine(#""verdict":"confirm""#) == "Refused: tab_close. you did not allow it", "gate question, error hidden")
+check(refusedLine(#""verdict":"deny","confirmation":"not-needed""#) == "Refused: tab_close. Stephen's safety rules", "rule refusal")
+check(refusedLine(#""confirmation":"declined","error":"screen locked""#) == "Refused: tab_close. screen locked", "own error kept")
+
+// #785: the Edit menu is there at launch, before any window, so Cmd+V and friends work in the Ask box. The window then
+// adds the Stephen menu in front: the same menu in either order, never doubled.
+MainActor.assumeIsolated {
+  _ = NSApplication.shared
+  func describe(_ m: NSMenu?) -> [String] {
+    return (m?.items ?? []).flatMap { top in
+      [top.title] + (top.submenu?.items ?? []).map { i in
+        i.isSeparatorItem ? "  -" : "  \(i.title) \(i.action.map(NSStringFromSelector) ?? "nil") \(i.keyEquivalent) \(i.keyEquivalentModifierMask.rawValue)"
+      }
+    }
+  }
+  let cmd = NSEvent.ModifierFlags.command.rawValue
+  let edit = ["Edit", "  Undo undo: z \(cmd)", "  Redo redo: z \(NSEvent.ModifierFlags([.command, .shift]).rawValue)", "  -",
+              "  Cut cut: x \(cmd)", "  Copy copy: c \(cmd)", "  Paste paste: v \(cmd)", "  Select All selectAll: a \(cmd)"]
+  NSApp.mainMenu = nil
+  installLaunchMenu()
+  check(describe(NSApp.mainMenu) == edit, "launch menu is the Edit menu: \(describe(NSApp.mainMenu))")
+  let w = AppWindowController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }), control: StephenControl(home: "/nonexistent", log: { _ in }))
+  w.installEditMenuIfNeeded()
+  let launchFirst = describe(NSApp.mainMenu)
+  w.installEditMenuIfNeeded()
+  check(describe(NSApp.mainMenu) == launchFirst, "a second show() doubles nothing: \(describe(NSApp.mainMenu))")
+  NSApp.mainMenu = nil
+  w.installEditMenuIfNeeded()
+  installLaunchMenu()
+  check(describe(NSApp.mainMenu) == launchFirst, "window first: the same menu: \(describe(NSApp.mainMenu))")
+  let stephen = ["Stephen", "  Ask Stephen askClicked:   \(NSEvent.ModifierFlags([.control, .option, .command]).rawValue)",
+                 "  Search and actions… paletteClicked: k \(cmd)", "  Settings… settingsClicked: , \(cmd)", "  Close Window performClose: w \(cmd)"]
+  check(launchFirst == stephen + edit, "window menu as before: \(launchFirst)")
 }
 
 if failed > 0 { exit(1) }

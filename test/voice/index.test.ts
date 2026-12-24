@@ -10,7 +10,7 @@ import { symlinkSync } from 'node:fs';
 import { ASR_ARCHIVES, KWS_MODEL, VAD_MODEL, requiredArchives } from '../../src/voice/models.js';
 import { DEFAULT_ASR_MODEL } from '../../src/voice/config.js';
 import { FakeHelper } from './fakes.js';
-import { fakeClaudePath, fakeInstall, prepareKwsModel, readFakeLog, RecordingChimes, RecordingSpeaker } from './helpers.js';
+import { fakeClaudePath, fakeInstall, prepareKwsModel, readFakeLog, RecordingChimes, RecordingSpeaker, withoutTimeLine } from './helpers.js';
 
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'stephen-listen-')));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -38,7 +38,7 @@ describe('stephen listen --text', () => {
     const t = env({ claudePath: '/usr/local/bin/claude', maxTurns: 8 });
     expect(await runListen(['--text', 'open youtube', '--dry-run'], t.e)).toBe(0);
     const line = t.out.find((l) => l.startsWith('claude argv (dry run): '))!;
-    const argv = JSON.parse(line.slice(line.indexOf('['))) as string[];
+    const argv = (JSON.parse(line.slice(line.indexOf('['))) as string[]).map(withoutTimeLine);
     const mcpPath = join(tmp, 'home', 'voice', 'mcp-config.json');
     expect(argv).toEqual(['/usr/local/bin/claude', ...buildClaudeArgs('open youtube', { claudePath: 'x', maxTurns: 8, model: 'sonnet', mcpConfigPath: mcpPath, followUps: true })]);
     expect(JSON.parse(readFileSync(mcpPath, 'utf8'))).toEqual({
@@ -218,6 +218,17 @@ describe('stephen listen --text', () => {
     expect(t.chimes.played).toEqual(['done']);
     expect(t.out).toEqual(expect.arrayContaining(['Heard: "open youtube"', 'Working…']));
     expect(t.out.some((l) => /^Done \(\d+\.\d s\)$/.test(l))).toBe(true);
+  });
+
+  it('the real listener path puts the local time line in front of the request the model gets (#776)', async () => {
+    const log = join(tmp, 'time-line.log');
+    const t = env({ claudePath: fakeClaudePath(), speak: false }, { env: { ...process.env, FAKE_CLAUDE_LOG: log } });
+    expect(await runListen(['--text', 'what time is it'], t.e)).toBe(0);
+    // Read the raw log: readFakeLog strips the line.
+    const raw = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { argv: string[] });
+    expect(raw).toHaveLength(1);
+    expect(raw[0]!.argv[1]).toMatch(/^Local time now: .+ \(.+\)\.\n/);
+    expect(raw[0]!.argv[1]!.endsWith('\nwhat time is it')).toBe(true);
   });
 
   it('--no-speak / speak:false prints the reply only; errors give exit 1', async () => {

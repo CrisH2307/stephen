@@ -173,7 +173,7 @@ struct OnboardingSheet: View {
     startProblem = nil
     control.refresh()
     guard setupContinueStarts(control.listener) else { return finish() }
-    control.start { why in
+    control.start(from: "Setup Continue") { why in
       if let why = why { startProblem = why } else { finish() }
     }
   }

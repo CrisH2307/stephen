@@ -188,7 +188,7 @@ export async function runStream({ argv, at, mode, logTools }) {
     if (mode === 'error') {
       return out({ type: 'result', subtype: 'error_max_turns', is_error: true, session_id: sessionId, num_turns: 25, duration_ms: duration, duration_api_ms: apiTotal, total_cost_usd: costTotal });
     }
-    const reply = env.FAKE_CLAUDE_REPLY ?? `**Done!** ${prompt}`;
+    const reply = env.FAKE_CLAUDE_REPLY ?? `**Done!** ${prompt.replace(/^Local time now: [^\n]*\n/, '')}`;
     out({ type: 'result', subtype: 'success', is_error: false, result: reply, session_id: sessionId, num_turns: 2, duration_ms: duration, duration_api_ms: apiTotal, total_cost_usd: costTotal });
   }
   void argv;

@@ -35,7 +35,9 @@ func conversationLines(entry: HistoryEntry, audit: [AuditEntry], parse: (String)
       guard let d = parse(a.ts), d >= start, d <= stop else { continue }
       auditTools.insert(a.tool)
       if a.outcome == "denied" {
-        let why = !a.error.isEmpty ? a.error : (a.verdict == "confirm" ? "you did not allow it" : "Stephen's safety rules")
+        // Same rule as refusalReason in src/app/steps.ts (#791).
+        let declined = a.confirmation == "declined" || a.verdict == "confirm"
+        let why = !a.error.isEmpty ? a.error : (declined ? "you did not allow it" : "Stephen's safety rules")
         lines.append(DoneLine(text: "Refused: \(auditActionText(a)). \(why)", status: .refused))
       } else if a.outcome == "error" {
         lines.append(DoneLine(text: "Tried \(auditActionText(a)), it failed", status: .failed))
@@ -130,10 +132,10 @@ func relativeTimeText(_ date: Date, now: Date, calendar: Calendar = .current) ->
   return f.string(from: date)
 }
 
-/** "" for an unknown source: never claim it was typed. */
+/** "" for typed (#771: a typed row shows only the time) and for an unknown source. */
 func conversationSourceWord(_ source: String) -> String {
   switch source {
-  case "app": return "Typed"
+  case "app": return ""
   case "voice-ptt": return "Spoken"
   case "voice-wake": return "Wake word"
   case "phone": return "Phone"
@@ -273,7 +275,7 @@ struct ConversationsPage: View {
     DispatchQueue.main.async { proxy.scrollTo(c.id, anchor: .top) }
   }
 
-  /// "Typed · 11:12 AM": the newest turn's source and time; the day is the heading above.
+  /// "Spoken · 11:12 AM": the newest turn's source and time; the day is the heading above.
   private func eyebrow(_ c: Conversation) -> String {
     return conversationEyebrow(c.newest.source, time: model.parseDate(c.newest.ts) == nil ? "" : model.timeText(c.newest.ts))
   }

@@ -130,10 +130,22 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 
 ## Limits
 
-- If the helper itself crashes, its listener keeps running with no supervisor. A later exit of that listener is not
-  seen as an exit, but the 2 s rule (#656) catches it: `<home>/run/want-listening` is there, nothing answers
-  app.sock, the helper has no child and no restart waiting, and it has not given up, so it starts a new child. Every
-  exit after that goes through the restart rule and its give-up count.
+- If the helper itself crashes (or is killed without its quit path, like the relaunch macOS does after Input
+  Monitoring is granted), its listener keeps running with no supervisor. The next helper takes it over (#792):
+  `<home>/run/listen.pid` names it and `isStephenListen` confirms it, so it counts as ours (`adoptedListener`). While
+  it runs, no second listener starts, the state is `.starting` until app.sock answers, and Stop and Quit reach it.
+  Every signal to it goes only right after that check, so a pid reused by another program is never signalled.
+- The new helper is not that listener's parent, so it sees no exit. The next look (the 2 s tick, or any refresh)
+  notices the pid is no longer a listener, logs `stephen listen pid N (from an earlier helper) is gone` once and
+  removes listen.pid. Then the 2 s rule (#656) starts a new child, and every exit after that goes through the restart
+  rule and its give-up count. The adopted exit itself is not counted.
+- An adopted listener that stays alive and never answers app.sock keeps the state at `.starting`, like a child that
+  hangs while starting. Stop is the way out.
+- A helper that died without its quit path leaves the old build's listener running until its next exit. An update
+  through `stephen install-helper` uses the quit path, so it is not affected.
+- Each click on Start or Stop writes one line to helper.log (#792), from `StephenControl.start` and `stop`: the button
+  and what came of it, for example `Start pressed: already running` or `Stop pressed: stopping pid N`. Onboarding's
+  Continue writes `Setup Continue pressed: ...`. The Stop that ends the running command (`stopWork`) writes no line.
 - A phone link child left by a SIGKILLed listener is not stopped (`stopOurPhone` runs only on a normal exit).
 - A listener that hangs without exiting is not restarted. A watchdog on app.sock answers is a separate issue if hangs
   are ever seen.
@@ -159,3 +171,41 @@ Opus review and `[DEV REVIEW]` in its title even though the CI check would not a
 3. Running jobs on Quit: keep them running to their deadline (recommended; they were approved as background work and
    show in the Jobs page), or stop them too.
 4. Give up on the 4th quick exit in a row, after restarts at 1, 2 and 4 s. Recommended as written.
+
+## Microphone errors (#790)
+
+### Cause
+
+PvRecorder's `read()` rejects with "PvRecorder failed to read audio data frame." when the native read gets no audio.
+That was seen twice when the lid closed: a MacBook cuts its built-in microphone, then sleeps. The helper's restarts
+ran in short dark wakes with the lid still shut, so every new listener failed its first read within a few seconds.
+Four quick exits in a row made the helper give up, and Stephen stayed off after the lid opened. A device that goes
+away (AirPods, a USB mic) or another app taking the microphone can likely cause the same error.
+
+### The rule
+
+- The retry lives in `MicrophoneSource` (`src/voice/audio.ts`). The listener, the `--wav` source and the helper do not
+  change.
+- A failure to open the microphone at start still throws at once, so a missing permission or library stays a clear
+  start error.
+- A read that fails after a good start releases the recorder and opens a new one after 1, 2, 4 and 8 s. The device is
+  resolved again on each open, because a device change can move the indexes. A frame read fine ends the retry.
+- The count of tries starts again only after about 3 s of good frames since the last open, so a microphone that
+  keeps failing after one good frame still gives up.
+- One log line per try, with the library's own error words only. Nothing is logged while waiting.
+- If every try fails, `read()` throws as before, the listener exits 1, and the helper's restart and give-up rule above
+  runs unchanged. That is about 20 s per listener, under the 60 s quick-exit line, so a problem that stays still ends
+  in the "Stephen stopped several times" line.
+- A wait that took more than 10 s longer than planned means the Mac slept, so the count starts again. Each try still
+  waits in full, so a closed lid costs at most one open per wake. The listener keeps trying quietly and listens again
+  when the lid opens, with no click.
+- Stop during a wait ends it at once and opens nothing new.
+
+### Limits
+
+- While the microphone is gone and the source is retrying, the menu still says "Ready".
+- With the lid shut and no other input, the listener keeps running through dark wakes, with one failed open per wake.
+- A failed native read blocks the event loop for its own short timeout, as before.
+- A Mac that stays awake with no working microphone for about 90 s (the lid shut while an outside display keeps it
+  awake, or a long wake with the lid shut) still ends in the give-up, and Stephen stays off until Start is pressed. A
+  later retry by the helper would be its own change.

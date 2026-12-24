@@ -19,6 +19,7 @@ struct OfflineView: View {
   @ObservedObject var model: AppModel
   @ObservedObject var control: StephenControl
   @State private var problem: String? = nil
+  @State private var detailsOpen = false
 
   var body: some View {
     VStack(spacing: Space.m) {
@@ -39,16 +40,19 @@ struct OfflineView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         if let reason = model.offlineReason {
-          DisclosureGroup {
+          DisclosureGroup(isExpanded: $detailsOpen) {
             Text(verbatim: reason).font(TypeScale.mono).foregroundColor(t.ink2).textSelection(.enabled)
               .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.xs)
           } label: {
             Text(verbatim: "Details").font(TypeScale.secondary).foregroundColor(t.ink2)
           }
-          .frame(maxWidth: 420)
+          // Closed, the row hugs its label so it centers; open, it takes the column for the long reason.
+          .fixedSize(horizontal: !detailsOpen, vertical: false)
         }
       }
     }
+    // One centered column (#777): the message wraps evenly and closed Details sits centered under it.
+    .frame(maxWidth: 420)
     .padding(Space.xl)
     .onAppear { control.refresh() }
   }
@@ -152,13 +156,10 @@ final class AppWindowController: NSObject, NSWindowDelegate {
     return w
   }
 
-  /**
-   * An accessory app has no main menu, and without one Cmd+C / Cmd+V / Cmd+A / Cmd+W do nothing in the window.
-   * This menu is never drawn (no menu bar for LSUIElement apps); it only provides the key equivalents.
-   */
-  private func installEditMenuIfNeeded() {
-    guard NSApp.mainMenu == nil else { return }
-    let main = NSMenu()
+  /** Adds the Stephen menu (its key equivalents only: an LSUIElement app draws no menu bar) in front of the launch Edit menu. */
+  func installEditMenuIfNeeded() {
+    let main = NSApp.mainMenu ?? NSMenu()
+    guard main.item(withTitle: "Stephen") == nil else { return }
 
     let appItem = NSMenuItem(title: "Stephen", action: nil, keyEquivalent: "")
     let appMenu = NSMenu(title: "Stephen")
@@ -175,22 +176,37 @@ final class AppWindowController: NSObject, NSWindowDelegate {
     appMenu.addItem(
       NSMenuItem(title: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
     appItem.submenu = appMenu
-    main.addItem(appItem)
-
-    let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
-    let edit = NSMenu(title: "Edit")
-    edit.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
-    let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
-    redo.keyEquivalentModifierMask = [.command, .shift]
-    edit.addItem(redo)
-    edit.addItem(NSMenuItem.separator())
-    edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-    edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-    edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-    edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
-    editItem.submenu = edit
-    main.addItem(editItem)
+    main.insertItem(appItem, at: 0)
+    if main.item(withTitle: "Edit") == nil { main.addItem(editMenuItem()) }
 
     NSApp.mainMenu = main
   }
+}
+
+/**
+ * An accessory app has no main menu, and without one Cmd+V, C, X, A and Z do nothing, in the Ask box too. So the Edit
+ * menu goes in at launch, before any window (#785).
+ */
+@MainActor
+func installLaunchMenu() {
+  guard NSApp.mainMenu == nil else { return }
+  let main = NSMenu()
+  main.addItem(editMenuItem())
+  NSApp.mainMenu = main
+}
+
+func editMenuItem() -> NSMenuItem {
+  let editItem = NSMenuItem(title: "Edit", action: nil, keyEquivalent: "")
+  let edit = NSMenu(title: "Edit")
+  edit.addItem(NSMenuItem(title: "Undo", action: Selector(("undo:")), keyEquivalent: "z"))
+  let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+  redo.keyEquivalentModifierMask = [.command, .shift]
+  edit.addItem(redo)
+  edit.addItem(NSMenuItem.separator())
+  edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+  edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+  edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+  edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+  editItem.submenu = edit
+  return editItem
 }

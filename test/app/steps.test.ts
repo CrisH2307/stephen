@@ -99,12 +99,42 @@ describe('commandSteps (the action chain under a reply)', () => {
       { text: 'Refused: browser_connect. the Mac is locked', status: 'refused' },
     ]);
     const declined: AuditEntry = { ts: at(12), tool: 'browser_connect', confirmation: 'declined', outcome: 'denied' };
-    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: browser_connect. Stephen\'s safety rules', status: 'refused' }]);
+    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: browser_connect. you did not allow it', status: 'refused' }]);
     const close: AuditEntry = { ts: at(11), tool: 'tab_close', kind: 'tab_close', verdict: 'allow', risk: 'low', outcome: 'ok' };
     const ownTab: AuditEntry = { ...close, ts: at(12), confirmation: 'declined', outcome: 'denied' };
     const gateRefusal: AuditEntry = { ...close, ts: at(12), verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
     expect(commandSteps([close, ownTab], [], T0, T1)).toHaveLength(1);
     expect(commandSteps([close, gateRefusal], [], T0, T1)).toHaveLength(2);
+  });
+
+  describe('#791 a declined step says the person did not allow it; a rule refusal says the safety rules', () => {
+    const step = (a: Omit<AuditEntry, 'ts' | 'tool' | 'outcome'> & { tool?: string }) =>
+      commandSteps([{ ts: at(12), tool: 'x', outcome: 'denied', ...a }], [], T0, T1)[0]?.text;
+    const NO = 'you did not allow it';
+    const RULES = "Stephen's safety rules";
+
+    it.each([
+      ['the gate question (error hidden on a private site)', { kind: 'click', verdict: 'confirm', confirmation: 'declined' }],
+      ['tab_close of a tab the person opened', { tool: 'tab_close', kind: 'tab_close', verdict: 'allow', confirmation: 'declined' }],
+      ['browser_connect to the real profile', { tool: 'browser_connect', confirmation: 'declined' }],
+      ['job_start', { tool: 'job_start', confirmation: 'declined' }],
+      ['open_app question', { tool: 'open_app', verdict: 'confirm', confirmation: 'declined' }],
+      ['a saved Block or a question nobody answered (both written as declined)', { kind: 'type', verdict: 'confirm', confirmation: 'declined' }],
+    ] as const)('%s', (_, a) => {
+      expect(step(a)).toMatch(new RegExp(`\\. ${NO}$`));
+    });
+
+    it('a rule refusal still says the safety rules', () => {
+      expect(step({ kind: 'click', verdict: 'deny', confirmation: 'not-needed' })).toMatch(new RegExp(`\\. ${RULES}$`));
+      expect(step({ tool: 'announce' })).toMatch(new RegExp(`\\. ${RULES}$`));
+    });
+
+    it('a line with its own error keeps it, even after a decline', () => {
+      expect(step({ kind: 'click', verdict: 'confirm', confirmation: 'declined', error: 'The user declined: did not click' })).toBe(
+        'Refused: click. The user declined: did not click',
+      );
+      expect(step({ tool: 'open_url', confirmation: 'approved', error: 'screen locked' })).toBe('Refused: open_url. screen locked');
+    });
   });
 
   it('nothing ran: no steps', () => {

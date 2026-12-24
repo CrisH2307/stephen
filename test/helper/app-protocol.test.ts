@@ -1027,6 +1027,15 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(box).toContain('start: { [weak self] done in self?.control.start(done) }');
   });
 
+  it('#777: the offline view is one centered column, and closed Details centers under the message', () => {
+    const offline = read('AppWindow.swift').match(/struct OfflineView: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    // The column caps the whole stack, so the gave-up and problem lines wrap to the same width as Details.
+    expect(offline).toMatch(/\n    \}\n(\s*\/\/.*\n)*    \.frame\(maxWidth: 420\)\n    \.padding\(Space\.xl\)/);
+    expect(offline.match(/maxWidth: 420/g)).toHaveLength(1);
+    expect(offline).toContain('DisclosureGroup(isExpanded: $detailsOpen) {');
+    expect(offline).toContain('.fixedSize(horizontal: !detailsOpen, vertical: false)');
+  });
+
   it('#138: a waiting question shows a banner on every page that only opens the card, and a badge on Home', () => {
     const main = read('MainWindow.swift');
     // Above the page switch, so every page (and the offline view) gets it.
@@ -1959,7 +1968,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(main).toContain('let stephenControl = StephenControl(home: home, log: log)');
     expect(main).toContain('"Start Stephen"');
     expect(main).toContain('control.start(report)');
-    expect(client).toContain('if case .running = listener { return done("Stephen is already running.") }');
+    expect(client).toContain('if case .running = listener { return pressed(button, "already running", "Stephen is already running.", done) }');
     expect(client).toContain('LOCAL_PEERPID');
     expect(client).toContain('p.arguments = [info.cli, "listen"]');
     expect(client).toContain('st.st_mode & 0o022 == 0');

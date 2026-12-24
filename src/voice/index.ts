@@ -48,6 +48,7 @@ import { classify } from './grammar/classify.js';
 import { builtinLists } from './grammar/sites.js';
 import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
+import { localTimeLine } from './local-time.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
 import {
@@ -811,6 +812,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     const hooks = assistantHooks(bridge);
     return new Assistant({
       runner,
+      localTimeLine: () => localTimeLine(),
       speaker,
       chimes,
       speak: () => talk.get().speak,
@@ -1030,7 +1032,13 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     }
     let source: AudioSource;
     try {
-      source = env.source ?? (args.wav ? await wavFileSource(args.wav) : new MicrophoneSource(resolveDeviceIndex(cfg.device, listInputDevices()), () => err(MIC_PERMISSION_HINT)));
+      if (env.source) source = env.source;
+      else if (args.wav) source = await wavFileSource(args.wav);
+      else {
+        const device = (): number => resolveDeviceIndex(cfg.device, listInputDevices());
+        device(); // a missing named device stops here, before app.sock, the phone and Claude start
+        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err });
+      }
     } catch (e) {
       err((e as Error).message);
       return 1;
