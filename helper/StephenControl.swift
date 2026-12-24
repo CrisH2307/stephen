@@ -241,6 +241,39 @@ func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool?
 /** #656: Stop is forgotten once a listener other than the stopped one answers. The stopped one answers while it ends. */
 func stopStands(stopped: pid_t?, answering: pid_t) -> pid_t? { return stopped == answering ? stopped : nil }
 
+let NOTICE_STOPPED_RESTARTING = "Stephen stopped listening. It is starting again by itself."
+let NOTICE_STOPPED = "Stephen stopped listening. Press Start in the menu bar to listen again."
+let NOTICE_GAVE_UP = "Stephen could not start listening again. Press Start in the menu bar to try once more."
+
+/**
+ * #656: what the notification says, or nil for none. `ended`: a listener that answered is gone. `gaveUp`: the restarts
+ * gave up just now. It never replaces the menu bar notice: Focus and Do Not Disturb hide notifications. Pure.
+ */
+func stopNotice(ended: Bool, stopPressed: Bool, gaveUp: Bool, comingBack: Bool) -> String? {
+  if stopPressed { return nil }
+  if gaveUp { return NOTICE_GAVE_UP }
+  if !ended { return nil }
+  return comingBack ? NOTICE_STOPPED_RESTARTING : NOTICE_STOPPED
+}
+
+/** The osascript argv, as in src/timers/notify.ts: the text only as an argv item. No `sound name`, so it is silent. */
+func stopNoticeArgv(_ text: String) -> [String] {
+  return ["-e", "on run argv", "-e", "display notification (item 1 of argv) with title \"Stephen\"", "-e", "end run", text]
+}
+
+/** Best effort: a failure is one helper.log line and changes nothing else. osascript needs no new permission. */
+func showStopNotice(_ text: String, log: @escaping (String) -> Void) {
+  let p = Process()
+  p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+  p.arguments = stopNoticeArgv(text)
+  p.standardInput = FileHandle.nullDevice
+  p.standardOutput = FileHandle.nullDevice
+  p.standardError = FileHandle.nullDevice
+  p.terminationHandler = { if $0.terminationStatus != 0 { log("stop notification failed (\($0.terminationStatus))") } }
+  do { try p.run() } catch { return log("stop notification failed: \(error.localizedDescription)") }
+  DispatchQueue.main.asyncAfter(deadline: .now() + 5) { if p.isRunning { p.terminate() } }
+}
+
 /** #792: one helper.log line per click: which button and what came of it. `outcome` is always our own fixed text. */
 func pressedLine(_ button: String, _ outcome: String) -> String { return "\(button) pressed: \(outcome)" }
 
@@ -293,6 +326,11 @@ final class StephenControl: ObservableObject {
   private var pollsLeft = 0
   /** The poll ends early once this is true (the state settled). */
   private var pollDone: (ListenerStatus) -> Bool = { _ in false }
+  /** The pid that last answered app.sock, until its process is gone (#656). */
+  private var answered: pid_t? = nil
+  private var toldGaveUp = false
+  /** Shows a notification. Silent outside the built app: a bare test program has no bundle id. */
+  var notify: (String) -> Void
   /** Called after Start launched the listener (main.swift: the window connection retries soon again). */
   var onStart: (() -> Void)? = nil
 
@@ -300,6 +338,7 @@ final class StephenControl: ObservableObject {
     self.home = home
     self.log = log
     self.check = check
+    notify = Bundle.main.bundleIdentifier == nil ? { _ in } : { showStopNotice($0, log: log) }
   }
 
   var appSocketPath: String { return home + "/run/app.sock" }
@@ -340,6 +379,7 @@ final class StephenControl: ObservableObject {
     let adoptedPid = adopted()
     if let peer = appSocketPeerPid(appSocketPath) {
       become(.running(fromApp: peer == child?.processIdentifier || peer == adoptedPid))
+      answered = peer
       stoppedPid = stopStands(stopped: stoppedPid, answering: peer)
       if gaveUp { gaveUp = false }
     } else if child?.isRunning == true || pendingRestart != nil || adoptedPid != nil {
@@ -347,6 +387,18 @@ final class StephenControl: ObservableObject {
     } else {
       become(.stopped)
     }
+    tellIfStopped()
+  }
+
+  /** A silent app.sock is not enough (a busy listener): only a process that is surely gone has stopped. */
+  private func tellIfStopped() {
+    if case .running = listener { return toldGaveUp = false }
+    let ended = answered.map { check($0) == false } ?? false
+    if ended { answered = nil }
+    let text = stopNotice(
+      ended: ended, stopPressed: stopPressed, gaveUp: gaveUp && !toldGaveUp, comingBack: !gaveUp && (listener == .starting || wantListening))
+    toldGaveUp = gaveUp
+    if let text = text { notify(text) }
   }
 
   /** Refresh every second (after start / stop) until `done` says the state settled, at most `seconds` times. */
