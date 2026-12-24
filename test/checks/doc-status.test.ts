@@ -13,11 +13,11 @@ const NO_CODE = /\bno (?:add-on )?code (?:yet|ships)|paper only|build not starte
 const FUTURE = new Set(['ADR-009-zen-webextension.md', 'ADR-016-free-or-local-models.md']);
 
 /** The Status paragraph, or '' when the note has none. */
-export function statusOf(text: string): string {
+function statusOf(text: string): string {
   return /^(?:\*\*)?Status:.*(?:\n(?!\n|\*\*|#).+)*/m.exec(text)?.[0] ?? '';
 }
 
-export function isStale(file: string, text: string, code: string): boolean {
+function isStale(file: string, text: string, code: string): boolean {
   const name = /^ADR-\d+/.exec(file)?.[0] ?? file;
   return NO_CODE.test(statusOf(text)) && code.includes(name);
 }
