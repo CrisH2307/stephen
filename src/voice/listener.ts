@@ -33,6 +33,8 @@ import type { Assistant, CommandReport, CommandResult } from './assistant.js';
 import type { AudioSource } from './audio.js';
 import { LockedError } from '../desktop/system.js';
 import { DEFAULT_DUCK_VOLUME, HOLD_F5, mediaCommand, type SoundControl } from './media-command.js';
+import { parseMemoryIntent } from '../memory/intent.js';
+import type { MemorySource } from '../memory/store.js';
 import { correctNames } from './names.js';
 import type { KeywordHit, Spotter, Transcriber, Vad } from './engine.js';
 import type { HelperBridge, MenuState } from './helper-link.js';
@@ -147,6 +149,16 @@ export function endsUnfinished(text: string): boolean {
   if (words.length < 2) return false; // a lone "and" is not a command start worth waiting for
   const last = words[words.length - 1]!;
   return JOINING_WORDS.has(last) || JOINING_PAIRS.has(words.slice(-2).join(' '));
+}
+
+/**
+ * `raw` with the names of `text` (the corrected words) in it, so a saved memory keeps its capitals. Only for a
+ * "remember": the timer and job routers read `raw` too and get it as heard. As heard also when the two disagree.
+ */
+export function rawForMemory(raw: string, text: string, source: MemorySource, names: readonly string[], dict?: ReadonlySet<string>): string {
+  if (parseMemoryIntent(text, { raw, source })?.kind !== 'remember') return raw;
+  const fixed = correctNames(raw, names, dict);
+  return plainWords(fixed).endsWith(plainWords(text)) ? fixed : raw;
 }
 
 /** Last few seconds of audio, for the pre-roll and spotter priming. */
@@ -828,7 +840,8 @@ export class Listener {
     // A continuation carries no wake word (the first part was checked); a repeated "hey stephen" is still stripped.
     const hadWake = prefix !== null || norm.hadWake;
     const heard = prefix !== null ? [prefix, norm.hadWake ? norm.text : plainWords(raw)].filter(Boolean).join(' ') : norm.text;
-    const text = this.d.names ? correctNames(heard, this.d.names()) : heard;
+    const names = this.d.names?.() ?? [];
+    const text = correctNames(heard, names);
     this.d.onTranscript?.(raw, text, ms);
     if (token.cancelled) {
       this.d.status('Cancelled.');
@@ -872,7 +885,7 @@ export class Listener {
     const fullRaw = first ? `${first.raw} ${raw}` : raw;
     lat?.mark(id, 'commandStart');
     const source = ptt ? 'voice-ptt' : 'voice-wake';
-    const handed = this.d.assistant.handle(text, { source, raw: fullRaw, id });
+    const handed = this.d.assistant.handle(text, { source, raw: rawForMemory(fullRaw, text, source, names), id });
     // After the hand-off: the recorder queues its write and returns at once (it records 'voice-ptt' only).
     try {
       if (this.d.replay?.capture({ id, source, startedAt, audio, transcript: raw })) lat?.note(id, { replay: 1 });
