@@ -15,6 +15,8 @@ export const SAFETY_PATHS = [
   'src/server/',
   'src/serve-args.ts',
   'src/desktop/index.ts',
+  // Does nothing while the Mac is locked or cannot tell, and turns a failed app signature into a question (#820).
+  'src/desktop/system.ts',
   'src/voice/announce.ts',
   // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
   'src/accounts/',
