@@ -443,13 +443,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(buttons.indexOf('if let offer = offer {')).toBeLessThan(buttons.indexOf(order[2]!));
     expect(buttons.match(/\.disabled\(/g)).toEqual(['.disabled(']);
     // The off switch closes the outer stack, after the Always allow row, so it covers all three buttons.
-    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: question.id) {\n';
+    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: wait) {\n';
     expect(buttons).toContain(off);
     expect(buttons.indexOf(off)).toBeGreaterThan(buttons.indexOf(order[2]!));
-    // The delay: live only for the question the timer armed, and only the timer arms.
-    expect(buttons).toContain('\n    let live = armed == question.id\n');
-    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = question.id }']);
-    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = question.id }');
+    // The delay: live only for the question and the count of palette closes the timer armed, and only the timer arms.
+    expect(buttons).toContain('\n    let wait = "\\(paletteCloses) \\(question.id)"\n    let live = armed == wait\n');
+    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = wait }']);
+    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = wait }');
     // Nothing but the one button calls the click: no appear, exit, move or other hook.
     expect(buttons.match(/\balways\b/g)).toHaveLength(2);
     expect(buttons).toContain('  let always: () -> Void\n');

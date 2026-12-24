@@ -89,10 +89,13 @@ struct ConfirmButtons: View {
   let always: () -> Void
   /// The main window's ⌘K palette is open: both buttons are off until it closes (UI-V4-IA-PLAN 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
+  @Environment(\.paletteCloses) var paletteCloses
   @State private var armed: String? = nil
 
   var body: some View {
-    let live = armed == question.id
+    // Counts the closes, so it is off at once after one, even when open and close fall into the same screen update.
+    let wait = "\(paletteCloses) \(question.id)"
+    let live = armed == wait
     let offer = rememberOffer(question.rememberable)
     VStack(alignment: .trailing, spacing: Space.s) {
       HStack(spacing: Space.s) {
@@ -116,14 +119,12 @@ struct ConfirmButtons: View {
       }
     }
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
-    .task(id: question.id) {
+    .task(id: wait) {
       armed = nil
-      if paletteOpen { return }  // never armed behind the palette, so nothing is live in the frame that closes it
       try? await Task.sleep(nanoseconds: 750_000_000)
-      if !Task.isCancelled { armed = question.id }
+      if !Task.isCancelled { armed = wait }
     }
     .modifier(WaitWords(waiting: !live))
-    .id(paletteOpen)  // stops the timer when the palette opens and starts a full wait when it closes
   }
 }
 
