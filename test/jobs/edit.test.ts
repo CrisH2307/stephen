@@ -630,7 +630,7 @@ describe('jobs.edit over app.sock: the window only', () => {
     const server = new AppServer({
       home: h.home,
       socketPath: join(tmp, `e-${Math.random().toString(36).slice(2, 8)}.sock`),
-      queue: { busy: () => false, start: () => null, stop: () => undefined },
+      queue: { busy: () => false, start: () => null, stop: () => undefined, newChat: () => 'now' },
       listening: () => true,
       model: 'sonnet',
       memory: null,
