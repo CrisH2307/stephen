@@ -198,7 +198,7 @@ describe('eval helpers', () => {
   });
 
   it('formatLine for a pass is one line', () => {
-    const r = { id: 'x', category: 'single', say: 'open youtube', pass: true, reasons: [], asked: false, reply: 'ok', calls: [], turns: 2, ms: 3200, costUsd: null };
+    const r = { id: 'x', category: 'single', say: 'open youtube', pass: true, reasons: [], asked: false, broke: false, reply: 'ok', calls: [], turns: 2, ms: 3200, costUsd: null };
     expect(formatLine(r, 1, 3)).toBe('✓ [1/3] x — "open youtube" (3.2 s, 2 turns)');
   });
 });
