@@ -17,11 +17,11 @@ let REMEMBERED_FOOTER =
   "Allow: Stephen does that step on that site without asking. Block: Stephen refuses it without asking. Ask removes the choice, so Stephen asks again."
 
 /**
- * What a row on Block also stops (#763). Allow covers only the step the row names, but Block refuses every step its rule
- * fires on (rememberedVerdict in src/safety/remembered.ts). Must name every id in REMEMBERABLE_RULES there.
+ * What a row on Block also stops (#763). Allow covers only the step the row names, but Block refuses every step on that
+ * host that its rule fires on (rememberedVerdict in src/safety/remembered.ts). Must name every id in REMEMBERABLE_RULES there.
  */
 let REMEMBERED_BLOCK_ALSO: [String: String] = [
-  "high-risk-key": "Block also stops Enter in forms and Command Enter on this site.",
+  "high-risk-key": "Block also stops Enter in text fields, except search boxes, and Command Enter on this site.",
   "high-risk-click": "Block also stops other risky buttons on this site, like Submit, Post or Delete.",
 ]
 
