@@ -36,7 +36,7 @@ describe('#139 a: the From line', () => {
       expect(c.stderr + c.stdout).not.toMatch(/error:/);
       const words = ['app', 'voice-ptt', 'voice-wake', 'phone', undefined, '', 'cli', 'App', 'you, by hand'];
       const r = spawnSync(bin, words.map((w, i) => push(i, w)), { encoding: 'utf8', timeout: 60_000 });
-      expect(r.stdout.trim().split('\n')).toEqual(['From: Typed', 'From: Fn+Option', 'From: Hey Stephen', 'From: Phone', 'none', 'none', 'none', 'none', 'none']);
+      expect(r.stdout.trim().split('\n')).toEqual(['From: Typed', 'From: Spoken', 'From: Hey Stephen', 'From: Phone', 'none', 'none', 'none', 'none', 'none']);
     } finally {
       rmSync(work, { recursive: true, force: true });
     }
