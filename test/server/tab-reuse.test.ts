@@ -8,7 +8,7 @@ import { LOCK_UNKNOWN_LINE, LOCKED_LINE } from '../../src/desktop/system.js';
 import { standardMac } from '../desktop/fakes.js';
 import { findReusableTab, siteKey, siteLabel } from '../../src/server/tab-reuse.js';
 import type { BrowserName, TabInfo } from '../../src/types.js';
-import { FakePage, setup, textOf } from './fakes.js';
+import { allow, FakePage, setup, textOf } from './fakes.js';
 
 const intent = 'the user asked to check their email';
 
@@ -179,9 +179,24 @@ describe('tab_open reuses tabs (MCP)', () => {
       const r = await h.call('tab_open', { url, intent });
       expect(r.isError).toBe(true);
       expect(textOf(r)).toBe(LOCKED_LINE);
-      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', kind: 'tab_open', outcome: 'denied', error: 'screen locked' });
+      expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'tab_open', outcome: 'denied', error: 'screen locked' });
     }
     expect(gm.gotoCalls).toEqual([]);
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it('the Mac locks after the first check: the refused reuse is logged as opening a tab, with nothing focused (#142)', async () => {
+    const mac = standardMac();
+    const h = await setup({ extraDeps: { desktop: mac.deps() } });
+    h.manager.addPage('z2', new FakePage(GMAIL_TAB, 'Inbox'));
+    const focus = vi.spyOn(h.manager, 'focusTab');
+    h.gate.decide = () => {
+      mac.status.locked = true;
+      return allow();
+    };
+    const r = await h.call('open_url', { url: 'https://mail.google.com/', intent });
+    expect(textOf(r)).toBe(LOCKED_LINE);
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_url', kind: 'tab_open', tab: 'z2', outcome: 'denied', error: 'screen locked' });
     expect(focus).not.toHaveBeenCalled();
   });
 
