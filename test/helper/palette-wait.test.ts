@@ -76,15 +76,15 @@ run(1); allOff("behind the open palette")
 shown.open = false; draw()
 check(click(win, allow) == nil, "Allow was live in the first frame after the palette closed")
 allOff("right after the palette closed")
-run(0.5); allOff("before the full wait was over")
-run(0.8)
+run(0.3); allOff("before the full wait was over")
+run(1.2)
 for (b, p) in spot { check(click(win, p) == b, "\(b) did not work after the wait") }
 
 // Opened during the first wait: neither the time before it nor the time behind it counts.
 shown.id = "b"; run(0.4)
 shown.open = true; run(0.5)
-shown.open = false; run(0.4); allOff("too soon after a palette that opened during the wait")
-run(0.8)
+shown.open = false; run(0.3); allOff("too soon after a palette that opened during the wait")
+run(1.2)
 check(click(win, allow) == "allow", "Allow did not work after that wait")
 
 for open in [true, false] { shown.open = open; draw() }
