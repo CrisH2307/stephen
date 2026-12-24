@@ -18,7 +18,7 @@
 import type { Confirmer } from '../types.js';
 import { textLooksSecret } from '../lib/secret-fields.js';
 import { matchForget, newestWithin, parseDetailed, rawTail, type MemoryIntent } from '../memory/intent.js';
-import { MEMORY_MESSAGES, MemoryStoreError, memoryTextLooksSecret, type MemoryItem, type MemorySource, type MemoryStore } from '../memory/store.js';
+import { cleanMemoryText, MEMORY_MESSAGES, MemoryStoreError, memoryTextLooksSecret, type MemoryItem, type MemorySource, type MemoryStore } from '../memory/store.js';
 
 export const PHONE_MEMORY_REPLY = "I can't change my memory from your phone. Do that at the Mac (hold F5, or the Stephen app).";
 
@@ -49,9 +49,22 @@ export interface MemoryRouterOptions {
   log?: (line: string) => void;
 }
 
-/** A code or secret word in another script ("٤٥١٢٣٤", "пароль"): the store's own check reads a to z and 0 to 9 only. */
-const foreignSecret = (text: string): boolean =>
-  memoryTextLooksSecret(text.replace(/\p{Nd}/gu, '0')) || textLooksSecret(text.replace(/[a-z]+/gi, ' '));
+/**
+ * What the store's own check cannot see: a code or secret word in another script ("٤٥١٢٣٤", "пароль"), written with
+ * accents or half-width letters, or in quotes or brackets. Not in the store: it checks saved items again on every read
+ * and would drop the ones it newly refuses.
+ */
+function hiddenSecret(text: string): boolean {
+  const t = cleanMemoryText(text.replace(/\p{Cf}/gu, '')); // zero-width characters can split a word
+  // Stress marks go in the first form ("паро́ль"), accents on Latin letters only in the second ("pássword").
+  return [t.normalize('NFKC'), t.normalize('NFKD')].some((form) => {
+    const f = form.replace(/\p{M}/gu, '').normalize('NFC').replace(/\p{Nd}/gu, '0');
+    // Two spaces: a year and a title ("1979" (1995)) must not join into one long number.
+    const bare = f.replace(/["'`\p{Ps}\p{Pe}\p{Pi}\p{Pf}]/gu, '  ');
+    // Without the Latin words ("sms" is part of a listed phrase): the field words are too broad for English memories.
+    return memoryTextLooksSecret(f) || memoryTextLooksSecret(bare) || textLooksSecret(bare.replace(/\b(?!sms\b)[a-z]+/gi, ' '));
+  });
+}
 
 /** How many items a spoken list or tie reply names before "and N more". */
 const SPOKEN_ITEMS = 10;
@@ -112,7 +125,7 @@ export class MemoryRouter {
       if (answer === 'unavailable') return { reply: "I couldn't ask you to confirm, so I didn't save it. Hold F5 and say it again.", changed: false };
       if (answer !== 'approved') return { reply: "Okay, didn't save it.", changed: false };
     }
-    if (foreignSecret(text)) return withRest({ reply: MEMORY_MESSAGES.secret, changed: false, said: REFUSED_SECRET_SAID });
+    if (hiddenSecret(text)) return withRest({ reply: MEMORY_MESSAGES.secret, changed: false, said: REFUSED_SECRET_SAID });
     const r = await this.o.store.add(text, source);
     if (!r.ok) return withRest({ reply: r.message, changed: false, ...(r.reason === 'secret' ? { said: REFUSED_SECRET_SAID } : {}) });
     if (r.duplicate) return withRest({ reply: `Already got that one: ${r.item!.text}.`, changed: false });
