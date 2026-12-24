@@ -79,7 +79,7 @@ function refusalReason(a: AuditEntry): string {
 /** "Tried to <do>, it failed" and "Refused: <do>", "<done>" for a step that worked. */
 type Words = readonly [doIt: string, done: string];
 
-/** Same words as activityText in helper/ActivityPage.swift. An element label follows `join`; `bare` stands in without one. */
+/** Mostly the words of activityText in helper/ActivityPage.swift. An element label follows `join`; `bare` stands in without one. */
 const KINDS: Record<ActionKind, { words: Words; join?: string; bare?: string }> = {
   navigate: { words: ['open a page', 'Opened a page'] },
   click: { words: ['click', 'Clicked'], bare: 'something' },
@@ -88,7 +88,8 @@ const KINDS: Record<ActionKind, { words: Words; join?: string; bare?: string }> 
   select: { words: ['choose an option in', 'Chose an option in'], bare: 'a list' },
   press: { words: ['press a key', 'Pressed a key'], join: 'on' },
   scroll: { words: ['scroll', 'Scrolled'], join: 'on' },
-  upload: { words: ['upload a file', 'Uploaded a file'], join: 'with' },
+  // The page has the file; many sites send it only with the form.
+  upload: { words: ['add a file to the page', 'Added a file to the page'], join: 'with' },
   dialog: { words: ['answer a dialog', 'Answered a dialog'] },
   evaluate: { words: ['run a script', 'Ran a script'] },
   tab_open: { words: ['open a tab', 'Opened a tab'] },
@@ -126,6 +127,9 @@ const DESKTOP_TOOLS = {
   volume: ['change the volume', 'Changed the volume'],
 } as const satisfies Record<string, Words>;
 
+/** Back and forward are "ok" with no page to go to, so never "Went back". */
+const HISTORY: Words = ['use back, forward or reload', 'Used back, forward or reload'];
+
 /** Typed by the tool list, so a new tool without words does not compile. */
 const TOOLS: Record<Exclude<LatencyToolName, 'other'>, Words> = {
   ...READ_TOOLS,
@@ -135,7 +139,7 @@ const TOOLS: Record<Exclude<LatencyToolName, 'other'>, Words> = {
   tab_focus: KINDS.tab_focus.words,
   tab_close: KINDS.tab_close.words,
   navigate: KINDS.navigate.words,
-  history: ['go back or forward', 'Went back or forward'],
+  history: HISTORY,
   click: ['click something', 'Clicked something'],
   hover: ['point at something', 'Pointed at something'],
   type: ['type into a field', 'Typed into a field'],
@@ -167,7 +171,7 @@ const toolWords = (tool: string): Words => toolTable.get(tool) ?? ['do a step', 
 
 function actionWords(a: AuditEntry): Words {
   // A click or a song can carry a "read" line of its own; only a tool that reads names what it read.
-  const toolSaysMore = (a.kind === 'read' && Object.hasOwn(READ_TOOLS, a.tool)) || (a.kind === 'tab_open' && Object.hasOwn(DESKTOP_TOOLS, a.tool));
+  const toolSaysMore = (a.kind === 'read' && Object.hasOwn(READ_TOOLS, a.tool)) || (a.kind === 'tab_open' && Object.hasOwn(DESKTOP_TOOLS, a.tool)) || a.tool === 'history';
   const k = !toolSaysMore && a.kind && Object.hasOwn(KINDS, a.kind) ? KINDS[a.kind] : undefined;
   if (!k) return toolWords(a.tool);
   const tail = a.element ? ` ${k.join ? `${k.join} ` : ''}${a.element}` : k.bare ? ` ${k.bare}` : '';
@@ -175,10 +179,40 @@ function actionWords(a: AuditEntry): Words {
 }
 
 /**
- * The steps of command `id` that ran from `startMs` to `endMs` (epoch ms). `audit` may be in any order.
- * Without `id` every entry is matched by time only.
+ * The gate's line for an allowed action. It is written before the action runs, so it never says that something was done.
+ * Only the gate writes a list of rules on an ok line with a kind.
  */
-export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], startMs: number, endMs: number, id?: string): ChatStep[] {
+const isGateLine = (a: AuditEntry): boolean => a.outcome === 'ok' && !!a.kind && Array.isArray(a.args?.rules);
+
+/** Tools that write no line of their own when they work. */
+const SILENT_TOOLS = new Set(['browser_connect', 'tab_focus']);
+
+/**
+ * Whether later lines of the same tool settle this gate line. Every other tool writes a line for each outcome, and one
+ * call can have several gate lines (each field of fill_form, a type that also presses Enter).
+ */
+function isSettled(gate: AuditEntry, later: AuditEntry[]): boolean {
+  const same = later.filter((b) => b.tool === gate.tool);
+  const next = same[0];
+  if (!SILENT_TOOLS.has(gate.tool) || !next) return same.length > 0;
+  if (isGateLine(next)) return false;
+  // A refusal with an answer and no kind is this call's (the tool's own question, or the lock after a yes). Any other is a later call's.
+  return next.outcome !== 'denied' || (next.kind === undefined && next.confirmation !== undefined);
+}
+
+/**
+ * The steps of command `id` that ran from `startMs` to `endMs` (epoch ms). `audit` may be in any order.
+ * Without `id` every entry is matched by time only. `hide` runs on a line only when its words are made: which lines
+ * show depends on `args`, which hidePrivateFields drops.
+ */
+export function commandSteps(
+  audit: AuditEntry[],
+  calls: ToolCallRecord[],
+  startMs: number,
+  endMs: number,
+  id?: string,
+  hide: (a: AuditEntry) => AuditEntry = (a) => a,
+): ChatStep[] {
   const steps: ChatStep[] = [];
   const auditTools = new Set<string>();
   const inside = audit
@@ -192,27 +226,26 @@ export function commandSteps(audit: AuditEntry[], calls: ToolCallRecord[], start
     })
     .sort((x, y) => x.t - y.t)
     .map(({ a }) => a);
-  // The gate writes "ok" before an allowed action runs; its outcome line follows. Show the action once, as its outcome.
-  // ponytail: no field marks a gate line, so this reads its shape. A tab_close that closed its tab has that shape too;
-  // it stays shown, since the next tab_close line is a gate line. Upgrade: a marker field on the gate line.
-  const isGateLine = (a: AuditEntry) => a.outcome === 'ok' && !!a.kind && !!a.verdict && a.urlAfter === undefined;
-  const shown = inside.filter((a, i) => {
-    if (!isGateLine(a)) return true;
-    const next = inside.slice(i + 1).find((b) => b.tool === a.tool);
-    // A refusal is this action's outcome after an approval or the tool's own question (a confirmation, and no kind or an
-    // allow verdict); a gate refusal (kind, verdict deny or confirm) or a lock refusal before the gate is a later call's.
-    const ownRefusal =
-      next?.confirmation === 'approved' || (next?.confirmation !== undefined && (next.kind === undefined || next.verdict === 'allow'));
-    const isOutcome = next !== undefined && !isGateLine(next) && (next.outcome !== 'denied' || ownRefusal);
-    return !isOutcome;
-  });
+  const shown = inside.filter((a, k) => !isGateLine(a) || !isSettled(a, inside.slice(k + 1)));
+  // A gate line that is left had no outcome: a silent tool that worked, or a call that was stopped. The tool log knows.
+  const worked = (tool: string): boolean => {
+    const left = shown.filter((a) => a.tool === tool && isGateLine(a)).length;
+    const okLines = shown.filter((a) => a.tool === tool && a.outcome === 'ok' && !isGateLine(a)).length;
+    return SILENT_TOOLS.has(tool) && calls.filter((c) => c.tool === tool && !c.isError).length - okLines >= left;
+  };
   for (const a of shown) {
     auditTools.add(a.tool);
-    const [doIt, done] = actionWords(a);
+    const safe = hide(a);
+    const [doIt, done] = actionWords(safe);
     if (a.outcome === 'denied') {
-      steps.push({ text: `Refused: ${doIt}. ${refusalReason(a)}`, status: 'refused' });
+      steps.push({ text: `Refused: ${doIt}. ${refusalReason(safe)}`, status: 'refused' });
     } else if (a.outcome === 'error') {
       steps.push({ text: `Tried to ${doIt}, it failed`, status: 'failed' });
+    } else if (isGateLine(a) && !worked(a.tool)) {
+      steps.push({ text: `Allowed to ${doIt}, result not known`, status: 'ok' });
+    } else if (a.args?.dialogOpened !== undefined) {
+      // The dialog may be the page asking to stay: a tab_close or a page load is then not done.
+      steps.push({ text: `Started to ${doIt}, then the page showed a dialog`, status: 'ok' });
     } else {
       steps.push({ text: done, status: 'ok' });
     }
@@ -248,6 +281,6 @@ export async function readCommandSteps(
     entries = await Promise.race([read, slow]).finally(() => clearTimeout(timer));
   }
   if (entries === null) return undefined;
-  const steps = commandSteps(entries.map((e) => hidePrivateFields(e, isPrivate)), calls, end - ms, end, id);
+  const steps = commandSteps(entries, calls, end - ms, end, id, (e) => hidePrivateFields(e, isPrivate));
   return steps.length > 0 ? steps : undefined;
 }

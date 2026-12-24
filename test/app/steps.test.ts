@@ -12,6 +12,10 @@ import { finishCommand, historyRecorder } from '../../src/voice/command-log.js';
 const at = (s: number) => new Date(Date.UTC(2026, 10, 9, 12, 0, s)).toISOString();
 const T0 = Date.parse(at(10));
 const T1 = Date.parse(at(20));
+/** The gate's line for an allowed action (SafetyGate.check): written before the action runs, always with its rules. */
+const gate = (s: number, tool: string, kind: AuditEntry['kind'], element?: string): AuditEntry => ({ ts: at(s), tool, kind, ...(element ? { element } : {}), risk: 'low', verdict: 'allow', confirmation: 'not-needed', outcome: 'ok', args: { rules: [] } });
+const ok = (tool: string) => ({ tool, isError: false, ms: 1 });
+const failed = (tool: string) => ({ tool, isError: true, ms: 1 });
 
 describe('commandSteps (the action chain under a reply)', () => {
   it('lists audit actions inside the command, oldest first, refusals and failures in words, then other tools', () => {
@@ -70,7 +74,6 @@ describe('commandSteps (the action chain under a reply)', () => {
   });
 
   it('#779 a gate approval and its outcome show once, as the outcome; open_app and open_url lines have no kind', () => {
-    const gate = (s: number, tool: string, kind: AuditEntry['kind']): AuditEntry => ({ ts: at(s), tool, kind, verdict: 'allow', risk: 'low', outcome: 'ok' });
     const audit: AuditEntry[] = [
       gate(11, 'open_app', 'tab_open'),
       { ts: at(11), tool: 'open_app', verdict: 'allow', risk: 'low', outcome: 'ok' },
@@ -90,22 +93,73 @@ describe('commandSteps (the action chain under a reply)', () => {
   });
 
   it('#779 a connect that works, then a refused connect: both steps show; a lock refusal after an approval is the outcome', () => {
-    const connect: AuditEntry = { ts: at(11), tool: 'browser_connect', kind: 'connect', verdict: 'allow', risk: 'low', outcome: 'ok' };
+    const connect = gate(11, 'browser_connect', 'connect');
     const refused: AuditEntry = { ts: at(12), tool: 'browser_connect', outcome: 'denied', error: 'the Mac is locked' };
-    expect(commandSteps([connect, refused], [], T0, T1)).toEqual([
+    expect(commandSteps([connect, refused], [ok('browser_connect'), failed('browser_connect')], T0, T1)).toEqual([
       { text: 'Connected a browser', status: 'ok' },
       { text: 'Refused: connect a browser. the Mac is locked', status: 'refused' },
     ]);
-    expect(commandSteps([connect, { ...refused, confirmation: 'approved' }], [], T0, T1)).toEqual([
+    expect(commandSteps([connect, { ...refused, confirmation: 'approved' }], [failed('browser_connect')], T0, T1)).toEqual([
       { text: 'Refused: connect a browser. the Mac is locked', status: 'refused' },
     ]);
     const declined: AuditEntry = { ts: at(12), tool: 'browser_connect', confirmation: 'declined', outcome: 'denied' };
-    expect(commandSteps([connect, declined], [], T0, T1)).toEqual([{ text: 'Refused: connect a browser. you did not allow it', status: 'refused' }]);
-    const close: AuditEntry = { ts: at(11), tool: 'tab_close', kind: 'tab_close', verdict: 'allow', risk: 'low', outcome: 'ok' };
-    const ownTab: AuditEntry = { ...close, ts: at(12), confirmation: 'declined', outcome: 'denied' };
-    const gateRefusal: AuditEntry = { ...close, ts: at(12), verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
-    expect(commandSteps([close, ownTab], [], T0, T1)).toHaveLength(1);
-    expect(commandSteps([close, gateRefusal], [], T0, T1)).toHaveLength(2);
+    expect(commandSteps([connect, declined], [failed('browser_connect')], T0, T1)).toEqual([{ text: 'Refused: connect a browser. you did not allow it', status: 'refused' }]);
+  });
+
+  describe('#142 a step says "done" only when the tool wrote its own outcome or the tool log says it worked', () => {
+    const texts = (audit: AuditEntry[], calls: ReturnType<typeof ok>[] = [], hide?: (a: AuditEntry) => AuditEntry) =>
+      commandSteps(audit, calls, T0, T1, undefined, hide).map((s) => s.text);
+    const NAME = 'textbox "Name"';
+    const EMAIL = 'textbox "Email"';
+    const outcome = (g: AuditEntry, s: number, extra: Partial<AuditEntry> = {}): AuditEntry => ({ ...g, ts: at(s), args: {}, urlAfter: 'https://example.com/', ...extra });
+
+    it('fill_form: a declined second field shows only the refusal, a failed first field only the failure, two good fields once each', () => {
+      const one = gate(11, 'fill_form', 'type', NAME);
+      const two = gate(12, 'fill_form', 'type', EMAIL);
+      const no: AuditEntry = { ...two, verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
+      expect(texts([one, no], [failed('fill_form')])).toEqual([`Refused: type into ${EMAIL}. you did not allow it`]);
+      expect(texts([one, two, outcome(one, 13, { outcome: 'error' })], [failed('fill_form')])).toEqual([`Tried to type into ${NAME}, it failed`]);
+      expect(texts([one, two, outcome(one, 13), outcome(two, 14)], [ok('fill_form')])).toEqual([`Typed into ${NAME}`, `Typed into ${EMAIL}`]);
+      expect(texts([one, two, outcome(one, 13), outcome(two, 14, { outcome: 'error' })], [failed('fill_form')])).toEqual([`Typed into ${NAME}`, `Tried to type into ${EMAIL}, it failed`]);
+    });
+
+    it('a refusal after the gate said yes stands alone, also with a kind and no answer', () => {
+      const open = gate(11, 'open_url', 'tab_open');
+      const locked: AuditEntry = { ts: at(12), tool: 'open_url', outcome: 'denied', error: 'screen locked' };
+      expect(texts([open, locked])).toEqual(['Refused: open a page. screen locked']);
+      expect(texts([open, { ...locked, kind: 'tab_open' }])).toEqual(['Refused: open a tab. screen locked']);
+      const close = gate(11, 'tab_close', 'tab_close');
+      const own: AuditEntry = { ...close, ts: at(12), confirmation: 'declined', outcome: 'denied', args: { userTab: true } };
+      expect(texts([close, own])).toEqual(['Refused: close a tab. you did not allow it']);
+      const closed: AuditEntry = { ...close, ts: at(12), args: {} };
+      expect(texts([close, closed, { ...own, ts: at(13), verdict: 'confirm' }])).toEqual(['Closed a tab', 'Refused: close a tab. you did not allow it']);
+    });
+
+    it('an action that was allowed and then stopped is not called done', () => {
+      expect(texts([gate(11, 'click', 'click', 'button "Go"')])).toEqual(['Allowed to click button "Go", result not known']);
+      expect(texts([gate(11, 'browser_connect', 'connect')])).toEqual(['Allowed to connect a browser, result not known']);
+    });
+
+    it('tab_focus and browser_connect write no line when they work: the tool log says so', () => {
+      const focus = (s: number) => gate(s, 'tab_focus', 'tab_focus');
+      expect(texts([focus(11)], [ok('tab_focus')])).toEqual(['Switched tabs']);
+      expect(texts([focus(11), focus(12)], [ok('tab_focus'), ok('tab_focus')])).toEqual(['Switched tabs', 'Switched tabs']);
+      expect(texts([focus(11), focus(12)], [ok('tab_focus')])).toEqual(Array(2).fill('Allowed to switch tabs, result not known'));
+      const fails: AuditEntry = { ts: at(12), tool: 'tab_focus', kind: 'tab_focus', outcome: 'error' };
+      expect(texts([focus(11), fails], [failed('tab_focus')])).toEqual(['Tried to switch tabs, it failed']);
+    });
+
+    it('a page that asks before it closes or leaves is not called closed or opened', () => {
+      const close = gate(11, 'tab_close', 'tab_close');
+      expect(texts([close, { ...close, ts: at(12), args: { dialogOpened: 'beforeunload' } }])).toEqual(['Started to close a tab, then the page showed a dialog']);
+    });
+
+    it('a private site still shows each outcome once, with its words hidden', () => {
+      const mail = { urlBefore: 'https://mail.google.com/mail/u/0/' };
+      const one = { ...gate(11, 'fill_form', 'type', NAME), ...mail };
+      const two = { ...gate(12, 'fill_form', 'type', EMAIL), ...mail };
+      expect(texts([one, two, outcome(one, 13), outcome(two, 14)], [], (a) => hidePrivateFields(a, BUILTIN_PRIVATE))).toEqual(['Typed into a field', 'Typed into a field']);
+    });
   });
 
   describe('#791, #800 a refused step says the real reason, never the text written for the model', () => {
@@ -177,6 +231,7 @@ describe('commandSteps (the action chain under a reply)', () => {
     it('a kind that says less than the tool, or something else, gives way to the tool', () => {
       expect(line({ tool: 'gmail_search', kind: 'read' })).toBe('Searched your mail');
       expect(line({ tool: 'play_media', kind: 'read' })).toBe('Read a page');
+      expect(line({ tool: 'history', kind: 'navigate' })).toBe('Used back, forward or reload');
       expect(line({ tool: 'play_media', kind: 'tab_open', outcome: 'denied', error: 'screen locked' })).toBe('Refused: open a tab. screen locked');
       expect(line({ tool: 'volume', kind: 'tab_open', outcome: 'denied', verdict: 'deny' })).toBe("Refused: change the volume. Stephen's safety rules");
     });
