@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { launchInfoPath } from '../../src/app/control.js';
 import { AppServer, PERMISSION_MESSAGES, appSocketPath } from '../../src/app/server.js';
 import { phoneDir, phoneOnPath } from '../../src/phone/setup.js';
@@ -15,7 +15,7 @@ import type { AudioSource } from '../../src/voice/audio.js';
 import { runListen, type ListenEnv } from '../../src/voice/index.js';
 import { ASR_ARCHIVES, KWS_MODEL, VAD_MODEL } from '../../src/voice/models.js';
 import { FakeTranscriber, FakeVad, FRAME, ScriptedSpotter } from '../voice/fakes.js';
-import { fakeInstall, prepareKwsModel, RecordingChimes, RecordingSpeaker, waitFor } from '../voice/helpers.js';
+import { fakeClaudePath, fakeInstall, prepareKwsModel, RecordingChimes, RecordingSpeaker, waitFor } from '../voice/helpers.js';
 import { TestClient, sleep } from './helpers.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-app-int-'));
@@ -38,7 +38,7 @@ class EndlessSource implements AudioSource {
 const kws = await prepareKwsModel();
 
 describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
-  function start(app: Record<string, unknown> = {}, home = mkdtempSync(join(tmp, 'home-')), safety?: { blockedDomains: string[]; sensitiveDomains: string[] }, extra: Partial<ListenEnv> = {}) {
+  function start(app: Record<string, unknown> = {}, home = mkdtempSync(join(tmp, 'home-')), safety?: { blockedDomains: string[]; sensitiveDomains: string[] }, extra: Partial<ListenEnv> = {}, live?: Record<string, unknown>) {
     const root = mkdtempSync(join(tmp, 'models-'));
     symlinkSync(join(kws.ok ? kws.root : '', KWS_MODEL.dir), join(root, KWS_MODEL.dir));
     fakeInstall(root, VAD_MODEL);
@@ -47,7 +47,7 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     const out: string[] = [];
     const err: string[] = [];
     const e: ListenEnv = {
-      loadConfig: () => ({ home, voice: { claudeModel: 'haiku' }, app, auditLogPath: join(home, 'audit.log'), ...(safety ? { safety } : {}) }),
+      loadConfig: () => ({ home, voice: { claudeModel: 'haiku', ...live }, app, auditLogPath: join(home, 'audit.log'), ...(safety ? { safety } : {}) }),
       configPath: join(home, 'config.json'),
       out: (l) => out.push(l),
       err: (l) => err.push(l),
@@ -62,7 +62,7 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
       engines: async () => ({ spotter: new ScriptedSpotter({}), vad: new FakeVad(), transcriber: new FakeTranscriber([]) }),
       ...extra,
     };
-    const running = runListen(['--dry-run', '--no-helper'], e);
+    const running = runListen([...(live ? [] : ['--dry-run']), '--no-helper'], e);
     return { home, source, out, err, running };
   }
 
@@ -91,6 +91,21 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     expect(existsSync(sock)).toBe(false);
     expect(existsSync(launchInfoPath(t.home))).toBe(false); // R9-8: only install-helper writes it
   });
+
+  it.each([true, false])('#139 heard gets the command id only from the warm runner (voice.warm %s)', async (warm) => {
+    const heard = vi.spyOn(AppServer.prototype, 'heard');
+    const t = start({}, undefined, undefined, {}, { claudePath: fakeClaudePath(), warm });
+    const sock = appSocketPath(t.home);
+    await waitFor(() => existsSync(sock), 20_000, 'app.sock');
+    const c = await TestClient.connect(sock);
+    const a = await c.request({ id: 'c', type: 'chat.send', text: 'open youtube' });
+    await c.waitFor((m) => m.type === 'chat.done', 20_000);
+    expect(heard.mock.calls).toEqual([['open youtube', 'app', warm ? a.entryId : undefined]]);
+    heard.mockRestore();
+    c.close();
+    await t.source.stop();
+    expect(await t.running).toBe(0);
+  }, 60_000);
 
   it('T6 step 3: audit.recent hides the label, intent, error and args on mail and on the owner\'s sensitive sites', async () => {
     const home = mkdtempSync(join(tmp, 'priv-'));
