@@ -215,8 +215,8 @@ export function parseDetailed(command: string, opts: ParseOpts): { intent: Memor
   return null;
 }
 
-/** A word memoryWords drops whole ("Мишка", "明", an emoji), so the parsed words don't show it was said. */
-const droppedWord = (token: string): boolean => !/[a-z0-9]/i.test(token) && /[\p{L}\p{N}\p{So}]/u.test(token);
+/** A word memoryWords drops whole ("Мишка", "明", an emoji, "€", "%"), so the parsed words don't show it was said. */
+const droppedWord = (token: string): boolean => !/[a-z0-9]/i.test(token) && /[\p{L}\p{N}\p{So}\p{Sc}%]/u.test(token);
 
 /** The last run of `tokens` that normalizes to `words`, as [start, end), with the dropped words on both sides. */
 function lastRun(tokens: readonly string[], words: string): [number, number] | null {
@@ -249,35 +249,49 @@ function lastRun(tokens: readonly string[], words: string): [number, number] | n
 
 const OPENER_OF: Readonly<Record<string, string>> = { '"': '"', "'": "'", '”': '“', '’': '‘', ')': '(', ']': '[' };
 
-/** Index to index of every opening and closing quote or bracket that belong together. */
+/** Index to index of every opening and closing quote or bracket that belong together. One pass: typed text can be long. */
 function markPairs(s: string): Map<number, number> {
   const pairs = new Map<number, number>();
   const open: number[] = [];
+  const count: Record<string, number> = {};
   const alnum = (i: number) => /[\p{L}\p{N}]/u.test(s[i] ?? '');
   for (let i = 0; i < s.length; i++) {
     const c = s[i]!;
+    const opener = OPENER_OF[c];
     // An apostrophe ("don't") closes nothing, and a quote right after a letter or digit (dogs', 55") opens nothing.
-    const at = /['’]/.test(c) && alnum(i - 1) && alnum(i + 1) ? -1 : open.findLastIndex((o) => s[o] === OPENER_OF[c]);
-    if (at >= 0) {
-      pairs.set(open[at]!, i).set(i, open[at]!);
-      open.length = at;
-    } else if (/[(\[]/.test(c) || (/["'“‘]/.test(c) && !alnum(i - 1))) open.push(i);
+    if (opener && count[opener] && !(/['’]/.test(c) && alnum(i - 1) && alnum(i + 1))) {
+      for (;;) {
+        const at = open.pop()!;
+        count[s[at]!]!--;
+        if (s[at] !== opener) continue;
+        pairs.set(at, i).set(i, at);
+        break;
+      }
+    } else if (/[(\[]/.test(c) || (/["'“‘]/.test(c) && !alnum(i - 1))) {
+      open.push(i);
+      count[c] = (count[c] ?? 0) + 1;
+    }
   }
   return pairs;
 }
 
 /** Drop the sentence's own punctuation, a mark without its partner, and one pair around the whole text. */
 function trimMarks(text: string): string {
-  let s = text;
-  for (;;) {
-    const last = s.length - 1;
-    const pairs = markPairs(s);
-    if (/[.,!?;:…。，！]$/.test(s)) s = s.slice(0, -1);
-    else if (last > 0 && pairs.get(0) === last) s = s.slice(1, -1);
-    else if (/["'”’)\]]$/.test(s) && !pairs.has(last)) s = s.slice(0, -1);
-    else if (/^["'“‘(\[]/.test(s) && !pairs.has(0)) s = s.slice(1);
-    else return s;
+  const pairs = markPairs(text);
+  let from = 0;
+  let to = text.length;
+  while (from < to) {
+    const first = text[from]!;
+    const last = text[to - 1]!;
+    if (/[.,!?;:…。，！]/.test(last)) to--;
+    else if (pairs.get(from) === to - 1) {
+      from++;
+      to--;
+    } else if (/["'”’)\]]/.test(last) && !pairs.has(to - 1)) to--;
+    else if (/["'“‘(\[]/.test(first) && !pairs.has(from)) from++;
+    else break;
   }
+  return text.slice(from, to);
 }
 
 /**
