@@ -2,7 +2,7 @@
  * app.sock server (src/app/server.ts) over a real Unix socket in a temp home, with a fake command queue, a fake
  * audit log and the real memory / history stores.
  */
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -12,6 +12,8 @@ import { parseAppConfig } from '../../src/app/config.js';
 import { APP_MAX_LINE_BYTES } from '../../src/app/protocol.js';
 import {
   AppServer,
+  ONLY_WINDOW_NEW_CHAT_MESSAGE,
+  listenerQueue,
   MEMORY_GONE_MESSAGE,
   MEMORY_OFF_MESSAGE,
   ONLY_WINDOW_PERMISSIONS_MESSAGE,
@@ -31,7 +33,8 @@ import { parseMemoryConfig } from '../../src/memory/config.js';
 import { MEMORY_MESSAGES, MemoryStore } from '../../src/memory/store.js';
 import { ProposalStore } from '../../src/memory/proposals.js';
 import type { AuditEntry } from '../../src/types.js';
-import type { CommandReport } from '../../src/voice/assistant.js';
+import { Assistant, type CommandReport } from '../../src/voice/assistant.js';
+import type { MemoryRouter } from '../../src/voice/memory-router.js';
 import { parseVoiceConfig } from '../../src/voice/config.js';
 import { TalkStore, talkFromConfig } from '../../src/app/talk.js';
 import { ModelStore } from '../../src/app/model.js';
@@ -64,6 +67,9 @@ class FakeQueue implements AppCommandQueue {
   }
   stop(): void {
     this.stops++;
+  }
+  newChat(): 'now' | 'after' {
+    return this.isBusy ? 'after' : 'now';
   }
   /** End the running command like the Assistant would: report it, then push chat.done (onDone). */
   finish(server: AppServer, r: Partial<CommandReport> = {}, tools: string[] = []): CommandReport {
@@ -410,13 +416,168 @@ describe('chat', () => {
   });
 
   it('a command that fails to start still ends with chat.done (outcome error)', async () => {
-    const queue: AppCommandQueue = { busy: () => false, start: () => Promise.reject(new Error('boom')), stop: () => undefined };
+    const queue: AppCommandQueue = { busy: () => false, start: () => Promise.reject(new Error('boom')), stop: () => undefined, newChat: () => 'now' };
     const h = await harness({ queue });
     const a = await h.client.request({ id: 'c', type: 'chat.send', text: 'x' });
     const done = await h.client.waitFor((m) => m.type === 'chat.done');
     expect(done).toMatchObject({ entryId: a.entryId, outcome: 'error', reply: 'Something went wrong: boom' });
   });
 
+});
+
+describe('chat.new: New chat starts a new conversation (#757)', () => {
+  /** The real queue and Assistant over a runner that waits. `idle` false: the listener is capturing or speaking an alert. */
+  async function newChatHarness(o: { memory?: MemoryRouter } = {}) {
+    const calls = { prompts: [] as string[], convs: [] as (string | undefined)[], ends: 0, cancels: 0 };
+    let release: (() => void) | null = null;
+    let endSpeech: (() => void) | null = null;
+    const listener = {
+      idle: true,
+      submit: (run: () => Promise<CommandReport>) => (listener.idle ? Promise.resolve().then(run) : null),
+      cancel: () => (calls.cancels++, true),
+    };
+    const assistant = new Assistant({
+      runner: {
+        run: async (p) => {
+          calls.prompts.push(p);
+          await new Promise<void>((r) => (release = r));
+          return { kind: 'ok', text: 'Sure.', sessionId: 's', costUsd: 0, turns: 1 };
+        },
+        cancel: () => (calls.cancels++, true),
+        endConversation: () => void calls.ends++,
+        followUp: () => calls.ends === 0 && calls.prompts.length > 0,
+      },
+      speaker: { speak: () => ({ done: new Promise<void>((r) => (endSpeech = r)), cancel: () => endSpeech?.() }) },
+      chimes: { play: () => undefined },
+      speak: true,
+      status: () => undefined,
+      memory: o.memory ?? null,
+      onDone: (r) => {
+        calls.convs.push(r.conv);
+        h.server.commandDone(r, []);
+      },
+    });
+    const h = await harness({ queue: listenerQueue(listener, assistant), endConversation: () => assistant.endConversation() });
+    const win = await h.connect();
+    await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
+    const waitRun = async (n: number) => {
+      while (calls.prompts.length < n || !release) await sleep(1);
+    };
+    const finish = async () => {
+      const n = win.messages.filter((m) => m.type === 'chat.done').length;
+      release!();
+      release = null;
+      while (win.messages.filter((m) => m.type === 'chat.done').length === n) await sleep(1);
+    };
+    const command = async (id: string, text: string) => {
+      const n = calls.prompts.length + 1;
+      expect((await win.request({ id, type: 'chat.send', text })).type).toBe('chat.accepted');
+      await waitRun(n);
+      await finish();
+    };
+    return { ...h, win, calls, listener, assistant, waitRun, finish, command, endSpeech: () => endSpeech!() };
+  }
+
+  it('idle: ends once, answers now, and the next message has a new conversation id', async () => {
+    const t = await newChatHarness();
+    await t.command('c1', 'one');
+    expect(await t.win.request({ id: 'n', type: 'chat.new' })).toEqual({ id: 'n', type: 'ok', ended: 'now' });
+    expect(t.calls.ends).toBe(1);
+    await t.command('c2', 'two');
+    expect(t.calls.convs[1]).not.toBe(t.calls.convs[0]);
+  });
+
+  it('without New chat the next message stays in the same conversation', async () => {
+    const t = await newChatHarness();
+    await t.command('c1', 'one');
+    await t.command('c2', 'two');
+    expect(t.calls.convs[1]).toBe(t.calls.convs[0]);
+    expect(t.calls.ends).toBe(0);
+  });
+
+  it('during a command: answers after, cancels nothing, ends when the command is over; twice is fine', async () => {
+    const t = await newChatHarness();
+    await t.win.request({ id: 'c1', type: 'chat.send', text: 'one' });
+    await t.waitRun(1);
+    expect(await t.win.request({ id: 'n1', type: 'chat.new' })).toEqual({ id: 'n1', type: 'ok', ended: 'after' });
+    expect(await t.win.request({ id: 'n2', type: 'chat.new' })).toEqual({ id: 'n2', type: 'ok', ended: 'after' });
+    expect(t.calls).toMatchObject({ ends: 0, cancels: 0 });
+    await t.finish();
+    expect(t.win.messages.find((m) => m.type === 'chat.done')).toMatchObject({ outcome: 'ok', reply: 'Sure.' });
+    expect(t.calls).toMatchObject({ ends: 1, cancels: 0 });
+    await t.command('c2', 'two');
+    expect(t.calls.convs[1]).not.toBe(t.calls.convs[0]);
+    expect(t.calls.ends).toBe(1); // the flag did not stay set
+  });
+
+  it('sent in one write with a message: the message was first, so its conversation ends after it', async () => {
+    const t = await newChatHarness();
+    t.win.send(`${JSON.stringify({ id: 'c1', type: 'chat.send', text: 'one' })}\n${JSON.stringify({ id: 'n', type: 'chat.new' })}`);
+    expect(await t.win.waitFor((m) => m.id === 'n')).toEqual({ id: 'n', type: 'ok', ended: 'after' });
+    await t.waitRun(1);
+    await t.finish();
+    expect(t.calls).toMatchObject({ prompts: ['one'], ends: 1, cancels: 0 });
+  });
+
+  it('during a spoken timer alert, and during a capture: ends now, and the alert goes on', async () => {
+    const t = await newChatHarness();
+    await t.command('c1', 'one');
+    const alert = t.assistant.announce('Your timer is done.');
+    await sleep(1);
+    t.listener.idle = false;
+    expect(await t.win.request({ id: 'n1', type: 'chat.new' })).toEqual({ id: 'n1', type: 'ok', ended: 'now' });
+    t.endSpeech();
+    expect((await alert).result).toBe('ok');
+    expect(await t.win.request({ id: 'n2', type: 'chat.new' })).toEqual({ id: 'n2', type: 'ok', ended: 'now' }); // a capture with no result
+    t.listener.idle = true;
+    await t.command('c2', 'two');
+    expect(t.calls.convs[1]).not.toBe(t.calls.convs[0]);
+    expect(t.calls).toMatchObject({ ends: 2, cancels: 0 });
+  });
+
+  it('a command that throws before its report still ends the conversation', async () => {
+    let fail: (() => void) | null = null;
+    const memory = { route: () => new Promise((_, r) => (fail = () => r(new Error('boom')))) } as unknown as MemoryRouter;
+    const t = await newChatHarness({ memory });
+    await t.win.request({ id: 'c1', type: 'chat.send', text: 'one' });
+    while (!fail) await sleep(1);
+    expect(await t.win.request({ id: 'n', type: 'chat.new' })).toEqual({ id: 'n', type: 'ok', ended: 'after' });
+    (fail as () => void)();
+    await t.win.waitFor((m) => m.type === 'chat.done' && m.outcome === 'error');
+    expect(t.calls.ends).toBe(1);
+    expect(await t.win.request({ id: 'n2', type: 'chat.new' })).toEqual({ id: 'n2', type: 'ok', ended: 'now' });
+  });
+
+  it('only the window may send it: a plain client and a gate connection are refused, and nothing ends', async () => {
+    const t = await newChatHarness();
+    const refused = { type: 'error', message: ONLY_WINDOW_NEW_CHAT_MESSAGE };
+    expect(await t.client.request({ id: 'n1', type: 'chat.new' })).toEqual({ id: 'n1', ...refused });
+    const gate = await t.connect();
+    await gate.request({ id: 'g0', type: 'hello', version: '1', confirms: true });
+    gate.send({ id: 'g1', type: 'confirm.ask', title: 't', body: 'b', timeoutMs: 60_000 });
+    await t.win.waitFor((m) => m.type === 'confirm');
+    expect(await gate.request({ id: 'n2', type: 'chat.new' })).toEqual({ id: 'n2', ...refused });
+    expect(t.calls.ends).toBe(0);
+  });
+
+  it('a waiting question stays and can still be answered; memory is not touched', async () => {
+    const t = await newChatHarness();
+    await t.memory.add('my gym is goodlife', 'cli');
+    const gate = await t.connect();
+    gate.send({ id: 'g1', type: 'confirm.ask', title: 't', body: 'b', timeoutMs: 60_000 });
+    const q = await t.win.waitFor((m) => m.type === 'confirm');
+    await t.win.request({ id: 'n', type: 'chat.new' });
+    expect(t.win.messages.some((m) => m.type === 'confirm.end')).toBe(false);
+    await t.win.request({ id: 'a', type: 'confirm.answer', confirmId: q.confirmId, approve: true });
+    expect((await gate.waitFor((m) => m.id === 'g1')).outcome).toBe('approved');
+    expect((await t.memory.list()).map((i) => i.text)).toEqual(['my gym is goodlife']);
+  });
+
+  it('nothing else in the source sends chat.new: no tool, voice intent or phone path', () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
+    const hits = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts') && readFileSync(join(src, f), 'utf8').includes('chat.new'));
+    expect(hits.sort()).toEqual([join('app', 'protocol.ts'), join('app', 'server.ts')]);
+  });
 });
 
 describe('memory, history, settings, audit, window', () => {
