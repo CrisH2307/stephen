@@ -1,8 +1,7 @@
 # ADR-005: Phone → Stephen through Claude Code Remote Control, not a Stephen listener
 
-**Status:** Accepted, owner decisions in; build not started. Probed on the Mac 2026-11-05 (Claude Code 2.1.318): the Remote Control
-lock-down works, so no custom channel is needed. Threat model and build plan below; independent review (#8) before
-shipping.
+**Status:** Accepted and built (`src/phone/`, reviewed in `docs/REVIEW-8.md`). Probed on the Mac 2026-11-05 (Claude Code 2.1.318): the Remote Control
+lock-down works, so no custom channel is needed. Threat model and build plan below.
 **Date:** 2026-11-02, updated 2026-11-05
 **Deciders:** Cris (owner), Claude (researcher)
 
