@@ -270,6 +270,31 @@ describe('play_media: one "Played something" line for a play that worked (#617)'
     });
   }
 
+  for (const browser of ['attached', 'everyday'] as const) {
+    it(`two plays in a row, each asked and allowed (${browser}): two lines, none with a tab to fold them on`, async () => {
+      const h = await setupDesktop({ overrides: { safety: { sensitiveDomains: ['youtube.com'] } } });
+      h.confirmer.answer = 'approved';
+      if (browser === 'attached') {
+        h.manager.connected.zen = true;
+        h.engine.snapshot.mockImplementation(async (_p: Page, tab: string) => ({ text: `- link "One Call Away" [ref=${tab}:e5]`, url: RESULTS, title: 'YouTube', refCount: 1, hiddenOmitted: 0, truncated: false }));
+        player(h, 'playing');
+        h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'link', tag: 'a', name: 'One Call Away', text: null, href: WATCH, frameUrl: RESULTS }));
+      }
+      for (let i = 0; i < 2; i++) await h.call('play_media', { query: 'One Call Away', intent });
+      expect(h.confirmer.prompts.length).toBeGreaterThanOrEqual(2);
+      expect(played(h)).toHaveLength(2);
+      expect(played(h).filter((e) => e.tab !== undefined)).toEqual([]);
+    });
+  }
+
+  it('the search line has no tab either', async () => {
+    const { h } = await attached('playing', 'video');
+    await h.call('play_media', { query: 'One Call Away', intent });
+    const search = h.audit.entries.filter((e) => e.args?.publicRead === true);
+    expect(search).toMatchObject([{ kind: 'read', outcome: 'ok' }]);
+    expect(search[0]!.tab).toBeUndefined();
+  });
+
   it('a blocked YouTube: no line', async () => {
     const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
     await h.call('play_media', { query: 'a', intent });

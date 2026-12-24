@@ -621,7 +621,8 @@ export class Desktop {
       await this.audit({ tool, browser, args: { url: auditUrl, app: appPath }, confirmation, outcome: 'error', error: msg, intent: why });
       throw new NoticeError(`Could not open ${href} in ${label}: ${msg || 'open failed'}.`);
     }
-    await this.audit({ tool, browser, args: { url: auditUrl, app: appPath, via: 'open -a', ...(agent || redirects.length ? { everydayProfile: agent, redirector: redirects.length > 0 } : {}) }, verdict: g.decision.verdict, confirmation: g.confirmation !== 'not-needed' ? g.confirmation : confirmation, outcome: 'ok', intent: why });
+    // No tab: Activity folds two of these lines in one tab into one row.
+    await this.hub.audit({ tool, browser, args: { url: auditUrl, app: appPath, via: 'open -a', ...(agent || redirects.length ? { everydayProfile: agent, redirector: redirects.length > 0 } : {}) }, verdict: g.decision.verdict, confirmation: g.confirmation !== 'not-needed' ? g.confirmation : confirmation, outcome: 'ok', intent: why });
     if (tool === 'play_media') this.everydayPlay = browser;
     return { via: 'everyday', fallbackNote };
   }

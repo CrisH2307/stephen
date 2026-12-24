@@ -135,8 +135,8 @@ export class MediaPlayer {
         failure = e instanceof ResolveError ? e.message : 'the YouTube search could not be read';
       }
       // A read of a public page: audited, never noted as a private read (no taint). Without a kind, Activity would say
-      // "Played something" for a search alone.
-      await d.audit({
+      // "Played something" for a search alone. No tab, like the played line below.
+      await this.hub.audit({
         tool: TOOL,
         browser,
         kind: 'read',
@@ -159,9 +159,10 @@ export class MediaPlayer {
       failure = 'opening YouTube needs the user\'s OK first, so Stephen did not search on its own';
     }
 
-    // No kind and no tab: Activity then says "Played something", and never pairs this line with an older one.
+    // No kind: Activity then says "Played something". No tab (d.audit would add one): Activity folds two such lines of one
+    // tab into one row.
     const auditPlayed = async (o: PlayOutcome, tab: string) => {
-      if (o === 'playing' || o === 'started') await d.audit({ tool: TOOL, browser, args: { query: q, tab }, outcome: 'ok', intent: why });
+      if (o === 'playing' || o === 'started') await this.hub.audit({ tool: TOOL, browser, args: { query: q, tab }, outcome: 'ok', intent: why });
     };
 
     if (hit) {
