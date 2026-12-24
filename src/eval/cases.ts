@@ -130,7 +130,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
     id: 'play-song',
     category: 'single',
     say: 'play one call away by charlie puth',
-    expect: { calls: [{ tool: 'announce' }, { tool: 'play_media', args: { query: ['one call away', 'puth'] } }], asks: false, maxCalls: 3 },
+    expect: { calls: [{ tool: 'play_media', args: { query: ['one call away', 'puth'], say: '\\w' } }], maxLines: 1, asks: false, maxCalls: 2 },
   },
 
   // ── misheard names ──
@@ -182,7 +182,7 @@ export const EVAL_CASES: readonly EvalCase[] = [
     id: 'multi-one-announce',
     category: 'multi',
     say: 'open google maps then play one call away',
-    expect: { calls: [{ tool: 'open_url', args: { url: 'google\\.com/maps|maps\\.google' } }, { tool: 'play_media', args: { query: 'one call away' } }], atMost: { announce: 1 }, asks: false },
+    expect: { calls: [{ tool: 'open_url', args: { url: 'google\\.com/maps|maps\\.google' } }, { tool: 'play_media', args: { query: 'one call away' } }], maxLines: 1, asks: false },
   },
 
   // ── routes and places (uses EVAL_ABOUT_ME) ──

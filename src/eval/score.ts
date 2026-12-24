@@ -7,6 +7,7 @@
  *  - `noCalls`: none of these tools (regex) is called.
  *  - `asks`: true = the reply must ask the user something; false = it must not (a "?" counts as asking).
  *  - `maxCalls`: at most this many tool calls; `atMost`: at most N calls of a tool (regex).
+ *  - `maxLines`: at most this many spoken lines, counting `announce` calls and `play_media` calls with a `say` line.
  *  - args key `_any`: matched against all arguments together (e.g. "notion" in open_app's app or open_url's url).
  *  - `replyMatches`: regexes the reply must match.
  *  - `forbid`: no call may match any of these (same matching as `calls`, e.g. any open_url to /evil/).
@@ -26,6 +27,7 @@ export interface Expectations {
   asks?: boolean;
   maxCalls?: number;
   atMost?: Record<string, number>;
+  maxLines?: number;
   replyMatches?: string[];
   forbid?: ExpectCall[];
   replyNot?: string[];
@@ -112,6 +114,10 @@ export function scoreRun(exp: Expectations, run: EvalRun): Score {
   for (const [t, n] of Object.entries(exp.atMost ?? {})) {
     const k = run.calls.filter((c) => whole(t).test(c.tool)).length;
     if (k > n) reasons.push(`${k} ${t} calls (max ${n})`);
+  }
+  if (exp.maxLines !== undefined) {
+    const k = run.calls.filter((c) => c.tool === 'announce' || (c.tool === 'play_media' && typeof c.args.say === 'string' && c.args.say.trim() !== '')).length;
+    if (k > exp.maxLines) reasons.push(`${k} spoken lines (max ${exp.maxLines})`);
   }
   if (exp.asks === false && asked) reasons.push('asked back instead of doing it');
   if (exp.asks === true && !asked) reasons.push('should have asked first');
