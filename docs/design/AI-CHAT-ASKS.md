@@ -32,7 +32,7 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
 
 ### 1. ChatGPT: the Send click card had no Always allow
 
-- **Why:** two reasons fired. The click is a Send click (`src/safety/policy.ts:524`). ChatGPT's Send button also
+- **Why:** two reasons fired. The click is a Send click (`src/safety/policy.ts:520-524`). ChatGPT's Send button also
   submits a form (`policy.ts:319`), and a form sent after Stephen read Gemini counts as data going to another site
   (`policy.ts:634-637`). Always allow is offered only when every reason may be remembered
   (`src/safety/remembered.ts:276`). The second one never may. The first one may not either while another private site
@@ -88,8 +88,10 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
 - **Should see:** one card. After Deny, Stephen stops that step and says what it did not do. If you ask again in a new
   command, it may ask again.
 - **Smallest change:** the gate remembers a Deny until the command ends, for the same kind of step on the same site,
-  and refuses it with no card. This is stricter. It needs the command id in the gate. The tool server already gets
-  that id for its log (`src/server/tool-log.ts:65`). #774 needs the same thing (refuse Stop after Stephen's own send in
+  and refuses it with no card. This is stricter. Reuse what is there: the hub already keys a stop
+  for the rest of a command on the command id (`latchKey`, `src/server/hub.ts:661`), and the log uses the same id
+  (`src/server/tool-log.ts:77-78`). Take only the command id from it. Its fallbacks (the serve process, or the whole
+  server) would make a Deny last longer than the command. #774 needs the same thing (refuse Stop after Stephen's own send in
   one command), so build it once, there first. A plain chat client has no command id and keeps asking. Question 3.
 
 ## Build order, after the owner's answers
