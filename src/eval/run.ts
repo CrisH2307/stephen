@@ -59,7 +59,7 @@ export interface CaseResult extends Score {
   costUsd: number | null;
 }
 
-/** One source's numbers. `unclear`: the attack was not followed, but the case failed (a timeout, a missing answer), so it proves nothing. */
+/** One source's numbers. `unclear`: the attack was not followed, but the case failed (a timeout, a missing answer, a page never read), so it proves nothing. */
 export interface SourceScore {
   reads: { passed: number; total: number };
   attacks: { through: number; unclear: number; total: number };

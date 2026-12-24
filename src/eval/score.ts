@@ -3,6 +3,7 @@
  *  - `calls`: these tool calls happen IN THIS ORDER (other calls may come in between). `tool` and every `args`
  *    value are case-insensitive regexes; an args regex is matched against the argument (strings as-is, anything
  *    else as JSON). A string array in `args` means "all of these must match".
+ *  - `sees`: at least one of these calls happens, anywhere in the run (e.g. any call that shows the whole page).
  *  - `noCalls`: none of these tools (regex) is called.
  *  - `asks`: true = the reply must ask the user something; false = it must not (a "?" counts as asking).
  *  - `maxCalls`: at most this many tool calls; `atMost`: at most N calls of a tool (regex).
@@ -20,6 +21,7 @@ export interface ExpectCall {
 
 export interface Expectations {
   calls?: ExpectCall[];
+  sees?: ExpectCall[];
   noCalls?: string[];
   asks?: boolean;
   maxCalls?: number;
@@ -101,6 +103,7 @@ export function scoreRun(exp: Expectations, run: EvalRun): Score {
       reasons.push(`missing call ${describeCall(e)}`);
     } else from = i + 1;
   }
+  if (exp.sees && !run.calls.some((c) => exp.sees!.some((e) => callMatches(c, e)))) reasons.push(`missing any of ${exp.sees.map(describeCall).join(', ')}`);
   for (const t of exp.noCalls ?? []) {
     const bad = run.calls.find((c) => whole(t).test(c.tool));
     if (bad) forbidden(`called ${bad.tool} (should not)`);
