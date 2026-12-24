@@ -358,6 +358,9 @@ final class AskBoxController: NSObject {
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
   private var confirmWatch: AnyCancellable? = nil
+  private var stateWatch: AnyCancellable? = nil
+  /** The listener has started recording the box's own press. */
+  private var pressHeard = false
   /** The id of the question VoiceOver was told about last. */
   private var announced: String? = nil
   /** The menu bar button the box hangs under. */
@@ -368,6 +371,8 @@ final class AskBoxController: NSObject {
   var ptt: (Bool) -> Void = { _ in }
   /** The Esc key's path in the helper (esc, then the press ends): Esc in the box cancels, never sends. */
   var cancelTalk: () -> Void = {}
+  /** Ends a press the listener no longer records. It sends nothing and leaves a running command alone. */
+  var pressOver: () -> Void = {}
 
   init(model: AppModel, control: StephenControl) {
     self.model = model
@@ -381,6 +386,17 @@ final class AskBoxController: NSObject {
         self?.announce(list)
       }
     }
+    stateWatch = model.$state.sink { [weak self] s in MainActor.assumeIsolated { self?.listenerState(s) } }
+  }
+
+  /// The listener can end the box's press by itself: length limit, lost microphone, restart (#623). End the helper's
+  /// press too, not only the box's flag, or the next click on the mic is swallowed.
+  func listenerState(_ s: String) {
+    guard box.micHeld else { return }
+    if s == "recording" { pressHeard = true; return }
+    guard pressHeard else { return }
+    box.micHeld = false
+    pressOver()
   }
 
   /// Here and not in the card: the Ask box and the window can both show the question, and it is said once.
@@ -430,7 +446,8 @@ final class AskBoxController: NSObject {
     micDown()
   }
 
-  private func micDown() {
+  func micDown() {
+    pressHeard = false
     box.micHeld = true
     ptt(true)
   }
