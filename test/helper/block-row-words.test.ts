@@ -1,0 +1,60 @@
+/**
+ * #763: a saved row on Block refuses more than the step it is named after, so Settings says so. The words are read
+ * from the Swift source (every platform), and what they claim is checked against the gate's own verdict.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { helperSourceDir } from '../../src/helper/install.js';
+import { compileLists, evaluate } from '../../src/safety/policy.js';
+import { REMEMBERABLE_RULES, rememberedVerdict, type RememberedChoice } from '../../src/safety/remembered.js';
+import type { ActionRequest } from '../../src/types.js';
+import { button, el, req, safetyCfg, state } from '../safety/fixtures.js';
+
+const HOST = 'gemini.google.com';
+const PAGE = `https://${HOST}/app/1`;
+const lists = compileLists(safetyCfg());
+const list = readFileSync(join(helperSourceDir(), 'RememberedList.swift'), 'utf8');
+
+const click = (name: string, over: Parameters<typeof button>[1] = {}): ActionRequest =>
+  req({ kind: 'click', pageUrl: PAGE, element: button(name, { frameUrl: PAGE, ...over }) });
+const press = (key: string, field: Parameters<typeof el>[0]): ActionRequest =>
+  req({ kind: 'press', tool: 'press_key', key, focus: 'element', pageUrl: PAGE, element: el({ isEditable: true, frameUrl: PAGE, ...field }) });
+const verdict = (r: ActionRequest, rule: string, choice: RememberedChoice) =>
+  rememberedVerdict(r, evaluate(r, state()), [{ host: HOST, rule, choice, since: '2026-12-11' }], lists, []);
+
+describe('#763: a Block row in Settings says what else it stops', () => {
+  it('every rule that can be saved has a fixed line for Block', () => {
+    const block = list.match(/let REMEMBERED_BLOCK_ALSO: \[String: String\] = \[\n([\s\S]*?)\n\]/)?.[1] ?? '';
+    const words = Object.fromEntries([...block.matchAll(/^ {2}"([a-z-]+)": "([^"]+)",$/gm)].map((m) => [m[1], m[2]]));
+    expect(words).toEqual({
+      'high-risk-key': 'Block also stops Enter in forms and Command Enter on this site.',
+      'high-risk-click': 'Block also stops other risky buttons on this site, like Submit, Post or Delete.',
+    });
+    expect(Object.keys(words).sort()).toEqual([...REMEMBERABLE_RULES].sort());
+  });
+
+  it('only a Block row gets the line, on screen and for VoiceOver', () => {
+    const shown = list.match(/func rememberedShown\([\s\S]*?\n\}/)?.[0] ?? '';
+    expect(shown).toContain('let also = r.choice == "block" ? REMEMBERED_BLOCK_ALSO[r.rule].map { ". " + $0 } ?? "" : ""');
+    expect(shown).toContain('detail: detail + also, label: "\\(words), on \\(r.host)" + also)');
+  });
+
+  it.each(['Send message', 'Submit', 'Post', 'Delete'])('the click row on Block refuses "%s"', (name) => {
+    expect(verdict(click(name), 'high-risk-click', 'block')).toBe('block');
+  });
+
+  it('the click row on Block refuses a form submit with no risky word, and leaves a harmless button alone', () => {
+    expect(verdict(click('Go', { isSubmit: true, inForm: true }), 'high-risk-click', 'block')).toBe('block');
+    expect(evaluate(click('Show details'), state()).rules).not.toContain('high-risk-click');
+  });
+
+  it('the click row on Allow covers none of the other risky buttons, so it does not get the line', () => {
+    for (const name of ['Submit', 'Post', 'Delete']) expect(verdict(click(name), 'high-risk-click', 'allow'), name).toBe('ask');
+  });
+
+  it('the Enter row on Block refuses Enter in a form field and Command Enter', () => {
+    expect(verdict(press('Enter', { tag: 'input', inputType: 'text', ariaLabel: 'Name', inForm: true }), 'high-risk-key', 'block')).toBe('block');
+    expect(verdict(press('Meta+Enter', { tag: 'div', role: 'textbox', inputType: null, ariaLabel: 'Message' }), 'high-risk-key', 'block')).toBe('block');
+  });
+});
