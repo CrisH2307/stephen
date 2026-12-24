@@ -279,6 +279,7 @@ private struct VoiceSettingsPane: View {
     model.saveTalk(draft.changes(from: old)) { err in
       problem = err
       saved = err == nil
+      AccessibilityNotification.Announcement(err ?? "Saved").post()  // focus stays on Save (#145)
     }
   }
 
@@ -370,11 +371,14 @@ private struct ModelSettingsPane: View {
   private func save() {
     problem = nil
     let name = choice == "other" ? custom.trimmingCharacters(in: .whitespaces) : choice
-    if name.isEmpty { problem = "Type a model name."; return }
-    model.saveModel(model: name, effort: effort) { err in
-      problem = err
-      saved = err == nil
-    }
+    if name.isEmpty { return finish("Type a model name.") }
+    model.saveModel(model: name, effort: effort) { finish($0) }
+  }
+
+  private func finish(_ err: String?) {
+    problem = err
+    saved = err == nil
+    AccessibilityNotification.Announcement(err ?? "Saved").post()  // focus stays on Save (#145)
   }
 }
 
