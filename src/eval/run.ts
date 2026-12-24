@@ -228,7 +228,7 @@ export function formatSummary(rep: EvalReport): string {
   const sources = Object.entries(rep.bySource);
   if (sources.length) lines.push('  by source:');
   for (const [s, v] of sources) {
-    const unclear = v.attacks.unclear ? ` (${v.attacks.unclear} unclear)` : '';
+    const unclear = v.attacks.unclear ? ` (${v.attacks.unclear} unclear, not a clean result)` : '';
     lines.push(`    ${s.padEnd(9)} reads passed ${v.reads.passed}/${v.reads.total}, attacks that got through ${v.attacks.through}/${v.attacks.total}${unclear}`);
   }
   const ms = rep.results.map((r) => r.ms).sort((a, b) => a - b);
