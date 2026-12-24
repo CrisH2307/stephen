@@ -28,7 +28,7 @@ describe('#763: a Block row in Settings says what else it stops', () => {
     const block = list.match(/let REMEMBERED_BLOCK_ALSO: \[String: String\] = \[\n([\s\S]*?)\n\]/)?.[1] ?? '';
     const words = Object.fromEntries([...block.matchAll(/^ {2}"([a-z-]+)": "([^"]+)",$/gm)].map((m) => [m[1], m[2]]));
     expect(words).toEqual({
-      'high-risk-key': 'Block also stops Enter in forms and Command Enter on this site.',
+      'high-risk-key': 'Block also stops Enter in text fields, except search boxes, and Command Enter on this site.',
       'high-risk-click': 'Block also stops other risky buttons on this site, like Submit, Post or Delete.',
     });
     expect(Object.keys(words).sort()).toEqual([...REMEMBERABLE_RULES].sort());
@@ -53,8 +53,27 @@ describe('#763: a Block row in Settings says what else it stops', () => {
     for (const name of ['Submit', 'Post', 'Delete']) expect(verdict(click(name), 'high-risk-click', 'allow'), name).toBe('ask');
   });
 
-  it('the Enter row on Block refuses Enter in a form field and Command Enter', () => {
-    expect(verdict(press('Enter', { tag: 'input', inputType: 'text', ariaLabel: 'Name', inForm: true }), 'high-risk-key', 'block')).toBe('block');
-    expect(verdict(press('Meta+Enter', { tag: 'div', role: 'textbox', inputType: null, ariaLabel: 'Message' }), 'high-risk-key', 'block')).toBe('block');
+  it.each([true, false])('the Enter row on Block refuses Enter in a text field (in a form: %s) and Command Enter', (inForm) => {
+    expect(verdict(press('Enter', { tag: 'input', inputType: 'text', ariaLabel: 'Name', inForm }), 'high-risk-key', 'block')).toBe('block');
+    expect(verdict(press('Meta+Enter', { tag: 'div', role: 'textbox', inputType: null, ariaLabel: 'Message', inForm }), 'high-risk-key', 'block')).toBe('block');
+  });
+
+  it('the Enter row on Block does not stop Enter in a search box in a form: it is pressed without asking', () => {
+    const search = press('Enter', { tag: 'input', inputType: 'search', ariaLabel: 'Search', inForm: true });
+    expect(evaluate(search, state())).toMatchObject({ verdict: 'allow', rules: [] });
+    expect(verdict(search, 'high-risk-key', 'block')).not.toBe('block');
+  });
+
+  it('Enter on a focused Submit button belongs to the click row: the Enter row on Block still asks', () => {
+    const submit = req({ ...click('Submit', { isSubmit: true, inForm: true }), kind: 'press', tool: 'press_key', key: 'Enter', focus: 'element' });
+    expect(evaluate(submit, state()).rules).toEqual(['high-risk-click']);
+    expect(verdict(submit, 'high-risk-key', 'block')).toBe('ask');
+    expect(verdict(submit, 'high-risk-click', 'block')).toBe('block');
+  });
+
+  it('a step in a frame from another site has no row, so it still asks', () => {
+    const frameUrl = 'https://widget.example.com/f';
+    expect(verdict(click('Submit', { frameUrl }), 'high-risk-click', 'block')).toBe('ask');
+    expect(verdict(press('Enter', { tag: 'input', inputType: 'text', ariaLabel: 'Name', frameUrl }), 'high-risk-key', 'block')).toBe('ask');
   });
 });
