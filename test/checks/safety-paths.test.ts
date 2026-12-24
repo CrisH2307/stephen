@@ -110,6 +110,13 @@ describe('safety paths check', () => {
     expect(safetyFiles([`${f}.bak`, f.replace('.ts', 'er.ts'), f.replace('src/', 'test/'), 'src/helper/doctor.ts'])).toEqual([]);
   });
 
+  it('src/desktop/system.ts is a safety path, by its exact name: the Mac lock rule and the app signature check (#820)', () => {
+    const f = 'src/desktop/system.ts';
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles([`${f}.bak`, 'src/desktop/systems.ts', 'test/desktop/system.test.ts'])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
