@@ -5,6 +5,8 @@
  *     That fetch is a read of a public page: it never arms the private-read taint, and it is audited. It only
  *     happens when the gate would let YouTube open without asking (pure pre-check, also the rate limit);
  *     otherwise the search URL goes through the normal gate, which asks the user.
+ *     On the voice server a `say` line is spoken meanwhile (#617, src/voice/announce.ts), and nothing opens until it
+ *     ended, so the voice never talks over the music. No line when opening will ask the user or is refused.
  *  2. Open the watch URL through Desktop.openParsed: the exact path and safety gate of open_url (attached
  *     browser → the open YouTube tab is reused per desktop.reuseTabs (src/server/tab-reuse.ts), else a new tab;
  *     unattached → `open -a <browser> <url>`).
@@ -23,6 +25,7 @@ import { clean, redactUrl } from '../safety/text.js';
 import type { Hub } from '../server/hub.js';
 import { NoticeError, okResult } from '../server/util.js';
 import type { BrowserName, ElementInfo } from '../types.js';
+import type { SayLine } from '../voice/announce.js';
 import { BROWSER_LABEL } from './browsers.js';
 import type { Desktop } from './index.js';
 import { MAX_QUERY_CHARS, nodeFetch, ResolveError, resolveYouTube, searchPageUrl, searchUrl, VIDEO_ID_RE, watchUrl, type MediaService, type MediaTiming, type VideoHit } from './media.js';
@@ -72,6 +75,7 @@ export class MediaPlayer {
   constructor(
     private readonly hub: Hub,
     private readonly desktop: Desktop,
+    private readonly sayLine: SayLine | null = null,
   ) {}
 
   private get timing(): MediaTiming {
@@ -82,7 +86,18 @@ export class MediaPlayer {
     return new Promise((r) => setTimeout(r, ms));
   }
 
-  async play(query: string, service: MediaService, browserArg: BrowserName | undefined, intent: string): Promise<CallToolResult> {
+  /** The everyday window of an agent profile asks first (openParsed), and a line must not come before that question. */
+  private mayAskLater(browser: BrowserName): boolean {
+    return this.hub.cfg[browser].mode === 'agent' && !this.hub.manager.status().some((s) => s.name === browser && s.connected);
+  }
+
+  async play(
+    query: string,
+    service: MediaService,
+    browserArg: BrowserName | undefined,
+    intent: string,
+    voice: { say?: string; signal?: AbortSignal } = {},
+  ): Promise<CallToolResult> {
     const d = this.desktop;
     d.requireMac();
     const why = clean(intent, 200);
@@ -106,6 +121,8 @@ export class MediaPlayer {
     let hit: VideoHit | null = null;
     let failure = '';
     if (pre.verdict === 'allow') {
+      // A refused or failed line never stops the play: sayLine audited why.
+      const line = this.sayLine && voice.say && !this.mayAskLater(browser) ? this.sayLine(voice.say, voice.signal).catch(() => {}) : null;
       const started = Date.now();
       try {
         hit = await timed('media.resolve', () => resolveYouTube(q, d.deps.fetch ?? nodeFetch));
@@ -121,6 +138,12 @@ export class MediaPlayer {
         ...(failure ? { error: failure } : {}),
         intent: why,
       });
+      if (line) {
+        await line;
+        // A stopped command ends Claude, and its serve may live a moment longer: its stdin has ended by then.
+        if (voice.signal?.aborted || process.stdin.readableEnded) throw new NoticeError('Not played: the command was stopped.');
+        await d.assertUnlocked(TOOL, intent, { query: q });
+      }
     } else {
       failure = 'opening YouTube needs the user\'s OK first, so Stephen did not search on its own';
       await d.audit({ tool: TOOL, browser, args: { query: q, fetch: 'skipped', rules: pre.rules }, outcome: 'ok', intent: why });

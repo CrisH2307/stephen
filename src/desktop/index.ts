@@ -34,6 +34,7 @@ import { parseOpenUrl, redirectSignals, UrlDenied, type ParsedOpenUrl, type Redi
 import { findMediaTabs, MEDIA_SITE_LABEL, TabMediaControl, type MediaTab } from './media-tab.js';
 import { appMediaKey } from './media-key.js';
 import { appSocketFor } from '../safety/app-confirm.js';
+import { ANNOUNCE_MAX_CHARS, sayLineFor } from '../voice/announce.js';
 import { DEFAULT_MEDIA_TIMING, MediaPlayer } from './play.js';
 import { controlPlayer, MEDIA_ACTIONS, pickPlayer, PLAYERS, playersStatus, setVolume, VOLUME_ACTIONS, type MediaAction, type Player, type VolumeAction } from './sound.js';
 
@@ -78,12 +79,12 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     description: string,
     inputSchema: S,
     annotations: ToolAnnotations,
-    handler: (args: ShapeOutput<S>) => Promise<CallToolResult>,
+    handler: (args: ShapeOutput<S>, signal?: AbortSignal) => Promise<CallToolResult>,
   ): void {
-    const cb = (async (args: ShapeOutput<S>) => {
+    const cb = (async (args: ShapeOutput<S>, extra?: { signal?: AbortSignal }) => {
       try {
         hub.safety(); // created lazily on the first call, once client capabilities are known
-        return await handler(args);
+        return await handler(args, extra?.signal);
       } catch (e) {
         return toErrorResult(e);
       }
@@ -129,21 +130,28 @@ export function registerDesktopTools(mcp: McpServer, hub: Hub, names: string[], 
     async ({ url, browser, new_tab, intent }) => desktop.openUrl(url, browser, intent, new_tab === true),
   );
 
-  const player = new MediaPlayer(hub, desktop);
+  const sayLine = sayLineFor(hub);
+  const player = new MediaPlayer(hub, desktop, sayLine);
   tool(
     'play_media',
     'Play a song or video',
     'Plays a song or video on YouTube (default) or YouTube Music in Zen or Chrome, in ONE call — e.g. "play One Call Away by Charlie Puth": query "One Call Away Charlie Puth". ' +
       'Stephen finds the top video itself (no browser needed for that), opens its watch page through the same safety checks as open_url, and, when it is attached to the browser, makes sure it is playing. ' +
-      'Use this instead of opening a search page and clicking a result. Call announce first. If it could not pick a video it opens the search results and says so. Refused while the Mac is locked.',
+      'Use this instead of opening a search page and clicking a result. ' +
+      (sayLine ? 'Pass say: Stephen speaks that line first and starts the sound after it, so do not call announce for play_media. ' : '') +
+      'If it could not pick a video it opens the search results and says so. Refused while the Mac is locked.',
     {
       query: z.string().trim().min(1).max(200).describe('What to play, with the names spelled correctly: "One Call Away Charlie Puth", "lofi hip hop", "MKBHD iPhone review".'),
       service: z.enum(['youtube', 'youtube_music']).optional().describe('Default "youtube". "youtube_music" opens music.youtube.com.'),
       browser: z.enum(['zen', 'chrome']).optional().describe('Which browser; defaults to the configured default browser.'),
+      ...(sayLine
+        ? { say: z.string().min(1).max(ANNOUNCE_MAX_CHARS).optional().describe('The short line Stephen says before the sound starts, e.g. "Playing Say So by Doja Cat". Plain text, ≤ 12 words.') }
+        : {}),
       intent: intentArg,
     },
     ACT,
-    async ({ query, service, browser, intent }) => player.play(query, service ?? 'youtube', browser, intent),
+    async ({ query, service, browser, intent, ...rest }, signal) =>
+      player.play(query, service ?? 'youtube', browser, intent, { say: (rest as { say?: string }).say, signal }),
   );
 
   tool(
