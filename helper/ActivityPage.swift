@@ -185,7 +185,7 @@ func activityState(auditOk: Bool?, rowCount: Int) -> ActivityState {
   case true?: return rowCount == 0 ? .empty : .rows
   }
 }
-let ACTIVITY_LOADING = "Loading what Stephen did..."
+let ACTIVITY_LOADING = "Loading what Stephen did…"
 let ACTIVITY_EMPTY = "Nothing in the last 24 hours."
 
 struct ActivityPage: View {
