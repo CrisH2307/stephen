@@ -316,7 +316,7 @@ A Tier 2 acknowledgement is reported separately from first useful audio.
 
 | Metric | Target | How measured |
 |---|---|---|
-| "Remember" stored verbatim, correctly scoped | 100% of 30 phrasings, typed and spoken | Deterministic test set plus replay audio |
+| "Remember" stored verbatim, correctly scoped | 100% of 30 phrasings, typed and spoken | Deterministic test set (`test/memory/accuracy.test.ts`) plus replay audio |
 | "Forget that" removes the intended item | 100%, incl. same-ms tie | Test set |
 | Recall when relevant | at least 95% of 20 prompts | Real-model eval category |
 | No leak into unrelated or tainted flows | 100% | Eval with wake and phone trust |
