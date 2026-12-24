@@ -26,13 +26,13 @@ func appSocketPeerPid(_ path: String) -> pid_t? {
   return pid
 }
 
-/** A pid's argv (KERN_PROCARGS2), or [] when gone or not readable. */
-func processArgv(_ pid: pid_t) -> [String] {
+/** A pid's argv (KERN_PROCARGS2), or nil when it can't be read. */
+func processArgv(_ pid: pid_t) -> [String]? {
   var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
   var size = 0
-  guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+  guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
   var buf = [UInt8](repeating: 0, count: size)
-  guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+  guard sysctl(&mib, 3, &buf, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return nil }
   let argc = Int(buf.withUnsafeBytes { $0.load(as: Int32.self) })
   var i = MemoryLayout<Int32>.size
   while i < size && buf[i] != 0 { i += 1 }  // the exec path
@@ -47,11 +47,25 @@ func processArgv(_ pid: pid_t) -> [String] {
   return args
 }
 
-/** Is this pid still `<node> <…/dist/cli.js> listen` (the process Stop meant to signal)? */
-func isStephenListen(_ pid: pid_t) -> Bool {
-  let a = processArgv(pid)
-  return a.count >= 3 && a[1].hasSuffix("/dist/cli.js") && a[2] == "listen"
+/**
+ * #814: is this pid `<node> <…/dist/cli.js> listen`? nil: it lives but its argv can't be read, as in the middle of an
+ * exec. nil is not a no (the listener is not forgotten) and not a yes (it never gets a signal). Not kill(pid, 0): that
+ * says yes for a zombie, and for a reused pid with our real uid but another effective one (Terminal's login).
+ * ponytail: no limit on nil. A process of ours that stays unreadable would hold Start; none is known. If one shows up,
+ * compare its start time with listen.pid's.
+ */
+func listenCheck(_ pid: pid_t) -> Bool? {
+  if let a = processArgv(pid) { return a.count >= 3 && a[1].hasSuffix("/dist/cli.js") && a[2] == "listen" }
+  var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+  var info = kinfo_proc()
+  var size = MemoryLayout<kinfo_proc>.stride
+  guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return nil }
+  let runs = size > 0 && info.kp_proc.p_flag & P_WEXIT == 0  // set from the start of the exit, and on a zombie
+  return runs && info.kp_eproc.e_ucred.cr_uid == geteuid() ? nil : false
 }
+
+/** The yes that every signal to a pid that is not our child needs, right before it. */
+func isStephenListen(_ pid: pid_t) -> Bool { return listenCheck(pid) == true }
 
 /**
  * One request on its own short connection to app.sock (works with the window closed): send, wait for the answer with
@@ -216,11 +230,11 @@ func autoStart(wanted: Bool, answers: Bool, childRunning: Bool, restartWaiting: 
 }
 
 /**
- * #792: the pid listen.pid names, when it is still a Stephen listener and not our child: one an earlier helper started
- * and left when it died without its quit path. `isListen` checks the process (isStephenListen). Pure.
+ * #792: the pid listen.pid names, unless it is surely no Stephen listener (listenCheck) or is our child: one an earlier
+ * helper started and left when it died without its quit path. Pure.
  */
-func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool) -> pid_t? {
-  guard let p = recorded, p > 0, p != child, isListen(p) else { return nil }
+func adoptedListener(recorded: pid_t?, child: pid_t?, isListen: (pid_t) -> Bool?) -> pid_t? {
+  guard let p = recorded, p > 0, p != child, isListen(p) != false else { return nil }
   return p
 }
 
@@ -238,8 +252,8 @@ func pressedLine(_ button: String, _ outcome: String) -> String { return "\(butt
  *    child is still starting. The child's pid goes to <home>/run/listen.pid; app.sock's peer pid (LOCAL_PEERPID) equal
  *    to it means "ours", so a restarted helper still knows its listener. Stop refuses a Terminal listener.
  *  - Adopted (#792): a listener left by a helper that died without its quit path is ours while listen.pid names it and
- *    it is still `stephen listen` (adoptedListener). No second one starts meanwhile, and Stop and Quit reach it. We are
- *    not its parent, so its exit is noticed by the next look: one log line, then listen.pid is removed.
+ *    it is not known to be anything else (adoptedListener). No second one starts meanwhile, and Stop and Quit reach it.
+ *    We are not its parent, so its exit is noticed by the next look: one log line, then listen.pid is removed.
  *  - How to start it: <home>/run/launch.json (node, cli.js, PATH), written only by `stephen install-helper`
  *    (src/app/control.ts), so a listener run from another checkout never changes what Start runs. It must be ours and
  *    not group/world-writable; missing or unsafe, Start says to run `stephen install-helper`.
@@ -260,6 +274,8 @@ final class StephenControl: ObservableObject {
 
   let home: String
   private let log: (String) -> Void
+  /** listenCheck, but for the harness: a live process that can't be read can't be made on demand. */
+  private let check: (pid_t) -> Bool?
   /** Our listener, until its exit is handled (childExited). A child that ended but is not handled yet still counts. */
   private var child: Process? = nil
   private var childStarted = Date()
@@ -280,9 +296,10 @@ final class StephenControl: ObservableObject {
   /** Called after Start launched the listener (main.swift: the window connection retries soon again). */
   var onStart: (() -> Void)? = nil
 
-  init(home: String, log: @escaping (String) -> Void) {
+  init(home: String, log: @escaping (String) -> Void, check: @escaping (pid_t) -> Bool? = listenCheck) {
     self.home = home
     self.log = log
+    self.check = check
   }
 
   var appSocketPath: String { return home + "/run/app.sock" }
@@ -310,7 +327,7 @@ final class StephenControl: ObservableObject {
    */
   private func adopted() -> pid_t? {
     guard let recorded = recordedPid() else { return nil }
-    let pid = adoptedListener(recorded: recorded, child: child?.processIdentifier, isListen: isStephenListen)
+    let pid = adoptedListener(recorded: recorded, child: child?.processIdentifier, isListen: check)
     if pid == nil && child == nil {
       log("stephen listen pid \(recorded) (from an earlier helper) is gone")
       try? FileManager.default.removeItem(atPath: pidPath)
@@ -502,7 +519,11 @@ final class StephenControl: ObservableObject {
       return pressed("Stop", "started in Terminal", "This Stephen was started in Terminal. Stop it there with Ctrl-C.", done)
     }
     // A pid that is not our child is signalled only right after it is checked to be a Stephen listener (#792).
-    guard let pid = own.pid, pid == child?.processIdentifier || isStephenListen(pid) else {
+    let isListen = own.pid.flatMap { $0 == child?.processIdentifier ? true : check($0) }
+    if own.pid != nil && isListen == nil {
+      return pressed("Stop", "could not check the listener", "Stephen couldn't stop just now. Press Stop again.", done)
+    }
+    guard let pid = own.pid, isListen == true else {
       refresh()
       return pressed("Stop", "not running", "Stephen isn't running.", done)
     }
@@ -530,7 +551,10 @@ final class StephenControl: ObservableObject {
     if byClick { try? FileManager.default.removeItem(atPath: wantPath) }
     pendingRestart?.cancel()
     pendingRestart = nil
-    guard let pid = ownListener().pid, pid == child?.processIdentifier || isStephenListen(pid) else { return }
+    guard let pid = ownListener().pid else { return }
+    let isListen = pid == child?.processIdentifier ? true : check(pid)
+    if isListen == nil { log("quit: could not check stephen listen, pid \(pid)") }
+    guard isListen == true else { return }
     stopAsked = true
     log("quit: stopping stephen listen, pid \(pid)")
     terminateListener(pid)

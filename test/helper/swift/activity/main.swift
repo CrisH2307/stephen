@@ -425,6 +425,7 @@ check(adoptedListener(recorded: 42, child: nil, isListen: fakeList) == nil, "lis
 check(adoptedListener(recorded: nil, child: nil, isListen: fakeList) == nil, "no listen.pid: nothing adopted")
 check(adoptedListener(recorded: 41, child: 41, isListen: fakeList) == nil, "listen.pid names our own child: the child path, not adopted")
 check(adoptedListener(recorded: 0, child: nil, isListen: { _ in true }) == nil, "pid 0 is never adopted")
+check(adoptedListener(recorded: 41, child: nil, isListen: { _ in nil }) == 41, "#814: a listener that can't be checked stays adopted")
 
 // #656 step 4: the want-listening marker. A home with no launch.json, so nothing really starts.
 let wantHome = NSTemporaryDirectory() + "stephen-want-\(UUID().uuidString)"
@@ -474,8 +475,8 @@ func fakeListener() -> pid_t {
 }
 func gone(_ pid: pid_t) -> Bool {
   let end = Date().addingTimeInterval(3)
-  while isStephenListen(pid) && Date() < end { usleep(20_000) }
-  return !isStephenListen(pid)
+  while listenCheck(pid) != false && Date() < end { usleep(20_000) }
+  return listenCheck(pid) == false
 }
 var adoptLog: [String] = []
 let fake1 = fakeListener()
@@ -512,6 +513,73 @@ let fake2 = fakeListener()
 let quitter = StephenControl(home: adoptHome, log: { adoptLog.append($0) })
 quitter.stopForQuit(byClick: false)
 check(gone(fake2) && adoptLog.last == "quit: stopping stephen listen, pid \(fake2)", "Quit stops the adopted listener")
+
+// #814: listen.pid is forgotten only when its process is gone, or can be read and is not a Stephen listener.
+func forgets(_ pid: pid_t) -> Bool {
+  try! "\(pid)\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+  var lines: [String] = []
+  let c = StephenControl(home: adoptHome, log: { lines.append($0) })
+  c.refresh()
+  c.refresh()
+  return lines == ["stephen listen pid \(pid) (from an earlier helper) is gone"] && c.listener == .stopped
+    && !FileManager.default.fileExists(atPath: adoptPidFile)
+}
+func spawned(_ path: String, _ args: [String]) -> pid_t {
+  var pid: pid_t = 0
+  var argv: [UnsafeMutablePointer<CChar>?] = ([path] + args).map { strdup($0) } + [nil]
+  var quiet: posix_spawn_file_actions_t? = nil
+  posix_spawn_file_actions_init(&quiet)
+  posix_spawn_file_actions_addopen(&quiet, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
+  check(posix_spawn(&pid, path, &quiet, nil, &argv, environ) == 0, "\(path) runs")
+  posix_spawn_file_actions_destroy(&quiet)
+  argv.forEach { free($0) }
+  return pid
+}
+// Gone. WNOWAIT waits for the exit and leaves the zombie, which kill(pid, 0) still calls alive.
+let ended = spawned("/usr/bin/true", [])
+var endedInfo = siginfo_t()
+check(waitid(P_PID, id_t(ended), &endedInfo, WEXITED | WNOWAIT) == 0 && kill(ended, 0) == 0, "an ended child is a zombie")
+check(listenCheck(ended) == false && forgets(ended), "a zombie is gone: forgotten, logged once")
+var endedStatus: Int32 = 0
+check(waitpid(ended, &endedStatus, 0) == ended, "the zombie is reaped")
+check(listenCheck(ended) == false && forgets(ended), "a pid with no process is gone: forgotten, logged once")
+// Alive and surely not ours.
+check(listenCheck(getpid()) == false && forgets(getpid()), "a readable process that is no Stephen listener is forgotten")
+check(listenCheck(1) == false && forgets(1), "another user's process is forgotten, though it can't be read")
+// top is setuid root: our real uid, another effective one, like Terminal's login.
+let rootly = spawned("/usr/bin/top", ["-l", "0", "-s", "5"])
+check(processArgv(rootly) == nil && kill(rootly, 0) == 0, "top lives and can't be read")
+check(listenCheck(rootly) == false && forgets(rootly), "a process with our real uid only is forgotten")
+kill(rootly, SIGKILL)
+check(waitpid(rootly, &endedStatus, 0) == rootly, "top is reaped")
+
+// Alive, but the read failed: not known yet. The pid is this test's own, so a signal to it would end the run.
+try! "\(getpid())\n".write(toFile: adoptPidFile, atomically: true, encoding: .utf8)
+_ = FileManager.default.createFile(atPath: adoptHome + "/run/want-listening", contents: nil)
+var looked: Bool? = nil
+var unsureLog: [String] = []
+let unsure = StephenControl(home: adoptHome, log: { unsureLog.append($0) }, check: { _ in looked })
+func pidKept(_ pid: pid_t) -> Bool { return (try? String(contentsOfFile: adoptPidFile, encoding: .utf8)) == "\(pid)\n" }
+unsure.refresh()
+unsure.startIfWanted()
+check(pidKept(getpid()) && unsure.listener == .starting && unsureLog.isEmpty && !unsure.gaveUp, "one failed read forgets nothing, starts nothing, logs nothing: \(unsureLog)")
+unsure.start { startWhy = $0 }
+check(startWhy == nil && unsureLog == ["Start pressed: already starting"] && pidKept(getpid()), "Start starts no second listener")
+unsure.stop { stopWhy = $0 }
+check(stopWhy == "Stephen couldn't stop just now. Press Stop again." && unsureLog.last == "Stop pressed: could not check the listener", "Stop says it could not stop: \(stopWhy ?? "nil")")
+check(pidKept(getpid()) && unsure.listener == .starting && !unsure.stopPressed, "that Stop sends no signal and keeps listen.pid")
+unsure.stopForQuit(byClick: false)
+check(pidKept(getpid()) && unsureLog.last == "quit: could not check stephen listen, pid \(getpid())", "Quit sends no signal and keeps listen.pid")
+let fake3 = fakeListener()
+unsure.refresh()
+looked = true
+unsure.stop { stopWhy = $0 }
+check(stopWhy == nil && gone(fake3), "once it can be checked, Stop reaches it")
+if isStephenListen(fake3) { kill(fake3, SIGKILL) }  // left running, it holds this test's output open
+looked = false
+unsure.refresh()
+unsure.refresh()
+check(unsureLog.filter { $0.hasSuffix("is gone") }.count == 1 && !FileManager.default.fileExists(atPath: adoptPidFile), "then it is forgotten once")
 try? FileManager.default.removeItem(atPath: adoptHome)
 
 // #547 PR 2: the permissions answer and the saved flag decode; the personal table's permissions stay apart.
