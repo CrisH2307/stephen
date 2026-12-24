@@ -227,6 +227,10 @@ export class Assistant {
    * ponytail: a local command after the follow-up window ran out still joins the old id; ask the runner if that matters.
    */
   private conv: string | null = null;
+  /** command() is running. Not `busy`, which is also true while a timer alert is spoken. */
+  private inCommand = false;
+  /** New chat came while a command ran: command() ends the conversation when it is over. */
+  private endAfterCommand = false;
   constructor(private readonly o: AssistantOptions) {}
 
   get phase(): Phase {
@@ -269,6 +273,7 @@ export class Assistant {
     const trust = trustOf(source);
     const id = opts.id ?? newHistoryId();
     this.currentId = id;
+    this.inCommand = true;
     this.cancelled = false;
     this.silenceFrom = null;
     this.silenceMs = undefined;
@@ -427,6 +432,11 @@ export class Assistant {
       const result: CommandResult = out.kind === 'ok' ? 'ok' : 'error';
       return report({ result, outcome: result, reply: spoken, ...claude, ...(failure ? { failure } : {}) });
     } finally {
+      this.inCommand = false;
+      if (this.endAfterCommand) {
+        this.endAfterCommand = false;
+        this.endConversation();
+      }
       this.phaseNow = 'idle';
     }
   }
@@ -491,6 +501,19 @@ export class Assistant {
   endConversation(): void {
     this.conv = null;
     this.o.runner.endConversation?.();
+  }
+
+  /**
+   * New chat (#757): end the conversation without cutting anything off. `starting`: a command was accepted and is about
+   * to run. An end during a run would kill the warm process, so it waits for the command.
+   */
+  newChat(starting = false): 'now' | 'after' {
+    if (starting || this.inCommand) {
+      this.endAfterCommand = true;
+      return 'after';
+    }
+    this.endConversation();
+    return 'now';
   }
 
   /** Stop whatever is happening: kill the Claude run, or cut the spoken reply short. */

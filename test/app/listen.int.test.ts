@@ -192,7 +192,7 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     const home = mkdtempSync(join(tmp, 'busy-'));
     const other = new AppServer({
       home,
-      queue: { busy: () => false, start: () => null, stop: () => undefined },
+      queue: { busy: () => false, start: () => null, stop: () => undefined, newChat: () => 'now' },
       listening: () => true,
       model: 'x',
       memory: null,

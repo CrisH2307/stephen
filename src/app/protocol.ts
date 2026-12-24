@@ -71,6 +71,9 @@
  *    the arm.
  *  - `{id, type:"chat.resume.cancel"}` (New chat, or a refused first Send) → `{id, type:"ok"}`.
  *  - push `{type:"resume", armed}`: after hello and whenever the arm changes, so New chat can drop a stale arm.
+ * Additive (#757, docs/design/NEW-CHAT.md), sent only by the window, the owner's own New chat click; refused from any other connection:
+ *  - `{id, type:"chat.new"}` → `{id, type:"ok", ended}`: the conversation and its private reads end together, `now`, or
+ *    `after` the running command. It never cancels a command and never answers a waiting question.
  * Additive, read only, from any connection like history.list (opening an earlier chat on Home):
  *  - `{id, type:"history.conversation", conv}` → `{id, type:"history", entries}`: that conversation's branch view,
  *    oldest first, the same lines a resume quotes. The oldest are dropped to fit one line.
@@ -152,6 +155,7 @@ export type AppRequest =
   | { id: string; type: 'hello'; version: string; confirms?: boolean }
   | { id: string; type: 'chat.send'; text: string }
   | { id: string; type: 'chat.stop' }
+  | { id: string; type: 'chat.new' }
   | { id: string; type: 'history.list'; before?: string; limit?: number }
   | { id: string; type: 'history.clear' }
   | { id: string; type: 'memory.list' }
@@ -201,6 +205,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'hello',
   'chat.send',
   'chat.stop',
+  'chat.new',
   'history.list',
   'history.clear',
   'memory.list',
@@ -256,6 +261,7 @@ export type AppMessage =
   | { id: string; type: 'hello'; version: string; listening: boolean; model: string; confirms: true }
   | { id: string; type: 'chat.accepted'; entryId: string }
   | { id: string; type: 'ok' }
+  | { id: string; type: 'ok'; ended: 'now' | 'after' }
   | { id: string; type: 'ok'; saved: true }
   | { id: string; type: 'ok'; saved: false; reason: string }
   | { id: string; type: 'permissions'; rows: RememberedRow[] }
@@ -356,6 +362,7 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
   hello: (o) => (typeof o.version === 'string' && o.version.length <= 16 ? ok : bad('version must be a string')),
   'chat.send': (o) => text(o, 'text', APP_CHAT_MAX_CHARS, 'text'),
   'chat.stop': () => ok,
+  'chat.new': () => ok,
   'history.list': (o) => {
     if (o.before !== undefined && o.before !== null && (typeof o.before !== 'string' || o.before.length > 40 || Number.isNaN(Date.parse(o.before)))) {
       return bad('before must be an ISO date/time');
