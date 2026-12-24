@@ -61,9 +61,10 @@ func click(_ w: NSWindow, _ p: NSPoint) -> String? {
 let win = window(Buttons(shown: shown))
 run(1.5)
 var spot: [String: NSPoint] = [:]
-for y in stride(from: 5.0, to: 335, by: 5) {
-  for x in stride(from: 100.0, to: 325, by: 20) {
-    if let b = click(win, NSPoint(x: x, y: y)) { spot[b] = NSPoint(x: x, y: y) }
+// Few clicks: each one turns the run loop, and a slow Mac needs far longer for it.
+for y in stride(from: 5.0, to: 335, by: 10) {
+  for x in [140.0, 300.0] where spot.count < 3 {
+    if let b = click(win, NSPoint(x: x, y: y)), spot[b] == nil { spot[b] = NSPoint(x: x, y: y) }
   }
 }
 guard spot.count == 3, let allow = spot["allow"] else { print("FAILED: found only \(spot.keys)"); exit(1) }
@@ -74,9 +75,12 @@ func allOff(_ when: String) { for (b, p) in spot { check(click(win, p) == nil, "
 shown.open = true; run(0.05); allOff("just after the palette opened")
 run(1); allOff("behind the open palette")
 shown.open = false; draw()
+let closed = Date()
 check(click(win, allow) == nil, "Allow was live in the first frame after the palette closed")
 allOff("right after the palette closed")
-run(0.3); allOff("before the full wait was over")
+// Counted from the close and one click only, so slow clicks cannot use up the 0.75 s.
+RunLoop.main.run(until: closed.addingTimeInterval(0.45))
+check(click(win, allow) == nil, "Allow worked before the full wait was over")
 run(1.2)
 for (b, p) in spot { check(click(win, p) == b, "\(b) did not work after the wait") }
 
@@ -115,6 +119,7 @@ describe('the question card after the palette closes', () => {
       const c = spawnSync(process.env.STEPHEN_TEST_SWIFTC?.trim() || 'swiftc', ['-swift-version', '5', '-o', bin, ...sources, main, ...HELPER_FRAMEWORKS.flatMap((f) => ['-framework', f])], { encoding: 'utf8', timeout: 600_000 });
       expect(c.stderr + c.stdout).not.toMatch(/error:/);
       const r = spawnSync(bin, [], { encoding: 'utf8', timeout: 60_000 });
+      expect(r.error).toBeUndefined(); // a timeout, which else reads as empty output
       expect(r.stdout.trim()).toBe('done');
       expect(r.status).toBe(0);
     } finally {
