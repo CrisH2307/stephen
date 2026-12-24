@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { rawTail } from '../../src/memory/intent.js';
 import { ProposalStore } from '../../src/memory/proposals.js';
 import { MemoryStore, type MemorySource, type ProposalOrigin } from '../../src/memory/store.js';
 import type { ConfirmOutcome, Confirmer } from '../../src/types.js';
@@ -133,6 +134,10 @@ const KEPT: [string, string][] = [
   ['Remember my friend is Zoë', 'my friend is Zoë'],
   ['Remember my friend is called Élodie', 'my friend is called Élodie'],
   ['Remember my team emoji is 🎉', 'my team emoji is 🎉'],
+  ['Remember my rent is 900 €', 'my rent is 900 €'],
+  ['Remember my share is 50 %', 'my share is 50 %'],
+  // two years in marks are not one long number
+  ['Remember my favourite album is "1979" (1995)', 'my favourite album is "1979" (1995)'],
   // the words around the fact stay out
   ['Remember my cat is called Мишка, please', 'my cat is called Мишка'],
   ['Remember my cat is called Мишка for me', 'my cat is called Мишка'],
@@ -161,8 +166,28 @@ describe('#837 what was said is what is stored', () => {
       'Remember my note is 密码 明',
       'Remember my note is (password hunter2)',
       'Remember my locker opens with 4417 明',
+      // in quotes or brackets
+      'Remember my locker opens with "4417"',
+      'Remember my locker opens with (4417)',
+      'Remember my locker opens with “4417”',
+      'Remember my locker opens with "٤٤١٧"',
+      'Remember my door "code" is tom',
+      'Remember my note is "пароль" тайна',
+      // the same with a name the listener corrects
+      'Remember my Goodlive locker opens with "4417"',
+      'Remember my Goodlive locker opens with (4417)',
+      'Remember my Goodlive locker opens with “4417”',
+      'Remember my Goodlive note is “password” tom',
+      // half-width letters, split letters, a stress mark, zero-width and soft hyphen, an accent
+      'Remember my note is ﾊﾟｽﾜｰﾄﾞ 明',
+      `Remember my note is ${'비밀번호'.normalize('NFD')} 민준`,
+      'Remember my note is паро\u0301ль тайна',
+      'Remember my note is па\u200bроль тайна',
+      'Remember my note is па\u00adроль тайна',
+      'Remember my note is p\u00e1ssword tom',
+      'Remember my note is код из sms тайна',
     ])('a secret is refused: %j', async (phrase) => {
-      const t = setup();
+      const t = setup('approved', undefined, ['Goodlife']);
       const r = await t.say(phrase, source);
       if (r) expect(r).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
       expect(await t.stored()).toEqual([]);
@@ -176,6 +201,33 @@ describe('#837 what was said is what is stored', () => {
         expect(await t.stored()).toEqual([]);
       },
     );
+  });
+
+  it.each(['Remember my locker opens with ４４１７', 'Remember my note is ｐａｓｓｗｏｒｄ tom', 'Remember my number is ①②③④⑤⑥'])('typed full-width text is refused: %j', async (phrase) => {
+    const t = setup();
+    expect(await t.say(phrase, 'app')).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
+    expect(await t.stored()).toEqual([]);
+  });
+
+  // Any mark that hides a code from the raw check: qa refused these through the plain words.
+  it.each(['Goodlive locker opens with: 4417', 'Goodlive locker opens with #4417', 'Goodlive code is 1/2/3/4/5/6', 'Goodlive pin is, 4417', 'Goodlive api "key" is abc'])(
+    'a corrected name does not let a code through: %j',
+    async (fact) => {
+      for (const source of ['voice-ptt', 'voice-wake'] as const) {
+        const t = setup('approved', undefined, ['Goodlife']);
+        expect(await t.say(`Remember my ${fact}`, source)).toMatchObject({ changed: false, said: REFUSED_SECRET_SAID });
+        expect(await t.stored()).toEqual([]);
+      }
+    },
+  );
+
+  it('2000 characters of mixed marks stay fast', () => {
+    // About 1 ms now, 16 s before. The limit is wide because the Mac can be busy.
+    const start = performance.now();
+    for (const marks of ['('.repeat(1000) + ']'.repeat(1000), '(["\''.repeat(500), ')]”’'.repeat(500)]) {
+      expect(rawTail(`Remember my cat is Tom${marks}`, 'my cat is tom')).toMatch(/^my cat is Tom/);
+    }
+    expect(performance.now() - start).toBeLessThan(3000);
   });
 
   it.each(['voice-ptt', 'voice-wake'] as const)('%s: a corrected name keeps the case of the sentence', async (source) => {
