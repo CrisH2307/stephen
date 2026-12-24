@@ -1268,9 +1268,8 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
 
     /** The source on the push for one question that carries `cmd`. */
     async function asked(t: Awaited<ReturnType<typeof withBox>>, cmd?: string): Promise<unknown> {
-      const gate = await t.h.connect();
       const before = t.box.messages.length;
-      gate.send({ id: 'g', ...ASK, ...(cmd ? { cmd } : {}) });
+      t.gate.send({ id: `g${before}`, ...ASK, ...(cmd ? { cmd } : {}) });
       const q = await t.box.waitFor((m) => m.type === 'confirm' && t.box.messages.indexOf(m) >= before);
       return 'source' in q ? q.source : NONE;
     }
