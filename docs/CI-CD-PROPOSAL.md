@@ -1,9 +1,8 @@
 # CI and CD for Stephen: proposal
 
-**Status:** Proposed 2026-11-17 by the review lane, at the owner's request. **Nothing is enabled until the dev team
-accepts it** on tracker #10, step by step (section 9). This PR adds this document only. It adds no
-`.github/workflows/` file: in a public repository a workflow runs as soon as it is merged, so turning CI on is the dev
-team's decision. The workflow below is ready to copy; step 1 of the rollout is the PR that adds it.
+**Status:** Rollout steps 1 to 3 (section 9) are live in `.github/workflows/ci.yml`. What GitHub enforces today is in
+`docs/RULES-ENFORCED.md`. Proposed 2026-11-17 by the review lane, at the owner's request. The text below is the proposal
+as written then; the workflow file is the truth.
 
 The owner's request (2026-11-17), in short: when CI or CD fails, the failure must come back to the agents
 automatically, so they investigate; and the setup must be secure, fault tolerant, "load balanced" and prove the code
