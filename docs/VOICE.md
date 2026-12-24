@@ -791,7 +791,8 @@ Stephen switches to Kokoro or `say` until they reset.
 
 The listener starts `stephen serve --voice`, and only then does the server register the `announce` tool:
 "Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by
-Doja Cat'. Don't use it for anything else." It takes `{text}` (at most 120 characters; control characters and
+Doja Cat'. Not for play_media: it speaks its own line (say). Don't use it for anything else."
+It takes `{text}` (at most 120 characters; control characters and
 markdown are removed). It returns only once the line has been spoken, or after 8 s at most (then it stops
 talking), so the voice never talks over the music. Each server allows 3 a minute, and every call is in the audit
 log (`tool: "announce"`, the text, the voice used). A normal Claude Code session (`stephen serve` without

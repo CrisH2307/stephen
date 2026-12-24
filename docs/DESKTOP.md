@@ -130,7 +130,8 @@ The model calls `play_media {query: "One Call Away Charlie Puth"}`; nothing else
 On the voice server (`serve --voice`) it also passes `say`, the short line Stephen speaks first (#617). The line and the
 search (step 3) run together, and no page opens before the line has ended (or was cut off after 8 s). Then the lock is
 read again, and nothing opens if the command was stopped or Claude has ended.
-**No line is spoken** when the Mac is locked, when the gate pre-check denies or would ask, when the browser is in agent
+**No line is spoken** when the Mac is locked, when the gate denies or would ask (for the search,
+or for `music.youtube.com` when that is the service), when the browser is in agent
 mode and not attached (Stephen asks before it uses the everyday window), when spoken replies are off, or when the line
 is refused by `announce`'s own rules (VOICE.md). In the last two cases the play goes on without it.
 
@@ -152,7 +153,7 @@ is refused by `announce`'s own rules (VOICE.md). In the last two cases the play 
    live streams are skipped; videos inside shelves, then live streams, then shorts are used only when
    nothing else matches. The video id must match `^[A-Za-z0-9_-]{11}$`.
    The fetch is a read of a public page: it **never arms the private-read taint**, and it is audited
-   (`tool: play_media`, `args: {fetch: "https://www.youtube.com/results?…", query, publicRead: true, ms, videoId, kind}`,
+   (`tool: play_media`, `kind: read`, `args: {fetch: "https://www.youtube.com/results?…", query, publicRead: true, ms, videoId, kind}`,
    or `outcome: error` with the reason).
 4. **Open `https://www.youtube.com/watch?v=<id>`** (`https://music.youtube.com/watch?v=<id>` for YouTube Music)
    through `Desktop.openParsed`. **The exact code path of `open_url`**: `gate.check` as `tab_open` (taint and
