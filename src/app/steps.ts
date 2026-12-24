@@ -201,7 +201,8 @@ function isSettled(gate: AuditEntry, later: AuditEntry[]): boolean {
 }
 
 /**
- * The steps of command `id` that ran from `startMs` to `endMs` (epoch ms). `audit` may be in any order.
+ * The steps of command `id` that ran from `startMs` to `endMs` (epoch ms). `audit` may be in any order,
+ * except that lines with the same time must be oldest first.
  * Without `id` every entry is matched by time only. `hide` runs on a line only when its words are made: which lines
  * show depends on `args`, which hidePrivateFields drops.
  */
@@ -281,6 +282,7 @@ export async function readCommandSteps(
     entries = await Promise.race([read, slow]).finally(() => clearTimeout(timer));
   }
   if (entries === null) return undefined;
-  const steps = commandSteps(entries, calls, end - ms, end, id, (e) => hidePrivateFields(e, isPrivate));
+  // recent() gives the newest line first. Lines of the same millisecond keep the order given, so turn the list round.
+  const steps = commandSteps(entries.toReversed(), calls, end - ms, end, id, (e) => hidePrivateFields(e, isPrivate));
   return steps.length > 0 ? steps : undefined;
 }

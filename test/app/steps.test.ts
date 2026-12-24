@@ -265,12 +265,22 @@ describe('readCommandSteps (one audit read, R10a-9 bound)', () => {
       priv('https://MAIL.GOOGLE.COM./mail/', { outcome: 'error' }),
       priv('https://intranet.example.org/x', { outcome: 'ok' }),
     ];
-    const steps = (await readCommandSteps({ recent: async () => audit }, [], 'h_1', 900, end)) ?? [];
+    const recent = async () => audit.toReversed(); // newest first, like AuditLog.recent
+    const steps = (await readCommandSteps({ recent }, [], 'h_1', 900, end)) ?? [];
     expect(JSON.stringify(steps.slice(0, 2))).not.toContain('771204');
     expect(steps[0]?.status).toBe('refused');
     expect(steps[2]?.text).toContain('771204'); // not private unless the owner lists it
-    const own = (await readCommandSteps({ recent: async () => audit }, [], 'h_1', 900, end, (u) => BUILTIN_PRIVATE(u) || u.includes('intranet.example.org'))) ?? [];
+    const own = (await readCommandSteps({ recent }, [], 'h_1', 900, end, (u) => BUILTIN_PRIVATE(u) || u.includes('intranet.example.org'))) ?? [];
     expect(JSON.stringify(own)).not.toContain('771204');
+  });
+
+  it('two lines in the same millisecond keep the order they were written in, though the audit log gives the newest first', async () => {
+    const ts = new Date(end - 100).toISOString();
+    const name = { ...gate(0, 'fill_form', 'type', 'textbox "Name"'), ts };
+    const refused: AuditEntry = { ...name, element: 'textbox "Email"', verdict: 'confirm', confirmation: 'declined', outcome: 'denied' };
+    expect(await readCommandSteps({ recent: async () => [refused, name] }, [failed('fill_form')], 'h_1', 900, end)).toEqual([
+      { text: 'Refused: type into textbox "Email". you did not allow it', status: 'refused' },
+    ]);
   });
 
   it('a failed read (rejected or thrown) gives undefined, not the tool lines alone', async () => {
