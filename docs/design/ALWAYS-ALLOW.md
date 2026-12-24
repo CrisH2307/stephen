@@ -1,10 +1,10 @@
 # Always allow: fewer repeated Allow asks (#547)
 
-Status: revision 3. The owner answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692) and PR 2
-(#700), 4a (#745) and 4b (#746) are merged. Revision 3 adds the AI chat host list and settles two points before PR 3. PR 3 wires the gate:
-from then on a saved row changes what Stephen does. PR 4a adds the button in the Ask box: a click on it is the
-first thing in the app that writes a row. PR 4b adds the list in Settings (Privacy and permissions): every saved
-row, a control to set it to Ask, Allow or Block, and "Remove all".
+Status: revision 3. The owner answered the questions on 2026-12-06 and 2026-12-09. PR 1 (#688), PR 1b (#692), PR 2
+(#700), PR 3 (#721), PR 4a (#745) and PR 4b (#746) are merged. Revision 3 added the AI chat host list and settled two
+points before PR 3. PR 3 wired the gate: since then a saved row changes what Stephen does. PR 4a added the button in the
+Ask box: a click on it was the first thing in the app that wrote a row. PR 4b added the list in Settings (Privacy and
+permissions): every saved row, a control to set it to Ask, Allow or Block, and "Remove all".
 
 ## For Cris
 
