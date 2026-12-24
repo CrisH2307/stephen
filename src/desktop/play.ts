@@ -157,7 +157,6 @@ export class MediaPlayer {
       }
     } else {
       failure = 'opening YouTube needs the user\'s OK first, so Stephen did not search on its own';
-      await d.audit({ tool: TOOL, browser, kind: 'read', args: { query: q, fetch: 'skipped', rules: pre.rules }, outcome: 'denied', error: failure, intent: why });
     }
 
     // No kind and no tab: Activity then says "Played something", and never pairs this line with an older one.
