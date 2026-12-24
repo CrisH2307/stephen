@@ -21,7 +21,7 @@ struct PendingConfirm: Identifiable, Equatable {
 func confirmFromLine(_ source: String?) -> String? {
   switch source {
   case "app": return "From: Typed"
-  case "voice-ptt": return "From: Fn+Option"
+  case "voice-ptt": return "From: Spoken"  // Fn+Option, F5, and the mic and Talk buttons
   case "voice-wake": return "From: Hey Stephen"
   case "phone": return "From: Phone"
   default: return nil
