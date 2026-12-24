@@ -245,16 +245,30 @@ describe('play_media: one "Played something" line for a play that worked (#617)'
     expect(played(h)).toMatchObject([{ args: { via: 'open -a' } }]);
   });
 
-  it('when the gate asks first: no line after a no, one line after a yes', async () => {
-    for (const [answer, lines] of [['declined', 0], ['approved', 1]] as const) {
-      const h = await setupDesktop();
-      h.gate.noteRead('https://mail.google.com/mail/u/0/#inbox');
-      h.confirmer.answer = answer;
-      await h.call('play_media', { query: 'One Call Away', intent });
-      expect(played(h)).toHaveLength(lines);
-      expect(h.audit.entries.find((e) => e.args?.fetch === 'skipped')).toMatchObject({ kind: 'read', outcome: 'denied' });
-    }
-  });
+  const asked = async (browser: 'attached' | 'everyday', answer: 'approved' | 'declined') => {
+    const h = browser === 'attached' ? (await attached('playing', 'search')).h : await setupDesktop();
+    h.gate.noteRead('https://mail.google.com/mail/u/0/#inbox');
+    h.confirmer.answer = answer;
+    const r = await h.call('play_media', { query: 'One Call Away', intent });
+    expect(h.confirmer.prompts.length).toBeGreaterThan(0);
+    return { h, r, refused: h.audit.entries.filter((e) => e.tool === 'play_media' && e.outcome === 'denied') };
+  };
+
+  for (const browser of ['attached', 'everyday'] as const) {
+    it(`the gate asks, the person says yes (${browser}): one line, nothing refused`, async () => {
+      const { h, r, refused } = await asked(browser, 'approved');
+      expect(textOf(r)).toMatch(browser === 'attached' ? /^Playing / : /^Opened the YouTube search/);
+      expect(played(h)).toHaveLength(1);
+      expect(refused).toEqual([]);
+    });
+
+    it(`the gate asks, the person says no (${browser}): one refused line from the gate, no line`, async () => {
+      const { h, refused } = await asked(browser, 'declined');
+      expect(played(h)).toEqual([]);
+      expect(refused).toMatchObject([{ kind: 'tab_open', verdict: 'confirm', confirmation: 'declined', args: { url: 'https://www.youtube.com/results?…' } }]);
+      expect(refused[0]!.args!.rules).not.toEqual([]);
+    });
+  }
 
   it('a blocked YouTube: no line', async () => {
     const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
