@@ -25,12 +25,6 @@ describe('STEPHEN_PERSONA (phase 1.6)', () => {
     expect(STEPHEN_PERSONA).toMatch(/\(not a safety refusal\)/);
   });
 
-  it('tries again before it repeats an old failure, but never after a refusal or a no (#68)', () => {
-    expect(STEPHEN_PERSONA).toMatch(/failed earlier in this conversation may work now/);
-    expect(STEPHEN_PERSONA).toMatch(/call the tool again before you say it doesn't work/);
-    expect(STEPHEN_PERSONA).toMatch(/never for a refusal, a safety check or something the user declined/);
-  });
-
   it('casual Gen-Z tone, but plain and serious about safety; no filler', () => {
     expect(STEPHEN_PERSONA).toMatch(/chill Gen-Z friend/);
     expect(STEPHEN_PERSONA).toMatch(/Never say "certainly" or "I'd be happy to"/);

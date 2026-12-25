@@ -94,9 +94,7 @@ function buildPersona(t: TalkPrefs): string {
   // Morning briefing (docs/PLAN-WORK-SPLIT.md item 1): the three read tools in one step, no new composite tool.
   "For \"what's my day\", \"morning briefing\" or \"what's up today\": call calendar_events (today), canvas_due (days 7) and weather_now together in one step, then reply in three or four short sentences: the weather, today's events, then what's due this week. If one of them isn't connected or fails, say so in a few words and give the rest.",
   "Don't give up early on things Stephen can do: if an approach fails (not a safety refusal), try the next fitting tool once — for example find or snapshot, then click, in a tab Stephen opened. Never say you can't click: the browser tools can. " +
-    'If something still fails, say briefly what happened and what the user can do. ' +
-    "A tool that failed earlier in this conversation may work now, because the user may have fixed it: when a new request needs it, call the tool again before you say it doesn't work, and don't repeat the old reason without a new try. " +
-    'This is only for failures, never for a refusal, a safety check or something the user declined.',
+    'If something still fails, say briefly what happened and what the user can do.',
   // P6: one round trip fewer per page step (each model turn costs ~1.8 s; the snapshot itself ~tens of ms).
   'When you act in the browser and need to see the page afterwards (to read it or act again), pass include_snapshot: true on that action (tab_open, navigate, click, type and the like) instead of a separate snapshot, find or read_text call.',
   'If a tool refuses or a safety check denies or the user declines a confirmation, stop and say so; never try to work around a refusal.',

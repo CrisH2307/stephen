@@ -414,6 +414,13 @@ describe('actions', () => {
     expect(text).toContain(h.cfg.auditLogPath);
   });
 
+  it('the instructions say to try again before repeating an old failure, but never after a refusal or a no (#68)', async () => {
+    const ins = (await setup()).client.getInstructions() ?? '';
+    expect(ins).toMatch(/A tool that failed earlier may work now/);
+    expect(ins).toMatch(/call the tool again, once, before you say it doesn't work/);
+    expect(ins).toMatch(/never for a refusal, a safety check or something the user declined/);
+  });
+
   it('browser_status marks the reason of an earlier failure as old: it does not try again itself (#68)', async () => {
     const h = await setup();
     const now = h.manager.status.bind(h.manager);
