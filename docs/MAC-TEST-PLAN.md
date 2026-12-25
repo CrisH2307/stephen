@@ -697,7 +697,7 @@ At the end, remove your memory test items: `node dist/cli.js memory list`, then 
 - [ ] `[hands]` **16.8** Do: ask "what time is it" and open its steps.
   See: a done step has a check mark. The three shapes (check, hand, x) look different even without colour. (#140, #160)
 - [ ] `[hands]` **16.9** Do: open Conversations in the Sun theme, then in the Navy theme (Settings, Appearance). Click the rows of the three commands above to open them.
-  See: the same steps show the same shapes and the same words as in Home. Each tool is on its own line ("Used …" or "Tried …, it failed"), not one line like "Used a, b (failed)". Easy to see in both themes. (#140, #160)
+  See: the same steps show the same shapes and the same words as in Home. Each tool is on its own line, in plain words ("Searched your mail" or "Tried to check the weather, it failed"), never a tool name like "gmail_search". Easy to see in both themes. (#140, #160)
 
 ### 16.4 Contrast (PR #161, issue #146)
 - [ ] `[hands]` **16.10** Do: in each theme (Light, Dark, Navy, Rose, Sun), look at the Ask box, the search field in Conversations, the search field in Memory, and a Forget button.
