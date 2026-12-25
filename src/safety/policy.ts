@@ -593,11 +593,13 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
       const others = taintFromOtherScopes(reads, taintScope(destUrl));
       if (others.length > 0) {
         const destHost = hostOf(destUrl) || 'a non-web page';
+        // The question never shows the clipboard, so a paste has no text to read there.
+        const read = isPress && isPasteKey(req.key ?? '') ? '' : ' Read the text before you allow it.';
         fire(
           'cross-site-typing',
           'confirm',
           'high',
-          `Stephen read ${describeSources(others)} earlier in this chat. This text could carry some of it to ${destHost}. Read the text before you allow it.`,
+          `Stephen read ${describeSources(others)} earlier in this chat. This text could carry some of it to ${destHost}.${read}`,
         );
       }
     }
