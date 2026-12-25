@@ -429,8 +429,10 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   (site)". The second time, and with the long message, it goes with no card. If Stephen pressed Enter anyway, the
   line says "Press Enter to send": note it and try again. (2) On ChatGPT, typing asks, and the Send click asks with
   no Always allow button. Back on Gemini, two cards come: one for typing and one for the Send click, also with no
-  Always allow button, though the click row is on Allow. Changes with question 1: plainer words, and a line that
-  says why Always allow is missing. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and
+  Always allow button, though the click row is on Allow. The typing card says "Stephen read chatgpt.com earlier in this
+  chat. This text could carry some of it to gemini.google.com. Read the text before you allow it." The send card says
+  "Always allow is not offered, because Stephen read chatgpt.com earlier in this chat." On ChatGPT the two names are
+  the other way round. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and
   "hello" stays in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
   question 2: it is refused with no card, so the click row cannot be saved again here, and parts (4) and (6) need
   new steps. With the click row on Block, it is refused with no card today too. A card for typing can still come
