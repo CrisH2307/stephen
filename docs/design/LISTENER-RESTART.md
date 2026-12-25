@@ -196,7 +196,7 @@ away (AirPods, a USB mic) or another app taking the microphone can likely cause 
   keeps failing after one good frame still gives up.
 - One log line per try, with the library's own error words only. Nothing is logged while waiting.
 - If every try fails, `read()` throws as before, the listener exits 1, and the helper's restart and give-up rule above
-  runs unchanged. That is about 20 s per listener, under the 60 s quick-exit line, so a problem that stays still ends
+  runs unchanged. The waits add up to 15 s per listener, under the 60 s quick-exit line, so a problem that stays still ends
   in the "Stephen stopped several times" line.
 - A wait that took more than 10 s longer than planned means the Mac slept, so the count starts again. Each try still
   waits in full, so a closed lid costs at most one open per wake. The listener keeps trying quietly and listens again

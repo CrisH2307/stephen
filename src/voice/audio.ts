@@ -114,7 +114,7 @@ export function resolveDeviceIndex(device: number | string | null, devices: read
   return i;
 }
 
-/** Waits before each new try after a microphone read error (#790): about 20 s in all, under the helper's 60 s line. */
+/** Waits before each new try after a microphone read error (#790): 15 s in all, under the helper's 60 s line. */
 const MIC_WAITS_MS = [1000, 2000, 4000, 8000];
 /** A wait that took this much longer than planned means the Mac slept (closing the lid cuts the built-in mic). */
 const MIC_SLEPT_MS = 10_000;
