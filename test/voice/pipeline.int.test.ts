@@ -240,6 +240,26 @@ describe.skipIf(!models.ok)('voice pipeline (real models, fake claude)', () => {
 
   // ───────────── the warm runner (voice.warm, the default; docs/ADR-003) ─────────────
 
+  it.each([
+    ['an account connected during a chat: the next command starts fresh, with tools that know it (#68)', (n: number) => ({ accounts: { gmail: { accounts: n ? ['personal'] : [] } } }), false],
+    ['a change in the voice settings only: the chat goes on', (n: number) => ({ voice: { maxTurns: 25 + n } }), true],
+    ['settings that cannot be read for a moment: the chat goes on', (n: number) => (n ? null : {}), true],
+  ])('%s', async (name, change, resumes) => {
+    const h = harness(`settings-${name.length}`, {}, { cooldownSec: 0 });
+    const first = h.env.loadConfig!;
+    const loadConfig = () => {
+      const c = change(existsSync(h.log) ? readFakeLog(h.log).length : 0) as Record<string, unknown> | null;
+      if (!c) throw new Error('config.json is half written');
+      const base = first();
+      return { ...base, ...c, voice: { ...base.voice, ...(c.voice as object | undefined) } };
+    };
+    engines.spotter.restart();
+    expect(await runListen([], { ...h.env, loadConfig, source: backToBack(h) })).toBe(0);
+    const runs = readFakeLog(h.log);
+    expect(runs.map((r) => r.argv[1])).toEqual(['open youtube', "what's on my screen"]);
+    expect(runs[1]!.argv.includes('--resume')).toBe(resumes);
+  });
+
   it('warm: the wake word starts Claude before the transcript is ready, and the command goes to that process', async () => {
     const h = harness('warm', {}, { warm: true });
     engines.spotter.restart();
