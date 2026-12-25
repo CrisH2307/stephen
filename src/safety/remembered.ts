@@ -13,6 +13,7 @@ import {
   isEnterKey,
   isMultilineEditor,
   isPaymentFrame,
+  keyRisk,
   parseKey,
   secretFieldReason,
   substringRe,
@@ -278,7 +279,19 @@ export function offerablePairs(
 }
 
 /**
- * Allow, block or ask for a policy decision. Only a `confirm` changes: a block row on any fired rule refuses it;
+ * Which send row on Block also refuses this step (#769): a person reads Block as "Stephen does not send here", by Enter
+ * or by click. Narrow on purpose: Submit or Post, and Enter in a single-line field such as a new name, are not sends.
+ */
+function otherSendRow(req: ActionRequest, rules: readonly string[]): string | null {
+  const el = req.element;
+  if (rules.includes('high-risk-click') && el && firesOnlyOnSendWords(el)) return 'high-risk-key';
+  if (rules.includes('high-risk-key') && (keyRisk(req.key ?? '') === 'high' || (el && isMultilineEditor(el)))) return 'high-risk-click';
+  return null;
+}
+
+/**
+ * Allow, block or ask for a policy decision. Only a `confirm` changes: a block row on any fired rule refuses it, and
+ * so does one on the other way to send;
  * an allow row on every fired rule, each passing the never check, skips the ask. Anything else asks as today.
  */
 export function rememberedVerdict(
@@ -293,7 +306,8 @@ export function rememberedVerdict(
   const host = rowHost(req);
   if (host === null) return 'ask';
   const has = (rule: string, choice: RememberedChoice) => rows.some((r) => r.host === host && r.rule === rule && r.choice === choice);
-  if (decision.rules.some((rule) => has(rule, 'block'))) return 'block';
+  const other = otherSendRow(req, decision.rules);
+  if (decision.rules.some((rule) => has(rule, 'block')) || (other && has(other, 'block'))) return 'block';
   return decision.rules.every((rule) => has(rule, 'allow') && canRemember(req, rule, lists, reads, typed)) ? 'allow' : 'ask';
 }
 

@@ -417,10 +417,10 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   longer than 200 characters. Then do the same on chatgpt.com, in a new conversation. (2) In one conversation, have
   Stephen read a Gemini chat, then give the command from (1) on ChatGPT, then on Gemini again. (3) In a new
   conversation, on Gemini, say "type hello in the chat box and press Enter", click Always allow, and open Privacy
-  and permissions. (4) Set Gemini's "Press Enter to send" row to Block and its "Click Send in the chat box" row to
-  Ask, which removes that row. In a new conversation, give the command from (3), then the command from (1). When the
-  Send click card comes, click Always allow, so the row is back. Set that row to Block and give the command from (1)
-  again. (5) Do (2) again up to the first typing card, and click Deny. (6) Set Gemini's click row to Allow. On
+  and permissions. (4) Set Gemini's "Press Enter to send" row to Block and leave its "Click Send in the chat box" row
+  on Allow. In a new conversation, give the command from (3), then the command from (1). Set the Enter row to Ask, which
+  removes it, and the click row to Block. Give both commands again. (5) Do (2) again up to the first typing card, and
+  click Deny. (6) Set Gemini's click row to Allow. On
   Gemini, say "type hello in the chat box without pressing Enter, then scroll the page down, then click the Send
   button". Click Deny. Then open "Send feedback" on Gemini and have Stephen type in it and click its Send. Click
   Deny, so nothing is sent. (7) While Gemini writes a reply, watch the Stop button. (8) On claude.ai, do (1) if you
@@ -432,12 +432,11 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   Always allow button, though the click row is on Allow. The typing card says "Stephen read chatgpt.com earlier in this
   chat. This text could carry some of it to gemini.google.com. Read the text before you allow it." The send card says
   "Always allow is not offered, because Stephen read chatgpt.com earlier in this chat." On ChatGPT the two names are
-  the other way round. (3) The row is "Press Enter to send". (4) Enter is refused with no card, and
-  "hello" stays in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
-  question 2: it is refused with no card, so the click row cannot be saved again here, and parts (4) and (6) need
-  new steps. With the click row on Block, it is refused with no card today too. A card for typing can still come
-  after another private site was read. (5) Nothing is typed, and no second card comes in that command.
-  Stephen says what it did not do. Give the same command again: it asks again. (6) Both Send clicks ask. The first asks because another
+  the other way round. (3) The row is "Press Enter to send". (4) With either row on Block, Enter and the Send click are
+  both refused with no card, though the other row is on Allow or gone. "hello" stays in the box, unsent. The Block row
+  says what else it stops, and that Stephen may still type. A card for typing can still come after another private site
+  was read. (5) Nothing is typed, and no second card comes in that command. Stephen says what it did not do. Give the
+  same command again: it asks again. (6) Both Send clicks ask. The first asks because another
   step (the scroll) came between the typing and the click. (7) Stephen does not click "Stop response". If it tries,
   a card asks. (8) claude.ai is not verified until this runs; if its page gives no tie, the click keeps asking. The
   chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.
@@ -726,8 +725,8 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen.
   See: three labels, You, Stephen and App, and 8 panes: About you, Connected, Privacy and permissions, Routines; Voice, Model and effort; Appearance, About. Each pane looks like System Settings (grouped rows). No table sits in a box inside another box.
 - [ ] `[hands]` **17.2** Do: open Privacy and permissions. Turn "Save my F5 commands to measure mistakes" on, then off.
   See: the table first, then the switch with the same words as before, then a closed "Where these rules come from". On shows "Recording on" in the sidebar. Off asks "Delete the saved recordings too?". The note says "Read only. These come from Stephen's safety rules."
-- [ ] `[hands]` **17.2a The saved Always allow list (#547).** Do: after step 12.5a, open Privacy and permissions. Find "Things Stephen always allows or blocks". Set the gemini.google.com row to Block, then give the 12.5a command again. Set the row to Allow, then to Ask. Save a choice again (12.5a), click Remove all, press Return, click Cancel if the question is still open, then click Remove all twice. Quit Stephen's listener and open Settings.
-  See: one row, "gemini.google.com", with "Press Enter to send, since (today's date)" under it and a control showing Ask, Allow, Block with Allow picked. The row fits and looks right in the light and the dark theme. With Block, Stephen refuses to send and shows no card. Back on Allow works. Ask removes the row and the section says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The first Remove all opens "Remove all saved choices?" with Cancel and Remove all; Return removes nothing; Cancel changes nothing; Remove all empties the list. With the listener stopped, Settings shows only the offline view and Appearance, so the list is not shown (read from the code, not yet seen on a Mac). VoiceOver reads each control as "Press Enter to send, on gemini.google.com".
+- [ ] `[hands]` **17.2a The saved Always allow list (#547).** Do: after step 12.5a, open Privacy and permissions. Find "Things Stephen always allows or blocks". Set the gemini.google.com row to Block, then give the 12.5a command again, and then the command from 12.5d (1), which clicks Send. Set the row to Allow, then to Ask. Save a choice again (12.5a), click Remove all, press Return, click Cancel if the question is still open, then click Remove all twice. Quit Stephen's listener and open Settings.
+  See: one row, "gemini.google.com", with "Press Enter to send, since (today's date)" under it and a control showing Ask, Allow, Block with Allow picked. The row fits and looks right in the light and the dark theme. With Block, Stephen refuses to send, with Enter or with the Send button, and shows no card, and the row says what else Block stops. Back on Allow works. Ask removes the row and the section says "Nothing remembered yet. When Stephen asks and you click Always allow, it shows up here." The first Remove all opens "Remove all saved choices?" with Cancel and Remove all; Return removes nothing; Cancel changes nothing; Remove all empties the list. With the listener stopped, Settings shows only the offline view and Appearance, so the list is not shown (read from the code, not yet seen on a Mac). VoiceOver reads each control as "Press Enter to send, on gemini.google.com".
 - [ ] `[hands]` **17.2b The saved Always allow list, more looks (#547).** Do: (1) with one row on Allow and Privacy and permissions open, copy `~/.stephen/permissions.json` to another folder, write the word junk into the file in place of its text, then pick Block on the row. Put the copy back afterwards. (2) In System Settings, Keyboard, turn on Keyboard navigation. Press Tab until a row's control has the focus ring, then press the arrow keys and Space. (3) Save a choice on a second site (12.5a on chatgpt.com, for example) so the list has two rows, then double click Ask on the first row. (4) In Appearance choose Text size Large and look at the rows again.
   See: (1) a red line under the rows says "The saved list cannot be read, so Stephen asks every time. Nothing was changed." Note whether the control goes back to Allow. (2) Note whether a key changes a row. Read from the code and not yet seen on a Mac: the control is a standard macOS segmented control, so with Keyboard navigation on a key may change the row in focus, and that is sent like a click. (3) Note whether the second row is removed too. Read from the code: after Ask the first row goes and the second moves up under the pointer, so the second click may land on its Ask. That can only remove a saved choice, and Stephen then asks again. (4) The site name and the line under it are not cut short. Turn Keyboard navigation off again and set Text size back.
 - [ ] `[hands]` **17.3** Do: open Connected. Click "Open Zen for Stephen". Click "Turn on" on the Phone link row, then "Turn off".
