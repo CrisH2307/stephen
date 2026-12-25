@@ -22,7 +22,7 @@ import type {
 import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
 import { buildPrompt, describeAction, type PromptContext, redactValue } from './confirm.js';
-import { normalizeHost } from './domains.js';
+import { hostOf, normalizeHost } from './domains.js';
 import { validSaidAddresses } from './said-address.js';
 import { describeSources, privateDataHost, taintFromOtherHosts, taintScope, type PrivateDataSource } from './egress.js';
 import {
@@ -38,7 +38,7 @@ import {
   untrustedDestinationHosts,
   untrustedInteractionHosts,
 } from './policy.js';
-import { offerablePairs, readPermissions, rememberedVerdict, rowHost } from './remembered.js';
+import { offerablePairs, readPermissions, rememberedVerdict } from './remembered.js';
 import { clean, digest, redactUrl } from './text.js';
 
 /** Distinct private scopes remembered per session; the oldest is dropped beyond this (others keep the taint armed). */
@@ -465,7 +465,7 @@ export class SafetyGate implements ISafetyGate {
 
   /** The card's line when Always allow would be offered but for a private read on another host, else null (#769). */
   private missingOfferReason(req: ActionRequest, reads: readonly PrivateRead[], typed: TypedRecord | null): string | null {
-    const others = taintFromOtherHosts(reads, rowHost(req) ?? '');
+    const others = taintFromOtherHosts(reads, hostOf(req.pageUrl));
     if (others.length === 0) return null;
     if (offerablePairs(req, this.evaluateWith(req, []), this.lists, [], typed).length === 0) return null;
     return `Always allow is not offered, because Stephen read ${describeSources(others)} earlier in this chat.`;
