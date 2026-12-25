@@ -6,6 +6,8 @@ What changed in each release, in plain words for the people who use Stephen.
 
 ### Fixed
 - After you connect an account during a chat, the next command can use it at once. Stephen starts a new chat for it.
+- When Chrome did not work earlier in a chat, Stephen tries again before it says that Chrome still does not work.
+- When macOS blocks Stephen from Chrome and the Full Disk Access switch is already on, Stephen says what to do: remove Stephen Helper from the list and add it again.
 
 ## 0.1.5 (2026-12-23)
 

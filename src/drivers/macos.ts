@@ -39,7 +39,10 @@ export function devToolsReadErrorAdvice(code: string): string {
   return (
     (refused ? `macOS refused the read (${code}).` : `The read failed (${code}).`) +
     ' Remote debugging may already be on in Chrome, so turning it on again will not help.' +
-    (refused ? ' Open System Settings, Privacy & Security, Full Disk Access, and switch on Stephen Helper. Then ask again.' : '')
+    (refused
+      ? ' Open System Settings, Privacy & Security, Full Disk Access, and switch on Stephen Helper. Then ask again.' +
+        ' If it is already on, remove Stephen Helper from that list with (-) and add it again: macOS can forget the switch after an update.'
+      : '')
   );
 }
 
