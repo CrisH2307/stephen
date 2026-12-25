@@ -414,6 +414,19 @@ describe('actions', () => {
     expect(text).toContain(h.cfg.auditLogPath);
   });
 
+  it('browser_status marks the reason of an earlier failure as old: it does not try again itself (#68)', async () => {
+    const h = await setup();
+    const now = h.manager.status.bind(h.manager);
+    h.manager.status = () => now().map((s) => (s.name === 'chrome' ? { ...s, detail: 'Could not read the file (EPERM).' } : s));
+    expect(textOf(await h.call('browser_status'))).toContain('last known, may be out of date (tabs_list with this browser tries again): Could not read the file (EPERM).');
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+
+  it('browser_status does not mark a live connection as old', async () => {
+    const h = await setup();
+    expect(textOf(await h.call('browser_status')).split('\n').find((l) => l.startsWith('- zen:'))).not.toContain('out of date');
+  });
+
   it('browser_status / browser_connect say Zen is attach-only (the default); the instructions say not to loop', async () => {
     const h = await setup();
     h.manager.modes.zen = 'real';
