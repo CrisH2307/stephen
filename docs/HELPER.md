@@ -161,7 +161,7 @@ it too; the helper keeps running in the menu bar. All text is shown as plain tex
 
 No Mac is needed for most of it: `helper/Core.swift` builds on Linux too. `test/helper/swift.int.test.ts` compiles it
 with the harness in `test/helper/swift/main.swift` and drives the real socket server and push-to-talk logic through
-`HelperClient`, using the same scenarios as the TypeScript model in `test/helper/ptt-model.ts`. It runs when
+`HelperClient`, using the scenarios in `test/helper/ptt-scenarios.ts`. It runs when
 `swiftc` is on PATH or `STEPHEN_TEST_SWIFTC` points at a compiler; on macOS it also compiles the full app.
 The AppKit / CGEventTap / CoreAudio layer (`helper/main.swift`) and the Stephen window (`AppClient.swift`,
 `AppWindow.swift`) can only be built and tried on a Mac; `test/helper/app-protocol.test.ts` checks the shared

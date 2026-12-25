@@ -1,35 +1,6 @@
-/**
- * Helper protocol logic: the push-to-talk specification (model + scenarios shared with the Swift test), line
- * framing and event validation.
- */
+/** Helper protocol logic: line framing and event validation. */
 import { describe, expect, it } from 'vitest';
 import { LineFramer, MAX_LINE_BYTES, encodeCommand, parseHelperLine } from '../../src/helper/framing.js';
-import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from '../../src/helper/protocol.js';
-import { PttModel, SCENARIOS, runModel } from './ptt-model.js';
-
-describe('push-to-talk model (spec for helper/Core.swift PushToTalk)', () => {
-  for (const s of SCENARIOS) {
-    it(s.name, () => {
-      expect(runModel(s).map((e) => e.type)).toEqual(s.expect);
-    });
-  }
-
-  it('heldMs is the time both keys were held; short taps are still reported (Node filters < PTT_MIN_HOLD_MS)', () => {
-    const m = new PttModel(PTT_MAX_HOLD_MS);
-    expect(m.flags({ fn: true, opt: true }, 100)).toEqual([{ type: 'ptt_down', at: 100 }]);
-    expect(m.flags({ fn: true }, 180)).toEqual([{ type: 'ptt_up', at: 180, heldMs: 80 }]);
-    expect(80).toBeLessThan(PTT_MIN_HOLD_MS);
-  });
-
-  it('max hold cuts the press at PTT_MAX_HOLD_MS exactly once', () => {
-    const m = new PttModel(PTT_MAX_HOLD_MS);
-    m.flags({ fn: true, opt: true }, 0);
-    expect(m.tick(PTT_MAX_HOLD_MS - 1)).toEqual([]);
-    expect(m.tick(PTT_MAX_HOLD_MS)).toEqual([{ type: 'ptt_up', at: PTT_MAX_HOLD_MS, heldMs: PTT_MAX_HOLD_MS }]);
-    expect(m.tick(PTT_MAX_HOLD_MS + 5_000)).toEqual([]);
-    expect(m.isDown).toBe(false);
-  });
-});
 
 describe('LineFramer', () => {
   it('splits lines across chunks, accepts CRLF, skips empty lines', () => {

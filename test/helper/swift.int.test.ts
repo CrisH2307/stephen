@@ -17,7 +17,7 @@ import { HELPER_FRAMEWORKS, HELPER_SOURCES, buildWithSdkFallback, findSwiftCompi
 import type { HelperEvent } from '../../src/helper/protocol.js';
 import { defaultRun } from '../../src/zen-launcher.js';
 import { until } from './fake-helper.js';
-import { SCENARIOS, SCENARIO_MAX_HOLD_MS, harnessLine } from './ptt-model.js';
+import { SCENARIOS, SCENARIO_MAX_HOLD_MS, harnessLine } from './ptt-scenarios.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -134,7 +134,7 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
     expect(audio[0]).toMatchObject({ type: 'audio', playing: false });
   });
 
-  it('runs every push-to-talk scenario like the TypeScript model', async () => {
+  it('runs every push-to-talk scenario', async () => {
     const sock = mk();
     const h = await start(sock);
     const c = client(sock);
