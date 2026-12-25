@@ -56,7 +56,8 @@ model.proposeMemory("my password")
 until("held forget, then a refusal: no notice") { notice() != nil }
 let refused = notice()
 until("the held forget was not sent") { model.heldForget == nil }
-run(0.8)
+let loads = model.memoryUsage?.percent
+until("no reload after the held forget") { model.memoryUsage?.percent != loads }
 if notice() != refused { print("FAILED: a late forget replaced the refusal: \(notice() ?? "nothing")") }
 print("done")
 `;
@@ -88,6 +89,8 @@ describe.runIf(process.platform === 'darwin')('#202 C8: the Memory page after a 
             seen.push('graph');
             send({ id: m.id, type: 'graph', nodes: [], links: [] });
           } else if (m.type === 'memory.list') send({ id: m.id, type: 'memory', items: [] });
+          // Each reload asks for the usage last but one: the count tells the harness that a reload was answered.
+          else if (m.type === 'memory.usage') send({ id: m.id, type: 'memory.usage', memory: { percent: seen.filter((s) => s === 'graph').length, warn: false } });
           else if (m.type === 'memory.suggestions') send({ id: m.id, type: 'suggestions', suggestions: [] });
           else send({ id: m.id, type: 'error', message: 'not in this test' });
         }
