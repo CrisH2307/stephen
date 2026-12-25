@@ -1,8 +1,8 @@
 # ADR-018: one supervisor for the listener, one listener per home, bounded runs
 
 **Status:** Partly built. In `qa`: build steps 1 (`src/voice/listen-lock.ts`), 2 (SIGTERM and SIGHUP in
-`src/voice/index.ts`) and 4 (restart and the marker, `helper/StephenControl.swift`). Not built: step 3 (`mic-lost`),
-step 5 (the run watchdog) and the macOS notification. Proposed 2026-11-30 by the sys-design team. Cris said yes on 2026-11-30 to both open
+`src/voice/index.ts`) and 4 (restart and the marker, `helper/StephenControl.swift`), and the macOS notification (#830,
+not seen on a real Mac yet). Not built: step 3 (`mic-lost`) and step 5 (the run watchdog). Proposed 2026-11-30 by the sys-design team. Cris said yes on 2026-11-30 to both open
 questions: Stephen may restart the listener by itself after a crash and at login if it was on before, with a
 notification and no change to the chat; and Quit stops everything, the microphone too. Touches `helper/` and
 app.sock parts: `[DEV REVIEW]`, independent review, and Cris's click check. Extends ADR-003 (which never decided a run timeout) and ARCHITECTURE-PLAN 2.3.
