@@ -71,7 +71,8 @@ or blocks". Each saved choice has three settings:
 
 - **Ask** removes the choice. Stephen asks you again before that step.
 - **Allow** means Stephen does that step on that site without asking.
-- **Block** means Stephen refuses that step on that site without asking.
+- **Block** means Stephen refuses that step on that site without asking. Block on a "send" choice stops both ways to
+  send there: Enter and a click on Send. It wins over Allow on the other one.
 
 "Remove all" clears the list after one more click. Nothing is added to the list from Settings. A choice gets there
 only when you click Always allow on a question.
