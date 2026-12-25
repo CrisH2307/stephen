@@ -34,6 +34,7 @@ export const SAFETY_PATHS: readonly string[] = [
   'src/desktop/url.ts',
   'src/desktop/media.ts',
   'src/voice/media-command.ts',
+  'src/voice/memory-router.ts',
   'src/voice/announce.ts',
   'src/accounts/',
   'src/lib/keychain.ts',

@@ -23,6 +23,8 @@ export const SAFETY_PATHS = [
   'src/desktop/media.ts',
   // After a wake word over playing sound, only the media commands it names may run.
   'src/voice/media-command.ts',
+  // Memory commands from the owner's own words: which channel may save, forget or clear, and what asks first.
+  'src/voice/memory-router.ts',
   'src/voice/announce.ts',
   // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
   'src/accounts/',
