@@ -597,7 +597,7 @@ export function evaluate(req: ActionRequest, state: PolicyState): PolicyDecision
           'cross-site-typing',
           'confirm',
           'high',
-          `Stephen read private content on ${describeSources(others)} earlier in this session and is now entering text on ${destHost} — the usual shape of data exfiltration.`,
+          `Stephen read ${describeSources(others)} earlier in this chat. This text could carry some of it to ${destHost}. Read the text before you allow it.`,
         );
       }
     }
