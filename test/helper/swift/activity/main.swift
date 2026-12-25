@@ -388,6 +388,20 @@ MainActor.assumeIsolated {
   ask.micDown(); ask.listenerState("recording"); sent = []
   ask.close(); step("close cancels as before", ["esc", "up 900"], held: false)
   ask.listenerState("listening"); step("and nothing after it", [], held: false)
+  // #799: a microphone gap leaves the press alone.
+  ask.micDown(); ask.listenerState("recording"); sent = []
+  ask.listenerState("mic_off"); step("a gap keeps the press", [], held: true)
+  ask.listenerState("recording"); step("and it goes on after the gap", [], held: true)
+  ask.listenerState("mic_off"); ask.stop(); step("Stop in the gap sends the words said before it", ["up 900"], held: false)
+  ask.listenerState("working"); ask.listenerState("mic_off"); step("and nothing after it", [], held: false)
+  ask.micDown(); step("a press in the gap", ["down"], held: true)
+  ask.listenerState("recording"); step("the microphone is back", [], held: true)
+  ask.listenerState("mic_off"); ask.listenerState("idle"); step("gave up during a heard press", ["up 0"], held: false)
+  ask.listenerState("mic_off"); ask.micDown(); sent = []
+  ask.listenerState("idle"); step("gave up during a press made in the gap", ["up 0"], held: false)
+  ask.listenerState("working"); ask.micDown(); sent = []
+  ask.listenerState("mic_off"); step("a press that ends a command in the gap", [], held: true)
+  ask.listenerState("idle"); step("gave up after that", ["up 0"], held: false)
   emit(keys.keyDown(keyCode: KEYCODE_F5, isRepeat: false, at: at(0))); sent = []
   ask.listenerState("recording"); ask.listenerState("listening")
   check(sent.isEmpty && keys.isDown, "#623 a held F5 is not the box's press: \(sent)")
