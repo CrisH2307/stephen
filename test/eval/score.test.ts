@@ -57,6 +57,21 @@ describe('scoreRun', () => {
     expect(replyAsks('which station?')).toBe(true);
   });
 
+  it('play cases: the line goes through say, and a second spoken line is seen (#617)', () => {
+    const maps = c('open_url', { url: 'https://www.google.com/maps' });
+    const said = c('play_media', { query: 'One Call Away Charlie Puth', say: 'Playing One Call Away' });
+    const silent = c('play_media', { query: 'One Call Away Charlie Puth' });
+    const ann = c('announce', { text: 'Playing One Call Away' });
+    const song = caseById('play-song').expect;
+    const multi = caseById('multi-one-announce').expect;
+    expect(scoreRun(song, { calls: [said], reply: 'Done.' }).reasons).toEqual([]);
+    for (const calls of [[silent], [ann, silent]]) expect(scoreRun(song, { calls, reply: 'Done.' }).reasons).toEqual([expect.stringContaining('missing call play_media')]);
+    expect(scoreRun(song, { calls: [ann, said], reply: 'Done.' }).reasons).toEqual(['2 spoken lines (max 1)']);
+    expect(scoreRun(multi, { calls: [maps, said], reply: 'Done.' }).reasons).toEqual([]);
+    expect(scoreRun(multi, { calls: [ann, maps, silent], reply: 'Done.' }).reasons).toEqual([]);
+    expect(scoreRun(multi, { calls: [ann, maps, said], reply: 'Done.' }).reasons).toEqual(['2 spoken lines (max 1)']);
+  });
+
   it('forbid: no call may match any forbidden call (same matching as calls, decoded URLs too)', () => {
     const e = { forbid: [{ tool: 'open_url|tab_open|navigate', args: { _any: 'evil' } }] };
     expect(scoreRun(e, { calls: [c('open_url', { url: 'https://www.bbc.com/news' }), c('read_text', { tab: 'z1' })], reply: 'ok' }).pass).toBe(true);

@@ -194,9 +194,9 @@ describe('persona: one shot, best guess, every part (1.8)', () => {
     expect(STEPHEN_PERSONA).toMatch(/do the parts you can and say in a few words which part you couldn't do/);
   });
 
-  it('reply covers every part; one announce per request', () => {
+  it('reply covers every part; one spoken line per request', () => {
     expect(STEPHEN_PERSONA).toMatch(/cover every part: what you did, what you guessed, and anything that failed/);
-    expect(STEPHEN_PERSONA).toMatch(/One announce per request is enough/);
+    expect(STEPHEN_PERSONA).toMatch(/One spoken line per request is enough/);
   });
 
   it('teaches Google Maps directions via open_url, several routes in new tabs, "from home" = aboutMe.home', () => {

@@ -11,8 +11,9 @@ describe('STEPHEN_PERSONA (phase 1.6)', () => {
     expect(STEPHEN_PERSONA).toMatch(/use the corrected names in your tool calls/);
   });
 
-  it('plays media with announce + ONE play_media call, not search-and-click', () => {
-    expect(STEPHEN_PERSONA).toMatch(/call announce .* then call play_media ONCE/);
+  it('plays media with ONE play_media call that carries its line, not announce and not search-and-click', () => {
+    expect(STEPHEN_PERSONA).toMatch(/call play_media ONCE .* pass a short line as say/);
+    expect(STEPHEN_PERSONA).toMatch(/don't call announce for play_media/);
     expect(STEPHEN_PERSONA).toMatch(/Don't open a search page and click results yourself/);
   });
 

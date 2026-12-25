@@ -77,7 +77,7 @@ describe('serve --voice', () => {
     const voice = await setup({ speaker: new ControlledSpeaker() });
     const t = (await voice.client.listTools()).tools.find((x) => x.name === 'announce');
     expect(t?.description).toBe(ANNOUNCE_DESCRIPTION);
-    expect(t?.description).toContain("Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by Doja Cat'. Don't use it for anything else.");
+    expect(t?.description).toContain("Say a short line out loud BEFORE doing something that will play sound (music, a video), e.g. 'Playing Say So by Doja Cat'. Not for play_media: it speaks its own line (say). Don't use it for anything else.");
   });
 });
 
