@@ -303,7 +303,7 @@ let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"20
 check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
 check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
 check(conversationEyebrow("app", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("voice-ptt", time: "1:33 PM") == "Spoken · 1:33 PM", "row line: typed shows only the time")
-check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Wake word · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
+check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Hey Stephen · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
 check(conversationEyebrow("zz", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("zz", time: "") == "" && conversationEyebrow("app", time: "") == "" && conversationEyebrow("voice-ptt", time: "") == "Spoken", "row line: unknown source and no time")
 check(conversationSourceWord("app") == "" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
 check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
@@ -349,6 +349,48 @@ MainActor.assumeIsolated {
   check(calls == ["ptt false"] && !ask.box.micHeld, "stop ends the box's press: \(calls)")
   calls = []; ask.stop()
   check(calls == ["esc"], "stop cancels listening started elsewhere: \(calls)")
+}
+
+// #623: the listener ends the box's press by itself. The box is wired to the real press logic as in helper/main.swift.
+MainActor.assumeIsolated {
+  let ask = AskBoxController(model: AppModel(socketPath: "/nonexistent/app.sock", log: { _ in }), control: StephenControl(home: "/nonexistent", log: { _ in }))
+  let keys = PushToTalk()
+  var sent: [String] = []
+  func at(_ ms: Int64) -> Stamp { return Stamp(wallMs: ms, monoMs: ms) }
+  func emit(_ events: [HelperEventOut]) {
+    for e in events {
+      switch e {
+      case .pttDown: sent.append("down")
+      case let .pttUp(_, held): sent.append("up \(held)"); ask.box.micHeld = false
+      default: sent.append("esc")
+      }
+    }
+  }
+  ask.ptt = { emit($0 ? keys.keyDown(keyCode: KEYCODE_F5, isRepeat: false, at: at(0)) : keys.keyUp(keyCode: KEYCODE_F5, at: at(900))) }
+  ask.cancelTalk = { emit(keys.keyDown(keyCode: KEYCODE_ESCAPE, isRepeat: false, at: at(900))) }
+  ask.pressOver = { emit(keys.pressOver(at: at(900))) }
+  func step(_ what: String, _ want: [String], held: Bool) {
+    check(sent == want && ask.box.micHeld == held && keys.isDown == held, "#623 \(what): \(sent), box \(ask.box.micHeld), key \(keys.isDown)")
+    sent = []
+  }
+  ask.micDown(); step("click", ["down"], held: true)
+  for s in ["listening", "working", "idle"] { ask.listenerState(s) }
+  step("a press that is not recording yet stays", [], held: true)
+  for s in ["working", "listening", "speaking", "idle"] {
+    ask.listenerState("recording"); step("recording", [], held: true)
+    ask.listenerState(s); step("ended by the listener, now \(s)", ["up 0"], held: false)
+    ask.listenerState("listening"); step("ended only once", [], held: false)
+    ask.micDown(); step("the next click starts a new press", ["down"], held: true)
+    ask.listenerState("listening"); step("the last press does not count for the new one", [], held: true)
+  }
+  ask.listenerState("recording"); ask.stop(); step("Stop sends as before", ["up 900"], held: false)
+  ask.listenerState("working"); step("and nothing after it", [], held: false)
+  ask.micDown(); ask.listenerState("recording"); sent = []
+  ask.close(); step("close cancels as before", ["esc", "up 900"], held: false)
+  ask.listenerState("listening"); step("and nothing after it", [], held: false)
+  emit(keys.keyDown(keyCode: KEYCODE_F5, isRepeat: false, at: at(0))); sent = []
+  ask.listenerState("recording"); ask.listenerState("listening")
+  check(sent.isEmpty && keys.isDown, "#623 a held F5 is not the box's press: \(sent)")
 }
 
 // #808: each Stop on a running command leaves one fixed line in helper.log: which button, what came of it.

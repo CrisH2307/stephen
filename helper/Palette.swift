@@ -12,11 +12,20 @@ private struct PaletteOpenKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct PaletteClosesKey: EnvironmentKey {
+  static let defaultValue = 0
+}
+
 extension EnvironmentValues {
   /// True while the main window's palette is open. The Ask box never sets it, so its card keys are never affected.
   var paletteOpen: Bool {
     get { return self[PaletteOpenKey.self] }
     set { self[PaletteOpenKey.self] = newValue }
+  }
+  /// WindowNav.paletteCloses, for the question card's wait. Always 0 in the Ask box.
+  var paletteCloses: Int {
+    get { return self[PaletteClosesKey.self] }
+    set { self[PaletteClosesKey.self] = newValue }
   }
 }
 
@@ -28,6 +37,8 @@ struct PaletteItem: Identifiable {
   let symbol: String
   /// A second line, for a conversation's source · time.
   var detail: String? = nil
+  /// Other words that find the row. Never shown.
+  var alias: String? = nil
   let run: () -> Void
 }
 
@@ -143,7 +154,7 @@ struct CommandPalette: View {
   }
 
   private func matching(_ rows: [PaletteItem], _ q: String) -> [PaletteItem] {
-    return q.isEmpty ? rows : rows.filter { $0.title.localizedCaseInsensitiveContains(q) }
+    return q.isEmpty ? rows : rows.filter { "\($0.title) \($0.alias ?? "")".localizedCaseInsensitiveContains(q) }
   }
 
   /// [DEV REVIEW] Plan 7.2 and 7.5.3: up to 5 past conversations that match, from the page's own rows and search
@@ -178,7 +189,7 @@ struct CommandPalette: View {
     var list = [
       PaletteItem(id: "newchat", section: "Actions", title: "New chat", symbol: "plus") {
         nav.draft = ""
-        model.newChat()
+        model.startNewChat()
         nav.page = .home
       },
       PaletteItem(id: "askbox", section: "Actions", title: "Open the Ask box", symbol: "rectangle.and.pencil.and.ellipsis") { actions.ask() },
@@ -194,12 +205,12 @@ struct CommandPalette: View {
       PaletteItem(id: "refresh.conversations", section: "Actions", title: "Refresh conversations", symbol: "arrow.clockwise") { model.refreshHistory() },
       PaletteItem(id: "refresh.jobs", section: "Actions", title: "Refresh jobs", symbol: "arrow.clockwise") { model.refreshJobs() },
       PaletteItem(id: "refresh.memory", section: "Actions", title: "Refresh memory", symbol: "arrow.clockwise") { model.refreshMemoryPage() },
-      PaletteItem(id: "config", section: "Actions", title: "Open config file", symbol: "doc.text") { openConfigFile(model.configPath) },
+      PaletteItem(id: "config", section: "Actions", title: "Open settings file", symbol: "doc.text", alias: "Open config file") { openConfigFile(model.configPath) },
       // Read only. The result shows in Settings > About.
       PaletteItem(id: "doctor", section: "Actions", title: "Run doctor", symbol: "stethoscope") {
         pane = .about
         nav.page = .settings
-        nav.doctor = "Checking..."
+        nav.doctor = "Checking…"
         control.runDoctor { nav.doctor = doctorText($0) }
       },
     ]

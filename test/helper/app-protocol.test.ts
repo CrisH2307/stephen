@@ -23,6 +23,8 @@ const RESPONSES: Record<string, string[]> = {
   hello: ['hello', 'error'],
   'chat.send': ['chat.accepted', 'error'],
   'chat.stop': ['ok', 'error'],
+  // #757: the owner's own New chat click ends the listener's conversation. Window only.
+  'chat.new': ['ok', 'error'],
   'history.list': ['history', 'error'],
   'history.clear': ['ok', 'error'],
   'memory.list': ['memory', 'error'],
@@ -185,6 +187,8 @@ describe('app.sock protocol v1 fixture', () => {
     }
     expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && Array.isArray(msg.rememberable))).toBe(true);
     expect(requests.some(({ msg }) => msg.type === 'confirm.answer' && msg.always === true)).toBe(true);
+    expect(requests.some(({ msg }) => msg.type === 'confirm.ask' && /^h_[0-9a-f]{16}$/.test(String(msg.cmd)))).toBe(true);
+    expect(pushes.some(({ msg }) => msg.type === 'confirm' && msg.source === 'app')).toBe(true);
     expect(responses.filter(({ msg }) => msg.type === 'ok' && typeof msg.saved === 'boolean').map(({ msg }) => msg.saved)).toEqual([true, false]);
     for (const { msg } of [...responses, ...pushes]) {
       switch (msg.type) {
@@ -338,6 +342,7 @@ describe('app.sock protocol v1 fixture', () => {
             expect((msg.rememberable as unknown[]).length).toBeLessThanOrEqual(8);
             for (const p of msg.rememberable as Record<string, unknown>[]) expect(isPair(p), JSON.stringify(p)).toBe(true);
           }
+          if (msg.source !== undefined) expect(typeof msg.source).toBe('string');
           break;
         case 'ok':
           if (msg.saved !== undefined) {
@@ -432,7 +437,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(offer).not.toMatch(/title|body|question/);
     // The push's pairs reach the question whole or not at all, and only a confirm push has them.
     expect(client).toContain('if type == "confirm" { rememberable = try? c.decodeIfPresent([RememberPair].self, forKey: .rememberable) }');
-    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))');
+    expect(client).toContain('confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? [], source: msg.source))');
     // The card: Deny, Allow, then Always allow. One delay and one off switch cover all three; no key reaches any.
     const buttons = read('AskBox.swift').match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const order = ['QuietButton("Deny", minWidth: 76) { answer(false) }', 'PrimaryButton("Allow", minWidth: 76) { answer(true) }', 'QuietButton(offer.button, action: always)'];
@@ -441,13 +446,13 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(buttons.indexOf('if let offer = offer {')).toBeLessThan(buttons.indexOf(order[2]!));
     expect(buttons.match(/\.disabled\(/g)).toEqual(['.disabled(']);
     // The off switch closes the outer stack, after the Always allow row, so it covers all three buttons.
-    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: question.id) {\n';
+    const off = '\n    }\n    .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)\n    .task(id: wait) {\n';
     expect(buttons).toContain(off);
     expect(buttons.indexOf(off)).toBeGreaterThan(buttons.indexOf(order[2]!));
-    // The delay: live only for the question the timer armed, and only the timer arms.
-    expect(buttons).toContain('\n    let live = armed == question.id\n');
-    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = question.id }']);
-    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = question.id }');
+    // The delay: live only for the question and the count of palette closes the timer armed, and only the timer arms.
+    expect(buttons).toContain('\n    let wait = "\\(paletteCloses) \\(question.id)"\n    let live = armed == wait\n');
+    expect(buttons.match(/\barmed = [^\n]*/g)).toEqual(['armed = nil', 'armed = wait }']);
+    expect(buttons).toContain('try? await Task.sleep(nanoseconds: 750_000_000)\n      if !Task.isCancelled { armed = wait }');
     // Nothing but the one button calls the click: no appear, exit, move or other hook.
     expect(buttons.match(/\balways\b/g)).toHaveLength(2);
     expect(buttons).toContain('  let always: () -> Void\n');
@@ -1114,6 +1119,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
     expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
     expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
+    // #623: the listener's state reaches the box, and its end of a press goes the press_over way (never a key-up or Esc).
+    expect(box).toContain('stateWatch = model.$state.sink { [weak self] s in MainActor.assumeIsolated { self?.listenerState(s) } }');
+    expect(read('main.swift')).toContain('box.pressOver = { core.handle(.pressOver) }');
   });
 
   it('#587, #190: Conversations, Jobs and Memory draw their rows with the one shared list row', () => {
@@ -1503,6 +1511,18 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(app).toContain('if self.namedConv == c.from && self.openedConv != c.from { self.namedConv = new }');
     expect(app).toMatch(/func newChat\(\) \{\s*chatSince = chat\.last\?\.id \?\? 0\s*openedConv = nil\s*namedConv = nil\s*openRequest = nil\s*if resumeArmed \{ cancelResume\(\) \}\s*\}/);
     expect(app).toMatch(/if let text = msg\.text, msg\.source != "app" \{\s*(\/\/[^\n]*\n\s*)*if openedConv != nil \|\| namedConv != nil \{ newChat\(\) \}\s*addBubble\(\.said, text, detail: "", source: heardSource\(msg\.source\)\)/);
+    // #757 [DEV REVIEW]: only the owner's New chat click ends the listener's conversation (and its private reads); a heard
+    // command, openConversation and openRow (pinned here) clear the view only. A failure is logged, never shown.
+    expect(uses(/AppRequest\.chatNew\(/g)).toEqual(['AppClient.swift']);
+    expect(app).toMatch(/func startNewChat\(\) \{\s*newChat\(\)\s*request\(AppRequest\.chatNew\(newId\(\)\)\) \{ \[weak self\] msg in\s*if msg\.type == "error" \{ self\?\.log\("[^"]*"\) \}\s*\}\s*\}/);
+    expect(uses(/\bmodel\.startNewChat\b/g).sort()).toEqual(['AskBox.swift', 'MainWindow.swift', 'Palette.swift']);
+    expect(uses(/\bmodel\.newChat\b/g)).toEqual([]);
+    expect(read('MainWindow.swift')).toMatch(/QuietButton\("New chat", symbol: "plus"\) \{ nav\.draft = ""; model\.startNewChat\(\) \}\s*\.keyboardShortcut\("n"\)/);
+    const ask = read('AskBox.swift');
+    expect(ask).toMatch(/private func newChat\(\) \{\s*box\.draft = ""\s*model\.startNewChat\(\)\s*\}/);
+    expect(ask).toContain('Button("New chat  ⌘N") { newChat() }');
+    expect(ask).toContain('Button("") { newChat() }.keyboardShortcut("n")');
+    expect(ask.match(/\bnewChat\(\)/g)).toHaveLength(3);
     // #548 PR 4: the one caller is openRow, which a Conversations row click runs. A line with no conv
     // opens read only: no request, no openedConv, no name.
     expect(uses(/\bopenConversation\(/g)).toEqual(['AppClient.swift', 'AppClient.swift']);
@@ -1883,7 +1903,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // What `done` (or launch's return) shows: no exception text, errno or path. The `log(...)` lines (helper.log) may keep them.
     expect(control).not.toMatch(/(done\(|return )"[^"\n]*\\\((error\.localizedDescription|String\(cString: strerror|launchInfoPath|logPath|home)/);
     for (const [name, text] of [
-      ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."],
+      ['LAUNCH_INFO_MISSING', "Stephen Helper doesn't know where Stephen is yet. To fix it, run this command in Terminal, then try again:\\nstephen install-helper"],
       ['LISTEN_START_FAILED', "Couldn't start Stephen right now. Try again in a moment."],
       ['REPORT_RUN_FAILED', "Couldn't make the problem report right now."],
     ]) {
@@ -2026,7 +2046,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
 
   // The palette's allow list (plan 7.3, review of #246). Any member of model or control (any spacing, line breaks,
   // trailing closures), any free function call, raw requests and rebinding model or control to another name.
-  const PALETTE_MEMBERS = ['newChat', 'refreshHistory', 'refreshJobs', 'refreshMemoryPage', 'loadOlderHistory', 'runDoctor', 'confirms', 'configPath'];
+  const PALETTE_MEMBERS = ['startNewChat', 'refreshHistory', 'refreshJobs', 'refreshMemoryPage', 'loadOlderHistory', 'runDoctor', 'confirms', 'configPath'];
   // Step e's Conversations source reads the loaded history (both private(set) in AppModel) and formats it. Reads only:
   // none sends a request or changes state (checked in the Conversations source test).
   const PALETTE_READS = ['history', 'audit', 'parseDate', 'sourceLabel', 'timeText'];
@@ -2083,7 +2103,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
       'control.start { _ in }', 'control.phoneOn { _ in }', 'appRequestOnce(appSocketPath, .phoneOn("p")) { _ in }',
       'model\n  .clearHistory()', 'let m = model; m.forgetMemory("x")', 'model . sendChat("x")', 'model.openConversation(r.entry.conv)', 'model.editAndResend(q)', 'model.request(.confirmAnswer("a", confirmId: "b", approve: true)) { _ in }',
     ]) expect(paletteCallProblems(`struct P { func go() { ${planted} } }`), planted).not.toEqual([]);
-    expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.newChat() } }')).toEqual([]);
+    expect(paletteCallProblems('struct P { func go() { control.runDoctor { nav.doctor = doctorText($0) }; model.startNewChat() } }')).toEqual([]);
   });
 
   // UI v4 step a, docs/research/UI-V4-IA-PLAN.md section 7.5.6: the palette is an allow list, not a block list.

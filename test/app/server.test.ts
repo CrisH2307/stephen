@@ -234,7 +234,7 @@ describe('protocol fixture (test/fixtures/app-protocol-v1.jsonl) against the rea
     for (let req of requests) {
       const always = req.type === 'confirm.answer' && req.always === true;
       const windowOnly =
-        req.type.startsWith('chat.resume') || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set' || req.type.startsWith('permissions.') || always;
+        req.type.startsWith('chat.resume') || req.type === 'chat.new' || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set' || req.type.startsWith('permissions.') || always;
       if (windowOnly && !win) {
         win = await h.connect();
         await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
@@ -508,6 +508,22 @@ describe('chat.new: New chat starts a new conversation (#757)', () => {
     await t.command('c2', 'two');
     expect(t.calls.convs[1]).not.toBe(t.calls.convs[0]);
     expect(t.calls.ends).toBe(1); // the flag did not stay set
+  });
+
+  it('Stop while New chat waits: the command is cancelled, the conversation ends, and the next message is fresh', async () => {
+    const t = await newChatHarness();
+    await t.win.request({ id: 'c1', type: 'chat.send', text: 'one' });
+    await t.waitRun(1);
+    expect(await t.win.request({ id: 'n', type: 'chat.new' })).toEqual({ id: 'n', type: 'ok', ended: 'after' });
+    expect(t.calls).toMatchObject({ ends: 0, cancels: 0 });
+    expect(await t.win.request({ id: 's', type: 'chat.stop' })).toEqual({ id: 's', type: 'ok' });
+    expect(t.calls.cancels).toBe(1);
+    await t.finish();
+    const ends = t.calls.ends;
+    expect(ends).toBeGreaterThan(0);
+    await t.command('c2', 'two');
+    expect(t.calls.convs[1]).not.toBe(t.calls.convs[0]);
+    expect(t.calls.ends).toBe(ends); // the flag did not stay set
   });
 
   it('sent in one write with a message: the message was first, so its conversation ends after it', async () => {
@@ -1236,9 +1252,55 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
       const plain = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000}';
       const withPair = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000,"rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}';
       expect(asks).toEqual([plain, withPair, plain, withPair]);
+      // #139: the asking command's id goes along when there is one.
+      const id = 'h_0123456789abcdef';
+      for (const cmd of [id, undefined]) expect(await new AppConfirmer(path, 60_000, () => cmd).confirm({ title: 'T', body: 'B' })).toBe('approved');
+      expect(asks.slice(4)).toEqual([`${plain.slice(0, -1)},"cmd":"${id}"}`, plain]);
     } finally {
       srv.close();
     }
+  });
+
+  describe('#139 the source on a question', () => {
+    const A = 'h_00000000000000aa';
+    const B = 'h_00000000000000bb';
+    const NONE = 'no source key';
+
+    /** The source on the push for one question that carries `cmd`. */
+    async function asked(t: Awaited<ReturnType<typeof withBox>>, cmd?: string): Promise<unknown> {
+      const before = t.box.messages.length;
+      t.gate.send({ id: `g${before}`, ...ASK, ...(cmd ? { cmd } : {}) });
+      const q = await t.box.waitFor((m) => m.type === 'confirm' && t.box.messages.indexOf(m) >= before);
+      return 'source' in q ? q.source : NONE;
+    }
+
+    it('is there only when the question carries the id of the last started command', async () => {
+      const t = await withBox();
+      expect(await asked(t, A), 'no command yet').toBe(NONE);
+      t.h.server.heard('open the page', 'app', A);
+      expect(await asked(t, A)).toBe('app');
+      expect(await asked(t), 'another client: no id').toBe(NONE);
+      expect(await asked(t, B), 'another id').toBe(NONE);
+      t.h.server.heard('and now this', 'voice-wake', B);
+      expect(await asked(t, A), 'a slow call of the command before').toBe(NONE);
+      expect(await asked(t, B)).toBe('voice-wake');
+      t.h.server.heard('one-shot run', 'voice-ptt');
+      expect(await asked(t, B), 'a command without an id').toBe(NONE);
+    });
+
+    it('stays on an open question when the next command starts, also for a window that connects later; heard never carries the id', async () => {
+      const { h, box, gate } = await withBox();
+      h.server.heard('open the page', 'app', A);
+      gate.send({ id: 'g1', ...ASK, cmd: A });
+      const q = await box.waitFor((m) => m.type === 'confirm');
+      h.server.heard('and now this', 'voice-wake', B);
+      const late = await h.connect();
+      await late.request({ id: 'l', type: 'hello', version: '1', confirms: true });
+      expect(await late.waitFor((m) => m.type === 'confirm')).toEqual(q);
+      expect(q.source).toBe('app');
+      await box.waitFor((m) => m.type === 'heard' && m.text === 'and now this');
+      expect(JSON.stringify(box.messages)).not.toMatch(/h_0{14}/);
+    });
   });
 
   it('the gate and the listener agree on the socket path', async () => {

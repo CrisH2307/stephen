@@ -193,6 +193,8 @@ export class AppServer {
   private readonly askBoxes = new Set<Socket>();
   /** Connections that sent confirm.ask: the gate in a serve process. They get no broadcasts (R9-7). */
   private readonly gates = new Set<Socket>();
+  /** The last command that started, for the "From:" label on its questions (#139). */
+  private lastCommand: { id: string; source: string } | null = null;
   /** Waiting questions by confirmId: who asked, with which request id. */
   private readonly confirms = new Map<string, { asker: Socket; id: string; timer: NodeJS.Timeout; push: AppMessage; rememberable: RememberPair[] }>();
   private current: AppState = 'idle';
@@ -272,8 +274,12 @@ export class AppServer {
     this.broadcast({ type: 'state', state });
   }
 
-  /** A command started (any source): the window shows voice commands live. */
-  heard(text: string, source: string): void {
+  /**
+   * A command started (any source): the window shows voice commands live. `id`: its command id, only when a question
+   * that carries it is surely from this command; it names the source on the question card and is never pushed.
+   */
+  heard(text: string, source: string, id?: string): void {
+    this.lastCommand = id ? { id, source } : null;
     this.broadcast({ type: 'heard', text: truncate(text, MAX_SAID_CHARS), source });
   }
 
@@ -655,7 +661,8 @@ export class AppServer {
     }
     const confirmId = randomUUID();
     const rememberable = req.rememberable ?? [];
-    const push: AppMessage = { type: 'confirm', confirmId, title: req.title, body: req.body, ...(rememberable.length > 0 ? { rememberable } : {}) };
+    const source = req.cmd && req.cmd === this.lastCommand?.id ? this.lastCommand.source : null;
+    const push: AppMessage = { type: 'confirm', confirmId, title: req.title, body: req.body, ...(rememberable.length > 0 ? { rememberable } : {}), ...(source ? { source } : {}) };
     const timer = setTimeout(() => this.settle(confirmId, 'declined', 'timeout'), req.timeoutMs);
     timer.unref?.();
     this.confirms.set(confirmId, { asker: sock, id: req.id, timer, push, rememberable });

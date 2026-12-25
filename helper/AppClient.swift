@@ -452,7 +452,7 @@ final class AppModel: ObservableObject {
     shownConfirms = []
     for (id, handler) in waiting { handler(AppMessage(localError: REQUEST_SEND_FAILED, id: id)) }
     if connection == .online { log("app.sock: disconnected") }
-    goOffline(users.isEmpty ? "window closed" : "the connection to stephen listen closed")
+    goOffline(users.isEmpty ? "window closed" : "The connection to Stephen ended.")
   }
 
   private func scheduleRetry() {
@@ -531,7 +531,7 @@ final class AppModel: ObservableObject {
       chatDone(msg)
     case "confirm":
       if let id = msg.confirmId, !confirms.contains(where: { $0.id == id }) {
-        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))
+        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? [], source: msg.source))
         shownConfirms.insert(id)
       }
     case "confirm.end":
@@ -597,13 +597,24 @@ final class AppModel: ObservableObject {
     return line.count > 40 ? String(line.prefix(40)).trimmingCharacters(in: .whitespaces) + "…" : line
   }
 
-  /** ⌘N: start a new chat. Nothing is deleted; the old messages stay in Conversations. An armed resume is dropped. */
+  /** The view part of a new chat. Nothing is deleted; the old messages stay in Conversations. An armed resume is dropped. */
   func newChat() {
     chatSince = chat.last?.id ?? 0
     openedConv = nil
     namedConv = nil
     openRequest = nil
     if resumeArmed { cancelResume() }
+  }
+
+  /**
+   * [DEV REVIEW]: the owner's own New chat click, and nothing else: clears the view and ends the listener's
+   * conversation (#757). On an error (an older listener never answers) it goes on with the old one, private reads kept.
+   */
+  func startNewChat() {
+    newChat()
+    request(AppRequest.chatNew(newId())) { [weak self] msg in
+      if msg.type == "error" { self?.log("app.sock: New chat did not reach the listener, it keeps the old conversation") }
+    }
   }
 
   /** The rename field's start: the saved name, else the whole first line (the title cuts it at 40 with "…"). */
@@ -775,7 +786,7 @@ final class AppModel: ObservableObject {
     addBubble(outcome == "error" ? .problem : .reply, reply, detail: detailParts.joined(separator: " · "), steps: steps)
   }
 
-  /** One fixed info line in the chat about a question's answer. Internal for AppConfirm.swift; never wire text. */
+  /** One info line in the chat about a question's answer. Internal for AppConfirm.swift. The only wire text in it is the title the card showed. */
   func confirmNote(_ line: String) { addBubble(.info, line, detail: "") }
 
   private func addBubble(_ kind: ChatBubble.Kind, _ text: String, detail: String, steps: [ChatStep] = [], source: ChatBubble.Source? = nil, entry: HistoryEntry? = nil) {
@@ -1177,14 +1188,9 @@ final class AppModel: ObservableObject {
   }
 
   func sourceLabel(_ source: String) -> String {
-    switch source {
-    case "voice-ptt": return "Fn+Option"
-    case "voice-wake": return "Hey Stephen"
-    case "app": return "Stephen app"
-    case "cli": return "command line"
-    case "phone": return "Phone"
-    default: return source
-    }
+    if source == "app" { return "Typed" }
+    let word = conversationSourceWord(source)
+    return word.isEmpty ? "Not typed here" : word
   }
 }
 

@@ -453,6 +453,8 @@ export interface ConfirmerDeps {
   home?: string;
   platform?: NodeJS.Platform;
   exec?: ExecFn;
+  /** The asking command's id, for the Ask box card's label only (AppConfirmer). */
+  commandId?: () => string | undefined;
 }
 
 /**
@@ -466,7 +468,7 @@ export function buildConfirmer(safety: Pick<ResolvedConfig['safety'], 'confirm' 
   const elicit = deps.elicit ? [new ElicitConfirmer(deps.elicit, safety.confirmTimeoutSec * 1000)] : [];
   const askBox =
     deps.home && (deps.platform ?? process.platform) === 'darwin'
-      ? [new AppConfirmer(appSocketFor(deps.home), safety.confirmTimeoutSec * 1000)]
+      ? [new AppConfirmer(appSocketFor(deps.home), safety.confirmTimeoutSec * 1000, deps.commandId)]
       : [];
   switch (safety.confirm) {
     case 'auto':

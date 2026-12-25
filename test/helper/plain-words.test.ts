@@ -118,3 +118,28 @@ describe('#148 the Memory inspector reads the same in Graph and List', () => {
     expect(inspector).not.toMatch(/"[^"\n]*\bgraph\b[^"\n]*"/i);
   });
 });
+
+describe('#142 plain words in setup and Settings', () => {
+  const sheet = read('OnboardingSheet.swift');
+
+  it('a setup line never names a command; the command sits in its own box with Copy', () => {
+    const lines = [...sheet.matchAll(/^ *(?:case "\w+"|default): return "(.*)"$/gm)].map((m) => m[1] ?? '');
+    expect(lines.length).toBeGreaterThan(10);
+    for (const line of lines) expect(line).not.toMatch(/\bstephen [a-z]+|type claude|config\.json/);
+    for (const [when, cmd] of [
+      ['claude == "signed_out"', 'claude'],
+      ['claude == "no_launch_info"', 'stephen install-helper'],
+      ['progress?.event == "failed" && progress?.reason == "config"', 'stephen doctor'],
+    ]) expect(sheet).toContain(`if ${when} { command("${cmd}") }`);
+    expect(lines.filter((l) => l.includes('paste the command below'))).toHaveLength(3);
+  });
+
+  it('Copied shows only on the command that was copied', () => {
+    expect(sheet).toContain('QuietButton(copied == text ? "Copied" : "Copy")');
+    expect(sheet).toContain('copied = text');
+  });
+
+  it('waiting lines end in one ellipsis character, not three dots', () => {
+    for (const f of ['OnboardingSheet.swift', 'JobsPage.swift', 'MemoryPage.swift']) expect(read(f), f).not.toMatch(/"[^"\n]*\.\.\."/);
+  });
+});

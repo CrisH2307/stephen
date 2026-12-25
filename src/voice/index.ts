@@ -679,7 +679,8 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     latency?.mark(c.id, 'commandStart');
     shadowTier(c.id, c.said);
     speaking = { id: c.id, marked: false };
-    app?.heard(c.said, c.source);
+    // One-shot runs do not wait until the old serve is gone, so a question's "From:" label would not be certain.
+    app?.heard(c.said, c.source, warm ? c.id : undefined);
   };
   // The command whose reply is being spoken (one at a time). Its first player start is `firstAudio`.
   let speaking: { id: string; marked: boolean } | null = null;

@@ -10,7 +10,9 @@
  *
  * `serve --command-file <file>` (plan A2): each record also gets `cmd`, the id of the command the listener is sending
  * (src/lib/command-id.ts). It is a label only. No id, or a bad one, means the record is written without `cmd`.
+ * A question the call asks carries the same id (commandOfCall).
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { closeSync, constants as fsConstants, fchmodSync, fstatSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -155,6 +157,16 @@ export function fileToolLogger(file: string, onError: (e: unknown) => void = (e)
   };
 }
 
+const callCommand = new AsyncLocalStorage<string | undefined>();
+
+/**
+ * The command id the current tool call STARTED with, for the "From:" label on its question (#139). Never read at ask
+ * time: a slow call of an earlier command must not get the next command's id. Undefined outside a wrapped call.
+ */
+export function commandOfCall(): string | undefined {
+  return callCommand.getStore();
+}
+
 /**
  * Wrap `mcp` so every tool registered through the result records `{tool,isError,ms}` per call. Only registerTool is
  * intercepted; the wrapped callback passes the arguments and the result through untouched (it never looks at them,
@@ -181,7 +193,7 @@ export function withToolLog(
           }
           let isError = true;
           try {
-            const res = await cb(...a);
+            const res = await callCommand.run(cmd, () => cb(...a));
             isError = !!(res && typeof res === 'object' && (res as { isError?: unknown }).isError === true);
             return res;
           } finally {

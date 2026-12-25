@@ -41,6 +41,9 @@
  *    left, or no Ask box is left). Optional: an older listener sends none (docs/design/CONFIRM-END-REASON.md).
  *  - `{id, type:"confirm.answer", confirmId, approve}` → `{id, type:"ok"}`, or an error when that exact id is not
  *    waiting. It answers only that one question, and never from the connection that asked.
+ *  - #139, labels only: `confirm.ask` may carry `cmd`, the asking command's id. A malformed one is dropped, never an
+ *    error: an error would send the question to the macOS dialog. The `confirm` push carries `source` (the `heard`
+ *    words) only when `cmd` is the last command this listener started.
  * Additive (Personal page, UI-PLAN v3.1 section 7, src/app/personal.ts), read-only: `{id, type:"personal.summary"}` →
  *   `{id, type:"personal", about:{name?, school?, work?, notes, timeZone},
  *   routines:[{id, name, uses, say, state:"ready"|"needs_setup"|"off", missing?}],
@@ -114,6 +117,7 @@ import { checkTalkChanges, type TalkState } from '../voice/talk.js';
 import { checkModelChange, type ModelChanges } from './model.js';
 import { isBrowser } from './browser.js';
 import { APP_JOB_ID_RE, APP_JOB_REQUEST_MAX, type JobRow } from './jobs-status.js';
+import { validCommandId } from '../lib/command-id.js';
 import { isRowHost, isRowRule, type RememberedRow } from '../safety/remembered.js';
 
 export const APP_PROTOCOL_VERSION = '1';
@@ -172,7 +176,7 @@ export type AppRequest =
   | { id: string; type: 'jobs.edit'; jobId: string; text: string }
   | { id: string; type: 'window.open' }
   | { id: string; type: 'media.key'; action: MediaKeyAction }
-  | { id: string; type: 'confirm.ask'; title: string; body: string; timeoutMs: number; rememberable?: RememberPair[] }
+  | { id: string; type: 'confirm.ask'; title: string; body: string; timeoutMs: number; rememberable?: RememberPair[]; cmd?: string }
   | { id: string; type: 'confirm.answer'; confirmId: string; approve: boolean; always?: true }
   | { id: string; type: 'phone.on' }
   | { id: string; type: 'phone.off' }
@@ -284,7 +288,7 @@ export type AppMessage =
   | { id: string; type: 'suggestions'; suggestions: MemoryProposal[] }
   | { id: string; type: 'memory.usage'; memory: UsageReport['memory'] }
   | { id?: string; type: 'error'; message: string }
-  | { type: 'confirm'; confirmId: string; title: string; body: string; rememberable?: RememberPair[] }
+  | { type: 'confirm'; confirmId: string; title: string; body: string; rememberable?: RememberPair[]; source?: string }
   | { type: 'confirm.end'; confirmId: string; reason?: ConfirmEndReason }
   | { type: 'state'; state: AppState }
   | { type: 'replay'; on: boolean }
@@ -464,7 +468,8 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
       return { id, type, version: o.version as string, ...(o.confirms === true ? { confirms: true } : {}) };
     case 'confirm.ask': {
       const pairs = has('rememberable') ? (o.rememberable as Fields[]).map((p) => ({ host: p.host as string, rule: p.rule as string })) : null;
-      return { id, type, title: o.title as string, body: o.body as string, timeoutMs: o.timeoutMs as number, ...(pairs ? { rememberable: pairs } : {}) };
+      const cmd = validCommandId(o.cmd);
+      return { id, type, title: o.title as string, body: o.body as string, timeoutMs: o.timeoutMs as number, ...(pairs ? { rememberable: pairs } : {}), ...(cmd ? { cmd } : {}) };
     }
     case 'confirm.answer':
       return { id, type, confirmId: o.confirmId as string, approve: o.approve as boolean, ...(o.always === true ? { always: true as const } : {}) };

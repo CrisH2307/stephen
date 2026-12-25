@@ -14,11 +14,11 @@ let CLAUDE_CODE_PAGE = "https://claude.com/claude-code"
 /** The fixed line for each code word. Pure (tested from the TypeScript side by reading this file). */
 func claudeSetupLine(_ word: String) -> String {
   switch word {
-  case "checking": return "Checking Claude Code..."
+  case "checking": return "Checking Claude Code…"
   case "missing": return "Claude Code is not on this Mac yet. Open its page, follow the install steps there, then press Check again."
-  case "signed_out": return "Claude Code is installed but not signed in. Open Terminal, type claude, press Return and sign in. Then press Check again."
+  case "signed_out": return "Claude Code is installed but not signed in. Open Terminal, paste the command below, press Return and sign in. Then press Check again."
   case "ok": return "Claude Code is ready and signed in."
-  case "no_launch_info": return "Stephen Helper doesn't know where Stephen is yet. Run stephen install-helper once in Terminal, then press Check again."
+  case "no_launch_info": return "Stephen Helper doesn't know where Stephen is yet. Open Terminal, paste the command below and press Return. Then press Check again."
   default: return "Stephen couldn't check Claude Code. Press Check again."
   }
 }
@@ -27,21 +27,21 @@ func claudeSetupLine(_ word: String) -> String {
 func modelSetupLine(_ word: String, _ p: ModelProgress?) -> String {
   if let p = p {
     switch p.event {
-    case "downloading": return "Downloading voice model \(p.index) of \(p.total) (about \(p.mb) MB)..."
-    case "extracting": return "Unpacking voice model \(p.index) of \(p.total)..."
+    case "downloading": return "Downloading voice model \(p.index) of \(p.total) (about \(p.mb) MB)…"
+    case "extracting": return "Unpacking voice model \(p.index) of \(p.total)…"
     case "installed": return "Voice model \(p.index) of \(p.total) is ready."
     case "failed":
       switch p.reason {
       case "keywords": return "The voice models are in place, but Stephen can't use your wake phrase with them. Change it in Settings, Voice, then press Check again."
       case "busy": return "Another download of the voice models is running. Wait for it to finish, then press Check again."
-      case "config": return "Stephen's settings file has a problem. Run stephen doctor in Terminal, then press Check again."
+      case "config": return "Stephen's settings file has a problem. Open Terminal, paste the command below and press Return to see what to fix. Then press Check again."
       default: return "The download stopped. Check the internet, then press Try again. What was already downloaded is kept."
       }
     default: break
     }
   }
   switch word {
-  case "checking": return "Checking the voice models..."
+  case "checking": return "Checking the voice models…"
   case "missing": return "Stephen needs its voice models on this Mac (wake word and speech to text). They stay on this Mac."
   case "ok": return "The voice models are ready."
   default: return "Stephen couldn't check the voice models. Press Check again."
@@ -60,7 +60,7 @@ struct OnboardingSheet: View {
   @State private var models = "checking"
   @State private var progress: ModelProgress? = nil
   @State private var downloading = false
-  @State private var copied = false
+  @State private var copied = ""  // the command copied last: two can show at once
   @State private var permissions: [String: Bool] = [:]
   @State private var startProblem: String? = nil
 
@@ -75,6 +75,7 @@ struct OnboardingSheet: View {
           modelsStep
           PermissionsStep(on: $permissions)
           BrowserSetupStep(model: model)
+          ConnectionsSetupStep(model: model, control: control, canStart: ready) { startProblem = nil; control.start(from: "Setup Start") { startProblem = $0 } }
           if ready { doneStep }
         }
       }
@@ -92,6 +93,7 @@ struct OnboardingSheet: View {
     .frame(width: 560, height: 560, alignment: .topLeading)
     .background(t.ground)
     .onAppear { check() }
+    .onChange(of: model.connection) { if $0 == .online { model.refreshAccounts() } }
   }
 
   private var step: some View {
@@ -103,6 +105,7 @@ struct OnboardingSheet: View {
       }
       Text(verbatim: claudeSetupLine(claude)).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
       if claude == "signed_out" { command("claude") }
+      if claude == "no_launch_info" { command("stephen install-helper") }
       if claude == "missing" {
         PrimaryButton("Open the Claude Code page") { if let u = URL(string: CLAUDE_CODE_PAGE) { _ = NSWorkspace.shared.open(u) } }
       }
@@ -122,6 +125,7 @@ struct OnboardingSheet: View {
         Text(verbatim: "Voice models").font(TypeScale.section).foregroundColor(t.ink)
       }
       Text(verbatim: modelSetupLine(models, progress)).font(TypeScale.body).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
+      if progress?.event == "failed" && progress?.reason == "config" { command("stephen doctor") }
       if downloading, let p = progress, p.total > 0 {
         ProgressView(value: Double(p.event == "installed" ? p.index : p.index - 1), total: Double(p.total)).tint(t.accent)
       }
@@ -158,10 +162,10 @@ struct OnboardingSheet: View {
     HStack(spacing: Space.s) {
       Text(verbatim: text).font(TypeScale.mono).foregroundColor(t.ink).textSelection(.enabled)
       Spacer()
-      QuietButton(copied ? "Copied" : "Copy") {
+      QuietButton(copied == text ? "Copied" : "Copy") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
-        copied = true
+        copied = text
       }
     }
     .padding(Space.s)
@@ -183,9 +187,11 @@ struct OnboardingSheet: View {
     claude = "checking"
     models = "checking"
     progress = nil
-    copied = false
+    copied = ""
     startProblem = nil
     permissions = readPermissions()
+    control.refresh()
+    if model.connection == .online { model.refreshAccounts() }
     control.setupStatus { c, m in claude = c; models = m }
   }
 }
@@ -208,6 +214,107 @@ struct BrowserSetupStep: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
     .onAppear { if model.connection == .online { model.refreshSettings() } }
+  }
+}
+
+/** One line of step 5: its state in a word, why it matters, and the one button it has now. */
+struct ConnectionRow: Equatable {
+  let title: String
+  let word: String
+  let on: Bool
+  let why: String
+  var button: String? = nil
+}
+
+/** Stephen itself, in the sidebar's words. Start waits for steps 1 and 2, like Continue. Pure. */
+func setupStephenRow(connection: AppConnectionState, listening: Bool, listener: ListenerStatus, canStart: Bool) -> ConnectionRow {
+  let s = listenerWord(connection: connection, listening: listening, listener: listener)
+  let stopped = listener == .stopped && connection != .online
+  return ConnectionRow(
+    title: "Stephen", word: s.word, on: s.kind == .ok,
+    why: "Has to be on to hear you and answer." + (stopped && !canStart ? " Finish steps 1 and 2 first." : ""),
+    button: stopped && canStart ? "Start" : nil)
+}
+
+/** `problem` as in Settings, Connected: nil until the person pressed the button (looking would mean opening Zen), "" when ready, else why not. Pure. */
+func setupZenRow(online: Bool, problem: String?, opening: Bool) -> ConnectionRow {
+  let title = "Zen for Stephen", why = "Optional. So Stephen can work in Zen."
+  if !online { return ConnectionRow(title: title, word: "Not checked", on: false, why: why + " Start Stephen first.") }
+  if opening { return ConnectionRow(title: title, word: "Opening", on: false, why: why) }
+  if problem == "" { return ConnectionRow(title: title, word: "Ready", on: true, why: why) }
+  return ConnectionRow(
+    title: title, word: problem == nil ? "Not checked" : "Not ready", on: false,
+    why: why + (problem.map { " " + $0 } ?? ""), button: "Open Zen for Stephen")
+}
+
+/**
+ * Names only, under the words Settings uses. Signing in stays in Settings, so this row has no button. With two Gmail
+ * accounts and one of them not set up, Gmail stands under both words. Pure.
+ */
+func setupAccountsRow(online: Bool, _ all: [AccountRow], notice: String?) -> ConnectionRow {
+  let accounts = all.filter { $0.id != "weather" && $0.id != "phone" }  // neither is an account to sign in to
+  let why = "Optional. So Stephen can read your mail, calendar and notes."
+  if !online || notice != nil || accounts.isEmpty {
+    return ConnectionRow(title: "Accounts", word: "Not checked", on: false, why: why + (online ? notice.map { " " + $0 } ?? "" : " Start Stephen first."))
+  }
+  let connected = accounts.filter { $0.state == "connected" }.count
+  var lists = ""
+  for kind in [StatusKind.ok, .warn, .idle] {
+    let rows = accounts.filter { accountStateWord($0).kind == kind }
+    var names: [String] = []
+    for a in rows where !names.contains(a.name) { names.append(a.name) }
+    if let first = rows.first { lists += " \(accountStateWord(first).word): \(names.joined(separator: ", "))." }
+  }
+  return ConnectionRow(
+    title: "Accounts", word: connected == 0 ? "None connected" : "\(connected) connected", on: connected > 0,
+    why: why + lists + (accounts.contains { accountStateWord($0).kind == .warn } ? " See Settings, Connected." : ""))
+}
+
+/** Step 5 (#141): Stephen, Zen and the accounts. It reads what the app already knows; only a click starts or opens anything. */
+struct ConnectionsSetupStep: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  @ObservedObject var control: StephenControl
+  let canStart: Bool
+  let start: () -> Void
+  @State private var zen: String? = nil
+  @State private var openingZen = false
+
+  var body: some View {
+    let online = model.connection == .online
+    let stephen = setupStephenRow(connection: model.connection, listening: model.listening, listener: control.listener, canStart: canStart)
+    let zenRow = setupZenRow(online: online, problem: zen, opening: openingZen)
+    let accounts = setupAccountsRow(online: online, model.accounts, notice: model.accountsNotice)
+    let done = stephen.on && zenRow.on && accounts.on
+    VStack(alignment: .leading, spacing: Space.s) {
+      HStack(spacing: Space.s) {
+        Image(systemName: done ? "checkmark.circle.fill" : "5.circle").foregroundColor(done ? t.accent : t.ink2).accessibilityHidden(true)
+        Text(verbatim: "Stephen, Zen and accounts").font(TypeScale.section).foregroundColor(t.ink)
+      }
+      row(stephen, start)
+      row(zenRow) {
+        openingZen = true
+        control.openZen { m in openingZen = false; zen = zenProblem(m) ?? "" }
+      }
+      row(accounts) {}
+    }
+    .padding(Space.m)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
+    .onChange(of: model.connection) { if $0 != .online { zen = nil } }
+  }
+
+  private func row(_ r: ConnectionRow, _ press: @escaping () -> Void) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+      Image(systemName: r.on ? "checkmark" : "circle").foregroundColor(r.on ? t.accent : t.ink2).accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: "\(r.title): \(r.word)").font(TypeScale.body).foregroundColor(t.ink)
+        Text(verbatim: r.why).font(TypeScale.secondary).foregroundColor(t.ink2).fixedSize(horizontal: false, vertical: true)
+      }
+      .accessibilityElement(children: .combine)
+      Spacer()
+      if let b = r.button { QuietButton(b, action: press) }
+    }
   }
 }
 

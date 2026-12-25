@@ -198,12 +198,21 @@ export function firesOnlyOnSendWords(el: ElementInfo): boolean {
 export const STOP_WORDS: readonly string[] = [
   'stop', 'arrêter', 'interrompre', 'stopper', 'detener', 'interrumpir', 'parar', 'interromper', 'interrompi',
   'interrompere', 'ferma', 'fermare', 'stopp', 'stoppe', 'остановить', 'прервать', 'прекратить', 'стоп',
+  'arrête', 'arrêtez', 'interrompez', 'detén', 'detenga', 'interrumpe', 'interrumpa', 'interrompa',
+  'остановите', 'прервите', 'прекратите',
 ];
-export const STOP_CJK: readonly string[] = ['停止', '中止', '终止', '終止', '중지', '중단', '멈추'];
-/** The same for languages that put the verb last ("Antwort stoppen", "回答を停止", "응답 중지"): end of the label only. */
-export const STOP_LAST_WORDS: readonly string[] = ['stoppen', 'anhalten', 'unterbrechen', 'onderbreken', 'stopzetten'];
+export const STOP_CJK: readonly string[] = ['停止', '中止', '终止', '終止', '中断', '中斷', '중지', '중단', '멈추', '멈춤'];
+/**
+ * The same for languages that put the verb last ("Antwort stoppen", "回答を停止", "응답 중지"): end of the label only.
+ * "abbrechen" is also the plain Cancel of every dialog, so it counts only next to the reply it stops.
+ */
+export const STOP_LAST_WORDS: readonly string[] = [
+  'stoppen', 'anhalten', 'unterbrechen', 'onderbreken', 'stopzetten',
+  'generierung abbrechen', 'antwort abbrechen', 'antwortgenerierung abbrechen',
+];
 export const STOP_LAST_CJK: readonly string[] = [
-  '停止', '停止する', '停止します', '中止', '中止する', 'ストップ', '중지', '중지하기', '중단', '중단하기', '정지', '멈추기',
+  '停止', '停止する', '停止します', '中止', '中止する', '中止します', '中断', '中断する', '中断します', 'ストップ',
+  '중지', '중지하기', '중단', '중단하기', '정지', '정지하기', '멈추기', '멈춤',
 ];
 const STOP_START_RE = new RegExp(`^(?:${wordsRe(STOP_WORDS).source}|${substringRe(STOP_CJK).source})`, 'iu');
 const STOP_END_RE = new RegExp(`(?:${wordsRe(STOP_LAST_WORDS).source}|${substringRe(STOP_LAST_CJK).source})[\\s\\p{P}]*$`, 'iu');
@@ -214,7 +223,8 @@ export function isStopControl(el: ElementInfo): boolean {
   return [el.name, el.text, el.ariaLabel].some((v) => {
     if (!v) return false;
     const flat = stripUnsafe(v).trimStart();
-    return STOP_START_RE.test(flat) || STOP_END_RE.test(flat);
+    // The label as it is too: composing "Stop" and a stray accent would hide the word.
+    return [flat, flat.normalize('NFC')].some((s) => STOP_START_RE.test(s) || STOP_END_RE.test(s));
   });
 }
 

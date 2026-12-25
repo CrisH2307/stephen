@@ -638,6 +638,7 @@ MainActor.assumeIsolated {
     if down { core.handleKeyDown(keyCode: KEYCODE_F5, isRepeat: false) } else { core.handleKeyUp(keyCode: KEYCODE_F5) }
   }
   box.cancelTalk = { core.handleKeyDown(keyCode: KEYCODE_ESCAPE, isRepeat: false) }
+  box.pressOver = { core.handle(.pressOver) }
   askBox = box
   if !registerAskHotKey({ MainActor.assumeIsolated { askBox?.toggle() } }) {
     log("The Ask box key (Control Option Command Space) is taken by another app.")

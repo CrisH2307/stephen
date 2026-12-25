@@ -48,7 +48,9 @@ export class PttModel {
   }
 
   pressOver(now: number): Out[] {
-    return this.isDown ? this.release(now, !this.byF5) : [];
+    if (!this.isDown) return [];
+    this.release(now, !this.byF5);
+    return [{ type: 'ptt_up', at: now, heldMs: 0 }];
   }
 
   key(code: number, isRepeat: boolean, now: number): Out[] {

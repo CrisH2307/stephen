@@ -76,8 +76,9 @@ struct AskBoxActions {
 
 // ───────────────────────────── view ─────────────────────────────
 
-/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes, so a double
-/// click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner hasn't seen (R9-6).
+/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes or the palette
+/// closes, so a double click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner
+/// hasn't seen (R9-6).
 /// "Always allow" (#547) shows under them only when the question came with an offer (rememberOffer): a quiet button,
 /// click only, behind the same delay. Its text and the lines under it come from the structured pairs, never the body.
 struct ConfirmButtons: View {
@@ -88,10 +89,13 @@ struct ConfirmButtons: View {
   let always: () -> Void
   /// The main window's ⌘K palette is open: both buttons are off until it closes (UI-V4-IA-PLAN 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
+  @Environment(\.paletteCloses) var paletteCloses
   @State private var armed: String? = nil
 
   var body: some View {
-    let live = armed == question.id
+    // Counts the closes, so it is off at once after one, even when open and close fall into the same screen update.
+    let wait = "\(paletteCloses) \(question.id)"
+    let live = armed == wait
     let offer = rememberOffer(question.rememberable)
     VStack(alignment: .trailing, spacing: Space.s) {
       HStack(spacing: Space.s) {
@@ -115,12 +119,34 @@ struct ConfirmButtons: View {
       }
     }
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
-    .task(id: question.id) {
+    .task(id: wait) {
       armed = nil
       try? await Task.sleep(nanoseconds: 750_000_000)
-      if !Task.isCancelled { armed = question.id }
+      if !Task.isCancelled { armed = wait }
+    }
+    .modifier(WaitWords(waiting: !live))
+  }
+}
+
+/// Says why Allow and Deny are grey (#139). The line keeps its room when the words go, so no button moves under the
+/// pointer, and it sits outside the buttons' dimming, so it stays readable.
+struct WaitWords: ViewModifier {
+  @Environment(\.stephenTheme) var t
+  let waiting: Bool
+  func body(content: Content) -> some View {
+    VStack(alignment: .trailing, spacing: Space.xs) {
+      Text(verbatim: "Ready in a moment").font(TypeScale.secondary).foregroundColor(t.ink2)
+        .opacity(waiting ? 1 : 0).accessibilityHidden(!waiting)
+      content
     }
   }
+}
+
+/// What VoiceOver says when a question reaches the front, or nil when `last` was already said (#145). Only the shown
+/// question: naming one that waits behind it would pair its title with the wrong Allow. It never asks for a spoken yes.
+func questionAnnouncement(_ confirms: [PendingConfirm], last: String?) -> String? {
+  guard let q = confirms.first, q.id != last else { return nil }
+  return "Stephen asks first: \(q.title)"
 }
 
 struct AskBoxView: View {
@@ -263,7 +289,7 @@ struct AskBoxView: View {
 
   private func newChat() {
     box.draft = ""
-    model.newChat()
+    model.startNewChat()
   }
 
   private func escape(_ mode: AskBoxMode) {
@@ -336,6 +362,11 @@ final class AskBoxController: NSObject {
   private var panel: AskPanel? = nil
   private var clickMonitor: Any? = nil
   private var confirmWatch: AnyCancellable? = nil
+  private var stateWatch: AnyCancellable? = nil
+  /** The listener has started recording the box's own press. */
+  private var pressHeard = false
+  /** The id of the question VoiceOver was told about last. */
+  private var announced: String? = nil
   /** The menu bar button the box hangs under. */
   var anchor: () -> NSStatusBarButton? = { nil }
   var openWindow: (Page?) -> Void = { _ in }
@@ -344,6 +375,8 @@ final class AskBoxController: NSObject {
   var ptt: (Bool) -> Void = { _ in }
   /** The Esc key's path in the helper (esc, then the press ends): Esc in the box cancels, never sends. */
   var cancelTalk: () -> Void = {}
+  /** Ends a press the listener no longer records. It sends nothing and leaves a running command alone. */
+  var pressOver: () -> Void = {}
 
   init(model: AppModel, control: StephenControl) {
     self.model = model
@@ -352,8 +385,31 @@ final class AskBoxController: NSObject {
     // A question from the gate opens the box (focused, so Esc works, but no button is the default).
     confirmWatch = model.$confirms.receive(on: DispatchQueue.main).sink { [weak self] list in
       guard !list.isEmpty else { return }
-      MainActor.assumeIsolated { self?.show(focus: true, selectField: false) }
+      MainActor.assumeIsolated {
+        self?.show(focus: true, selectField: false)
+        self?.announce(list)
+      }
     }
+    stateWatch = model.$state.sink { [weak self] s in MainActor.assumeIsolated { self?.listenerState(s) } }
+  }
+
+  /// The listener can end the box's press by itself: length limit, lost microphone, restart (#623). End the helper's
+  /// press too, not only the box's flag, or the next click on the mic is swallowed.
+  func listenerState(_ s: String) {
+    guard box.micHeld else { return }
+    if s == "recording" { pressHeard = true; return }
+    guard pressHeard else { return }
+    box.micHeld = false
+    pressOver()
+  }
+
+  /// Here and not in the card: the Ask box and the window can both show the question, and it is said once.
+  private func announce(_ list: [PendingConfirm]) {
+    guard let words = questionAnnouncement(list, last: announced) else { return }
+    announced = list.first?.id
+    var said = AttributedString(words)
+    said.accessibilitySpeechAnnouncementPriority = .high  // the box takes focus now, and that would cut it off
+    AccessibilityNotification.Announcement(said).post()
   }
 
   var isShown: Bool { return panel?.isVisible ?? false }
@@ -394,7 +450,8 @@ final class AskBoxController: NSObject {
     micDown()
   }
 
-  private func micDown() {
+  func micDown() {
+    pressHeard = false
     box.micHeld = true
     ptt(true)
   }

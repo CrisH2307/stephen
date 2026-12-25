@@ -49,7 +49,11 @@ enum Page: String, CaseIterable, Identifiable {
 final class WindowNav: ObservableObject {
   @Published var page: Page = .home
   /// The ⌘K palette is open. While it is, the question card's keys are off (\.paletteOpen, Palette.swift).
-  @Published var paletteOpen = false
+  @Published var paletteOpen = false {
+    didSet { if oldValue && !paletteOpen { paletteCloses += 1 } }
+  }
+  /// How often the palette closed: each close starts the question card's wait again (\.paletteCloses, ConfirmButtons).
+  @Published private(set) var paletteCloses = 0
   /// Home's composer text. The palette's Ask row fills it; only Home's Send sends it.
   @Published var draft = ""
   /// Conversations' "Clear all…" (toolbar ⋯ menu) asks first; the page shows the alert.
@@ -132,6 +136,7 @@ private struct MainWindowView: View {
           })
           // Safety (plan 7.5.4): while the palette is open, the question card's buttons and its Esc are off.
           .environment(\.paletteOpen, nav.paletteOpen)
+          .environment(\.paletteCloses, nav.paletteCloses)
           // Over the page, under the banner: the palette never covers the waiting question's banner.
           .overlay(alignment: .top) {
             if nav.paletteOpen {
@@ -276,7 +281,7 @@ private struct WindowToolbar: View {
     case .home:
       if !homeChatEmpty(model) {
         // Back to the empty Home. The chat is not lost: it stays in Conversations.
-        QuietButton("New chat", symbol: "plus") { nav.draft = ""; model.newChat() }
+        QuietButton("New chat", symbol: "plus") { nav.draft = ""; model.startNewChat() }
           .keyboardShortcut("n").help("New chat (⌘N)")
       }
     case .conversations:

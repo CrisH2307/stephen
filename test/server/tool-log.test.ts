@@ -14,6 +14,7 @@ import { buildServer, type ServerDeps } from '../../src/server/index.js';
 import {
   appendToolLog,
   checkToolLogPath,
+  commandOfCall,
   fileToolLogger,
   readToolLog,
   resetToolLog,
@@ -106,6 +107,33 @@ describe('withToolLog shim', () => {
       { tool: 'bad', isError: true, ms: 7 },
       { tool: 'boom', isError: true, ms: 7 },
     ]);
+  });
+
+  it('#139 commandOfCall: the id the call started with, also when the next command starts meanwhile; none outside a call', async () => {
+    const mcp = new McpServer({ name: 't', version: '1' }, { capabilities: { tools: {} } });
+    let now: string | undefined = 'h_00000000000000aa';
+    const shim = withToolLog(mcp, () => undefined, undefined, () => now);
+    let go = () => {};
+    const waiting = new Promise<void>((r) => (go = r));
+    const seen: Record<string, string | undefined> = {};
+    shim.registerTool('slow', { inputSchema: {} }, async () => {
+      await waiting;
+      seen.slow = commandOfCall();
+      return { content: [] };
+    });
+    shim.registerTool('quick', { inputSchema: {} }, async () => {
+      seen.quick = commandOfCall();
+      return { content: [] };
+    });
+    const client = await connect(mcp);
+    const slow = client.callTool({ name: 'slow', arguments: {} });
+    await client.ping(); // the slow call has started
+    now = 'h_00000000000000bb';
+    await client.callTool({ name: 'quick', arguments: {} });
+    go();
+    await slow;
+    expect(seen).toEqual({ slow: 'h_00000000000000aa', quick: 'h_00000000000000bb' });
+    expect(commandOfCall()).toBeUndefined();
   });
 
   it('buildServer with toolLog: the real tools are logged by name only, 0600, never arguments or page text', async () => {

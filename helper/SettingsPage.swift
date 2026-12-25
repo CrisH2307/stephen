@@ -412,7 +412,7 @@ private struct ConnectedSettingsPane: View {
         FormRow("Phone link", detail: "Lets your phone send Stephen requests through Claude Remote Control, locked to Stephen's phone tools.") {
           StatusPill(phoneOn ? "On" : "Off", kind: phoneOn ? .ok : .idle)
           QuietButton(phoneOn ? "Turn off" : "Turn on") {
-            phoneResult = "Working..."
+            phoneResult = "Working…"
             let done: (AppMessage) -> Void = { m in phoneResult = phoneText(m); phoneOn = control.phoneLinkOn() }
             if phoneOn { control.phoneOff(done) } else { control.phoneOn(done) }
           }
@@ -526,7 +526,7 @@ private struct PrivacySettingsPane: View {
   }
 }
 
-// MARK: App: About (config file; Speed and Doctor in accordions)
+// MARK: App: About (settings file; Speed and Doctor in accordions)
 
 private struct AboutSettingsPane: View {
   @Environment(\.stephenTheme) var t
@@ -543,7 +543,7 @@ private struct AboutSettingsPane: View {
         FormRow("First-run setup", detail: "Check Claude Code, the voice models and the Mac permissions again.") {
           QuietButton("Run setup again") { UserDefaults.standard.set(false, forKey: "onboarded") }
         }
-        FormRow("Config file", detail: model.configPath ?? "unknown") {
+        FormRow("Settings file", detail: model.configPath ?? "Not known yet") {
           QuietButton("Open") { openConfigFile(model.configPath) }
         }
       }
@@ -551,7 +551,7 @@ private struct AboutSettingsPane: View {
         Accordion("Speed, last 7 days", key: "acc.settings.about.speed") { SpeedSection(control: control) }
         Accordion("Doctor", key: Self.doctorKey) {
           VStack(alignment: .leading, spacing: Space.s) {
-            QuietButton("Run doctor") { nav.doctor = "Checking..."; control.runDoctor { nav.doctor = doctorText($0) } }
+            QuietButton("Run doctor") { nav.doctor = "Checking…"; control.runDoctor { nav.doctor = doctorText($0) } }
             if !nav.doctor.isEmpty { Text(verbatim: nav.doctor).font(TypeScale.mono).foregroundColor(t.ink).textSelection(.enabled) }
           }
         }
@@ -625,12 +625,12 @@ private struct SpeedSection: View {
   }
 
   private func load() {
-    report = "Loading..."
+    report = "Loading…"
     control.latency { report = latencyText($0) }
   }
 }
 
-/** Opens the config file in its default app (Settings > About, and the palette). Only a .json path is opened; if it
+/** Opens the settings file in its default app (Settings > About, and the palette). Only a .json path is opened; if it
  *  doesn't exist yet, its folder. */
 func openConfigFile(_ configPath: String?) {
   guard let path = configPath, path.hasPrefix("/") else { return }

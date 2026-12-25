@@ -731,7 +731,7 @@ Setup: run `npm run build && node dist/cli.js install-helper`. Start Stephen.
 - [ ] `[hands]` **17.3** Do: open Connected. Click "Open Zen for Stephen". Click "Turn on" on the Phone link row, then "Turn off".
   See: one list with the accounts, Zen and Chrome, and Phone link, each with its state. Zen shows Ready (or Not ready and why). The phone row says On after Turn on and Off after Turn off. "How to connect (Terminal)" is closed.
 - [ ] `[hands]` **17.4** Do: open Voice, then About.
-  See: Voice has Length, Tone, the two switches, Preview and Save; voices and "Wake word and F5" are closed accordions. About has the config file and Open; "Speed, last 7 days" and "Doctor" are closed accordions.
+  See: Voice has Length, Tone, the two switches, Preview and Save; voices and "Wake word and F5" are closed accordions. About has the settings file and Open; "Speed, last 7 days" and "Doctor" are closed accordions.
 - [ ] `[hands]` **17.5** Do: open Settings, Model and effort. Go to Home. Press ⌘,.
   See: Settings opens on Model and effort (the last pane used). (#147)
 - [ ] `[hands]` **17.6** Do: in a Stephen answer that was refused, click "See what Stephen may do".

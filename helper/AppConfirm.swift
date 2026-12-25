@@ -13,6 +13,19 @@ struct PendingConfirm: Identifiable, Equatable {
   let body: String
   /** The (site, rule) pairs the gate offers to remember for this step (#547). Empty: no "Always allow" button. */
   var rememberable: [RememberPair] = []
+  /** Where the asking command came from. Set only when the listener is certain; shown through confirmFromLine. */
+  var source: String? = nil
+}
+
+/** The card's "From:" line (#139), or nil for no line. Fixed words: the wire text itself is never shown. */
+func confirmFromLine(_ source: String?) -> String? {
+  switch source {
+  case "app": return "From: Typed"
+  case "voice-ptt": return "From: Spoken"  // Fn+Option, F5, and the mic and Talk buttons
+  case "voice-wake": return "From: Hey Stephen"
+  case "phone": return "From: Phone"
+  default: return nil
+  }
 }
 
 /**
@@ -97,12 +110,26 @@ func confirmEndLine(reason: String?, shown: Bool) -> String? {
   return shown && reason == "timeout" ? "No answer, so Stephen did not do it." : nil
 }
 
+/** The line in the chat after Allow or Deny (#139). Kept on one line, so a title cannot add a line that looks like Stephen's own. */
+func decisionLine(approve: Bool, title: String) -> String {
+  let shown = title.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+  return "\(approve ? "You allowed" : "You denied"): \(shown)"
+}
+
 extension AppModel {
-  /** Allow / Deny for one question. It leaves the box at once; confirm.end (or an error: already gone) follows. */
+  /**
+   * Allow / Deny for one question. It leaves the box at once; confirm.end (or an error: already gone) follows. The line
+   * in the chat waits for the listener's ok: a question that was already gone was not allowed or denied by this click.
+   */
   func answerConfirm(_ confirmId: String, approve: Bool) {
+    let title = confirms.first(where: { $0.id == confirmId })?.title
     confirms.removeAll { $0.id == confirmId }
     request(AppRequest.confirmAnswer(newId(), confirmId: confirmId, approve: approve)) { [weak self] msg in
-      if msg.type == "error" { self?.log("app.sock: confirm answer refused: \(msg.message ?? "error")") }
+      if msg.type == "ok" {
+        if let title = title { self?.confirmNote(decisionLine(approve: approve, title: title)) }
+        return
+      }
+      self?.log("app.sock: confirm answer refused: \(msg.message ?? "error")")
     }
   }
 

@@ -92,8 +92,9 @@ surprise bill. We do not hold money or a key, so there is no server to enforce a
 one week of real numbers.
 
 **Jobs.** A background job has its own budget, 5 USD by default (`maxBudgetUsd`, `src/jobs/config.ts:27`). It counts
-toward today's total, but starting a job does not check the daily limit. So jobs can take the total past 100%
-without a stop. This is a known gap, and it follows from the design: each job is capped on its own.
+toward today's total, and no new job starts once the daily limit is used (`capError`, `src/jobs/manager.ts:296`).
+A job that already runs is not stopped by the daily limit, so it can still take the total past 100%. This is a known
+gap, and it follows from the design: each job is capped on its own.
 
 **Cost of the choice.**
 
