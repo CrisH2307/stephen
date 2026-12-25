@@ -61,7 +61,7 @@ afterEach(async () => {
   for (const c of cleanups.splice(0)) await c();
 });
 
-async function setup(o: { hold?: boolean; texts?: string[] } = {}) {
+async function setup(o: { hold?: boolean; texts?: string[]; doneDelayMs?: number } = {}) {
   const home = mkdtempSync(join(tmp, 'h-'));
   const store = new MemoryStore({ home });
   const history = new HistoryStore({ home, retentionDays: 1 });
@@ -84,7 +84,9 @@ async function setup(o: { hold?: boolean; texts?: string[] } = {}) {
     memory: router,
     onDone: (r: CommandReport) => {
       record(r);
-      app?.commandDone(r, r.ranClaude ? ['open_url', 'open_url'] : []);
+      const push = () => app?.commandDone(r, r.ranClaude ? ['open_url', 'open_url'] : []);
+      if (o.doneDelayMs) setTimeout(push, o.doneDelayMs);
+      else push();
     },
     onStart: (c) => app?.heard(c.said, c.source),
     ...hooks,
@@ -159,6 +161,27 @@ describe('typed chat in the listener queue', () => {
     expect(t.runner.cancels).toBe(1);
     expect(t.runner.conversationEnds).toBeGreaterThanOrEqual(1);
     expect(t.runner.prompts).toEqual(['play lofi']);
+  });
+
+  it('#57: with a slow end of command A, B at once: A leaves no live step for B, and the late chat.done of A clears none', async () => {
+    const t = await setup({ hold: true, doneDelayMs: 300 });
+    await t.client.request({ id: 'a', type: 'chat.send', text: 'first' });
+    await waitFor(() => t.runner.pending, 2000, 'A running');
+    t.app.step('read a page');
+    t.runner.finish();
+    await waitFor(() => !t.listener.busy, 2000, 'A over');
+    await t.client.request({ id: 'b', type: 'chat.send', text: 'second' });
+    await waitFor(() => t.runner.pending, 2000, 'B running');
+    t.app.step('search your mail');
+    await t.client.waitFor((m) => m.type === 'chat.done');
+    // The window's rule: a step sets the line, a state push clears it, chat.done does nothing.
+    const seen = t.client.messages.filter((m) => ['heard', 'state', 'chat.step', 'chat.done'].includes(m.type as string));
+    const stepA = seen.findIndex((m) => m.text === 'read a page');
+    const stepB = seen.findIndex((m) => m.text === 'search your mail');
+    expect(seen.slice(stepA, stepB).some((m) => m.type === 'state')).toBe(true);
+    const afterB = seen.slice(stepB + 1);
+    expect(afterB.map((m) => m.type)).toEqual(['chat.done']);
+    t.runner.finish();
   });
 
   it('Esc from the helper cancels a typed command like a voice one', async () => {

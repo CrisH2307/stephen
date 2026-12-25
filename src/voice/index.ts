@@ -19,6 +19,7 @@ import { AppServer, listenerQueue } from '../app/server.js';
 import { appControl } from '../app/control.js';
 import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
+import { liveStep } from '../app/steps.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
 import { writeDefaultBrowser } from '../app/browser.js';
 import { configFilePath, loadConfig } from '../config.js';
@@ -611,7 +612,11 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // before. `--text` (one command, follow-ups across processes) and `--dry-run` stay one-shot.
   let warm: WarmConversationRunner | null = null;
   if (claude && cfg.warm && args.text === null) {
-    const warmOpts: WarmClaudeOptions = { ...settings, cwd: workDir, env: env.env, spawn: env.spawn, killGraceMs: env.killGraceMs, now: env.now };
+    const onTool = (name: string): void => {
+      const step = liveStep(name);
+      if (step) app?.step(step);
+    };
+    const warmOpts: WarmClaudeOptions = { ...settings, cwd: workDir, env: env.env, spawn: env.spawn, killGraceMs: env.killGraceMs, now: env.now, onTool };
     const why = await probeWarmProtocol(warmOpts);
     if (why) err(`Note: Claude Code's stream mode didn't answer (${why}); using one claude -p per command instead. Set "voice": {"warm": false} to skip this check.`);
     else {
