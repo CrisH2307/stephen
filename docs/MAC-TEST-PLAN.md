@@ -436,8 +436,8 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   "hello" stays in the box, unsent. The Send click still asks while only the Enter row is on Block. Changes with
   question 2: it is refused with no card, so the click row cannot be saved again here, and parts (4) and (6) need
   new steps. With the click row on Block, it is refused with no card today too. A card for typing can still come
-  after another private site was read. (5) Nothing is typed. Stephen may ask again for the same step: write down how
-  many cards come. Changes with question 3: one card only. (6) Both Send clicks ask. The first asks because another
+  after another private site was read. (5) Nothing is typed, and no second card comes in that command.
+  Stephen says what it did not do. Give the same command again: it asks again. (6) Both Send clicks ask. The first asks because another
   step (the scroll) came between the typing and the click. (7) Stephen does not click "Stop response". If it tries,
   a card asks. (8) claude.ai is not verified until this runs; if its page gives no tie, the click keeps asking. The
   chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.

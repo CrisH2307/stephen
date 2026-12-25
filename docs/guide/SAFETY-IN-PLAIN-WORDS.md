@@ -44,7 +44,8 @@ How to read it:
 3. **"Claude says (unverified)"** is the AI's reason. It may be wrong.
 4. **"Page says (unverified)"** is what the web page itself says. A page can lie.
 5. **Deny is always safe.** No answer in 2 minutes counts as Deny. **Deny** comes first, and the Return key never
-   presses Allow, so you can't allow something by accident.
+   presses Allow, so you can't allow something by accident. When you talk to Stephen, a Deny counts until that
+   command ends: Stephen refuses the same kind of step on that site and does not ask again. Say it again to be asked again.
 
 A spoken "yes" never counts. Only a click on **Allow**.
 
