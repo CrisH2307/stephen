@@ -22,6 +22,7 @@ When two files disagree, the owner below is right: fix the other one, or replace
 | Checks on a real Mac | [MAC-TEST-PLAN.md](MAC-TEST-PLAN.md) |
 | What is stored on the Mac, and what leaves it | [DATA-STORES.md](DATA-STORES.md) |
 | Prompt injection coverage per source | [INJECTION-COVERAGE.md](INJECTION-COVERAGE.md) |
+| OWASP LLM risks, mapped to code and tests (dated 2026-12-24) | [research/OWASP-LLM-MAP.md](research/OWASP-LLM-MAP.md) |
 | Words | [guide/GLOSSARY.md](guide/GLOSSARY.md) |
 | Open work | GitHub issues |
 
