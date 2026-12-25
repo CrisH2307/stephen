@@ -297,6 +297,11 @@ Setup: run `npm run build`. Restart `node dist/cli.js listen`.
 - [ ] `[hands]` **10.7 Gmail "In production".** Do: in Google Cloud Console, go to APIs & Services, OAuth consent screen, and press Publish app
   (it stays unverified for gmail.readonly; that is fine for your own use). Then run `node dist/cli.js connect gmail <label>` once per label.
   See: each label connects. (Testing-mode refresh tokens expire after 7 days; production ones do not.)
+- [ ] `[hands]` **10.8 Gmail "Sign in again" (#62).** Do: at myaccount.google.com/permissions, remove Stephen. Quit Stephen
+  and start it again (a running Stephen keeps its access for up to an hour). Ask "any new emails". Then open Settings,
+  Connected (if it was open, open it again). Run the command that the Gmail row shows, then open Settings once more.
+  See: Stephen says Google refused the saved sign-in. The Gmail row says "Sign in again" and shows
+  `stephen connect gmail <label>`. After that command the row says "Connected".
 
 ## 11. Work batch of 2026-11-08 (PRs #11 to #31, tracker issue #10)
 **Test first, on `qa`** (docs/BRANCHING.md): run `git fetch && git checkout qa && npm install && npm run build &&
