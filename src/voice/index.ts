@@ -72,7 +72,7 @@ import {
   EFFORT_FLAG,
 } from './claude.js';
 import { ToolLogRunner, editResendAudit, finishCommand, historyRecorder } from './command-log.js';
-import { Conversation, ConversationRunner, WarmConversationRunner, memoryKey } from './conversation.js';
+import { Conversation, ConversationRunner, WarmConversationRunner, memoryKey, settingsText } from './conversation.js';
 import { WarmClaude, probeWarmProtocol, type WarmClaudeOptions } from './warm-claude.js';
 import { ReplayRecorder } from '../replay/recorder.js';
 import { claudeTranscriptDir, purgeTranscripts, removeSessionTranscript } from './transcripts.js';
@@ -496,14 +496,15 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   // Claude Code's own transcript of each voice session is deleted when the session is dropped and on history
   // purge/clear (review 5, R5-1).
   const transcripts = claudeTranscriptDir(workDir, env.env ?? process.env);
+  const settingsNow = settingsText(env.loadConfig ?? loadConfig);
   const conversation = new Conversation({
     dir: voiceDir,
     windowSec: cfg.followUpWindowSec,
     log: err,
     now: env.now,
     onSessionDropped: (id) => void removeSessionTranscript(transcripts, id),
-    // Memory changed anywhere (router, app, `stephen memory`, a hand edit) → don't resume (review 5, R5-2).
-    memoryKey: () => memoryKey(memoryStore ? memoryStore.listSync().map((i) => i.text) : []),
+    // Memory or settings changed anywhere (router, app, `stephen memory`, `stephen connect`, a hand edit): don't resume (review 5, R5-2; #68).
+    memoryKey: () => memoryKey([settingsNow(), ...(memoryStore ? memoryStore.listSync().map((i) => i.text) : [])]),
   });
   // Always named, also with follow-ups off (window 0: deleted before and after every command), so a serve that Claude
   // Code restarts behind our back still starts with the taint (docs/REVIEW-7.md R7-1).

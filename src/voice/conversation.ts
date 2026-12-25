@@ -43,9 +43,25 @@ interface Saved {
 const DEFAULT_TRUST: Trust = 'wake';
 const isTrust = (t: unknown): t is Trust => t === 'trusted' || t === 'wake' || t === 'phone';
 
-/** A short stable hash of a memory list (what the persona's <user_memory> block was built from). */
+/** A short stable hash of what a session was built with: the memory list (the persona's <user_memory> block) and the settings. */
 export function memoryKey(texts: readonly string[]): string {
   return createHash('sha256').update(JSON.stringify(texts)).digest('hex').slice(0, 32);
+}
+/**
+ * The settings as text, for memoryKey: a running `serve` reads them once, so a chat that goes on after a change keeps
+ * old tools ("Gmail is not connected"), and trying again cannot help (#68). `voice` is left out, Settings changes it
+ * live. A file that cannot be read for a moment counts as unchanged.
+ */
+export function settingsText(read: () => object): () => string {
+  let last = '';
+  return () => {
+    try {
+      last = JSON.stringify({ ...read(), voice: undefined });
+    } catch {
+      /* the last good settings stay */
+    }
+    return last;
+  };
 }
 const MEMORY_KEY_RE = /^[0-9a-f]{32}$/;
 
@@ -145,7 +161,7 @@ export class Conversation {
   private sameMemory(s: Saved): boolean {
     if (!this.o.memoryKey) return true;
     const now = this.currentMemoryKey();
-    if (s.memory !== now) this.o.log?.('memory changed since the last command — starting a new conversation');
+    if (s.memory !== now) this.o.log?.('memory or settings changed since the last command: starting a new conversation');
     return s.memory === now;
   }
 
@@ -453,7 +469,7 @@ export class WarmConversationRunner implements CommandRunner {
       }
       if (!p) {
         void this.endProcess();
-        return { kind: 'error', message: 'Your memory changed while Claude Code was starting. Try again.', sessionId: null };
+        return { kind: 'error', message: 'Your memory or settings changed while Claude Code was starting. Try again.', sessionId: null };
       }
       const command = this.commands + 1;
       // Every earlier group is gone by now (awaited above), so nothing of a cancelled command can log after this.
