@@ -199,7 +199,7 @@ describe('the menu and the window say when the microphone is gone (#799)', () =>
         helper: new HelperBridge(fake), onState: (s) => states.push(s),
       },
     );
-    return { at, runner, fake, states, chimes, lines, listener };
+    return { at, rec: f.s, runner, fake, states, chimes, lines, listener };
   }
   const retries = Array<number>(2000).fill(2);
   const last = (r: ReturnType<typeof rig>, want: string) => waitFor(() => r.fake.states.at(-1) === want && r.states.at(-1) === want, 5000, want);
@@ -253,7 +253,8 @@ describe('the menu and the window say when the microphone is gone (#799)', () =>
     const run = r.listener.run();
     await last(r, 'listening');
     r.fake.emit({ type: 'ptt_down', at: Date.now() });
-    await last(r, 'recording');
+    const before = r.rec.reads;
+    await waitFor(() => r.rec.reads > before + 5, 5000, 'some words');
     r.at.gone = true;
     await last(r, 'mic_off');
     r.fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 900 });
