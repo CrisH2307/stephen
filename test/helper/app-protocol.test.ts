@@ -746,7 +746,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(refresh).toContain('self.assign(\\.graphListOk, false)');
     expect(refresh).not.toContain('msg.message');
     // memory.list failing is not a raw notice either; a failed change still says why.
-    expect(client).toContain('self.assign(\\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)');
+    expect(client).toContain('self.assign(\\.memoryNotice, plainFailure(msg.message, MEMORY_CHANGE_FAILED))');
     expect(mem).toContain('if nodes.isEmpty && model.graphListOk == nil {');
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
