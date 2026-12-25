@@ -60,7 +60,8 @@ struct ChatThreadView: View {
           } else if model.canStop {
             // T6: a visible Stop (Esc still works). It sends chat.stop only; running jobs keep going.
             HStack(spacing: Space.s) {
-              Text(verbatim: model.isWorking ? "Working…" : "Speaking…").font(TypeScale.secondary).foregroundColor(t.ink2)
+              Text(verbatim: model.isWorking ? workingLine(model.liveStep) : "Speaking…").font(TypeScale.secondary).foregroundColor(t.ink2)
+                .lineLimit(1)
                 .accessibilityLabel(model.isWorking ? "Working. Press Escape to stop." : "Speaking. Press Escape to stop.")
               QuietButton("Stop", symbol: "stop.fill") { model.stopChat() }.accessibilityLabel("Stop Stephen")
             }
@@ -91,6 +92,9 @@ struct ChatThreadView: View {
     if let typed = retryableText(model.thread) { model.sendChat(typed) }
   }
 }
+
+/// "Latest step", never "Now": the line also stays while Claude thinks, and Stephen's rules may still refuse the step.
+func workingLine(_ step: String?) -> String { return step.map { "Working… Latest step: \($0)" } ?? "Working…" }
 
 /// The text Try again may re-send: your last message, only if you typed it (its source, never its text). Spoken or phone words
 /// are never re-sent: chat.send runs as typed in the app, full trust, and the app must not claim another source (R10a-2).
