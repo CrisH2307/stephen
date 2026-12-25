@@ -8,7 +8,7 @@
  */
 import { stat } from 'node:fs/promises';
 import { resolve as resolvePath } from 'node:path';
-import type { ElementHandle, Frame, KeyInput, Page } from 'puppeteer-core';
+import type { ElementHandle, Frame, JSHandle, KeyInput, Page } from 'puppeteer-core';
 import { HubError, isHubError } from '../errors.js';
 import { timed } from '../lib/step-timer.js';
 import { assertRefInTab, makeRef, parseRef } from '../refs.js';
@@ -806,6 +806,70 @@ async function reacted(frame: Frame): Promise<boolean> {
 
 const NO_CHANGE_NOTE = '(no change on the page after the click: it may still be loading or the click missed; snapshot to check before retrying)';
 
+const LOST_NOTE =
+  '(the click was not confirmed: something on the page changed, but the browser saw no press there; snapshot to check before retrying)';
+
+/** What the frame's document has seen of presses since armPress. */
+interface PressWatch {
+  count: number;
+  seen: boolean;
+}
+
+/**
+ * Before a click on element n: watch for a press in the frame's document. Null when a lost press could not be told
+ * from one that arrived: no box (clicked without a press), an inner frame at the click point (it gets the press), or
+ * a custom element whose closed shadow root can hold one.
+ */
+async function armPress(frame: Frame, n: number): Promise<JSHandle<PressWatch | null> | null> {
+  const p = await rt(frame, 'clickPoint', n).catch(() => null);
+  if (!p || !finite(p)) return null;
+  return withTimeout(
+    realmOf(frame).evaluateHandle(
+      (x, y) => {
+        let el = document.elementFromPoint(x, y);
+        for (let inner = el; inner; ) {
+          el = inner;
+          inner = el.shadowRoot?.elementFromPoint(x, y) ?? null;
+          if (inner === el) break;
+        }
+        const count = performance.eventCounts?.get('pointerdown');
+        if (!el || count === undefined) return null;
+        if (/^(i?frame|fencedframe|object|embed)$/.test(el.localName) || (el.localName.includes('-') && !el.shadowRoot)) return null;
+        const w = { count, seen: false };
+        const signal = AbortSignal.timeout(20_000);
+        for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
+          window.addEventListener(t, () => (w.seen = true), { capture: true, signal });
+        }
+        return w;
+      },
+      p.x,
+      p.y,
+    ),
+    VERIFY_MS,
+    'press watch',
+  ).catch(() => null);
+}
+
+/**
+ * Did the press surely never arrive? Any doubt says no: a false "not confirmed" could make a Send go out twice. Our
+ * listener alone is not proof, because a page can stop the events before it. The browser's count is not either:
+ * Firefox adds to it only when it paints.
+ */
+async function pressLost(watch: JSHandle<PressWatch | null>): Promise<boolean> {
+  return withTimeout(
+    watch.evaluate(async (w) => {
+      const none = (): boolean =>
+        !!w && !w.seen && document.visibilityState === 'visible' && performance.eventCounts.get('pointerdown') === w.count;
+      if (none() && 'mozInnerScreenX' in window) {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      return none();
+    }),
+    VERIFY_MS,
+    'press check',
+  ).catch(() => false);
+}
+
 /** Click element n of frame at its hit-tested point; OBSCURED (and no click) if something covers it. */
 async function clickTarget(
   page: Page,
@@ -880,10 +944,13 @@ async function painted(frames: Frame[]): Promise<void> {
 
 async function click(page: Page, ref: Ref, opts?: { double?: boolean; button?: 'left' | 'right' | 'middle' }): Promise<string | void> {
   return withTarget(page, ref, 'click', async (frame, n, d) => {
+    const press = await armPress(frame, n);
     await rt(frame, 'watch', true).catch(() => undefined);
     const unconfirmed = await timed('click.press', () => clickTarget(page, frame, n, ref, d, opts));
-    // A page that reacted got the click after all (late delivery); otherwise say why it may have missed.
-    return (await timed('click.verify', () => reacted(frame))) ? undefined : (unconfirmed ?? NO_CHANGE_NOTE);
+    if (!(await timed('click.verify', () => reacted(frame)))) return unconfirmed ?? NO_CHANGE_NOTE;
+    // A page can change by itself (a clock, a player), so a change alone does not prove that the click arrived (#207).
+    // Checked after the wait, so a late press still counts.
+    return press && (await pressLost(press)) ? (unconfirmed ?? LOST_NOTE) : undefined;
   });
 }
 
