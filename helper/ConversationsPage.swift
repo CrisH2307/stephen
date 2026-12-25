@@ -141,7 +141,7 @@ func conversationSourceWord(_ source: String) -> String {
   switch source {
   case "app": return ""
   case "voice-ptt": return "Spoken"
-  case "voice-wake": return "Wake word"
+  case "voice-wake": return "Hey Stephen"
   case "phone": return "Phone"
   case "cli": return "Command line"
   default: return ""
@@ -182,7 +182,7 @@ func dayGroups<T>(_ items: [T], date: (T) -> Date?, now: Date, calendar: Calenda
 }
 
 /** R7: the Conversations page states, in plain words. */
-let CONVERSATIONS_LOADING = "Loading your conversations..."
+let CONVERSATIONS_LOADING = "Loading your conversations…"
 let CONVERSATIONS_LIST_FAILED = "Couldn't load your conversations right now."
 let CONVERSATIONS_EMPTY = "Nothing yet. Ask Stephen something and it shows here."
 let CONVERSATIONS_EDIT_FAILED = "Couldn't send your edit right now."

@@ -452,7 +452,7 @@ final class AppModel: ObservableObject {
     shownConfirms = []
     for (id, handler) in waiting { handler(AppMessage(localError: REQUEST_SEND_FAILED, id: id)) }
     if connection == .online { log("app.sock: disconnected") }
-    goOffline(users.isEmpty ? "window closed" : "the connection to stephen listen closed")
+    goOffline(users.isEmpty ? "window closed" : "The connection to Stephen ended.")
   }
 
   private func scheduleRetry() {
@@ -1188,14 +1188,9 @@ final class AppModel: ObservableObject {
   }
 
   func sourceLabel(_ source: String) -> String {
-    switch source {
-    case "voice-ptt": return "Fn+Option"
-    case "voice-wake": return "Hey Stephen"
-    case "app": return "Stephen app"
-    case "cli": return "command line"
-    case "phone": return "Phone"
-    default: return source
-    }
+    if source == "app" { return "Typed" }
+    let word = conversationSourceWord(source)
+    return word.isEmpty ? "Not typed here" : word
   }
 }
 

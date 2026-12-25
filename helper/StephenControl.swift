@@ -117,7 +117,7 @@ let REQUEST_ENCODE_FAILED = "Stephen Helper couldn't build the request. Try agai
 let REQUEST_SEND_FAILED = "Couldn't reach Stephen. Try again."
 let REQUEST_TIMED_OUT = "Stephen didn't answer in time. Try again."
 let REQUEST_CONNECTION_CLOSED = "Stephen ended the request before it answered. Try again."
-let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know how to start Stephen. Run `stephen install-helper` once in Terminal."
+let LAUNCH_INFO_MISSING = "Stephen Helper doesn't know where Stephen is yet. To fix it, run this command in Terminal, then try again:\nstephen install-helper"
 let LISTEN_START_FAILED = "Couldn't start Stephen right now. Try again in a moment."
 let REPORT_RUN_FAILED = "Couldn't make the problem report right now."
 
@@ -676,7 +676,7 @@ final class StephenControl: ObservableObject {
    */
   func reportProblem(_ done: @escaping (String) -> Void) {
     guard let info = readLaunchInfo() else {
-      return done("Stephen Helper doesn't know where Stephen is: run `stephen install-helper` once in Terminal.")
+      return done(LAUNCH_INFO_MISSING)
     }
     let p = Process()
     p.executableURL = URL(fileURLWithPath: info.node)

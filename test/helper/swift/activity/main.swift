@@ -303,7 +303,7 @@ let refusedConv = Conversation(conv: "c_r", entries: [line(#"{"id":"r1","ts":"20
 check(conversationStatus(refusedConv, audit: [], parse: parse)?.word == "Refused", "a refused step shows Refused")
 check(listStatus(refused: false, failed: false) == nil && listStatus(refused: true, failed: true)?.word == "Refused", "list status words")
 check(conversationEyebrow("app", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("voice-ptt", time: "1:33 PM") == "Spoken · 1:33 PM", "row line: typed shows only the time")
-check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Wake word · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
+check(conversationEyebrow("voice-wake", time: "1:33 PM") == "Hey Stephen · 1:33 PM" && conversationEyebrow("phone", time: "1:33 PM") == "Phone · 1:33 PM" && conversationEyebrow("cli", time: "1:33 PM") == "Command line · 1:33 PM", "row line: other sources keep their word")
 check(conversationEyebrow("zz", time: "1:33 PM") == "1:33 PM" && conversationEyebrow("zz", time: "") == "" && conversationEyebrow("app", time: "") == "" && conversationEyebrow("voice-ptt", time: "") == "Spoken", "row line: unknown source and no time")
 check(conversationSourceWord("app") == "" && conversationSourceWord("voice-ptt") == "Spoken" && conversationSourceWord("zz") == "", "source words")
 check(jobFactsText(jobOf("queued"), now: 0) == "Waiting" && jobFactsText(jobOf("done"), now: 0) == "", "job facts name Waiting")
