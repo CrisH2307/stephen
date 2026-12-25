@@ -186,8 +186,7 @@ away (AirPods, a USB mic) or another app taking the microphone can likely cause 
 
 ### The rule
 
-- The retry lives in `MicrophoneSource` (`src/voice/audio.ts`). The listener, the `--wav` source and the helper do not
-  change.
+- The retry lives in `MicrophoneSource` (`src/voice/audio.ts`). The `--wav` source does not change.
 - A failure to open the microphone at start still throws at once, so a missing permission or library stays a clear
   start error.
 - A read that fails after a good start releases the recorder and opens a new one after 1, 2, 4 and 8 s. The device is
@@ -202,10 +201,12 @@ away (AirPods, a USB mic) or another app taking the microphone can likely cause 
   waits in full, so a closed lid costs at most one open per wake. The listener keeps trying quietly and listens again
   when the lid opens, with no click.
 - Stop during a wait ends it at once and opens nothing new.
+- While the source is retrying, the listener's state is `mic_off` (#799): the menu, the sidebar and the Ask box say
+  "Microphone off", also when F5 is pressed. The first good frame puts the right word back. A command that is
+  running or being spoken keeps "Working" or "Speaking" until it ends.
 
 ### Limits
 
-- While the microphone is gone and the source is retrying, the menu still says "Ready".
 - With the lid shut and no other input, the listener keeps running through dark wakes, with one failed open per wake.
 - A failed native read blocks the event loop for its own short timeout, as before.
 - A Mac that stays awake with no working microphone for about 90 s (the lid shut while an outside display keeps it
