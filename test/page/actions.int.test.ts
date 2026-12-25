@@ -138,6 +138,77 @@ describe.each(PROTOCOLS)('page engine actions over %s', (protocol) => {
     await page.close();
   });
 
+  /** A page that changes by itself every 50 ms, so a change after a click proves nothing (#207). */
+  async function busyPage(body: string, script = ''): Promise<Page> {
+    const page = await env.open('controls.html');
+    await page.setContent(
+      `<p id="clock">0</p>${body}<script>setInterval(() => { document.getElementById('clock').textContent += '.'; }, 50);${script}</script>`,
+    );
+    return page;
+  }
+  /** Drops the mouse click the way a window that is not painting does. Returns how often it was asked for. */
+  function loseClicks(page: Page): () => number {
+    let asked = 0;
+    page.mouse.click = async () => void asked++;
+    return () => asked;
+  }
+
+  it('says a lost click was not confirmed, also when the page changes by itself', async () => {
+    const page = await busyPage('<button>Send</button>');
+    const ref = refIn(await snap(page), /button "Send"/);
+    const asked = loseClicks(page);
+    const note = await pe.click(page, ref);
+    expect(note).toMatch(/not confirmed.*snapshot to check before retrying/);
+    expect(note).not.toContain('Send');
+    expect(asked()).toBe(1);
+    await page.close();
+
+    const framed = await busyPage(
+      `<iframe width="300" height="100" srcdoc="<p id=c></p><button>Inside</button><script>setInterval(() => { document.getElementById('c').textContent += '.'; }, 50)</script>"></iframe>`,
+    );
+    await framed.waitForFunction(() => !!document.querySelector('iframe')?.contentDocument?.querySelector('button'));
+    const inside = refIn(await snap(framed), /button "Inside"/);
+    expect(await pe.click(framed, inside)).toBeUndefined();
+    const askedInside = loseClicks(framed);
+    expect(await pe.click(framed, inside)).toMatch(/not confirmed.*snapshot to check before retrying/);
+    expect(askedInside()).toBe(1);
+    await framed.close();
+  });
+
+  it.each([
+    ['a plain button', '<button>Go</button>', ''],
+    ['a page that cancels pointerdown', '<button>Go</button>', "addEventListener('pointerdown', (e) => e.preventDefault(), true);"],
+    [
+      'a page that stops every press event first',
+      '<button>Go</button>',
+      "for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click']) addEventListener(t, (e) => e.stopImmediatePropagation(), true);",
+    ],
+    [
+      'a target replaced on pointerdown',
+      '<button>Go</button>',
+      "document.querySelector('button').onpointerdown = (e) => { e.target.outerHTML = '<i>gone</i>'; };",
+    ],
+    ['a target that removes itself', '<button onclick="this.remove()">Go</button>', ''],
+    ['a label that passes the click on', '<label><input type="checkbox" style="pointer-events:none"> Go</label>', ''],
+    ['a button in a shadow root', '<div id="host"></div>', "document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<button>Go</button>';"],
+    ['a dialog', '<button onclick="alert(1)">Go</button>', ''],
+    ['a link that navigates', '<a href="about:blank">Go</a>', ''],
+    ['a link that opens a new tab', '<a href="about:blank" target="_blank">Go</a>', ''],
+  ])('gives no false note on a page that changes by itself: %s', async (_name, body, script) => {
+    const page = await busyPage(body, script);
+    page.on('dialog', (d) => void d.accept());
+    const ref = refIn(await snap(page), /"Go"/);
+    expect(await pe.click(page, ref)).toBeUndefined();
+    await page.close();
+  });
+
+  it('gives no false note for an element without a box, which gets no mouse click', async () => {
+    const page = await busyPage('<input type="file" aria-label="Attach" style="display:none">');
+    const ref = refIn(await snap(page), /"Attach"/);
+    expect(await pe.click(page, ref)).toBeUndefined();
+    await page.close();
+  });
+
   it('presses keys and combos with modifiers released afterwards', async () => {
     const page = await env.open('controls.html');
     await pe.click(page, refIn(await snap(page), /textbox "Key log"/));
