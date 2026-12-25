@@ -475,10 +475,14 @@ final class PushToTalk {
     return release(at: t, stillHeld: true)
   }
 
-  /** The listener dropped this recording: end the press (a held Fn+Option must be let go first, like after Esc). */
+  /**
+   * The listener no longer records this press: end it (a held Fn+Option must be let go first, like after Esc).
+   * Held 0 ms, so if a new press began just before this arrived, the listener drops it as a tap and sends nothing.
+   */
   func pressOver(at t: Stamp) -> [HelperEventOut] {
     guard isDown else { return [] }
-    return release(at: t, stillHeld: !byF5)
+    _ = release(at: t, stillHeld: !byF5)
+    return [.pttUp(at: t.wallMs, heldMs: 0)]
   }
 
   /**

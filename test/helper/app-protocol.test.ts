@@ -1119,6 +1119,9 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     // Home's mic shows Stop while recording, and its click then stops even when F5 started the recording.
     expect(home).toContain('onMic: actions.talk, listening: model.state == "recording"');
     expect(box).toContain('if box.micHeld || model.state == "recording" { return stop() }');
+    // #623: the listener's state reaches the box, and its end of a press goes the press_over way (never a key-up or Esc).
+    expect(box).toContain('stateWatch = model.$state.sink { [weak self] s in MainActor.assumeIsolated { self?.listenerState(s) } }');
+    expect(read('main.swift')).toContain('box.pressOver = { core.handle(.pressOver) }');
   });
 
   it('#587, #190: Conversations, Jobs and Memory draw their rows with the one shared list row', () => {
