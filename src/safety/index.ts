@@ -26,6 +26,8 @@ export interface SafetyDeps {
    * A label only. It goes to the audit log and nowhere else: the gate is built without it.
    */
   commandId?: () => string | undefined;
+  /** The command id the asking tool call started with, for the question card's "From:" label (#139). No decision reads it. */
+  questionCommand?: () => string | undefined;
   /**
    * `serve --command-file`: the local addresses the owner said in the running command (#713). The gate does not ask
    * the local-address question about them. It ignores them under `trust: 'wake'`.
@@ -38,7 +40,7 @@ export interface SafetyDeps {
 export function createSafety(cfg: ResolvedConfig, deps?: SafetyDeps): { gate: ISafetyGate; audit: IAuditLog } {
   const audit = new AuditLog({ path: cfg.auditLogPath, ...(deps?.commandId ? { commandId: deps.commandId } : {}) });
   const confirmer =
-    deps?.confirmer ?? buildConfirmer(cfg.safety, { elicit: deps?.elicit, platform: deps?.platform, home: cfg.home });
+    deps?.confirmer ?? buildConfirmer(cfg.safety, { elicit: deps?.elicit, platform: deps?.platform, home: cfg.home, commandId: deps?.questionCommand });
   const gate = new SafetyGate({
     safety: cfg.safety,
     confirmer,

@@ -13,6 +13,19 @@ struct PendingConfirm: Identifiable, Equatable {
   let body: String
   /** The (site, rule) pairs the gate offers to remember for this step (#547). Empty: no "Always allow" button. */
   var rememberable: [RememberPair] = []
+  /** Where the asking command came from. Set only when the listener is certain; shown through confirmFromLine. */
+  var source: String? = nil
+}
+
+/** The card's "From:" line (#139), or nil for no line. Fixed words: the wire text itself is never shown. */
+func confirmFromLine(_ source: String?) -> String? {
+  switch source {
+  case "app": return "From: Typed"
+  case "voice-ptt": return "From: Spoken"  // Fn+Option, F5, and the mic and Talk buttons
+  case "voice-wake": return "From: Hey Stephen"
+  case "phone": return "From: Phone"
+  default: return nil
+  }
 }
 
 /**

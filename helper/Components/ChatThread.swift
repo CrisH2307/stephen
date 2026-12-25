@@ -415,6 +415,9 @@ struct ConfirmMessage: View {
   var body: some View {
     VStack(alignment: .leading, spacing: Space.s) {
       Text(verbatim: "Needs your OK").safetyLabelStyle(t).accessibilityAddTraits(.isHeader)
+      if let from = confirmFromLine(question.source) {
+        Text(verbatim: from).font(TypeScale.secondary).foregroundColor(t.ink2)
+      }
       Text(verbatim: question.title).font(t.paper ? paperHead(16) : TypeScale.body.weight(.semibold)).foregroundColor(t.ink).fixedSize(horizontal: false, vertical: true)
       ScrollView {
         Text(verbatim: question.body).font(TypeScale.secondary).foregroundColor(t.paper ? t.ink : t.ink2).textSelection(.enabled)

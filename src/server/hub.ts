@@ -29,6 +29,7 @@ import type { ServerDeps } from './index.js';
 import { TabLocks, type TabAccess } from './locks.js';
 import { ENTER_SENT_NOTE, STOP_CLICKED_NOTE } from './instructions.js';
 import { noteGateCheck, noteOutcomeWritten } from './registry.js';
+import { commandOfCall } from './tool-log.js';
 import {
   NoticeError,
   describeError,
@@ -239,7 +240,7 @@ export class Hub {
     if (!this.safetyInst) {
       const elicit = this.makeElicit();
       this.elicitSupported = elicit !== undefined;
-      const sdeps: SafetyDeps = { ...(elicit ? { elicit } : {}), ...(this.deps.trust ? { trust: this.deps.trust } : {}) };
+      const sdeps: SafetyDeps = { questionCommand: commandOfCall, ...(elicit ? { elicit } : {}), ...(this.deps.trust ? { trust: this.deps.trust } : {}) };
       const inst = this.deps.safetyFactory(this.cfg, sdeps);
       // Every gate.check, from action(), gateRead() or a tool's own call, counts as the tool's gate decision.
       const check = inst.gate.check.bind(inst.gate);
@@ -262,7 +263,7 @@ export class Hub {
       const elicit = this.makeElicit();
       this.confirmerInst = this.deps.confirmerFactory
         ? this.deps.confirmerFactory(this.cfg, elicit ? { elicit } : {})
-        : buildConfirmer(this.cfg.safety, { ...(elicit ? { elicit } : {}), home: this.cfg.home });
+        : buildConfirmer(this.cfg.safety, { ...(elicit ? { elicit } : {}), home: this.cfg.home, commandId: commandOfCall });
     }
     return this.confirmerInst;
   }

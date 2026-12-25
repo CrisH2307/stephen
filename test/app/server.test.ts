@@ -1252,9 +1252,55 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
       const plain = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000}';
       const withPair = '{"id":"g1","type":"confirm.ask","title":"T","body":"B","timeoutMs":60000,"rememberable":[{"host":"gemini.google.com","rule":"high-risk-key"}]}';
       expect(asks).toEqual([plain, withPair, plain, withPair]);
+      // #139: the asking command's id goes along when there is one.
+      const id = 'h_0123456789abcdef';
+      for (const cmd of [id, undefined]) expect(await new AppConfirmer(path, 60_000, () => cmd).confirm({ title: 'T', body: 'B' })).toBe('approved');
+      expect(asks.slice(4)).toEqual([`${plain.slice(0, -1)},"cmd":"${id}"}`, plain]);
     } finally {
       srv.close();
     }
+  });
+
+  describe('#139 the source on a question', () => {
+    const A = 'h_00000000000000aa';
+    const B = 'h_00000000000000bb';
+    const NONE = 'no source key';
+
+    /** The source on the push for one question that carries `cmd`. */
+    async function asked(t: Awaited<ReturnType<typeof withBox>>, cmd?: string): Promise<unknown> {
+      const before = t.box.messages.length;
+      t.gate.send({ id: `g${before}`, ...ASK, ...(cmd ? { cmd } : {}) });
+      const q = await t.box.waitFor((m) => m.type === 'confirm' && t.box.messages.indexOf(m) >= before);
+      return 'source' in q ? q.source : NONE;
+    }
+
+    it('is there only when the question carries the id of the last started command', async () => {
+      const t = await withBox();
+      expect(await asked(t, A), 'no command yet').toBe(NONE);
+      t.h.server.heard('open the page', 'app', A);
+      expect(await asked(t, A)).toBe('app');
+      expect(await asked(t), 'another client: no id').toBe(NONE);
+      expect(await asked(t, B), 'another id').toBe(NONE);
+      t.h.server.heard('and now this', 'voice-wake', B);
+      expect(await asked(t, A), 'a slow call of the command before').toBe(NONE);
+      expect(await asked(t, B)).toBe('voice-wake');
+      t.h.server.heard('one-shot run', 'voice-ptt');
+      expect(await asked(t, B), 'a command without an id').toBe(NONE);
+    });
+
+    it('stays on an open question when the next command starts, also for a window that connects later; heard never carries the id', async () => {
+      const { h, box, gate } = await withBox();
+      h.server.heard('open the page', 'app', A);
+      gate.send({ id: 'g1', ...ASK, cmd: A });
+      const q = await box.waitFor((m) => m.type === 'confirm');
+      h.server.heard('and now this', 'voice-wake', B);
+      const late = await h.connect();
+      await late.request({ id: 'l', type: 'hello', version: '1', confirms: true });
+      expect(await late.waitFor((m) => m.type === 'confirm')).toEqual(q);
+      expect(q.source).toBe('app');
+      await box.waitFor((m) => m.type === 'heard' && m.text === 'and now this');
+      expect(JSON.stringify(box.messages)).not.toMatch(/h_0{14}/);
+    });
   });
 
   it('the gate and the listener agree on the socket path', async () => {

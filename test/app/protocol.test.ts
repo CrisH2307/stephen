@@ -126,6 +126,15 @@ describe('parseAppRequest', () => {
     expect(parseAppRequest(JSON.stringify({ id: 'a', type: 'confirm.answer', confirmId: 'c1', approve: true })).kind).toBe('invalid');
   });
 
+  it('#139 confirm.ask cmd: a command id is kept; anything else is dropped and the question is still asked', () => {
+    const ask = { id: 'g1', type: 'confirm.ask', title: 't', body: 'b', timeoutMs: 120000 };
+    const cmd = 'h_0123456789abcdef';
+    expect(parseAppRequest(JSON.stringify({ ...ask, cmd }))).toEqual({ kind: 'request', req: { ...ask, cmd } });
+    for (const bad of ['', 'h_0123456789ABCDEF', `${cmd} `, 'app', 5, null, { id: cmd }, [cmd]]) {
+      expect(parseAppRequest(JSON.stringify({ ...ask, cmd: bad })), JSON.stringify(bad)).toEqual({ kind: 'request', req: ask });
+    }
+  });
+
   it('#547 confirm.ask rememberable: at most 8 exact {host, rule} pairs; a bad shape makes the whole ask invalid', () => {
     const ask = { id: 'g1', type: 'confirm.ask', title: 't', body: 'b', timeoutMs: 120000 };
     const pair = { host: 'gemini.google.com', rule: 'high-risk-key' };

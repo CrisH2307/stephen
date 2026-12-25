@@ -531,7 +531,7 @@ final class AppModel: ObservableObject {
       chatDone(msg)
     case "confirm":
       if let id = msg.confirmId, !confirms.contains(where: { $0.id == id }) {
-        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? []))
+        confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? [], source: msg.source))
         shownConfirms.insert(id)
       }
     case "confirm.end":
