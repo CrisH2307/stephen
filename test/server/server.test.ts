@@ -424,7 +424,22 @@ describe('actions', () => {
 
   it('browser_status does not mark a live connection as old', async () => {
     const h = await setup();
-    expect(textOf(await h.call('browser_status')).split('\n').find((l) => l.startsWith('- zen:'))).not.toContain('out of date');
+    const now = h.manager.status.bind(h.manager);
+    h.manager.status = () => now().map((s) => ({ ...s, detail: s.connected ? 'Attached to your open Zen.' : 'Not connected.' }));
+    const text = textOf(await h.call('browser_status'));
+    expect(text).toContain('Attached to your open Zen.');
+    expect(text).not.toContain('out of date');
+  });
+
+  it('browser_status marks an old Zen failure too, but not a browser nobody tried yet (#68)', async () => {
+    const h = await setup();
+    h.manager.connected.zen = false;
+    const now = h.manager.status.bind(h.manager);
+    let detail = 'Not connected (attach-only).';
+    h.manager.status = () => now().map((s) => ({ ...s, detail: s.name === 'zen' ? detail : 'Not connected.' }));
+    expect(textOf(await h.call('browser_status'))).not.toContain('out of date');
+    detail = 'Zen is not open (attach-only).';
+    expect(textOf(await h.call('browser_status'))).toContain('tries again): Zen is not open (attach-only).');
   });
 
   it('browser_status / browser_connect say Zen is attach-only (the default); the instructions say not to loop', async () => {

@@ -284,7 +284,7 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
             ? `not connected (will attach to the user's open Zen, ${cfg.zen.mode} profile)`
             : `not connected (will use the ${cfg[s.name].mode} profile)`;
         // The driver keeps the reason of its last try, which may be fixed since; told as current, the model repeats it (#68).
-        const old = s.connected || s.detail === 'Not connected.' ? '' : 'last known, may be out of date (tabs_list with this browser tries again): ';
+        const old = s.connected || s.detail?.startsWith('Not connected') ? '' : 'last known, may be out of date (tabs_list with this browser tries again): ';
         lines.push(`- ${s.name}: ${head} · ${s.protocol}${s.version ? ` · ${s.version}` : ''}${s.detail ? ` — ${old}${s.detail}` : ''}`);
       }
       if (zenAttachOnly) lines.push(ZEN_ATTACH_ONLY_LINE);
