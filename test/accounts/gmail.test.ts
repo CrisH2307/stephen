@@ -4,7 +4,7 @@
  * Gmail API; real fetch, real MCP client), with the refresh token in a fake Keychain.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,6 +12,8 @@ import { ACCOUNT_TOOLS } from '../../src/accounts/index.js';
 import { parseAccountsConfig } from '../../src/accounts/config.js';
 import { GMAIL_SCOPE, GmailAccess, GmailQueryError, buildGmailQuery, cleanQueryValue, dropBlocks, formatMessage, formatSearchLine, messageText, senderText, type GmailMessage } from '../../src/accounts/gmail.js';
 import { lookupGmailToken } from '../../src/accounts/secrets.js';
+import { clearGmailRefused, gmailRefused, markGmailRefused } from '../../src/accounts/gmail-refused.js';
+import { accountsStatus } from '../../src/app/accounts-status.js';
 import { whenText } from '../../src/accounts/canvas.js';
 import { FakeSecurity } from '../voice/tts/helpers.js';
 import { setup, textOf } from '../server/fakes.js';
@@ -359,6 +361,85 @@ describe('gmail_search over MCP', () => {
   });
 });
 
+describe('Settings says "Sign in again" after Google refused the saved sign-in (#62)', () => {
+  const refuse = (_s: Seen, res: ServerResponse) => json(res, { error: 'invalid_grant', error_description: `Bad ${REFRESH}` }, 400);
+  type H = Awaited<ReturnType<typeof harness>>;
+  const rows = async (h: H, accounts: string[]) => {
+    const s = await accountsStatus({ gmail: { clientId: CLIENT_ID, accounts } }, { platform: 'darwin', exec: h.sec.exec, user: 'tester', envFile: null }, h.cfg.home);
+    return s.accounts.filter((a) => a.name === 'Gmail');
+  };
+
+  it('a refused refresh changes the row and gives the command; the file is empty and nothing of Google or the token is in it', async () => {
+    tokenReply = refuse;
+    const h = await harness();
+    expect((await rows(h, ['personal']))[0]!.state).toBe('connected');
+    await h.call('gmail_search', {});
+    const [row] = await rows(h, ['personal']);
+    expect(row).toMatchObject({ state: 'sign_in_again', source: 'keychain', detail: 'personal', hint: 'Google no longer accepts this sign-in. In Terminal, run: stephen connect gmail personal' });
+    const run = join(h.cfg.home, 'run');
+    expect(readdirSync(run).filter((f) => f.includes('gmail'))).toEqual(['gmail-refused-personal']);
+    expect(readFileSync(join(run, 'gmail-refused-personal'), 'utf8')).toBe('');
+    expect(JSON.stringify(row)).not.toMatch(/REFRESH|invalid_grant/);
+  });
+
+  it('a good refresh clears it; a token still kept in memory does not', async () => {
+    resetToken();
+    gmailReply = inbox();
+    const h = await harness();
+    markGmailRefused(h.cfg.home, 'personal');
+    expect((await h.call('gmail_search', {})).isError).toBeFalsy();
+    expect((await rows(h, ['personal']))[0]!.state).toBe('connected');
+    markGmailRefused(h.cfg.home, 'personal'); // another Stephen was refused; this one still has its hour
+    expect((await h.call('gmail_search', {})).isError).toBeFalsy();
+    expect((await rows(h, ['personal']))[0]!.state).toBe('sign_in_again');
+  });
+
+  it.each<[string, (s: Seen, res: ServerResponse) => void, Handler]>([
+    ['no connection', (_s, res) => void res.destroy(), inbox()],
+    ['token server 401 (wrong client)', (_s, res) => json(res, { error: 'invalid_client' }, 401), inbox()],
+    ['token server 429', (_s, res) => json(res, {}, 429), inbox()],
+    ['token server 500', (_s, res) => json(res, {}, 500), inbox()],
+    ['Gmail 403', (_s, res) => json(res, { access_token: ACCESS, expires_in: 3599, scope: GMAIL_SCOPE }), (_s, res) => json(res, {}, 403)],
+  ])('not a refusal of the sign-in: %s', async (_name, token, api) => {
+    tokenReply = token;
+    gmailReply = api;
+    const h = await harness();
+    expect((await h.call('gmail_search', {})).isError).toBe(true);
+    expect((await rows(h, ['personal']))[0]!.state).toBe('connected');
+  });
+
+  it('two accounts: only the refused one changes', async () => {
+    tokenReply = (s, res) => (s.form!.get('refresh_token')!.endsWith('-school') ? refuse(s, res) : json(res, { access_token: ACCESS, expires_in: 3599, scope: GMAIL_SCOPE }));
+    gmailReply = inbox();
+    const labels = ['personal', 'school'];
+    const h = await harness({ clientId: CLIENT_ID, accounts: labels }, { sec: keychain(labels) });
+    for (const account of labels) await h.call('gmail_search', { account });
+    expect((await rows(h, labels)).map((r) => r.state)).toEqual(['connected', 'sign_in_again']);
+  });
+
+  it('an older Stephen refused after a new sign-in does not mark the new one', async () => {
+    resetToken();
+    gmailReply = (_s, res) => json(res, {}, 401); // drops the access token, so the next call refreshes with the old sign-in
+    const h = await harness();
+    await h.call('gmail_search', {});
+    h.sec.items.set('stephen-gmail-personal|tester', '1//0gNEWsignInNEWsignIn');
+    tokenReply = refuse;
+    expect(textOf(await h.call('gmail_search', {}))).toMatch(/refused Stephen's saved sign-in/);
+    expect((await rows(h, ['personal']))[0]!.state).toBe('connected');
+  });
+
+  it('a file that cannot be written changes nothing else, and no sign-in at all still says so', async () => {
+    const file = join(tmp, 'not-a-folder');
+    writeFileSync(file, '');
+    expect(() => markGmailRefused(file, 'personal')).not.toThrow();
+    expect(() => clearGmailRefused(file, 'personal')).not.toThrow();
+    expect(gmailRefused(file, 'personal')).toBe(false);
+    const h = await harness(undefined, { sec: keychain([]) });
+    markGmailRefused(h.cfg.home, 'personal');
+    expect((await rows(h, ['personal']))[0]!.state).toBe('not_set');
+  });
+});
+
 describe('gmail_read over MCP', () => {
   it('only an id gmail_search listed (per account); then the plain text, cleaned, gate marked', async () => {
     resetToken();
@@ -475,11 +556,15 @@ describe('stephen accounts lists Gmail labels', () => {
     const { runAccountsCli } = await import('../../src/connect/accounts-cli.js');
     const out: string[] = [];
     const sec = keychain(['personal']);
-    const env = { out: (l: string) => out.push(l), err: () => undefined, secrets: { platform: 'darwin' as const, exec: sec.exec, user: 'tester', envFile: envFile() }, accounts: { gmail: { clientId: CLIENT_ID, accounts: ['personal', 'school'] } } };
+    const env = { out: (l: string) => out.push(l), err: () => undefined, secrets: { platform: 'darwin' as const, exec: sec.exec, user: 'tester', envFile: envFile() }, accounts: { gmail: { clientId: CLIENT_ID, accounts: ['personal', 'school'] } }, home: mkdtempSync(join(tmp, 'home-')) };
     expect(await runAccountsCli([], env)).toBe(0);
     const all = out.join('\n');
     expect(all).toMatch(/google-oauth-client-secret found \(\.env\)/);
     expect(all).toContain('gmail         personal (connected), school (not in the Keychain: run stephen connect gmail school); client id set');
     expect(all).not.toMatch(/REFRESH|SECRET/);
+    for (const l of ['personal', 'school']) markGmailRefused(env.home, l);
+    out.length = 0;
+    expect(await runAccountsCli([], env)).toBe(0);
+    expect(out.join('\n')).toContain('gmail         personal (sign in again: run stephen connect gmail personal), school (not in the Keychain: run stephen connect gmail school)');
   });
 });

@@ -25,6 +25,7 @@ import { CanvasClient, canvasUrlMissing, clampDays, formatAnnouncements, formatD
 import { parseAccountsConfig, type AccountsConfig } from './config.js';
 import { AccountHttpError, ApiClient, type FetchFn } from './http.js';
 import { MAX_QUERY_CHARS, MAX_TODOS, NO_TODO_DATABASE, NotionClient, formatSearch } from './notion.js';
+import { clearGmailRefused, markGmailRefused } from './gmail-refused.js';
 import { accountBlock, field, notConnected } from './result.js';
 import { WEATHER_ORIGIN, fetchWeather, formatWeather, type WeatherDay } from './weather.js';
 import { GMAIL_LABEL_RE, lookupGmailToken, lookupSecret, type SecretDeps, type SecretName } from './secrets.js';
@@ -286,7 +287,7 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
         const rt = await lookupGmailToken(label, deps.secrets);
         if (!rt.value) throw new NoticeError(`The Gmail account "${label}" is not connected on this Mac${rt.notes.length ? ` (${rt.notes.join('; ')})` : ''}. ${CONNECT(label)}`);
         const clientSecret = (await lookupSecret('google-oauth-client-secret', deps.secrets)).value;
-        a = new GmailAccess({ clientId, clientSecret, refreshToken: rt.value, ...tokenOrigin, ...http });
+        a = new GmailAccess({ clientId, clientSecret, refreshToken: rt.value, onRefreshed: () => clearGmailRefused(hub.cfg.home, label), ...tokenOrigin, ...http });
         access.set(label, a);
       }
       let token: string;
@@ -295,6 +296,8 @@ export function registerAccountTools(mcp: McpServer, hub: Hub, names: string[]):
       } catch (e) {
         if (e instanceof AccountHttpError && e.status === 400) {
           access.delete(label); // read the Keychain again next time (after a reconnect)
+          // An older Stephen still holds the old sign-in after a reconnect: that refusal says nothing about the new one.
+          if (a.uses((await lookupGmailToken(label, deps.secrets)).value)) markGmailRefused(hub.cfg.home, label);
           throw new NoticeError(`Google refused Stephen's saved sign-in for "${label}" (it was revoked or has expired). ${CONNECT(label)}`);
         }
         if (e instanceof AccountHttpError && e.status === 401) {

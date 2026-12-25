@@ -259,11 +259,10 @@ func setupAccountsRow(online: Bool, _ all: [AccountRow], notice: String?) -> Con
   }
   let connected = accounts.filter { $0.state == "connected" }.count
   var lists = ""
-  for kind in [StatusKind.ok, .warn, .idle] {
-    let rows = accounts.filter { accountStateWord($0).kind == kind }
+  for word in ["Connected", "Sign in again", "Not set up", "Turned off"] {
     var names: [String] = []
-    for a in rows where !names.contains(a.name) { names.append(a.name) }
-    if let first = rows.first { lists += " \(accountStateWord(first).word): \(names.joined(separator: ", "))." }
+    for a in accounts where accountStateWord(a).word == word && !names.contains(a.name) { names.append(a.name) }
+    if !names.isEmpty { lists += " \(word): \(names.joined(separator: ", "))." }
   }
   return ConnectionRow(
     title: "Accounts", word: connected == 0 ? "None connected" : "\(connected) connected", on: connected > 0,

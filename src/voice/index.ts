@@ -839,7 +839,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     return signIn.value;
   };
   const allAccounts = async () => {
-    const s = await accountsStatus(loaded.accounts);
+    const s = await accountsStatus(loaded.accounts, {}, home);
     return { ...s, accounts: [...s.accounts, phoneAccountRow({ on: isPhoneOn(home), ...(await phoneSignIn()) })] };
   };
   /** Serve <home>/run/app.sock for the Stephen window; null (with a note) when that isn't possible. */
