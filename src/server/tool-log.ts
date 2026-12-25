@@ -161,8 +161,8 @@ const callCommand = new AsyncLocalStorage<string | undefined>();
 
 /**
  * The command id the current tool call STARTED with, for the "From:" label on its question (#139) and for how long a
- * Deny counts (#769). Never read at ask
- * time: a slow call of an earlier command must not get the next command's id. Undefined outside a wrapped call.
+ * Deny counts (#769). Never read at ask time: a slow call of an earlier command must not get the next command's id.
+ * Undefined outside a wrapped call.
  */
 export function commandOfCall(): string | undefined {
   return callCommand.getStore();

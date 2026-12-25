@@ -222,7 +222,8 @@ async function serve(argv: string[] = []): Promise<void> {
   // --session-state: the gate's memory follows the voice conversation (imported now if present, saved on change).
   const withState = opts.sessionState ? withSessionState(createSafety, opts.sessionState) : createSafety;
   // --assume-private-read: arm the taint before the first action (after the state binding, so it is saved too).
-  // --command-file: the audit log stamps the listener's command id on each entry. The gate never sees the id.
+  // --command-file: the audit log stamps the listener's command id on each entry. The gate
+  // uses the id a call started with only to refuse more: a Deny counts until that command ends (#769).
   // It does get the local addresses the owner said in that command (#713): it reads them again on every check.
   const commandFile = opts.commandFile;
   const withCmd: typeof createSafety = commandFile
