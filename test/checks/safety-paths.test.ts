@@ -117,6 +117,12 @@ describe('safety paths check', () => {
     expect(safetyFiles([`${f}.bak`, 'src/desktop/systems.ts', 'test/desktop/system.test.ts'])).toEqual([]);
   });
 
+  it.each(['src/desktop/apps.ts', 'src/desktop/url.ts', 'src/desktop/media.ts', 'src/voice/media-command.ts'])('%s is a safety path, by its exact name: it decides what Stephen refuses', (f) => {
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles([`${f}.bak`, f.replace('.ts', 's.ts'), f.replace('src/', 'test/').replace('.ts', '.test.ts')])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
