@@ -1,8 +1,4 @@
-/**
- * Executable specification of the helper's push-to-talk logic (mirrors `PushToTalk` in helper/Core.swift).
- * logic.test.ts runs SCENARIOS against this model; swift.int.test.ts runs the same SCENARIOS against the real
- * Swift code (through test/helper/swift/main.swift) when a Swift toolchain is available.
- */
+/** The push-to-talk scenarios that swift.int.test.ts runs against the real Swift code (`PushToTalk` in helper/Core.swift). */
 export interface Mods {
   fn?: boolean;
   opt?: boolean;
@@ -11,88 +7,20 @@ export interface Mods {
   shift?: boolean;
 }
 
-export type Out = { type: 'ptt_down'; at: number } | { type: 'ptt_up'; at: number; heldMs: number } | { type: 'esc'; at: number };
-
-export class PttModel {
-  isDown = false;
-  latched = false;
-  byF5 = false;
-  private downAt = 0;
-  constructor(readonly maxHoldMs: number) {}
-
-  static comboActive(m: Mods): boolean {
-    return !!m.fn && !!m.opt && !m.cmd && !m.ctrl;
-  }
-
-  flags(m: Mods, now: number): Out[] {
-    if (this.latched && !(m.fn && m.opt)) this.latched = false;
-    if (this.isDown && this.byF5) return [];
-    const active = PttModel.comboActive(m);
-    if (!this.isDown) {
-      if (active && !this.latched) {
-        this.isDown = true;
-        this.downAt = now;
-        return [{ type: 'ptt_down', at: now }];
-      }
-      return [];
-    }
-    return active ? [] : this.release(now, !!m.fn && !!m.opt);
-  }
-
-  tick(now: number): Out[] {
-    return this.isDown && now - this.downAt >= this.maxHoldMs ? this.release(now, true) : [];
-  }
-
-  interrupt(now: number): Out[] {
-    return this.isDown ? this.release(now, true) : [];
-  }
-
-  pressOver(now: number): Out[] {
-    if (!this.isDown) return [];
-    this.release(now, !this.byF5);
-    return [{ type: 'ptt_up', at: now, heldMs: 0 }];
-  }
-
-  key(code: number, isRepeat: boolean, now: number): Out[] {
-    if (isRepeat) return [];
-    if (code === 96) {
-      if (this.isDown) return [];
-      this.isDown = true;
-      this.byF5 = true;
-      this.downAt = now;
-      return [{ type: 'ptt_down', at: now }];
-    }
-    if (code !== 53) return [];
-    // Esc also ends a press (after the esc): the listener dropped that recording, so the next F5 must not be swallowed.
-    return [{ type: 'esc', at: now }, ...(this.isDown ? this.release(now, !this.byF5) : [])];
-  }
-
-  keyUp(code: number, now: number): Out[] {
-    return code === 96 && this.isDown && this.byF5 ? this.release(now, false) : [];
-  }
-
-  private release(now: number, stillHeld: boolean): Out[] {
-    this.isDown = false;
-    this.byF5 = false;
-    this.latched = stillHeld;
-    return [{ type: 'ptt_up', at: now, heldMs: Math.max(0, now - this.downAt) }];
-  }
-}
-
 export type Step =
   | { flags: Mods }
   | { key: number; repeat?: boolean }
   | { keyup: number }
   | { interrupt: true }
   | { pressOver: true }
-  /** Let time pass (the model ticks; the Swift harness really waits — keep these short there). */
+  /** Really waits, so keep it short. */
   | { wait: number };
 
 export interface Scenario {
   name: string;
   steps: Step[];
   /** Expected event types, in order. */
-  expect: Out['type'][];
+  expect: ('ptt_down' | 'ptt_up' | 'esc')[];
 }
 
 /** Max hold used by the scenarios (the Swift harness is started with --max-hold-ms 400). */
@@ -164,30 +92,7 @@ export const SCENARIOS: Scenario[] = [
   },
 ];
 
-/** Run a scenario against the model with a fake clock (ticks every 10 ms while waiting). */
-export function runModel(s: Scenario, maxHoldMs = SCENARIO_MAX_HOLD_MS): Out[] {
-  const m = new PttModel(maxHoldMs);
-  let now = 1_000;
-  const out: Out[] = [];
-  for (const step of s.steps) {
-    if ('flags' in step) out.push(...m.flags(step.flags, now));
-    else if ('key' in step) out.push(...m.key(step.key, !!step.repeat, now));
-    else if ('keyup' in step) out.push(...m.keyUp(step.keyup, now));
-    else if ('interrupt' in step) out.push(...m.interrupt(now));
-    else if ('pressOver' in step) out.push(...m.pressOver(now));
-    else {
-      const end = now + step.wait;
-      while (now < end) {
-        now += 10;
-        out.push(...m.tick(now));
-      }
-    }
-    now += 5;
-  }
-  return out;
-}
-
-/** The harness's stdin line for a step (wait/tick steps are handled by the caller). */
+/** The harness's stdin line for a step (the caller handles wait steps). */
 export function harnessLine(step: Exclude<Step, { wait: number }>): string {
   if ('flags' in step) {
     const f = step.flags;
