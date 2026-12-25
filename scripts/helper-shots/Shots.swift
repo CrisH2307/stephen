@@ -181,6 +181,10 @@ func dec<T: Decodable>(_ json: String) -> T { return try! JSONDecoder().decode(T
       nav.page = .home; shot("home-listening-\(theme)", win, root())
       model.state = "idle"
       shot("askbox-thread-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
+      model.listening = false  // #799: the microphone is gone
+      shot("askbox-mic-off-\(theme)", NSSize(width: 360, height: 520), AskBoxView(model: model, box: AskBoxState(), control: control, actions: boxActions).stephenThemedBySettings())
+      nav.page = .home; shot("home-mic-off-\(theme)", win, root())
+      model.listening = true
       model.connection = .offline; model.offlineReason = nil; control.listener = .stopped
       nav.page = .home; shot("home-offline-\(theme)", win, root())
       model.connection = .online; control.listener = .running(fromApp: true)

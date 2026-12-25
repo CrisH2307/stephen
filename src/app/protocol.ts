@@ -254,7 +254,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'permissions.set',
 ];
 
-export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking';
+export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking' | 'mic_off';
 export type ChatOutcome = 'ok' | 'error' | 'cancelled' | 'memory';
 export type ConfirmResult = 'approved' | 'declined' | 'unavailable';
 /** Why a waiting question ended: the Ask box shows its timed out line only for 'timeout'. */

@@ -88,7 +88,7 @@ const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
 // replay (#208): the "Recording on" sign follows the listener's push, not a cached settings answer.
 // resume (ADR-007 v2): New chat drops a stale arm.
 const PUSH_TYPES = ['state', 'heard', 'chat.done', 'confirm', 'confirm.end', 'replay', 'resume'];
-const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
+const STATES = ['idle', 'listening', 'recording', 'working', 'speaking', 'mic_off'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
 const ORIGINS = ['you', 'chat', 'email', 'canvas', 'web'];
 const KINDS = ['people', 'school', 'places', 'habits', 'projects', 'other'];

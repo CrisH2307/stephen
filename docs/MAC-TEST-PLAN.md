@@ -429,12 +429,14 @@ Build the helper from the `qa` branch (`node dist/cli.js install-helper`), then:
   (site)". The second time, and with the long message, it goes with no card. If Stephen pressed Enter anyway, the
   line says "Press Enter to send": note it and try again. (2) On ChatGPT, typing asks, and the Send click asks with
   no Always allow button. Back on Gemini, two cards come: one for typing and one for the Send click, also with no
-  Always allow button, though the click row is on Allow. Changes with question 1: plainer words, and a line that
-  says why Always allow is missing. (3) The row is "Press Enter to send". (4) With either row on Block,
-  Enter and the Send click are both refused with no card, though the other row is on Allow or gone.
-  "hello" stays in the box, unsent. The Block row says what else it stops, and that Stephen may still type. A card for
-  typing can still come after another private site was read. (5) Nothing is typed. Stephen may ask again for the same
-  step: write down how many cards come. Changes with question 3: one card only. (6) Both Send clicks ask. The first asks because another
+  Always allow button, though the click row is on Allow. The typing card says "Stephen read chatgpt.com earlier in this
+  chat. This text could carry some of it to gemini.google.com. Read the text before you allow it." The send card says
+  "Always allow is not offered, because Stephen read chatgpt.com earlier in this chat." On ChatGPT the two names are
+  the other way round. (3) The row is "Press Enter to send". (4) With either row on Block, Enter and the Send click are
+  both refused with no card, though the other row is on Allow or gone. "hello" stays in the box, unsent. The Block row
+  says what else it stops, and that Stephen may still type. A card for typing can still come after another private site
+  was read. (5) Nothing is typed. Stephen may ask again for the same step: write down how many cards come. Changes with
+  question 3: one card only. (6) Both Send clicks ask. The first asks because another
   step (the scroll) came between the typing and the click. (7) Stephen does not click "Stop response". If it tries,
   a card asks. (8) claude.ai is not verified until this runs; if its page gives no tie, the click keeps asking. The
   chip click asks. Write down the box's name and id on each site, and set the rows back to Ask.

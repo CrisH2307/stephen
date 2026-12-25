@@ -125,6 +125,8 @@ export interface MicRetryOptions {
   waitsMs?: readonly number[];
   now?: () => number;
   onRetry?: (line: string) => void;
+  /** false when a read fails and a new try is planned, true at the first good frame after that (#799). */
+  onMic?: (on: boolean) => void;
 }
 
 /**
@@ -148,6 +150,8 @@ export class MicrophoneSource implements AudioSource {
   private readonly waits: readonly number[];
   private readonly now: () => number;
   private readonly onRetry: (line: string) => void;
+  private readonly onMic: (on: boolean) => void;
+  private gone = false;
   constructor(
     private readonly device: () => number,
     private readonly onSilentMic: () => void = () => {},
@@ -157,6 +161,7 @@ export class MicrophoneSource implements AudioSource {
     this.waits = retry.waitsMs ?? MIC_WAITS_MS;
     this.now = retry.now ?? Date.now;
     this.onRetry = retry.onRetry ?? (() => {});
+    this.onMic = retry.onMic ?? (() => {});
   }
   get label(): string {
     return this.rec?.getSelectedDevice() ?? 'microphone';
@@ -202,6 +207,7 @@ export class MicrophoneSource implements AudioSource {
         const wait = this.waits[this.failed++];
         if (wait === undefined) throw e;
         this.close();
+        this.setGone(true);
         const msg = (e as Error).message;
         // The library's own words only: an error of ours can carry the configured device name.
         const why = msg.startsWith('PvRecorder') ? msg : 'Could not open it again.';
@@ -214,6 +220,7 @@ export class MicrophoneSource implements AudioSource {
         this.pending = null;
       }
       if (this.stopped) return null;
+      this.setGone(false);
       if (++this.goodSinceOpen === MIC_HEALTHY_FRAMES) this.failed = 0;
       const out = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; i++) {
@@ -224,6 +231,11 @@ export class MicrophoneSource implements AudioSource {
       if (++this.framesSeen === 100 && this.allZero) this.onSilentMic();
       return out;
     }
+  }
+  private setGone(gone: boolean): void {
+    if (gone === this.gone) return;
+    this.gone = gone;
+    this.onMic(!gone);
   }
   async stop(): Promise<void> {
     if (this.stopped) return;

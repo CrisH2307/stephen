@@ -422,6 +422,55 @@ describe('AI chat hosts (owner decision 2026-12-09)', () => {
   });
 });
 
+describe('the line that says why Always allow is missing (#769)', () => {
+  const GEM = 'https://gemini.google.com/app/1';
+  const GPT = 'https://chatgpt.com/c/1';
+  const line = (site: string) => `Always allow is not offered, because Stephen read ${site} earlier in this chat.`;
+  const gptBox = () => el({ ref: 'z1:e4', tag: 'div', role: 'textbox', inputType: null, isEditable: true, ariaLabel: 'Message', frameUrl: GPT });
+  const gptSend = (name = 'Send message') =>
+    req({ kind: 'click', tool: 'click', tab: 'z1', pageUrl: GPT, element: button(name, { ref: 'z1:e7', text: null, frameUrl: GPT, composer: { tie: 'near', element: gptBox() } }) });
+
+  it('a Send click on a second AI chat names the first one, and still offers nothing', async () => {
+    const t = setup();
+    t.gate.noteRead(GEM);
+    t.gate.noteTyped('z1', 'z1:e4', GPT);
+    await t.gate.check(gptSend());
+    expect(t.confirmer.prompts[0]).not.toHaveProperty('rememberable');
+    expect(t.confirmer.prompts[0]!.noOffer).toBe(line('gemini.google.com'));
+  });
+
+  it('text and Enter as one step gets it too, also with the row on Allow, and typing alone does not', async () => {
+    const t = setup({ rows: [row('allow', 'gemini.google.com')] });
+    t.gate.noteRead(GPT);
+    const type = (key?: string) => enterInEditor({ kind: 'type', tool: 'type', text: 'hi', key, focus: undefined, pageUrl: GEM });
+    const sent = await t.gate.check(type('Enter'));
+    expect(sent.decision.rules).toEqual(expect.arrayContaining(['cross-site-typing', 'high-risk-key']));
+    expect(t.confirmer.prompts[0]!.noOffer).toBe(line('chatgpt.com'));
+    const typed = await t.gate.check(type());
+    expect(typed.decision.rules).toEqual(['cross-site-typing']);
+    expect(t.confirmer.prompts[1]).not.toHaveProperty('noOffer');
+  });
+
+  it('is not there when the read is not the reason', async () => {
+    const own = setup(); // Only this chat was read: Always allow is offered.
+    own.gate.noteRead(GEM);
+    await own.gate.check(enterInEditor({ pageUrl: GEM }));
+    expect(own.confirmer.prompts[0]!.rememberable).toHaveLength(1);
+    expect(own.confirmer.prompts[0]).not.toHaveProperty('noOffer');
+    const never = setup(); // A step that is never offered, read or not.
+    never.gate.noteRead(GEM);
+    never.gate.noteTyped('z1', 'z1:e4', GPT);
+    await never.gate.check(gptSend('Delete chat'));
+    const wake = setup({ trust: 'wake' });
+    wake.gate.noteRead(GPT);
+    await wake.gate.check(enterInEditor({ pageUrl: GEM }));
+    for (const t of [never, wake]) {
+      expect(t.confirmer.prompts).toHaveLength(1);
+      expect(t.confirmer.prompts[0]).not.toHaveProperty('noOffer');
+    }
+  });
+});
+
 describe('the saved list file (#547)', () => {
   it('is read again on every check, so a change applies to the next step', async () => {
     const t = setup();

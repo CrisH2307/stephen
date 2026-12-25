@@ -376,6 +376,8 @@ export interface ConfirmPrompt {
    * remembered. Only the Ask box uses it; the dialog and an MCP client keep two buttons.
    */
   rememberable?: RememberablePair[];
+  /** One line for the Ask box only: why Always allow is missing (#769). The dialog and an MCP client never have it. */
+  noOffer?: string;
 }
 
 export type ConfirmOutcome = 'approved' | 'declined' | 'unavailable';
