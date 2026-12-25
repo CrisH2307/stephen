@@ -25,11 +25,11 @@ func notice() -> String? { return model.memoryPageNotice ?? model.memoryNotice }
 model.opened("test")
 until("no connection") { model.connection == .online }
 
-let node = try! JSONDecoder().decode(GraphNode.self, from: Data(#"{"id":"m1","text":"old","kind":"other","new":false}"#.utf8))
+func item(_ id: String) -> GraphNode { return try! JSONDecoder().decode(GraphNode.self, from: Data(#"{"id":"\#(id)","text":"old","kind":"other","new":false}"#.utf8)) }
 let changes: [(String, () -> Void)] = [
   ("update", { model.updateMemory("m1", text: "new") }),
   ("clear", { model.clearMemory() }),
-  ("forget", { model.forgetMemory(node) }),
+  ("forget", { model.forgetMemory(item("m1")) }),
   ("propose", { model.proposeMemory("a thing") }),
   ("keep", { model.keepProposal("p1") }),
   ("skip", { model.skipProposal("p1") }),
@@ -50,6 +50,14 @@ model.updateMemory("m1", text: "good")
 until("no Saved") { notice()?.hasPrefix("Saved.") == true }
 run(0.5)
 if notice()?.hasPrefix("Saved.") != true { print("FAILED: Saved was wiped by the reload") }
+
+model.forgetMemory(item("good"))
+model.proposeMemory("my password")
+until("held forget, then a refusal: no notice") { notice() != nil }
+let refused = notice()
+until("the held forget was not sent") { model.heldForget == nil }
+run(0.8)
+if notice() != refused { print("FAILED: a late forget replaced the refusal: \(notice() ?? "nothing")") }
 print("done")
 `;
 
@@ -68,13 +76,13 @@ describe.runIf(process.platform === 'darwin')('#202 C8: the Memory page after a 
         const parts = buf.split('\n');
         buf = parts.pop() ?? '';
         for (const line of parts) {
-          const m = JSON.parse(line) as { id: string; type: string; text?: string };
+          const m = JSON.parse(line) as { id: string; type: string; text?: string; memId?: string };
           if (m.type === 'hello') send({ id: m.id, type: 'hello', version: '1', listening: true, model: 'm', confirms: true });
           else if (CHANGES.includes(m.type)) {
             seen.push(m.type);
             setTimeout(() => {
               seen.push('answer');
-              send(m.text === 'good' ? { id: m.id, type: 'memory', items: [] } : { id: m.id, type: 'error', message: 'Not saved.' });
+              send(m.text === 'good' || m.memId === 'good' ? { id: m.id, type: 'memory', items: [] } : { id: m.id, type: 'error', message: 'Not saved.' });
             }, 300);
           } else if (m.type === 'memory.graph') {
             seen.push('graph');
@@ -101,7 +109,7 @@ describe.runIf(process.platform === 'darwin')('#202 C8: the Memory page after a 
       expect(out.trim()).toBe('done');
       expect(code).toBe(0);
       const each = (type: string) => [type, 'answer', 'graph'];
-      expect(seen).toEqual([...CHANGES.flatMap(each), 'graph', ...each('memory.update')]);
+      expect(seen).toEqual([...CHANGES.flatMap(each), 'graph', ...each('memory.update'), ...each('memory.propose'), ...each('memory.forget')]);
     } finally {
       server.close();
       rmSync(work, { recursive: true, force: true });

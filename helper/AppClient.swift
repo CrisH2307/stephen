@@ -799,10 +799,12 @@ final class AppModel: ObservableObject {
 
   func refreshMemory() { memoryRequest(AppRequest.memoryList(newId())) }
   func updateMemory(_ memId: String, text: String) {
+    clearMemoryNotices()
     memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text)) { [weak self] _ in self?.reloadMemoryPage() }
   }
   /** #148: Undo by delaying the send, never by a re-add (that would be a memory write that skips Keep). */
   func forgetMemory(_ n: GraphNode) {
+    clearMemoryNotices()  // at the click: the send comes later and must not wipe what a newer action said
     sendHeldForget()
     let item = DispatchWorkItem { [weak self] in self?.sendHeldForget() }
     forgetTimer = item
@@ -831,19 +833,22 @@ final class AppModel: ObservableObject {
   }
 
   func clearMemory() {
+    clearMemoryNotices()
     undoForget()  // the clear removes it too
     memoryRequest(AppRequest.memoryClear(newId())) { [weak self] _ in self?.reloadMemoryPage() }
   }
 
   private func memoryRequest(_ req: AppRequest, then done: ((AppMessage) -> Void)? = nil) {
     let isChange = req.type != "memory.list"
-    if isChange { clearMemoryNotices() }
     request(req) { [weak self] msg in
       guard let self = self else { return }
       defer { done?(msg) }
       if msg.type == "memory" {
         self.assign(\.memory, msg.items ?? [])
-        if isChange { self.assign(\.memoryNotice, "Saved. Stephen starts a fresh conversation with the next command.") }
+        // A held Forget is answered late: its "Saved" never replaces why a newer change was refused.
+        if isChange && self.memoryNotice == nil && self.memoryPageNotice == nil {
+          self.assign(\.memoryNotice, "Saved. Stephen starts a fresh conversation with the next command.")
+        }
       } else if isChange {
         // A failed list is said by the Memory page states (graphListOk), never as a raw "error". A failed change says why.
         self.assign(\.memoryNotice, plainFailure(msg.message, MEMORY_CHANGE_FAILED))
