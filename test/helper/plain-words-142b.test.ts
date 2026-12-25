@@ -12,7 +12,11 @@ describe('#142 one name for each source, plain failure words', () => {
     expect([...words.matchAll(/case "([\w-]+)": return "(.*)"/g)].map((m) => [m[1], m[2]])).toEqual([
       ['app', ''], ['voice-ptt', 'Spoken'], ['voice-wake', 'Hey Stephen'], ['phone', 'Phone'], ['cli', 'Command line'],
     ]);
-    expect(client).toMatch(/func sourceLabel\(_ source: String\) -> String \{\n {4}return source == "app" \? "Typed" : conversationSourceWord\(source\)\n {2}\}/);
+    expect(client).toContain(`  func sourceLabel(_ source: String) -> String {
+    if source == "app" { return "Typed" }
+    let word = conversationSourceWord(source)
+    return word.isEmpty ? "Not typed here" : word
+  }`);
   });
 
   it('the offline page never names a command as the reason', () => {
