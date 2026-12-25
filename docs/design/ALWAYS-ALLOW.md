@@ -248,7 +248,8 @@ button is not read either, as in every other name Stephen reads.
 
 A decision can fire several rules. The gate skips the ask only when every `confirm` rule that fired has an `allow`
 row for this host and none of them is on the never list. If any fired rule has a `block` row, the step is refused
-without asking. A `deny` verdict is never changed by a row.
+without asking. A `block` row on either send rule also refuses the other way to send: a click on a button with only send
+words, Enter in a message box, and Command Enter (#769). A `deny` verdict is never changed by a row.
 
 ### Who can write the list
 
