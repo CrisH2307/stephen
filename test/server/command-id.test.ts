@@ -281,7 +281,7 @@ describe('#769 a Deny counts until the command ends, over the real tool calls', 
       const h = home();
       const s = await realServer(h, { commandFile });
       s.confirmer.answer = 'declined';
-      const go = () => s.call('tab_open', { url: 'https://mail.google.com/', browser: 'zen', intent: 'open it' });
+      const go = () => s.call('tab_open', { url: 'http://localhost:3000/', browser: 'zen', intent: 'open it' });
       writeCommandFile(h.cmd, ID_A);
       await go();
       expect((await go()).isError).toBe(true);
