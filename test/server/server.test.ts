@@ -414,6 +414,41 @@ describe('actions', () => {
     expect(text).toContain(h.cfg.auditLogPath);
   });
 
+  it('the instructions say to try again before repeating an old failure, but never after a refusal or a no (#68)', async () => {
+    const ins = (await setup()).client.getInstructions() ?? '';
+    expect(ins).toMatch(/A tool that failed earlier may work now/);
+    expect(ins).toMatch(/call the tool again, once, before you say it doesn't work/);
+    expect(ins).toMatch(/never for a refusal, a safety check or something the user declined/);
+  });
+
+  it('browser_status marks the reason of an earlier failure as old: it does not try again itself (#68)', async () => {
+    const h = await setup();
+    const now = h.manager.status.bind(h.manager);
+    h.manager.status = () => now().map((s) => (s.name === 'chrome' ? { ...s, detail: 'Could not read the file (EPERM).' } : s));
+    expect(textOf(await h.call('browser_status'))).toContain('last known, may be out of date (tabs_list with this browser tries again): Could not read the file (EPERM).');
+    expect(h.manager.connectCalls).toEqual([]);
+  });
+
+  it('browser_status does not mark a live connection as old', async () => {
+    const h = await setup();
+    const now = h.manager.status.bind(h.manager);
+    h.manager.status = () => now().map((s) => ({ ...s, detail: s.connected ? 'Attached to your open Zen.' : 'Not connected.' }));
+    const text = textOf(await h.call('browser_status'));
+    expect(text).toContain('Attached to your open Zen.');
+    expect(text).not.toContain('out of date');
+  });
+
+  it('browser_status marks an old Zen failure too, but not a browser nobody tried yet (#68)', async () => {
+    const h = await setup();
+    h.manager.connected.zen = false;
+    const now = h.manager.status.bind(h.manager);
+    let detail = 'Not connected (attach-only).';
+    h.manager.status = () => now().map((s) => ({ ...s, detail: s.name === 'zen' ? detail : 'Not connected.' }));
+    expect(textOf(await h.call('browser_status'))).not.toContain('out of date');
+    detail = 'Zen is not open (attach-only).';
+    expect(textOf(await h.call('browser_status'))).toContain('tries again): Zen is not open (attach-only).');
+  });
+
   it('browser_status / browser_connect say Zen is attach-only (the default); the instructions say not to loop', async () => {
     const h = await setup();
     h.manager.modes.zen = 'real';

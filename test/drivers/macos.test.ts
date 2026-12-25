@@ -102,6 +102,10 @@ describe('devToolsReadErrorAdvice (#793)', () => {
     expect(devToolsReadErrorAdvice('EACCES')).toContain(fix);
   });
 
+  it.each(['EPERM', 'EACCES'])('%s says what to do when the switch is already on (#68)', (code) => {
+    expect(devToolsReadErrorAdvice(code)).toContain('If it is already on, remove Stephen Helper from that list with (-) and add it again');
+  });
+
   it('another code does not name Full Disk Access', () => {
     expect(devToolsReadErrorAdvice('EIO')).toContain('The read failed (EIO).');
     expect(devToolsReadErrorAdvice('EIO')).not.toContain('Full Disk Access');

@@ -102,7 +102,7 @@ When you don't need Stephen in Zen, quit Zen (Cmd+Q) and open it normally.
 3. The first time Stephen connects, Chrome asks. Click **Allow**.
 
 If Stephen says macOS refused the read, open **System Settings > Privacy & Security > Full Disk Access** and switch on
-**Stephen Helper**. Then ask again.
+**Stephen Helper**. Then ask again. If it is already on, remove Stephen Helper from that list with (-) and add it again.
 
 ## Step 6. Your first command
 
