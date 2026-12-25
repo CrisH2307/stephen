@@ -17,6 +17,12 @@ export const SAFETY_PATHS = [
   'src/desktop/index.ts',
   // Does nothing while the Mac is locked or cannot tell, and turns a failed app signature into a question (#820).
   'src/desktop/system.ts',
+  // Which apps may open, which web addresses may open, and the fixed address and limits of the YouTube search.
+  'src/desktop/apps.ts',
+  'src/desktop/url.ts',
+  'src/desktop/media.ts',
+  // After a wake word over playing sound, only the media commands it names may run.
+  'src/voice/media-command.ts',
   'src/voice/announce.ts',
   // Account reads: the whole folder holds the tokens and wraps mail, calendar and school text as data.
   'src/accounts/',
