@@ -64,13 +64,15 @@ export class AppConfirmer implements Confirmer {
         // Always allow (#547): what may be remembered is added only when there is something; a listener from before
         // that ignores the key.
         const pairs = (prompt.rememberable ?? []).map((p) => ({ host: p.host, rule: p.rule }));
+        // Under "Why you are asked", above the model's and the page's words, which can never start a line themselves.
+        const body = prompt.noOffer ? prompt.body.replace('\nClaude says (unverified): ', (m) => `\n${prompt.noOffer}${m}`) : prompt.body;
         sock.write(`${JSON.stringify({ id: 'g0', type: 'hello', version: '1' })}\n`);
         sock.write(
           `${JSON.stringify({
             id: 'g1',
             type: 'confirm.ask',
             title: truncate(prompt.title, APP_CONFIRM_TITLE_MAX),
-            body: truncate(prompt.body, APP_CONFIRM_BODY_MAX),
+            body: truncate(body, APP_CONFIRM_BODY_MAX),
             timeoutMs: this.timeoutMs,
             ...(pairs.length > 0 ? { rememberable: pairs } : {}),
             ...(cmd ? { cmd } : {}),

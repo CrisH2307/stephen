@@ -1,6 +1,7 @@
 # Allow questions in AI chats (#769, design note)
 
-Status: draft for the owner, 2026-12-23. Read in the code at qa `52177611`. Nothing here is built. Parent notes:
+Status: the owner said yes to questions 1, 2 and 3 on 2026-12-25. Question 4 was not asked, so nothing there changes.
+Question 1 is built. The five cases below describe the code before that, at qa `52177611`. Parent notes:
 [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md) and [ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md).
 
 ## For Cris
