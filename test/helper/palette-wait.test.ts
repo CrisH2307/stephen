@@ -70,8 +70,8 @@ for y in stride(from: 5.0, to: 335, by: 10) {
   }
 }
 guard spot.count == 3, let allow = spot["allow"] else { print("FAILED: found only \(spot.keys)"); exit(1) }
-/** Draws the next frame now, so the click after it meets that frame and the run loop never turned. */
-func draw() { run(0.02) }  // a turn of the run loop: displayIfNeeded alone may not redraw on an older macOS
+/** Lets the next frame be drawn, in one short turn of the run loop: displayIfNeeded alone may not redraw on an older macOS. */
+func draw() { run(0.02) }
 func allOff(_ when: String) { for (b, p) in spot { check(click(win, p) == nil, "\(b) worked " + when) } }
 
 nav.paletteOpen = true; run(0.05); allOff("just after the palette opened")
