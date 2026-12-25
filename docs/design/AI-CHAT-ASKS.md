@@ -102,7 +102,8 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
   the Send button, and a Deny on Delete also stops a later Send on that site in the same command. For every other
   reason, the same reason on the same site is the same kind. A link or form also counts for the site it leads to. No
   answer counts as Deny. A saved Block and `"confirm": "deny"` record nothing. Two questions that the gate does not
-  ask keep asking: closing one of your own tabs, and opening an `http://` page or an app.
+  ask keep asking: closing one of your own tabs, and opening an `http://` page or an app. With history off, or in a
+  `--text` run, there is no command id, so each try asks again.
 
 ## Build order, after the owner's answers
 
