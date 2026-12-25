@@ -35,14 +35,23 @@ let mute = stephen(.online, .running(fromApp: true), mic: false)
 check(!mute.on && mute.word == "Microphone off" && mute.button == nil, "running with no microphone: \(mute)")
 check(stephen(.online, .stopped).button == nil, "a listener that answers gets no Start")
 
-let zenNew = setupZenRow(online: true, ready: nil, opening: false)
+let zenNew = setupZenRow(online: true, problem: nil, opening: false)
 check(!zenNew.on && zenNew.word == "Not checked" && zenNew.button == "Open Zen for Stephen", "Zen not checked: \(zenNew)")
-let zenOk = setupZenRow(online: true, ready: true, opening: false)
+check(!zenNew.why.contains("you have open"), "a normal Zen window can't connect: \(zenNew)")
+let zenOk = setupZenRow(online: true, problem: "", opening: false)
 check(zenOk.on && zenOk.word == "Ready" && zenOk.button == nil, "Zen ready: \(zenOk)")
-let zenBad = setupZenRow(online: true, ready: false, opening: false)
-check(!zenBad.on && zenBad.word == "Not ready" && zenBad.button != nil && zenBad.why.contains("Try again"), "Zen failed: \(zenBad)")
-check(setupZenRow(online: true, ready: false, opening: true).button == nil, "no second click while Zen opens")
-let zenOff = setupZenRow(online: false, ready: true, opening: false)
+func answer(_ json: String) -> AppMessage { return try! JSONDecoder().decode(AppMessage.self, from: Data(json.utf8)) }
+for (json, why) in [
+  (#"{"type":"zen","ok":false,"message":"Quit Zen, then try again."}"#, "Quit Zen, then try again."),
+  (#"{"type":"zen","ok":false}"#, ZEN_OPEN_FAILED),
+  (#"{"type":"error","message":"\#(REQUEST_TIMED_OUT)"}"#, REQUEST_TIMED_OUT),
+] {
+  let bad = setupZenRow(online: true, problem: zenProblem(answer(json)), opening: false)
+  check(!bad.on && bad.word == "Not ready" && bad.button != nil && bad.why.hasSuffix(" " + why), "Zen failed, with the reason: \(bad)")
+}
+let zenBad = setupZenRow(online: true, problem: ZEN_OPEN_FAILED, opening: false)
+check(setupZenRow(online: true, problem: ZEN_OPEN_FAILED, opening: true).button == nil, "no second click while Zen opens")
+let zenOff = setupZenRow(online: false, problem: "", opening: false)
 check(!zenOff.on && zenOff.word == "Not checked" && zenOff.button == nil, "Zen while Stephen is off: \(zenOff)")
 
 func acc(_ id: String, _ name: String, _ state: String) -> AccountRow {
@@ -50,13 +59,17 @@ func acc(_ id: String, _ name: String, _ state: String) -> AccountRow {
   return try! JSONDecoder().decode(AccountRow.self, from: JSONEncoder().encode(row))
 }
 let weather = acc("weather", "Weather", "connected"), phone = acc("phone", "Phone link", "connected")
-let some = setupAccountsRow(online: true, [acc("canvas", "Canvas", "connected"), weather, phone, acc("notion", "Notion", "not_set"), acc("calendar", "Calendar", "off"), acc("gmail:1", "Gmail", "not_set"), acc("gmail:2", "Gmail", "connected")])
-check(some.on && some.word == "2 connected" && some.why.contains("Connected: Canvas, Gmail. Not connected: Notion, Calendar. See Settings, Connected."), "some accounts: \(some)")
+let some = setupAccountsRow(online: true, [acc("canvas", "Canvas", "connected"), weather, phone, acc("notion", "Notion", "not_set"), acc("calendar", "Calendar", "off"), acc("gmail:1", "Gmail", "not_set"), acc("gmail:2", "Gmail", "connected")], notice: nil)
+check(some.on && some.word == "2 connected" && some.why.hasSuffix(" Connected: Canvas, Gmail. Not set up: Notion, Gmail. Turned off: Calendar. See Settings, Connected."), "one Gmail of two, and one turned off: \(some)")
+let two = setupAccountsRow(online: true, [acc("gmail:1", "Gmail", "connected"), acc("gmail:2", "Gmail", "connected"), acc("notion", "Notion", "off")], notice: nil)
+check(two.word == "2 connected" && two.why.hasSuffix(" Connected: Gmail. Turned off: Notion."), "turned off on purpose is nothing left to do: \(two)")
+let failed = setupAccountsRow(online: true, [acc("notion", "Notion", "connected")], notice: ACCOUNTS_FAILED)
+check(!failed.on && failed.word == "Not checked" && failed.why.hasSuffix(" " + ACCOUNTS_FAILED), "a failed check says so and keeps no old answer: \(failed)")
 check(!some.why.contains("private-label") && !some.why.contains("HINT") && !some.why.contains("Weather") && !some.why.contains("Phone"), "names of accounts only: \(some)")
-let none = setupAccountsRow(online: true, [weather, acc("notion", "Notion", "not_set")])
+let none = setupAccountsRow(online: true, [weather, acc("notion", "Notion", "not_set")], notice: nil)
 check(!none.on && none.word == "None connected", "no accounts: \(none)")
-check(!setupAccountsRow(online: true, [acc("notion", "Notion", "connected")]).why.contains("Settings"), "all connected, nothing left to do")
-for r in [setupAccountsRow(online: true, []), setupAccountsRow(online: false, [acc("notion", "Notion", "connected")])] {
+check(!setupAccountsRow(online: true, [acc("notion", "Notion", "connected")], notice: nil).why.contains("Settings"), "all connected, nothing left to do")
+for r in [setupAccountsRow(online: true, [], notice: nil), setupAccountsRow(online: false, [acc("notion", "Notion", "connected")], notice: nil)] {
   check(!r.on && r.word == "Not checked", "accounts not known yet: \(r)")
 }
 for r in [some, none, zenNew, zenBad, zenOff] { check(r.why.hasPrefix("Optional."), "says it is optional: \(r)") }
@@ -108,8 +121,11 @@ describe('#141: step 5 of the setup sheet', () => {
   it('Zen opens from the button only, and the optional rows never hold up Continue', () => {
     const sheet = read('OnboardingSheet.swift');
     expect(sheet.match(/openZen\b/g)).toHaveLength(1);
-    expect(sheet).toMatch(/row\(setupZenRow\([^\n]*\)\) \{\n {8}openingZen = true\n {8}control\.openZen \{/);
+    expect(sheet).toMatch(/row\(zenRow\) \{\n {8}openingZen = true\n {8}control\.openZen \{/);
     expect(sheet).toContain('if let b = r.button { QuietButton(b, action: press) }');
+    expect(sheet).toContain('.onChange(of: model.connection) { if $0 != .online { zen = nil } }'); // a restart: nobody looked again
+    expect(sheet).toContain('let done = stephen.on && zenRow.on && accounts.on');
+    expect(sheet).toContain('systemName: done ? "checkmark.circle.fill" : "5.circle"');
     expect(sheet).toContain('private var ready: Bool { claude == "ok" && models == "ok" }');
   });
 
