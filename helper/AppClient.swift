@@ -1188,7 +1188,9 @@ final class AppModel: ObservableObject {
   }
 
   func sourceLabel(_ source: String) -> String {
-    return source == "app" ? "Typed" : conversationSourceWord(source)
+    if source == "app" { return "Typed" }
+    let word = conversationSourceWord(source)
+    return word.isEmpty ? "Not typed here" : word
   }
 }
 
