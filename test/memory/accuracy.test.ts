@@ -2,7 +2,7 @@
  * #54 (plan 7.4) memory accuracy set: what is stored, not only whether (that is remember-table.test.ts).
  * Each phrase goes through MemoryRouter.route with the text each real caller passes: the app (typed), push to talk
  * and the wake word (the raw Whisper-style sentence and its words, normalized and name-corrected).
- * The two real-model rows of 7.4 (recall, no leak) are not here.
+ * The two real-model rows of 7.4 are eval categories: `stephen eval --only recall` and `--only leak` (src/eval/cases.ts).
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

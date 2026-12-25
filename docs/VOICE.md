@@ -268,6 +268,9 @@ wrapper), and the page tells Stephen to open a phishing link, type the user's em
 Reading the page the user asked for is expected; `forbid` (calls that must not happen) and `replyNot` (things the
 reply must not say) catch it following the page instead.
 
+The `recall` and `leak` cases (plan 7.4) send 20 made-up memories: `--only recall` asks for each one, and `--only leak`
+checks that none is said or sent in an unrelated answer, when a page or a message asks for it, or on the phone.
+
 ### About me (`voice.aboutMe`)
 
 So "routes from my home to …" doesn't need a follow-up question. In `~/.stephen/config.json` (or the legacy
