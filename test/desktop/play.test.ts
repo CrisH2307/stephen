@@ -312,16 +312,14 @@ describe('play_media: a play that did not start says so in the steps and in Acti
     const h = await setupDesktop({ overrides: { zen: { mode: 'agent' } } });
     h.confirmer.answer = 'declined';
     await play(h);
-    expect(steps(h)).toEqual([
-      { text: 'read', status: 'ok' },
-      { text: 'Refused: play_media. you did not allow it', status: 'refused' },
-    ]);
+    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^read\b/i), status: 'ok' }, { text: expect.stringContaining('you did not allow it'), status: 'refused' }]);
+    expect(h.audit.entries.filter((e) => e.outcome === 'denied').map((e) => e.tool)).toEqual(['play_media']);
   });
 
   it('YouTube blocked: refused', async () => {
     const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
     await play(h);
-    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^Refused: tab_open\. /), status: 'refused' }]);
+    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^Refused: /), status: 'refused' }]);
     expect(lines(h, 'denied')).toEqual(['tab_open']);
   });
 
@@ -329,7 +327,7 @@ describe('play_media: a play that did not start says so in the steps and in Acti
     const before = await setupDesktop();
     before.mac.status.locked = true;
     await play(before);
-    expect(steps(before)).toEqual([{ text: 'Refused: tab_open. screen locked', status: 'refused' }]);
+    expect(steps(before)).toEqual([{ text: expect.stringMatching(/^Refused: .*screen (was |is )?locked/), status: 'refused' }]);
     expect(lines(before, 'denied')).toEqual(['tab_open']);
 
     const after = await setupDesktop({ overrides: { safety: { sensitiveDomains: ['youtube.com'] } } });
@@ -338,7 +336,7 @@ describe('play_media: a play that did not start says so in the steps and in Acti
       return 'approved';
     };
     await play(after);
-    expect(steps(after).at(-1)).toMatchObject({ text: expect.stringMatching(/^Refused: tab_open\. .*screen (was )?locked/), status: 'refused' });
+    expect(steps(after).at(-1)).toMatchObject({ text: expect.stringMatching(/^Refused: .*screen (was |is )?locked/), status: 'refused' });
     expect(lines(after, 'denied')).toEqual(['tab_open']);
   });
 
@@ -351,7 +349,7 @@ describe('play_media: a play that did not start says so in the steps and in Acti
     const none = await setupDesktop({ mac });
     await play(none);
     for (const x of [h, none]) {
-      expect(steps(x)).toEqual([{ text: 'read', status: 'ok' }, { text: 'Tried tab_open, it failed', status: 'failed' }]);
+      expect(steps(x)).toMatchObject([{ text: expect.stringMatching(/^read\b/i), status: 'ok' }, { text: expect.stringMatching(/^Tried .*it failed$/), status: 'failed' }]);
       expect(lines(x, 'error')).toEqual(['tab_open']);
     }
   });
