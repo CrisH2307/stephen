@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isHubError } from '../../src/errors.js';
+import { realmOf } from '../../src/page/frames.js';
 import { pageEngine as pe } from '../../src/page/index.js';
 import { PROTOCOLS } from '../helpers/chromium.js';
 import { closeEnv, pngDims, refIn, setupEnv, type Env } from './helpers.js';
@@ -191,6 +192,16 @@ describe.each(PROTOCOLS)('page engine actions over %s', (protocol) => {
     ['a target that removes itself', '<button onclick="this.remove()">Go</button>', ''],
     ['a label that passes the click on', '<label><input type="checkbox" style="pointer-events:none"> Go</label>', ''],
     ['a button in a shadow root', '<div id="host"></div>', "document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<button>Go</button>';"],
+    [
+      'a button that holds an iframe',
+      `<div role="button" tabindex="0" aria-label="Go" style="width:300px;height:100px"><iframe style="width:300px;height:100px" srcdoc="<p>in</p>"></iframe></div>`,
+      '',
+    ],
+    [
+      'an iframe in a closed shadow root',
+      '<x-go role="button" tabindex="0" aria-label="Go" style="display:block"></x-go>',
+      `document.querySelector('x-go').attachShadow({ mode: 'closed' }).innerHTML = '<iframe style="width:300px;height:100px" srcdoc="<p>in</p>"></iframe>';`,
+    ],
     ['a dialog', '<button onclick="alert(1)">Go</button>', ''],
     ['a link that navigates', '<a href="about:blank">Go</a>', ''],
     ['a link that opens a new tab', '<a href="about:blank" target="_blank">Go</a>', ''],
@@ -198,6 +209,41 @@ describe.each(PROTOCOLS)('page engine actions over %s', (protocol) => {
     const page = await busyPage(body, script);
     page.on('dialog', (d) => void d.accept());
     const ref = refIn(await snap(page), /"Go"/);
+    expect(await pe.click(page, ref)).toBeUndefined();
+    await page.close();
+  });
+
+  /** The browser's press count stays at 0, like Firefox's in a tab that does not paint. Set in Stephen's own realm. */
+  async function holdCount(page: Page): Promise<void> {
+    await realmOf(page.mainFrame()).evaluate(() => {
+      Object.defineProperty(performance, 'eventCounts', { value: new Map([['pointerdown', 0]]) });
+    });
+  }
+
+  it('gives no false note when the press arrived but the count has not moved', async () => {
+    const page = await busyPage('<button onclick="window.hits = 1">Go</button>');
+    const ref = refIn(await snap(page), /"Go"/);
+    await holdCount(page);
+    expect(await pe.click(page, ref)).toBeUndefined();
+    expect(await page.evaluate(() => (window as unknown as { hits: number }).hits)).toBe(1);
+    await page.close();
+  });
+
+  it('says nothing about a missing press when the page is hidden, or when Firefox did not paint', async () => {
+    const page = await busyPage('<button>Go</button>');
+    const ref = refIn(await snap(page), /"Go"/);
+    await holdCount(page);
+    loseClicks(page);
+    expect(await pe.click(page, ref)).toMatch(/not confirmed/);
+    const realm = realmOf(page.mainFrame());
+    await realm.evaluate(() => Object.assign(window, { mozInnerScreenX: 0 }));
+    expect(await pe.click(page, ref)).toMatch(/not confirmed/);
+    await realm.evaluate(() => Object.assign(window, { requestAnimationFrame: () => 0 }));
+    expect(await pe.click(page, ref)).toBeUndefined();
+    await realm.evaluate(() => {
+      delete (window as { mozInnerScreenX?: number }).mozInnerScreenX;
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+    });
     expect(await pe.click(page, ref)).toBeUndefined();
     await page.close();
   });
