@@ -149,8 +149,6 @@ audit counted 11 such markers; most do not yet say what would trigger the upgrad
   The code wins.
 - `src/voice/grammar/classify.ts` and the listener header describe Tier 1 as a fast path. Today the classifier only
   labels latency records and decides which media commands may run while sound plays. It does not route.
-- [NFR-STEPHEN.md](../NFR-STEPHEN.md) section 6 plans that "jobs count too". Today a job's cost counts toward the day's
-  spend, but the limit never blocks a job from starting.
 
 ## 7.6 How to recount
 
