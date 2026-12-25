@@ -236,31 +236,38 @@ func setupStephenRow(connection: AppConnectionState, listening: Bool, listener: 
     button: stopped && canStart ? "Start" : nil)
 }
 
-/** `ready` is nil until the person pressed the button: looking would mean opening Zen. Pure. */
-func setupZenRow(online: Bool, ready: Bool?, opening: Bool) -> ConnectionRow {
-  let title = "Zen for Stephen", why = "Optional. So Stephen can work in the Zen window you have open."
+/** `problem` as in Settings, Connected: nil until the person pressed the button (looking would mean opening Zen), "" when ready, else why not. Pure. */
+func setupZenRow(online: Bool, problem: String?, opening: Bool) -> ConnectionRow {
+  let title = "Zen for Stephen", why = "Optional. So Stephen can work in Zen."
   if !online { return ConnectionRow(title: title, word: "Not checked", on: false, why: why + " Start Stephen first.") }
   if opening { return ConnectionRow(title: title, word: "Opening", on: false, why: why) }
-  if ready == true { return ConnectionRow(title: title, word: "Ready", on: true, why: why) }
+  if problem == "" { return ConnectionRow(title: title, word: "Ready", on: true, why: why) }
   return ConnectionRow(
-    title: title, word: ready == nil ? "Not checked" : "Not ready", on: false,
-    why: why + (ready == nil ? "" : " It did not open. Try again, or do it later."), button: "Open Zen for Stephen")
+    title: title, word: problem == nil ? "Not checked" : "Not ready", on: false,
+    why: why + (problem.map { " " + $0 } ?? ""), button: "Open Zen for Stephen")
 }
 
-/** Names only. Signing in stays in Settings, so this row has no button. Two Gmail accounts read as one name. Pure. */
-func setupAccountsRow(online: Bool, _ all: [AccountRow]) -> ConnectionRow {
+/**
+ * Names only, under the words Settings uses. Signing in stays in Settings, so this row has no button. With two Gmail
+ * accounts and one of them not set up, Gmail stands under both words. Pure.
+ */
+func setupAccountsRow(online: Bool, _ all: [AccountRow], notice: String?) -> ConnectionRow {
   let accounts = all.filter { $0.id != "weather" && $0.id != "phone" }  // neither is an account to sign in to
   let why = "Optional. So Stephen can read your mail, calendar and notes."
-  if !online || accounts.isEmpty {
-    return ConnectionRow(title: "Accounts", word: "Not checked", on: false, why: why + (online ? "" : " Start Stephen first."))
+  if !online || notice != nil || accounts.isEmpty {
+    return ConnectionRow(title: "Accounts", word: "Not checked", on: false, why: why + (online ? notice.map { " " + $0 } ?? "" : " Start Stephen first."))
   }
-  var on: [String] = [], off: [String] = []
-  for a in accounts where a.state == "connected" && !on.contains(a.name) { on.append(a.name) }
-  for a in accounts where !on.contains(a.name) && !off.contains(a.name) { off.append(a.name) }
-  let lists = (on.isEmpty ? "" : " Connected: \(on.joined(separator: ", ")).") + (off.isEmpty ? "" : " Not connected: \(off.joined(separator: ", ")).")
+  let connected = accounts.filter { $0.state == "connected" }.count
+  var lists = ""
+  for kind in [StatusKind.ok, .warn, .idle] {
+    let rows = accounts.filter { accountStateWord($0).kind == kind }
+    var names: [String] = []
+    for a in rows where !names.contains(a.name) { names.append(a.name) }
+    if let first = rows.first { lists += " \(accountStateWord(first).word): \(names.joined(separator: ", "))." }
+  }
   return ConnectionRow(
-    title: "Accounts", word: on.isEmpty ? "None connected" : "\(on.count) connected", on: !on.isEmpty,
-    why: why + lists + (off.isEmpty ? "" : " See Settings, Connected."))
+    title: "Accounts", word: connected == 0 ? "None connected" : "\(connected) connected", on: connected > 0,
+    why: why + lists + (accounts.contains { accountStateWord($0).kind == .warn } ? " See Settings, Connected." : ""))
 }
 
 /** Step 5 (#141): Stephen, Zen and the accounts. It reads what the app already knows; only a click starts or opens anything. */
@@ -270,27 +277,31 @@ struct ConnectionsSetupStep: View {
   @ObservedObject var control: StephenControl
   let canStart: Bool
   let start: () -> Void
-  @State private var zen: Bool? = nil
+  @State private var zen: String? = nil
   @State private var openingZen = false
 
   var body: some View {
     let online = model.connection == .online
     let stephen = setupStephenRow(connection: model.connection, listening: model.listening, listener: control.listener, canStart: canStart)
+    let zenRow = setupZenRow(online: online, problem: zen, opening: openingZen)
+    let accounts = setupAccountsRow(online: online, model.accounts, notice: model.accountsNotice)
+    let done = stephen.on && zenRow.on && accounts.on
     VStack(alignment: .leading, spacing: Space.s) {
       HStack(spacing: Space.s) {
-        Image(systemName: stephen.on ? "checkmark.circle.fill" : "5.circle").foregroundColor(stephen.on ? t.accent : t.ink2).accessibilityHidden(true)
+        Image(systemName: done ? "checkmark.circle.fill" : "5.circle").foregroundColor(done ? t.accent : t.ink2).accessibilityHidden(true)
         Text(verbatim: "Stephen, Zen and accounts").font(TypeScale.section).foregroundColor(t.ink)
       }
       row(stephen, start)
-      row(setupZenRow(online: online, ready: zen, opening: openingZen)) {
+      row(zenRow) {
         openingZen = true
-        control.openZen { m in openingZen = false; zen = zenProblem(m) == nil }
+        control.openZen { m in openingZen = false; zen = zenProblem(m) ?? "" }
       }
-      row(setupAccountsRow(online: online, model.accounts)) {}
+      row(accounts) {}
     }
     .padding(Space.m)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(RoundedRectangle(cornerRadius: Corner.button).fill(t.surface))
+    .onChange(of: model.connection) { if $0 != .online { zen = nil } }
   }
 
   private func row(_ r: ConnectionRow, _ press: @escaping () -> Void) -> some View {
