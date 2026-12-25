@@ -260,6 +260,24 @@ describe.skipIf(!models.ok)('voice pipeline (real models, fake claude)', () => {
     expect(runs[1]!.argv.includes('--resume')).toBe(resumes);
   });
 
+  it.each([
+    ['an account connected during a chat: a new process', (n: number) => ({ accounts: { gmail: { accounts: n ? ['personal'] : [] } } }), 2],
+    ['only a voice setting changed: the same process', (n: number) => ({ voice: { maxTurns: 25 + n } }), 1],
+  ])('warm (the default): %s (#68)', async (name, change, processes) => {
+    const h = harness(`warm-settings-${processes}`, {}, { warm: true, cooldownSec: 0 });
+    const first = h.env.loadConfig!;
+    const loadConfig = () => {
+      const c = change(existsSync(h.log) ? readFakeTurns(h.log).length : 0) as { voice?: object };
+      const base = first();
+      return { ...base, ...c, voice: { ...base.voice, ...c.voice } };
+    };
+    engines.spotter.restart();
+    expect(await runListen([], { ...h.env, loadConfig, source: backToBack(h) })).toBe(0);
+    const turns = readFakeTurns(h.log);
+    expect(turns.map((t) => t.prompt)).toEqual(['open youtube', "what's on my screen"]);
+    expect(new Set(turns.map((t) => t.pid)).size).toBe(processes);
+  });
+
   it('warm: the wake word starts Claude before the transcript is ready, and the command goes to that process', async () => {
     const h = harness('warm', {}, { warm: true });
     engines.spotter.restart();
