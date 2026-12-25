@@ -247,6 +247,9 @@ func setupZenRow(online: Bool, problem: String?, opening: Bool) -> ConnectionRow
     why: why + (problem.map { " " + $0 } ?? ""), button: "Open Zen for Stephen")
 }
 
+/// A broken "accounts" part of the settings file. The listener's note about it can repeat a value from the file.
+let ACCOUNTS_PART_BROKEN = "The accounts part of your settings file has a mistake. In Settings, About, open the file, fix it, save, and restart Stephen."
+
 /**
  * Names only, under the words Settings uses. Signing in stays in Settings, so this row has no button. With two Gmail
  * accounts and one of them not set up, Gmail stands under both words. Pure.
@@ -255,7 +258,7 @@ func setupAccountsRow(online: Bool, _ all: [AccountRow], notice: String?) -> Con
   let accounts = all.filter { $0.id != "weather" && $0.id != "phone" }  // neither is an account to sign in to
   let why = "Optional. So Stephen can read your mail, calendar and notes."
   if !online || notice != nil || accounts.isEmpty {
-    return ConnectionRow(title: "Accounts", word: "Not checked", on: false, why: why + (online ? notice.map { " " + $0 } ?? "" : " Start Stephen first."))
+    return ConnectionRow(title: "Accounts", word: "Not checked", on: false, why: why + (online ? notice.map { " " + plainFailure($0, ACCOUNTS_PART_BROKEN) } ?? "" : " Start Stephen first."))
   }
   let connected = accounts.filter { $0.state == "connected" }.count
   var lists = ""
