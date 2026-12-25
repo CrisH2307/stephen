@@ -3,8 +3,8 @@
  * command the listener is sending to Claude right now. `stephen serve --command-file` reads it per tool call and puts
  * the id on its tool-log records and audit entries as `cmd`, so one id joins history, latency, tool log and audit.
  *
- * The safety gate never sees the id. The lock latch (Hub.lockedNow) and the Stop check after a send (Hub.chatKey, #774)
- * read it, only to refuse more, never to allow. A question carries it too, for the "From:" label on its card (#139).
+ * The lock latch (Hub.lockedNow), the Stop check after a send (Hub.chatKey, #774) and the safety gate (a Deny counts
+ * until the command ends, #769) read the id, only to refuse more, never to allow. A question carries it too, for the "From:" label on its card (#139).
  * Reading never throws. A missing, unreadable, oversized, symlinked, foreign or malformed file gives no id, and the
  * record is written without `cmd`.
  *

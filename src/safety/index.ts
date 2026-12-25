@@ -23,10 +23,13 @@ export interface SafetyDeps {
   trust?: 'wake';
   /**
    * `serve --command-file`: the listener's command id, asked by the audit log for each entry it writes (`cmd`).
-   * A label only. It goes to the audit log and nowhere else: the gate is built without it.
+   * A label only: it goes to the audit log. The gate gets `questionCommand`.
    */
   commandId?: () => string | undefined;
-  /** The command id the asking tool call started with, for the question card's "From:" label (#139). No decision reads it. */
+  /**
+   * The command id the asking tool call started with: for the question card's "From:" label (#139), and for the gate,
+   * where a Deny counts until that command ends (#769). It can only make the gate refuse more.
+   */
   questionCommand?: () => string | undefined;
   /**
    * `serve --command-file`: the local addresses the owner said in the running command (#713). The gate does not ask
@@ -48,6 +51,7 @@ export function createSafety(cfg: ResolvedConfig, deps?: SafetyDeps): { gate: IS
     now: deps?.now,
     ...(deps?.trust ? { trust: deps.trust } : {}),
     ...(deps?.ownerAddresses ? { ownerAddresses: deps.ownerAddresses } : {}),
+    ...(deps?.questionCommand ? { commandId: deps.questionCommand } : {}),
     ...(deps?.selfPages ? { selfPages: deps.selfPages } : {}),
     // Always allow (#547): the gate only reads this file. Only the window path in `stephen listen` writes it.
     permissionsPath: join(cfg.home, PERMISSIONS_FILE),
