@@ -247,6 +247,43 @@ describe('a saved Block (#547)', () => {
   });
 });
 
+describe('Block on one send row stops both ways to send (#769)', () => {
+  const GEM = 'https://gemini.google.com/app/1';
+  const G = 'gemini.google.com';
+  const sendClick = (name = 'Send message', pageUrl = GEM) => req({ kind: 'click', tool: 'click', pageUrl, element: button(name, { frameUrl: pageUrl }) });
+  const enter = (pageUrl = GEM) => enterInEditor({ pageUrl });
+  const key = 'high-risk-key';
+  const clickRule = 'high-risk-click';
+
+  it.each([
+    ['Enter on Block, a Send click', [row('block', G, key)], sendClick(), {}],
+    ['Enter on Block, the click on Allow, a Send click', [row('block', G, key), row('allow', G, clickRule)], sendClick(), {}],
+    ['the click on Block, Enter in the chat box', [row('block', G, clickRule)], enter(), {}],
+    ['the click on Block, Enter on Allow, Enter in the chat box', [row('block', G, clickRule), row('allow', G, key)], enter(), {}],
+    ['a wake word command, a Send click', [row('block', G, key)], sendClick(), { trust: 'wake' as const }],
+    ['a wake word command, Enter', [row('block', G, clickRule)], enter(), { trust: 'wake' as const }],
+    ['Command Enter with no field in focus', [row('block', G, clickRule)], req({ kind: 'press', tool: 'press_key', key: 'Meta+Enter', focus: 'none', pageUrl: GEM, element: undefined }), {}],
+  ])('refuses with no card: %s', async (_what, rows, step, o) => {
+    const t = setup({ ...o, rows });
+    expect(await t.gate.check(step)).toMatchObject({ allowed: false, confirmation: 'declined' });
+    expect(t.confirmer.prompts).toHaveLength(0);
+    expect(t.audit.entries[0]!.args).toMatchObject({ remembered: true });
+  });
+
+  it.each(['Submit', 'Post', 'Send and delete'])('Enter on Block still asks for a click on "%s"', async (name) => {
+    const t = setup({ rows: [row('block', G, key)] });
+    await t.gate.check(sendClick(name));
+    expect(t.confirmer.prompts).toHaveLength(1);
+  });
+
+  it('another host is not touched', async () => {
+    const t = setup({ rows: [row('block', G, key), row('block', G, clickRule)] });
+    await t.gate.check(sendClick('Send message', 'https://chatgpt.com/c/1'));
+    await t.gate.check(enter('https://chatgpt.com/c/1'));
+    expect(t.confirmer.prompts).toHaveLength(2);
+  });
+});
+
 describe('the question says what may be remembered (#547)', () => {
   it('offers the exact host and rule for Enter in a message editor', async () => {
     const t = setup();
@@ -550,7 +587,7 @@ describe('the Send click record (#547, owner decision 2026-12-16)', () => {
     ['an approved Enter', {}, enterThere()],
     ['a declined Enter (the #753 Deny case)', { answer: 'declined' }, enterThere()],
     ['an Enter with no one to ask', { answer: async () => { throw new Error('gone'); } }, enterThere()],
-    ['an Enter a Block row refuses', { rows: [clickRow, row('block', 'gemini.google.com')] }, enterThere()],
+    ['an upload a Block row refuses', { rows: [clickRow, row('block', 'gemini.google.com', 'upload')] }, req({ kind: 'upload', tool: 'upload_file', tab: 'z1', pageUrl: GEM, files: ['/x'], element: el({ inputType: 'file', frameUrl: GEM }) })],
     ['a step the policy denies', {}, req({ kind: 'type', tool: 'type', tab: 'z1', pageUrl: GEM, text: 'x', element: el({ ref: 'z1:e9', inputType: 'password', frameUrl: GEM }) })],
     ['a step allowed without asking', {}, req({ kind: 'scroll', tool: 'scroll', tab: 'z1', pageUrl: GEM })],
     ['a navigation', {}, req({ kind: 'navigate', tool: 'navigate', tab: 'z1', pageUrl: GEM, targetUrl: 'https://gemini.google.com/app/2' })],
