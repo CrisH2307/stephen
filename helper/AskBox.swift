@@ -76,8 +76,9 @@ struct AskBoxActions {
 
 // ───────────────────────────── view ─────────────────────────────
 
-/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes, so a double
-/// click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner hasn't seen (R9-6).
+/// Allow and Deny for one question. Both stay disabled for 0.75 s each time the shown question changes or the palette
+/// closes, so a double click, or a click aimed at the menu bar icon as the box opens, can't answer a question the owner
+/// hasn't seen (R9-6).
 /// "Always allow" (#547) shows under them only when the question came with an offer (rememberOffer): a quiet button,
 /// click only, behind the same delay. Its text and the lines under it come from the structured pairs, never the body.
 struct ConfirmButtons: View {
@@ -88,10 +89,13 @@ struct ConfirmButtons: View {
   let always: () -> Void
   /// The main window's ⌘K palette is open: both buttons are off until it closes (UI-V4-IA-PLAN 7.5.4).
   @Environment(\.paletteOpen) var paletteOpen
+  @Environment(\.paletteCloses) var paletteCloses
   @State private var armed: String? = nil
 
   var body: some View {
-    let live = armed == question.id
+    // Counts the closes, so it is off at once after one, even when open and close fall into the same screen update.
+    let wait = "\(paletteCloses) \(question.id)"
+    let live = armed == wait
     let offer = rememberOffer(question.rememberable)
     VStack(alignment: .trailing, spacing: Space.s) {
       HStack(spacing: Space.s) {
@@ -115,10 +119,10 @@ struct ConfirmButtons: View {
       }
     }
     .disabled(!live || paletteOpen).opacity(live ? 1 : 0.5)
-    .task(id: question.id) {
+    .task(id: wait) {
       armed = nil
       try? await Task.sleep(nanoseconds: 750_000_000)
-      if !Task.isCancelled { armed = question.id }
+      if !Task.isCancelled { armed = wait }
     }
     .modifier(WaitWords(waiting: !live))
   }

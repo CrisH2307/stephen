@@ -113,7 +113,7 @@ describe('#139, #145: the question card', () => {
     const box = read('AskBox.swift');
     const buttons = box.match(/struct ConfirmButtons: View \{([\s\S]*?)\n\}/)?.[1] ?? '';
     // After the dimming and the timer, so the words are at full strength; `live` is the one switch for both.
-    expect(buttons).toMatch(/if !Task\.isCancelled \{ armed = question\.id \}\n    \}\n    \.modifier\(WaitWords\(waiting: !live\)\)\n/);
+    expect(buttons).toMatch(/if !Task\.isCancelled \{ armed = wait \}\n    \}\n    \.modifier\(WaitWords\(waiting: !live\)\)\n/);
     const words = box.match(/struct WaitWords: ViewModifier \{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(words).toContain('Text(verbatim: "Ready in a moment")');
     expect(words).toContain('.opacity(waiting ? 1 : 0).accessibilityHidden(!waiting)');

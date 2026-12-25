@@ -12,11 +12,20 @@ private struct PaletteOpenKey: EnvironmentKey {
   static let defaultValue = false
 }
 
+private struct PaletteClosesKey: EnvironmentKey {
+  static let defaultValue = 0
+}
+
 extension EnvironmentValues {
   /// True while the main window's palette is open. The Ask box never sets it, so its card keys are never affected.
   var paletteOpen: Bool {
     get { return self[PaletteOpenKey.self] }
     set { self[PaletteOpenKey.self] = newValue }
+  }
+  /// WindowNav.paletteCloses, for the question card's wait. Always 0 in the Ask box.
+  var paletteCloses: Int {
+    get { return self[PaletteClosesKey.self] }
+    set { self[PaletteClosesKey.self] = newValue }
   }
 }
 
