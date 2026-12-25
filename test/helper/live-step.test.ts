@@ -63,7 +63,10 @@ describe('#57: the live step', () => {
     expect(chat).toContain('Text(verbatim: model.isWorking ? workingLine(model.liveStep) : "Speaking…")');
     expect(chat.match(/liveStep/g)).toHaveLength(1);
     expect(chat.indexOf('if let q = model.confirms.first')).toBeLessThan(chat.indexOf('} else if model.canStop'));
-    // No scroll, animation or announcement for a step.
+    // Stop comes first, so words of any length leave it in its place.
+    const row = chat.slice(chat.indexOf('} else if model.canStop'), chat.indexOf('.id("working")'));
+    expect(row.indexOf('QuietButton("Stop"')).toBeGreaterThan(-1);
+    expect(row.indexOf('QuietButton("Stop"')).toBeLessThan(row.indexOf('Text(verbatim:'));
     expect(chat).not.toMatch(/onChange\(of: model\.liveStep/);
   });
 

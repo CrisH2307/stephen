@@ -60,10 +60,11 @@ struct ChatThreadView: View {
           } else if model.canStop {
             // T6: a visible Stop (Esc still works). It sends chat.stop only; running jobs keep going.
             HStack(spacing: Space.s) {
+              // Before the words, so it never moves when they change.
+              QuietButton("Stop", symbol: "stop.fill") { model.stopChat() }.accessibilityLabel("Stop Stephen")
               Text(verbatim: model.isWorking ? workingLine(model.liveStep) : "Speaking…").font(TypeScale.secondary).foregroundColor(t.ink2)
                 .lineLimit(2)
                 .accessibilityLabel(model.isWorking ? "Working. Press Escape to stop." : "Speaking. Press Escape to stop.")
-              QuietButton("Stop", symbol: "stop.fill") { model.stopChat() }.accessibilityLabel("Stop Stephen")
             }
             .id("working")
           }
