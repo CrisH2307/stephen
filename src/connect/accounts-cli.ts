@@ -14,6 +14,7 @@ import { parseAccountsConfig } from '../accounts/config.js';
 import { WEATHER_ORIGIN, fetchWeather, formatWeather, type WeatherPlace } from '../accounts/weather.js';
 import { GEOCODE_CREDIT, GEOCODE_ORIGIN, cityQuery, lookupPlaces, roundCoord } from '../accounts/geocode.js';
 import { createInterface } from 'node:readline/promises';
+import { gmailRefused } from '../accounts/gmail-refused.js';
 import { checkSecretValue, lookupGmailToken, lookupSecret, SECRET_SPECS, type SecretDeps, type SecretName } from '../accounts/secrets.js';
 import { keychainAccount } from '../lib/keychain.js';
 import { keychainStore } from './keychain-write.js';
@@ -47,6 +48,8 @@ export interface AccountsCliEnv {
   ask?: (question: string) => Promise<string>;
   /** Tests only: the config.json to read and write (default: Stephen's). */
   configPath?: string;
+  /** Tests only: Stephen's home folder instead of the configured one. */
+  home?: string;
   /** Reads a secret (default: hidden prompt on a TTY, else all of stdin). */
   readSecret?: (prompt: string) => Promise<string>;
   /** Stores it (default: the Keychain item of that secret). Returns an error message, or null. */
@@ -167,14 +170,20 @@ export async function runAccountsCli(argv: string[], e: AccountsCliEnv = {}): Pr
       out(`${name.padEnd(13)} ${r.source ? `found (${r.source})` : 'not set'}${r.notes.length ? ` — ${r.notes.join('; ')}` : ''}`);
     }
     let gmail;
+    let home: string;
     try {
+      home = e.home ?? loadConfig().home;
       gmail = parseAccountsConfig(e.accounts !== undefined ? e.accounts : loadConfig().accounts).gmail;
     } catch (x) {
       err((x as Error).message);
       return 0;
     }
     const states: string[] = [];
-    for (const label of gmail.accounts) states.push(`${label} (${(await lookupGmailToken(label, e.secrets)).value ? 'connected' : 'not in the Keychain: run stephen connect gmail ' + label})`);
+    for (const label of gmail.accounts) {
+      const saved = (await lookupGmailToken(label, e.secrets)).value;
+      const state = !saved ? 'not in the Keychain: run' : gmailRefused(home, label) ? 'sign in again: run' : null;
+      states.push(`${label} (${state ? `${state} stephen connect gmail ${label}` : 'connected'})`);
+    }
     out(`gmail         ${states.length ? states.join(', ') : 'no accounts (run stephen connect gmail <label>)'}; client id ${gmail.clientId ? 'set' : 'not set (accounts.gmail.clientId)'}`);
     return 0;
   }

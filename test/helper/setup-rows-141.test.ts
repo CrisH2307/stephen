@@ -61,6 +61,8 @@ func acc(_ id: String, _ name: String, _ state: String) -> AccountRow {
 let weather = acc("weather", "Weather", "connected"), phone = acc("phone", "Phone link", "connected")
 let some = setupAccountsRow(online: true, [acc("canvas", "Canvas", "connected"), weather, phone, acc("notion", "Notion", "not_set"), acc("calendar", "Calendar", "off"), acc("gmail:1", "Gmail", "not_set"), acc("gmail:2", "Gmail", "connected")], notice: nil)
 check(some.on && some.word == "2 connected" && some.why.hasSuffix(" Connected: Canvas, Gmail. Not set up: Notion, Gmail. Turned off: Calendar. See Settings, Connected."), "one Gmail of two, and one turned off: \(some)")
+let again = setupAccountsRow(online: true, [acc("notion", "Notion", "not_set"), acc("gmail:1", "Gmail", "sign_in_again")], notice: nil)
+check(!again.on && again.why.hasSuffix(" Sign in again: Gmail. Not set up: Notion. See Settings, Connected."), "a refused sign-in is not called not set up: \(again)")
 let two = setupAccountsRow(online: true, [acc("gmail:1", "Gmail", "connected"), acc("gmail:2", "Gmail", "connected"), acc("notion", "Notion", "off")], notice: nil)
 check(two.word == "2 connected" && two.why.hasSuffix(" Connected: Gmail. Turned off: Notion."), "turned off on purpose is nothing left to do: \(two)")
 let failed = setupAccountsRow(online: true, [acc("notion", "Notion", "connected")], notice: ACCOUNTS_FAILED)

@@ -111,7 +111,7 @@ export const grantedScopes = (r: GoogleTokenResponse): Set<string> => new Set(St
 export class GmailAccess {
   private cached: { token: string; until: number } | null = null;
   constructor(
-    private readonly o: GoogleHttpOptions & { clientId: string; clientSecret: string | null; refreshToken: string; now?: () => number },
+    private readonly o: GoogleHttpOptions & { clientId: string; clientSecret: string | null; refreshToken: string; now?: () => number; onRefreshed?: () => void },
   ) {}
 
   async accessToken(): Promise<string> {
@@ -127,7 +127,13 @@ export class GmailAccess {
     if (r.scope !== undefined && !grantedScopes(r).has(GMAIL_SCOPE)) throw new AccountHttpError('the saved Gmail sign-in no longer has read access', 400);
     const life = Math.min(3600, Math.max(60, Number(r.expires_in) || 3600));
     this.cached = { token, until: now() + (life - 60) * 1000 };
+    this.o.onRefreshed?.();
     return token;
+  }
+
+  /** Whether this is the sign-in it refreshes with. */
+  uses(refreshToken: string | null): boolean {
+    return refreshToken === this.o.refreshToken;
   }
 
   /** Forget the access token (after Gmail refused it). */

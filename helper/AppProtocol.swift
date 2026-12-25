@@ -416,7 +416,7 @@ struct JobRow: Decodable, Identifiable, Equatable {
 struct AccountRow: Decodable, Identifiable, Equatable {
   var id: String = ""
   var name: String = ""
-  /** "connected" | "not_set" | "off" */
+  /** "connected" | "sign_in_again" | "not_set" | "off" */
   var state: String = ""
   /** "keychain" | ".env" | nil */
   var source: String? = nil

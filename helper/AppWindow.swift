@@ -82,6 +82,7 @@ struct OfflineView: View {
 func accountStateWord(_ account: AccountRow) -> (word: String, kind: StatusKind) {
   switch account.state {
   case "connected": return ("Connected", .ok)
+  case "sign_in_again": return ("Sign in again", .warn)
   case "off": return ("Turned off", .idle)
   default: return ("Not set up", .warn)
   }

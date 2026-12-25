@@ -294,7 +294,7 @@ cd /home/claude/browser-hub && git archive --format=zip --prefix=browser-hub/ -o
   questions (done property name/type and option names, title, due-date property).
 - 2026-11-02 — **Stephen window UI pass** (branch worktree-agent-a5ae9da0f62adfcdd). New **Accounts** tab: protocol request
   `accounts.status` → `accounts` (src/app/accounts-status.ts, built on `lookupSecret` + `parseAccountsConfig`, no network, never a
-  value; rows for Canvas, Calendar, Notion, Weather and Gmail labels if `accounts.gmail.accounts` exists; state connected / not_set
+  value; rows for Canvas, Calendar, Notion, Weather and Gmail labels if `accounts.gmail.accounts` exists; state connected / sign_in_again (Gmail) / not_set
   / off, source keychain or .env, one-line hint). **Today card** on Chat: button sends "what's my day?" through the normal
   `chat.send`. Empty states (memory, history, audit, accounts) and one-line offline state with Retry. Protocol v1 stays
   compatible (additive; fixture lines a20). Swift was NOT compiled here (no swiftc): first compile is on the Mac.

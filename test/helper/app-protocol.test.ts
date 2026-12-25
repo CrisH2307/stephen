@@ -241,7 +241,7 @@ describe('app.sock protocol v1 fixture', () => {
           break;
         case 'accounts':
           for (const a of msg.accounts as Record<string, unknown>[]) {
-            expect(['connected', 'not_set', 'off']).toContain(a.state);
+            expect(['connected', 'sign_in_again', 'not_set', 'off']).toContain(a.state);
             expect([null, 'keychain', '.env']).toContain(a.source);
             expect(typeof a.name).toBe('string');
             expect(typeof a.hint).toBe('string');
@@ -1701,6 +1701,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('#649 F: a connected account says only Connected, wherever its secret is', () => {
     const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(fn).toContain('case "connected": return ("Connected", .ok)');
+    expect(fn).toContain('case "sign_in_again": return ("Sign in again", .warn)');
     expect(fn).not.toMatch(/Keychain|source/);
   });
 

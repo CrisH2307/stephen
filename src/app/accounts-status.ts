@@ -1,13 +1,15 @@
 /**
- * What `accounts.status` shows in the Stephen window: for each account, connected / not set / turned off, where the
+ * What `accounts.status` shows in the Stephen window: for each account, connected / sign in again (Gmail only: Google
+ * refused the saved sign-in at the last mail read, src/accounts/gmail-refused.ts) / not set / turned off, where the
  * secret was found (Keychain or .env, never the value) and a one-line hint. No network calls. Presence only
  * (secretPresent / gmailTokenPresent: Keychain attributes without `-w`, `.env` key names; review 7, R7-9), so no secret
  * value is fetched on a window refresh. Built on parseAccountsConfig; a missing or broken "accounts" config is tolerated (the problem goes in `note`).
  */
 import { AccountsConfigError, parseAccountsConfig, type AccountsConfig } from '../accounts/config.js';
+import { gmailRefused } from '../accounts/gmail-refused.js';
 import { gmailTokenPresent, secretPresent, type SecretDeps, type SecretName } from '../accounts/secrets.js';
 
-export type AccountState = 'connected' | 'not_set' | 'off';
+export type AccountState = 'connected' | 'sign_in_again' | 'not_set' | 'off';
 
 export interface AccountRow {
   /** 'canvas' | 'calendar' | 'notion' | 'weather' | 'gmail:<n>' */
@@ -35,7 +37,7 @@ export const ACCOUNT_HINTS = {
   gmail: 'Connect it with: stephen connect gmail <label> (the refresh token goes in the Keychain)',
 } as const;
 
-export async function accountsStatus(rawAccounts: unknown, deps: SecretDeps = {}): Promise<AccountsStatus> {
+export async function accountsStatus(rawAccounts: unknown, deps: SecretDeps = {}, home?: string): Promise<AccountsStatus> {
   let note: string | undefined;
   let cfg: AccountsConfig;
   try {
@@ -66,7 +68,15 @@ export async function accountsStatus(rawAccounts: unknown, deps: SecretDeps = {}
   const gmailOn = cfg.enabled && cfg.gmail.enabled;
   for (const [i, label] of cfg.gmail.accounts.entries()) {
     const r = gmailOn ? await gmailTokenPresent(label, deps) : null;
-    rows.push({ id: `gmail:${i + 1}`, name: 'Gmail', state: !gmailOn ? 'off' : r?.present ? 'connected' : 'not_set', source: r?.present ? r.source : null, detail: label, hint: ACCOUNT_HINTS.gmail });
+    const refused = r?.present === true && home !== undefined && gmailRefused(home, label);
+    rows.push({
+      id: `gmail:${i + 1}`,
+      name: 'Gmail',
+      state: !gmailOn ? 'off' : refused ? 'sign_in_again' : r?.present ? 'connected' : 'not_set',
+      source: r?.present ? r.source : null,
+      detail: label,
+      hint: refused ? `Google no longer accepts this sign-in. In Terminal, run: stephen connect gmail ${label}` : ACCOUNT_HINTS.gmail,
+    });
   }
   return { accounts: rows, ...(note ? { note } : {}) };
 }
