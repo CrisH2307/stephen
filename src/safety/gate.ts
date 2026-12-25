@@ -22,15 +22,16 @@ import type {
 import { configFileDisplay } from '../config.js';
 import { countsTowardRateLimit, isSecretField } from './classify.js';
 import { buildPrompt, describeAction, type PromptContext, redactValue } from './confirm.js';
-import { normalizeHost } from './domains.js';
+import { hostOf, normalizeHost } from './domains.js';
 import { validSaidAddresses } from './said-address.js';
-import { describeSources, privateDataHost, taintScope, type PrivateDataSource } from './egress.js';
+import { describeSources, privateDataHost, taintFromOtherHosts, taintScope, type PrivateDataSource } from './egress.js';
 import {
   compileLists,
   evaluate,
   isPrivateUrl,
   landingVerdict,
   type LandingVerdict,
+  outboundCandidates,
   type PolicyLists,
   type PrivateRead,
   privateReadOf,
@@ -59,6 +60,19 @@ export interface GateState {
 
 /** The model must not report a Stop it did not press, nor click Send again for a message already sent (#768). */
 export const STOP_NOT_CLICKED = 'Nothing was clicked: the AI is still writing its answer. A message sent just before is already sent, so do not click Send again.';
+
+/**
+ * One kind of step for a Deny (#769): sending, submitting and deleting, by click, key or shortcut. After a Deny on
+ * Enter the model must not try the Send button.
+ */
+const SEND_OR_DELETE: ReadonlySet<string> = new Set(['high-risk-click', 'high-risk-key', 'destructive-shortcut']);
+
+/** Every site a step touches: the page and the element's frame (for a navigation only its target), and what it would load. */
+function sitesOf(req: ActionRequest): string[] {
+  const isNav = req.kind === 'navigate' || req.kind === 'tab_open';
+  const urls = [...(isNav ? [] : [req.pageUrl, req.element?.frameUrl ?? '']), ...outboundCandidates(req).map((c) => c.url)];
+  return [...new Set(urls.map(hostOf))].filter((h) => h !== '');
+}
 
 export const GATE_STATE_VERSION = 1;
 /** Imported timestamps may be at most this far in the future (clock adjustments), never more. */
@@ -124,6 +138,11 @@ export interface SafetyGateOptions {
    * Ignored under `trust: 'wake'`: anyone in the room can say an address after the wake word.
    */
   ownerAddresses?: () => unknown;
+  /**
+   * The id of the command the running tool call belongs to (#769). A Deny counts until that command ends. Only ever
+   * refuses more. Undefined (a plain MCP client): nothing is kept, because nothing says when a request ends.
+   */
+  commandId?: () => string | undefined;
   /** Test pages this process serves itself (selftest, click eval), as `host:port`: not local addresses here. */
   selfPages?: readonly string[];
 }
@@ -164,6 +183,9 @@ export class SafetyGate implements ISafetyGate {
   private readonly trust: 'wake' | 'trusted';
   private readonly permissionsPath: string | undefined;
   private readonly ownerAddresses: (() => unknown) | null;
+  private readonly commandId: () => string | undefined;
+  /** What the user did not allow, as `<command id> <host> <kind of step>`. Grows by one human answer at a time. */
+  private readonly denied = new Set<string>();
   private mutationTimes: number[] = [];
   private readonly privateReads = new Map<string, PrivateRead>();
   private readonly trustedHosts = new Set<string>();
@@ -181,6 +203,7 @@ export class SafetyGate implements ISafetyGate {
     this.trust = opts.trust ?? 'trusted';
     this.permissionsPath = opts.permissionsPath;
     this.ownerAddresses = this.trust === 'trusted' ? (opts.ownerAddresses ?? null) : null;
+    this.commandId = opts.commandId ?? (() => undefined);
     this.onAuditError =
       opts.onAuditError ??
       ((e) => {
@@ -189,6 +212,10 @@ export class SafetyGate implements ISafetyGate {
   }
 
   evaluate(req: ActionRequest): PolicyDecision {
+    return this.evaluateWith(req, [...this.privateReads.values()]);
+  }
+
+  private evaluateWith(req: ActionRequest, privateReads: PrivateRead[]): PolicyDecision {
     const now = this.now();
     this.prune(now);
     return evaluate(req, {
@@ -196,7 +223,7 @@ export class SafetyGate implements ISafetyGate {
       lists: this.lists,
       now,
       mutationTimes: this.mutationTimes,
-      privateReads: [...this.privateReads.values()],
+      privateReads,
       trustedHosts: [...this.trustedHosts],
       ownerAddresses: this.saidNow(),
     });
@@ -210,6 +237,17 @@ export class SafetyGate implements ISafetyGate {
     } catch {
       return [];
     }
+  }
+
+  private denyKeys(req: ActionRequest, decision: PolicyDecision): string[] {
+    const cmd = this.commandId();
+    if (!cmd || decision.verdict !== 'confirm') return [];
+    const kinds = new Set(decision.rules.map((rule) => (SEND_OR_DELETE.has(rule) ? 'send-or-delete' : rule)));
+    return sitesOf(req).flatMap((host) => [...kinds].map((kind) => `${cmd} ${host} ${kind}`));
+  }
+
+  deniedThisCommand(req: ActionRequest): boolean {
+    return this.denyKeys(req, this.evaluate(req)).some((k) => this.denied.has(k));
   }
 
   isPrivate(url: string): boolean {
@@ -358,9 +396,17 @@ export class SafetyGate implements ISafetyGate {
 
     let trustHosts: string[] = [];
     let remembered = false;
+    const denyKeys = this.denyKeys(req, decision);
+    const deniedBefore = denyKeys.some((k) => this.denied.has(k));
     if (decision.verdict === 'deny') {
       message = `Blocked by Stephen's safety policy — did not ${what}. ${decision.reason}`;
       if (decision.rules.includes('stop-own-send')) message += ` ${STOP_NOT_CLICKED}`;
+    } else if (deniedBefore) {
+      confirmation = 'declined';
+      allowed = false;
+      message =
+        `Not performed: did not ${what}. Stephen already asked about this kind of step on this site during this command and did not get a yes, so it did not ask again. ` +
+        `Do not try another way. Tell the user what was not done; they can ask for it again.${decision.rules.includes('stop-reply') ? ` ${STOP_NOT_CLICKED}` : ''}`;
     } else if (decision.verdict === 'confirm') {
       const reads = [...this.privateReads.values()];
       // Always allow (#547): the saved list is read for every question, so a change in Settings applies at once.
@@ -390,11 +436,17 @@ export class SafetyGate implements ISafetyGate {
         const prompt = buildPrompt(req, decision, ctx);
         const offer = fullTrust ? offerablePairs(req, decision, this.lists, reads, typed) : [];
         if (offer.length > 0) prompt.rememberable = offer;
+        else if (fullTrust) {
+          const why = this.missingOfferReason(req, reads, typed);
+          if (why) prompt.noOffer = why;
+        }
         try {
           confirmation = await this.confirmer.confirm(prompt);
         } catch {
           confirmation = 'unavailable';
         }
+        // An unanswered question comes back as 'declined' too, and counts the same.
+        if (confirmation === 'declined' && this.confirmer.kind !== 'deny') for (const k of denyKeys) this.denied.add(k);
       }
       allowed = confirmation === 'approved';
       if (confirmation === 'declined') {
@@ -441,6 +493,7 @@ export class SafetyGate implements ISafetyGate {
           rules: decision.rules,
           ...(allowed && trustHosts.length > 0 ? { trustedHosts: trustHosts } : {}),
           ...(remembered ? { remembered: true } : {}),
+          ...(deniedBefore ? { deniedBefore: true } : {}),
         },
       };
       if (req.element) entry.element = elementSummary(req.element);
@@ -453,6 +506,14 @@ export class SafetyGate implements ISafetyGate {
     }
 
     return { allowed, decision, confirmation, message };
+  }
+
+  /** The card's line when Always allow would be offered but for a private read on another host, else null (#769). */
+  private missingOfferReason(req: ActionRequest, reads: readonly PrivateRead[], typed: TypedRecord | null): string | null {
+    const others = taintFromOtherHosts(reads, hostOf(req.pageUrl));
+    if (others.length === 0) return null;
+    if (offerablePairs(req, this.evaluateWith(req, []), this.lists, [], typed).length === 0) return null;
+    return `Always allow is not offered, because Stephen read ${describeSources(others)} earlier in this chat.`;
   }
 
   private prune(now: number): void {

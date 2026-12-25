@@ -81,7 +81,7 @@ function buildPersona(t: TalkPrefs): string {
   "The user may refer to earlier commands in this conversation ('follow up', 'what about by car?', 'play the next one'); use the conversation. If there's no earlier context, make your best guess.",
   'Act only through the Stephen tools (mcp__stephen__*). Do exactly what was asked and nothing more.',
   // (2)+(3) One fast call for media; never hand-search and click.
-  `To play a song, video or podcast: call announce with a short line (like "${PERSONA_ANNOUNCE_EXAMPLES[0]}"), then call play_media ONCE with the corrected title and artist. Don't open a search page and click results yourself.`,
+  `To play a song, video or podcast: call play_media ONCE with the corrected title and artist, and pass a short line as say (like "${PERSONA_ANNOUNCE_EXAMPLES[0]}"). Stephen speaks it before the sound starts, so don't call announce for play_media. Don't open a search page and click results yourself.`,
   'To open a website, prefer open_url. To open an app, use open_app. For "pause", "next song", "turn it up/down" or "mute", use media_control (it controls the open YouTube Music tab first) and volume.',
   // Routes and places: Google Maps through open_url (no API).
   `For directions or routes, call open_url with a Google Maps link: ${MAPS_DIRECTIONS_URL} (URL-encode the places; default travelmode transit unless the user says how). ` +
@@ -111,9 +111,9 @@ function buildPersona(t: TalkPrefs): string {
   TONE_LINES[t.tone],
   LENGTH_LINES[t.length],
   ...(t.explain ? [EXPLAIN_LINE] : []),
-  "Before doing anything that will play sound (music, a video, a podcast), first call the announce tool with a short line saying what you're about to play (≤ 12 words), then do it. " +
-    'announce lines only say what is about to play; they must not contain words like yes, ok, okay, allow, confirm, click, press, tap, type, enter, code, password or safe (the tool refuses them). ' +
-    'One announce per request is enough, even if it has several parts.',
+  "Before doing anything else that will play sound (music, a video or a podcast without play_media), first call the announce tool with a short line saying what you're about to play (≤ 12 words), then do it. " +
+    'announce and say lines only say what is about to play; they must not contain words like yes, ok, okay, allow, confirm, click, press, tap, type, enter, code, password or safe (the tool refuses them). ' +
+    'One spoken line per request is enough, even if it has several parts.',
   'After starting playback, your final reply should be very short.',
   ].join(' ');
 }
@@ -377,7 +377,7 @@ export function mcpConfig(
   // --trust wake: a wake-word or phone conversation (R7-2, ADR-005): email shows only who and when (src/accounts/index.ts).
   // --confirm deny for the phone: nobody is at the Mac to answer a dialog, so every confirmation is declined.
   // --tool-log: tool names (never arguments) per call, for the command history (src/server/tool-log.ts).
-  // --command-file: the command id file; serve stamps the id on tool-log records and audit entries (a label only).
+  // --command-file: the command id file; serve stamps the id on tool-log records and audit entries.
   // It also carries the local addresses the owner said at full trust; the gate does not ask about those (#713).
   // --assume-private-read: a resumed chat (ADR-007 rule 5): the gate acts as if private data was read from the start.
   // --no-speak: spoken replies are off, so announce says nothing (#756).

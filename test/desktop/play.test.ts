@@ -4,9 +4,10 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Page } from 'puppeteer-core';
+import { commandSteps } from '../../src/app/steps.js';
 import { isWatchHref } from '../../src/desktop/play.js';
 import { element, FakePage } from '../server/fakes.js';
-import { setupDesktop, textOf } from './fakes.js';
+import { FakeMac, setupDesktop, textOf } from './fakes.js';
 import { AD, initialData, ONE_CALL_AWAY, page, video } from './media-fixtures.js';
 
 const intent = 'the user asked to play One Call Away';
@@ -193,6 +194,172 @@ describe('play_media — fallback when the search cannot be resolved', () => {
     const r = await h.call('play_media', { query: 'asdfgh', intent });
     expect(textOf(r)).toMatch(/^Opened the YouTube search for "asdfgh" in Zen \(tab z1\), but no video started \(the search returned no playable video; no video link showed up on the results page\)/);
     expect(h.engine.click).not.toHaveBeenCalled();
+  });
+});
+
+/** The lines that Activity shows as "Played something, Done": no kind, outcome ok. */
+const played = (h: Setup) => h.audit.entries.filter((e) => e.tool === 'play_media' && !e.kind && e.outcome === 'ok');
+
+describe('play_media: one "Played something" line for a play that worked (#617)', () => {
+  const RESULTS = 'https://www.youtube.com/results?search_query=One+Call+Away';
+  const attached = async (state: 'playing' | 'paused' | 'none', path: 'video' | 'search') => {
+    const h = await setupDesktop();
+    h.manager.connected.zen = true;
+    if (path === 'search') h.mac.yt.fails = new Error('offline');
+    const p = player(h, state);
+    if (path === 'search') {
+      h.engine.snapshot.mockImplementation(async (_p: Page, tab: string) => ({ text: `- link "One Call Away" [ref=${tab}:e5]`, url: RESULTS, title: 'YouTube', refCount: 1, hiddenOmitted: 0, truncated: false }));
+      h.engine.describe.mockImplementation(async (_p: Page, ref: string) =>
+        element(ref, ref.endsWith(':e5') ? { role: 'link', tag: 'a', name: 'One Call Away', text: null, href: WATCH, frameUrl: RESULTS } : { role: 'button', name: 'Play (k)', text: null, frameUrl: WATCH }),
+      );
+    }
+    return { h, p };
+  };
+
+  for (const path of ['video', 'search'] as const) {
+    for (const state of ['playing', 'paused'] as const) {
+      it(`${path} page, player ${state} at first: exactly one line, the last one`, async () => {
+        const { h } = await attached(state, path);
+        expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/^Playing /);
+        expect(played(h)).toHaveLength(1);
+        expect(h.audit.entries.at(-1)).toEqual(played(h)[0]);
+      });
+    }
+
+    it(`${path} page, player never shows up: no line`, async () => {
+      const { h } = await attached('none', path);
+      expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/could not confirm it is playing/);
+      expect(played(h)).toEqual([]);
+    });
+
+    it(`${path} page, still paused after Play was clicked: no line`, async () => {
+      const { h } = await attached('paused', path);
+      h.engine.click.mockImplementation(async () => {});
+      expect(textOf(await h.call('play_media', { query: 'One Call Away', intent }))).toMatch(/still looked paused/);
+      expect(played(h)).toEqual([]);
+    });
+  }
+
+  it('everyday browser: the `open -a` line is the only one', async () => {
+    const h = await setupDesktop();
+    await h.call('play_media', { query: 'One Call Away', intent });
+    expect(played(h)).toMatchObject([{ args: { via: 'open -a' } }]);
+  });
+
+  const asked = async (browser: 'attached' | 'everyday', answer: 'approved' | 'declined') => {
+    const h = browser === 'attached' ? (await attached('playing', 'search')).h : await setupDesktop();
+    h.gate.noteRead('https://mail.google.com/mail/u/0/#inbox');
+    h.confirmer.answer = answer;
+    const r = await h.call('play_media', { query: 'One Call Away', intent });
+    expect(h.confirmer.prompts.length).toBeGreaterThan(0);
+    return { h, r, refused: h.audit.entries.filter((e) => e.tool === 'play_media' && e.outcome === 'denied') };
+  };
+
+  for (const browser of ['attached', 'everyday'] as const) {
+    it(`the gate asks, the person says yes (${browser}): one line, nothing refused`, async () => {
+      const { h, r, refused } = await asked(browser, 'approved');
+      expect(textOf(r)).toMatch(browser === 'attached' ? /^Playing / : /^Opened the YouTube search/);
+      expect(played(h)).toHaveLength(1);
+      expect(refused).toEqual([]);
+    });
+
+    it(`the gate asks, the person says no (${browser}): one refused line from the gate, no line`, async () => {
+      const { h, refused } = await asked(browser, 'declined');
+      expect(played(h)).toEqual([]);
+      expect(refused).toMatchObject([{ kind: 'tab_open', verdict: 'confirm', confirmation: 'declined', args: { url: 'https://www.youtube.com/results?…' } }]);
+      expect(refused[0]!.args!.rules).not.toEqual([]);
+    });
+  }
+
+  for (const browser of ['attached', 'everyday'] as const) {
+    it(`two plays in a row, each asked and allowed (${browser}): two lines, none with a tab to fold them on`, async () => {
+      const h = await setupDesktop({ overrides: { safety: { sensitiveDomains: ['youtube.com'] } } });
+      h.confirmer.answer = 'approved';
+      if (browser === 'attached') {
+        h.manager.connected.zen = true;
+        h.engine.snapshot.mockImplementation(async (_p: Page, tab: string) => ({ text: `- link "One Call Away" [ref=${tab}:e5]`, url: RESULTS, title: 'YouTube', refCount: 1, hiddenOmitted: 0, truncated: false }));
+        player(h, 'playing');
+        h.engine.describe.mockImplementation(async (_p: Page, ref: string) => element(ref, { role: 'link', tag: 'a', name: 'One Call Away', text: null, href: WATCH, frameUrl: RESULTS }));
+      }
+      for (let i = 0; i < 2; i++) await h.call('play_media', { query: 'One Call Away', intent });
+      expect(h.confirmer.prompts.length).toBeGreaterThanOrEqual(2);
+      expect(played(h)).toHaveLength(2);
+      expect(played(h).filter((e) => e.tab !== undefined)).toEqual([]);
+    });
+  }
+
+  it('the search line has no tab either', async () => {
+    const { h } = await attached('playing', 'video');
+    await h.call('play_media', { query: 'One Call Away', intent });
+    const search = h.audit.entries.filter((e) => e.args?.publicRead === true);
+    expect(search).toMatchObject([{ kind: 'read', outcome: 'ok' }]);
+    expect(search[0]!.tab).toBeUndefined();
+  });
+
+  it('a blocked YouTube: no line', async () => {
+    const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
+    await h.call('play_media', { query: 'a', intent });
+    expect(played(h)).toEqual([]);
+  });
+});
+
+describe('play_media: a play that did not start says so in the steps and in Activity (#617)', () => {
+  const steps = (h: Setup) => commandSteps(h.audit.entries, [], 0, Date.now());
+  const lines = (h: Setup, outcome: 'denied' | 'error') => h.audit.entries.filter((e) => e.outcome === outcome).map((e) => e.kind);
+  const play = async (h: Setup) => expect((await h.call('play_media', { query: 'One Call Away', intent })).isError).toBe(true);
+
+  it('the everyday-window question answered no: refused, and no ok step for the open', async () => {
+    const h = await setupDesktop({ overrides: { zen: { mode: 'agent' } } });
+    h.confirmer.answer = 'declined';
+    await play(h);
+    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^read\b/i), status: 'ok' }, { text: expect.stringContaining('you did not allow it'), status: 'refused' }]);
+    expect(h.audit.entries.filter((e) => e.outcome === 'denied').map((e) => e.tool)).toEqual(['play_media']);
+  });
+
+  it('YouTube blocked: refused', async () => {
+    const h = await setupDesktop({ overrides: { safety: { blockedDomains: ['youtube.com'] } } });
+    await play(h);
+    expect(steps(h)).toMatchObject([{ text: expect.stringMatching(/^Refused: /), status: 'refused' }]);
+    expect(lines(h, 'denied')).toEqual(['tab_open']);
+  });
+
+  it('locked before the play, and locked after a yes: refused', async () => {
+    const before = await setupDesktop();
+    before.mac.status.locked = true;
+    await play(before);
+    expect(steps(before)).toEqual([{ text: expect.stringMatching(/^Refused: .*screen (was |is )?locked/), status: 'refused' }]);
+    expect(lines(before, 'denied')).toEqual(['tab_open']);
+
+    const after = await setupDesktop({ overrides: { safety: { sensitiveDomains: ['youtube.com'] } } });
+    after.confirmer.confirm = async () => {
+      after.mac.status.locked = true;
+      return 'approved';
+    };
+    await play(after);
+    expect(steps(after).at(-1)).toMatchObject({ text: expect.stringMatching(/^Refused: .*screen (was |is )?locked/), status: 'refused' });
+    expect(lines(after, 'denied')).toEqual(['tab_open']);
+  });
+
+  it('the browser did not open, or is not installed: failed', async () => {
+    const h = await setupDesktop();
+    h.mac.openFails = 'LSOpenURLsWithRole() failed with error -10810';
+    await play(h);
+    const mac = new FakeMac();
+    mac.addApp('/Applications', 'Google Chrome', 'com.google.Chrome');
+    const none = await setupDesktop({ mac });
+    await play(none);
+    for (const x of [h, none]) {
+      expect(steps(x)).toMatchObject([{ text: expect.stringMatching(/^read\b/i), status: 'ok' }, { text: expect.stringMatching(/^Tried .*it failed$/), status: 'failed' }]);
+      expect(lines(x, 'error')).toEqual(['tab_open']);
+    }
+  });
+
+  it('open_url keeps its lines without a kind', async () => {
+    const h = await setupDesktop();
+    h.mac.status.locked = true;
+    await h.call('open_url', { url: 'https://www.youtube.com', intent });
+    expect(h.audit.entries.at(-1)).toMatchObject({ tool: 'open_url', outcome: 'denied' });
+    expect(h.audit.entries.at(-1)!.kind).toBeUndefined();
   });
 });
 

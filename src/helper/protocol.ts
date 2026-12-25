@@ -37,8 +37,8 @@ export type HelperEvent =
 
 /** node → helper */
 export type HelperCommand =
-  /** Menu-bar indicator state. */
-  | { type: 'state'; state: 'idle' | 'listening' | 'recording' | 'working' | 'speaking' }
+  /** Menu-bar indicator state. `mic_off` (#799) is additive: older helpers log it as malformed and keep the last state. */
+  | { type: 'state'; state: 'idle' | 'listening' | 'recording' | 'working' | 'speaking' | 'mic_off' }
   /** Ask for a fresh `audio` event. */
   | { type: 'query_audio' }
   /**

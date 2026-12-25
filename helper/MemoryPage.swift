@@ -207,7 +207,7 @@ struct MemoryPage: View {
       .frame(maxWidth: .infinity, alignment: .topLeading)
     }
     .onAppear { model.refreshMemoryPage() }
-    // Not onChange: the refresh after a save can clear the notice before the next redraw, and VoiceOver would miss it (#145).
+    // Not onChange: the same text twice (cleared, then set again before a redraw) must still be said (#145).
     // One action can put the same text in both notices (Stephen not reachable): it is said once.
     .onReceive(model.$memoryNotice.dropFirst()) { n in if n != model.memoryPageNotice { say(n) } }
     .onReceive(model.$memoryPageNotice.dropFirst()) { n in if n != model.memoryNotice { say(n) } }
@@ -216,7 +216,6 @@ struct MemoryPage: View {
     .alert("Forget everything?", isPresented: $confirmClear) {
       Button("Forget all", role: .destructive) {
         model.clearMemory()
-        model.refreshMemoryPage()
       }
       Button("Cancel", role: .cancel) {}
     } message: {
@@ -496,7 +495,6 @@ struct MemoryPage: View {
       model.keepProposal(n.id, text: text == n.text ? nil : text)
     } else if text != n.text {
       model.updateMemory(n.id, text: text)
-      model.refreshMemoryPage()
     }
   }
 

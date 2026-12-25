@@ -1152,6 +1152,25 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     expect(await new AppConfirmer(join(h.home, 'run', 'nobody.sock'), 60_000).confirm({ title: 'T', body: 'B' })).toBe('unavailable');
   });
 
+  it("AppConfirmer: the line on the missing Always allow sits above the model's words (#769)", async () => {
+    const { h, box } = await withBox();
+    const p = new AppConfirmer(h.server.socketPath, 60_000).confirm({
+      title: 'T',
+      body: 'Why you are asked: r\nClaude says (unverified): «$& hi»\nPage says (unverified):\n  Element label: «x»',
+      noOffer: 'Always allow is not offered, because $&.',
+    });
+    const q = await box.waitFor((m) => m.type === 'confirm');
+    expect((q.body as string).split('\n')).toEqual([
+      'Why you are asked: r',
+      'Always allow is not offered, because $&.',
+      'Claude says (unverified): «$& hi»',
+      'Page says (unverified):',
+      '  Element label: «x»',
+    ]);
+    box.send({ id: 'b1', type: 'confirm.answer', confirmId: q.confirmId, approve: false });
+    expect(await p).toBe('declined');
+  });
+
   it('AppConfirmer: an older listener (hello without confirms) is unavailable, not a silent wait', async () => {
     const home = mkdtempSync(join(tmp, 'old-'));
     const path = join(home, 'old.sock');

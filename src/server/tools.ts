@@ -146,6 +146,8 @@ function typeBeforeAsk(hub: Hub, spec: ActionSpec, urlBefore: string): boolean {
   if (host === null || !AI_CHAT_HOSTS.has(host)) return false;
   const d = gate.evaluate(withEnter);
   if (d.verdict !== 'confirm' || d.rules.length !== 1 || d.rules[0] !== 'high-risk-key') return false;
+  // Enter would be refused with no question (#769): refuse the whole step, or each retry leaves the text in the box again.
+  if (gate.deniedThisCommand?.(withEnter)) return false;
   const { key: _enter, ...typingOnly } = withEnter;
   return gate.evaluate(typingOnly).verdict === 'allow';
 }
@@ -283,7 +285,9 @@ export function registerTools(mcp: McpServer, hub: Hub): string[] {
           : attach
             ? `not connected (will attach to the user's open Zen, ${cfg.zen.mode} profile)`
             : `not connected (will use the ${cfg[s.name].mode} profile)`;
-        lines.push(`- ${s.name}: ${head} · ${s.protocol}${s.version ? ` · ${s.version}` : ''}${s.detail ? ` — ${s.detail}` : ''}`);
+        // The driver keeps the reason of its last try, which may be fixed since; told as current, the model repeats it (#68).
+        const old = s.connected || s.detail?.startsWith('Not connected') ? '' : 'last known, may be out of date (tabs_list with this browser tries again): ';
+        lines.push(`- ${s.name}: ${head} · ${s.protocol}${s.version ? ` · ${s.version}` : ''}${s.detail ? `: ${old}${s.detail}` : ''}`);
       }
       if (zenAttachOnly) lines.push(ZEN_ATTACH_ONLY_LINE);
       for (const s of statuses.filter((x) => x.connected)) {

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MicrophoneSource } from '../../src/voice/audio.js';
 import { Assistant } from '../../src/voice/assistant.js';
+import { HelperBridge } from '../../src/voice/helper-link.js';
 import { Listener } from '../../src/voice/listener.js';
-import { FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSpotter } from './fakes.js';
+import { FakeHelper, FakeRunner, FakeTranscriber, FakeVad, FRAME, ScriptedSpotter } from './fakes.js';
 import { RecordingChimes, RecordingSpeaker, waitFor } from './helpers.js';
 
 const READ_ERROR = 'PvRecorder failed to read audio data frame.';
@@ -174,5 +175,118 @@ describe('Listener with a microphone that fails for a moment (#790)', () => {
     expect(await run).toBe(0);
     expect(micLines).toHaveLength(2);
     expect(runner.prompts).toEqual(['open youtube']);
+  });
+});
+
+describe('the menu and the window say when the microphone is gone (#799)', () => {
+  /** A listener on a fake recorder: `gone` makes every read and open fail. `states` is what app.sock gets, the helper's own are `fake.states`. */
+  function rig(waitsMs: number[], say: { frame?: number; texts?: string[] } = {}) {
+    const at = { gone: false };
+    const f = fakeRecorder({ failReads: () => at.gone, failOpen: () => at.gone, frame: () => say.frame ?? 1 });
+    const runner = new FakeRunner();
+    const fake = new FakeHelper();
+    const states: string[] = [];
+    const chimes = new RecordingChimes();
+    const lines: string[] = [];
+    const status = (l: string) => lines.push(l);
+    let listener: Listener | null = null;
+    const source = new MicrophoneSource(() => -1, () => {}, f.load, { waitsMs, onMic: (on) => listener?.setMic(on) });
+    listener = new Listener(
+      { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false, pttMaxHoldMs: 3_600_000 },
+      {
+        source, spotter: new ScriptedSpotter({}), vad: new FakeVad(), transcriber: new FakeTranscriber(say.texts ?? []), chimes, status,
+        assistant: new Assistant({ runner, speaker: new RecordingSpeaker(0), chimes, speak: true, status }),
+        helper: new HelperBridge(fake), onState: (s) => states.push(s),
+      },
+    );
+    return { at, rec: f.s, runner, fake, states, chimes, lines, listener };
+  }
+  const retries = Array<number>(2000).fill(2);
+  const last = (r: ReturnType<typeof rig>, want: string) => waitFor(() => r.fake.states.at(-1) === want && r.states.at(-1) === want, 5000, want);
+
+  it('an ordinary start and stop never say it', async () => {
+    const r = rig(retries);
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.listener.requestExit();
+    await run;
+    expect(r.fake.states).toEqual(['listening', 'idle']);
+    expect(r.states).toEqual(['listening', 'idle']);
+  });
+
+  it('says it once during the gap and goes back to listening by itself', async () => {
+    const r = rig(retries);
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.at.gone = true;
+    await last(r, 'mic_off');
+    expect(r.listener.micOn).toBe(false);
+    r.at.gone = false;
+    await last(r, 'listening');
+    expect(r.listener.micOn).toBe(true);
+    r.listener.requestExit();
+    await run;
+    expect(r.fake.states).toEqual(['listening', 'mic_off', 'listening', 'idle']);
+  });
+
+  it('F5 during the gap does not claim to record, until the microphone is back', async () => {
+    const r = rig(retries);
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.at.gone = true;
+    await last(r, 'mic_off');
+    r.fake.emit({ type: 'ptt_down', at: Date.now() });
+    expect(r.fake.states.at(-1)).toBe('mic_off');
+    expect(r.states).not.toContain('recording');
+    expect(r.chimes.played).toEqual([]);
+    expect(r.lines.at(-1)).toBe('The microphone is off. Trying to get it back…');
+    r.at.gone = false;
+    await last(r, 'recording');
+    r.fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 10 });
+    await last(r, 'listening');
+    r.listener.requestExit();
+    await run;
+  });
+
+  it('words said before the gap are sent when the press ends in the gap', async () => {
+    const r = rig(retries, { frame: 16384, texts: ['Open YouTube.'] });
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.fake.emit({ type: 'ptt_down', at: Date.now() });
+    const before = r.rec.reads;
+    await waitFor(() => r.rec.reads > before + 5, 5000, 'some words');
+    r.at.gone = true;
+    await last(r, 'mic_off');
+    r.fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 900 });
+    await waitFor(() => r.runner.prompts.length === 1, 5000, 'the command');
+    expect(r.runner.prompts).toEqual(['open youtube']);
+    await last(r, 'mic_off');
+    r.listener.requestExit();
+    await run;
+  });
+
+  it('a running command keeps Working; the word comes when it ends', async () => {
+    const r = rig(retries);
+    const run = r.listener.run();
+    await last(r, 'listening');
+    let end = () => {};
+    void r.listener.submit(() => new Promise((res) => (end = () => res({} as never))));
+    r.at.gone = true;
+    await waitFor(() => !r.listener.micOn, 5000, 'the gap');
+    expect(r.fake.states.at(-1)).toBe('working');
+    end();
+    await last(r, 'mic_off');
+    r.listener.requestExit();
+    await run;
+    expect(r.fake.states.at(-1)).toBe('idle');
+  });
+
+  it('giving up still ends the listener with the error, and the state is idle', async () => {
+    const r = rig([1, 1]);
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.at.gone = true;
+    await expect(run).rejects.toThrow('PvRecorder failed');
+    expect(r.fake.states).toEqual(['listening', 'mic_off', 'idle']);
   });
 });

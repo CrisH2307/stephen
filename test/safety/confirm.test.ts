@@ -321,7 +321,13 @@ describe('buildPrompt', () => {
     const p = buildPrompt(r, evaluate(r, state({ privateReads: [MAILREAD] })));
     expect(p.title).toBe('evil.example: Stephen wants to type into a textbox');
     expect(p.body).toContain('Text to type: (47 chars) «Hello Maria, the code is 123456⏎see you\\u{202E}txt.exe»');
-    expect(p.body).toMatch(/Why you are asked: Stephen read private content on mail\.google\.com earlier in this session and is now entering text on evil\.example/);
+    expect(p.body).toMatch(/Why you are asked: Stephen read mail\.google\.com earlier in this chat\. This text could carry some of it to evil\.example\. Read the text before you allow it\./);
+
+    // A paste gives the same reason, but its question cannot show the clipboard (#769).
+    const paste = evaluate(req({ kind: 'press', tool: 'press_key', key: 'Meta+V', focus: 'element', pageUrl: 'https://evil.example/', element: notes }), state({ privateReads: [MAILREAD] }));
+    expect(paste.rules).toContain('cross-site-typing');
+    expect(paste.reason).toContain('This text could carry some of it to evil.example.');
+    expect(paste.reason).not.toContain('Read the text');
 
     const long = 'a'.repeat(PROMPT_TEXT_MAX + 40);
     const p3 = buildPrompt(req({ kind: 'type', element: el({ name: 'Notes' }), text: long }), { verdict: 'confirm', risk: 'high', rules: [], reason: 'r' });

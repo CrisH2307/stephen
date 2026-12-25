@@ -17,7 +17,7 @@ import { HELPER_FRAMEWORKS, HELPER_SOURCES, buildWithSdkFallback, findSwiftCompi
 import type { HelperEvent } from '../../src/helper/protocol.js';
 import { defaultRun } from '../../src/zen-launcher.js';
 import { until } from './fake-helper.js';
-import { SCENARIOS, SCENARIO_MAX_HOLD_MS, harnessLine } from './ptt-model.js';
+import { SCENARIOS, SCENARIO_MAX_HOLD_MS, harnessLine } from './ptt-scenarios.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -134,7 +134,7 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
     expect(audio[0]).toMatchObject({ type: 'audio', playing: false });
   });
 
-  it('runs every push-to-talk scenario like the TypeScript model', async () => {
+  it('runs every push-to-talk scenario', async () => {
     const sock = mk();
     const h = await start(sock);
     const c = client(sock);
@@ -154,6 +154,19 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
       await sleep(30);
     }
   }, 60_000);
+
+  it('max hold ends a press at the limit, not before, and reports the whole hold', async () => {
+    const sock = mk();
+    const h = await start(sock);
+    const c = client(sock);
+    const held: number[] = [];
+    c.on('ptt_up', (e) => held.push(e.heldMs));
+    await c.start();
+    h.input('flags fn opt');
+    await until(() => held.length > 0);
+    expect(held[0]).toBeGreaterThanOrEqual(400);
+    expect(held[0]).toBeLessThan(1_000);
+  });
 
   it('heldMs measures the hold; Esc carries a wall-clock timestamp', async () => {
     const sock = mk();

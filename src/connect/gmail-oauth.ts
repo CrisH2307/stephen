@@ -28,6 +28,7 @@ import { userInfo } from 'node:os';
 import { configFilePath, loadConfig } from '../config.js';
 import { section, updateAccountsConfig } from './accounts-cli.js';
 import { parseAccountsConfig } from '../accounts/config.js';
+import { clearGmailRefused } from '../accounts/gmail-refused.js';
 import { GMAIL_SCOPE, GmailClient, googleTokenCall, grantedScopes, type GoogleTokenResponse } from '../accounts/gmail.js';
 import { AccountHttpError, type FetchFn } from '../accounts/http.js';
 import { GMAIL_LABEL_RE, GOOGLE_TOKEN_RE, gmailKeychainService, lookupGmailToken, lookupSecret, type SecretDeps } from '../accounts/secrets.js';
@@ -168,6 +169,8 @@ export interface ConnectEnv {
   accounts?: unknown;
   /** Tests: the config.json to update. */
   configPath?: string;
+  /** Tests: Stephen's home folder instead of the configured one. */
+  home?: string;
   /** Default: macOS `open <url>`; elsewhere nothing (the URL is printed). */
   openBrowser?: (url: string) => Promise<void> | void;
   timeoutMs?: number;
@@ -245,6 +248,14 @@ export async function runConnectCli(cmd: 'connect' | 'disconnect', argv: string[
       return { ...accounts, gmail: { ...g, accounts: change(list) } };
     });
 
+  const clearRefused = () => {
+    try {
+      clearGmailRefused(e.home ?? loadConfig().home, label);
+    } catch {
+      /* config.json does not read: the next good mail read clears it */
+    }
+  };
+
   if (cmd === 'disconnect') {
     const saved = await lookupGmailToken(label, { ...secrets, user });
     if (saved.value) {
@@ -260,6 +271,7 @@ export async function runConnectCli(cmd: 'connect' | 'disconnect', argv: string[
       err(`Could not delete the Keychain item ${service}: ${d}`);
       return 1;
     }
+    clearRefused();
     try {
       setLabels((list) => list.filter((x) => x !== label));
     } catch (x) {
@@ -358,6 +370,7 @@ export async function runConnectCli(cmd: 'connect' | 'disconnect', argv: string[
     err(bad);
     return 1;
   }
+  clearRefused();
   try {
     setLabels((list) => (list.includes(label) ? list : [...list, label]));
   } catch (x) {

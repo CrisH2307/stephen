@@ -15,6 +15,7 @@
 {"from":"node","kind":"push","msg":{"type":"heard","text":"play some lo-fi on youtube music","source":"voice-ptt"}}
 {"from":"node","kind":"push","msg":{"type":"chat.step","text":"play something"}}
 {"from":"node","kind":"push","msg":{"type":"state","state":"speaking"}}
+{"from":"node","kind":"push","msg":{"type":"state","state":"mic_off"}}
 {"from":"node","kind":"push","msg":{"type":"chat.done","entryId":"h-20261101-0008","reply":"","outcome":"cancelled","tools":[],"ms":900}}
 {"from":"app","kind":"request","msg":{"id":"a5","type":"history.list","limit":50}}
 {"from":"node","kind":"response","msg":{"id":"a5","type":"history","entries":[{"id":"h-20261101-0007","ts":"2026-11-01T14:03:22.123Z","source":"app","said":"what's the weather in Toronto","reply":"It's 8 degrees and cloudy in Toronto.","outcome":"ok","tools":[{"tool":"web_search","isError":false,"ms":1800},{"tool":"read_page","isError":false,"ms":950}],"followUp":false,"ms":4210,"turns":3},{"id":"h-20261101-0006","ts":"2026-11-01T09:12:05.000Z","source":"voice-ptt","said":"remember my prof for sofe 3980 is dr patel","reply":"Saved: my prof for sofe 3980 is dr patel","outcome":"memory","tools":[],"followUp":false,"ms":40,"turns":0}]}}

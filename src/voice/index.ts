@@ -844,7 +844,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
     return signIn.value;
   };
   const allAccounts = async () => {
-    const s = await accountsStatus(loaded.accounts);
+    const s = await accountsStatus(loaded.accounts, {}, home);
     return { ...s, accounts: [...s.accounts, phoneAccountRow({ on: isPhoneOn(home), ...(await phoneSignIn()) })] };
   };
   /** Serve <home>/run/app.sock for the Stephen window; null (with a note) when that isn't possible. */
@@ -870,7 +870,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         cancel: () => resumeArm.clear(),
         armed: () => resumeArm.armed,
       },
-      listening: () => true,
+      listening: () => l.micOn,
       model: () => modelStore.get().model ?? 'default',
       memory: memoryStore,
       ...(memoryStore ? { proposals: new ProposalStore({ home }) } : {}),
@@ -1043,7 +1043,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       else {
         const device = (): number => resolveDeviceIndex(cfg.device, listInputDevices());
         device(); // a missing named device stops here, before app.sock, the phone and Claude start
-        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err });
+        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err, onMic: (on) => listener?.setMic(on) });
       }
     } catch (e) {
       err((e as Error).message);

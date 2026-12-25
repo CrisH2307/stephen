@@ -215,8 +215,8 @@ Unit tests, `test/safety/remembered.test.ts` (Opus writes them with the code):
   non-read step between; a second click after one remembered click; a page URL change between; a recorded ref that
   no longer names an element; a `composer` of the wrong shape; a private read on another host; Enter
   or Space on the focused button; wake trust; confirm mode "deny".
-- A Block row for `high-risk-click` refuses; an Enter-only Allow row does not cover the click; a click row does not
-  cover Enter.
+- A Block row for `high-risk-click` refuses, and so does one for Enter (#769); an Enter-only Allow row
+  does not cover the click; a click row does not cover Enter.
 - `canRememberHost`: `high-risk-click` refused on a public host, accepted on each of the four, refused with a
   sensitive entry.
 - `offerablePairs` offers `[{host, 'high-risk-click'}]` on a passing click and nothing otherwise.

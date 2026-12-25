@@ -81,6 +81,7 @@ export const STORES: readonly Store[] = [
   { what: 'Job output folders', paths: (p) => [`${p.jobsRoot}/`], kept: 'until you delete them', remove: 'delete the folder in Finder' },
   { what: 'Helper log', paths: h('logs', 'helper.log*'), kept: 'about 1 MB, one old copy', remove: 'delete the files' },
   { what: 'Listener log and pid', paths: (p) => [join(p.home, 'logs', 'listen.log*'), join(p.home, 'run', 'listen.pid'), join(p.home, 'run', 'listen.lock')], kept: 'about 2 MB, one old copy', remove: 'delete the files' },
+  { what: 'Gmail sign-in refused (marker)', paths: h('run', 'gmail-refused-*'), kept: 'until that sign-in works again or is removed', remove: 'stephen connect gmail <label>, or delete the file' },
   { what: 'Remembered choices (Always allow)', paths: h('permissions.json'), kept: 'until you delete it, at most 200 rows', remove: 'delete the file' },
   { what: 'Settings', paths: h('config.json'), kept: 'kept', remove: 'edit or delete the file' },
   { what: 'Account secrets', paths: () => [], where: 'macOS Keychain (names start with stephen-)', kept: 'until removed', remove: 'stephen disconnect gmail <label>, stephen voice-key delete, or Keychain Access' },

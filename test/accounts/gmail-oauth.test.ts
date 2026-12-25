@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { gmailRefused, markGmailRefused } from '../../src/accounts/gmail-refused.js';
 import { GMAIL_SCOPE } from '../../src/accounts/gmail.js';
 import { CONNECT_TIMEOUT_MS, CONNECT_USAGE, GOOGLE_AUTH_URL, consentUrl, pkceChallenge, pkcePair, runConnectCli, startLoopback, type ConnectEnv } from '../../src/connect/gmail-oauth.js';
 import { FakeSecurity } from '../voice/tts/helpers.js';
@@ -88,7 +89,7 @@ const terminal = (answer: string | null = 'y', tty = true) => {
   return { stream: s, answer: () => (answer === null ? s.end() : s.write(`${answer}\n`)) };
 };
 
-function run(argv: string[], o: { sec?: FakeSecurity; cfg?: string; env?: string | null; open?: (u: string) => Promise<void>; platform?: NodeJS.Platform; accounts?: unknown; timeoutMs?: number; stdin?: ReturnType<typeof terminal> } = {}) {
+function run(argv: string[], o: { sec?: FakeSecurity; cfg?: string; env?: string | null; open?: (u: string) => Promise<void>; platform?: NodeJS.Platform; accounts?: unknown; timeoutMs?: number; stdin?: ReturnType<typeof terminal>; home?: string } = {}) {
   seen = [];
   const out: string[] = [];
   const err: string[] = [];
@@ -105,6 +106,7 @@ function run(argv: string[], o: { sec?: FakeSecurity; cfg?: string; env?: string
     secrets: { platform: o.platform ?? 'darwin', exec: sec.exec, user: 'tester', envFile: o.env === undefined ? envFile() : o.env },
     accounts: o.accounts !== undefined ? o.accounts : (JSON.parse(readFileSync(cfg, 'utf8')) as { accounts?: unknown }).accounts,
     configPath: cfg,
+    home: o.home ?? tmp,
     openBrowser: o.open ?? browser().open,
     allowLoopbackHttp: true,
     tokenOrigin: base,
@@ -378,6 +380,30 @@ describe('R7-12: usage text and disconnect', () => {
     const r = await run(['disconnect', 'gmail', 'school'], { sec });
     expect(r.code).toBe(0);
     expect(r.out.join('\n')).toMatch(/Restart Stephen/);
+  });
+});
+
+describe('#62: "Sign in again" goes away', () => {
+  const refusedHome = () => {
+    const home = mkdtempSync(join(tmp, 'home-'));
+    for (const l of ['school', 'personal']) markGmailRefused(home, l);
+    return home;
+  };
+  const left = (home: string) => ['school', 'personal'].filter((l) => gmailRefused(home, l));
+
+  it('after connect and after disconnect, for that account only', async () => {
+    const a = refusedHome();
+    expect((await run(['connect', 'gmail', 'school'], { home: a })).code).toBe(0);
+    expect(left(a)).toEqual(['personal']);
+    const b = refusedHome();
+    expect((await run(['disconnect', 'gmail', 'school'], { home: b })).code).toBe(0);
+    expect(left(b)).toEqual(['personal']);
+  });
+
+  it('not when nothing was saved', async () => {
+    const home = refusedHome();
+    expect((await run(['connect', 'gmail', 'school'], { home, stdin: terminal('n') })).code).toBe(1);
+    expect(left(home)).toEqual(['school', 'personal']);
   });
 });
 

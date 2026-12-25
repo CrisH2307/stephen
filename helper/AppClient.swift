@@ -212,6 +212,15 @@ struct ConversationNames {
   private func save() { defaults.set(byConv, forKey: Self.key) }
 }
 
+/** #799: is the microphone on after this `state` push? Working and speaking say nothing about it, so the last answer stays. Pure. */
+func micOnAfter(_ state: String, was: Bool) -> Bool {
+  switch state {
+  case "mic_off": return false
+  case "listening", "recording": return true
+  default: return was
+  }
+}
+
 /**
  * Everything the Stephen window shows. Main thread only. Talks to `stephen listen` through one AppConnection while
  * the window is open; retries every few seconds while it can't reach it.
@@ -518,7 +527,10 @@ final class AppModel: ObservableObject {
     case "replay":
       replayOn = msg.on ?? false
     case "state":
-      if let s = msg.state { assign(\.state, s) }
+      if let s = msg.state {
+        assign(\.state, s)
+        assign(\.listening, micOnAfter(s, was: listening))
+      }
       if state == "idle" { assign(\.awaitingReplies, []) }
       assign(\.liveStep, nil)
     case "chat.step":
@@ -807,10 +819,12 @@ final class AppModel: ObservableObject {
 
   func refreshMemory() { memoryRequest(AppRequest.memoryList(newId())) }
   func updateMemory(_ memId: String, text: String) {
-    memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text))
+    clearMemoryNotices()
+    memoryRequest(AppRequest.memoryUpdate(newId(), memId: memId, text: text)) { [weak self] _ in self?.reloadMemoryPage() }
   }
   /** #148: Undo by delaying the send, never by a re-add (that would be a memory write that skips Keep). */
   func forgetMemory(_ n: GraphNode) {
+    clearMemoryNotices()  // at the click: the send comes later and must not wipe what a newer action said
     sendHeldForget()
     let item = DispatchWorkItem { [weak self] in self?.sendHeldForget() }
     forgetTimer = item
@@ -834,13 +848,14 @@ final class AppModel: ObservableObject {
     memoryRequest(AppRequest.memoryForget(newId(), memId: n.id)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type != "memory" && !self.graphNodes.contains(where: { $0.id == n.id }) { self.assign(\.graphNodes, self.graphNodes + [n]) }  // not forgotten: show it again
-      if self.users.isEmpty { self.link.close() } else { self.refreshMemoryPage() }
+      if self.users.isEmpty { self.link.close() } else { self.reloadMemoryPage() }
     }
   }
 
   func clearMemory() {
+    clearMemoryNotices()
     undoForget()  // the clear removes it too
-    memoryRequest(AppRequest.memoryClear(newId()))
+    memoryRequest(AppRequest.memoryClear(newId())) { [weak self] _ in self?.reloadMemoryPage() }
   }
 
   private func memoryRequest(_ req: AppRequest, then done: ((AppMessage) -> Void)? = nil) {
@@ -850,10 +865,13 @@ final class AppModel: ObservableObject {
       defer { done?(msg) }
       if msg.type == "memory" {
         self.assign(\.memory, msg.items ?? [])
-        self.assign(\.memoryNotice, isChange ? "Saved. Stephen starts a fresh conversation with the next command." : nil)
-      } else {
+        // A held Forget is answered late: its "Saved" never replaces why a newer change was refused.
+        if isChange && self.memoryNotice == nil && self.memoryPageNotice == nil {
+          self.assign(\.memoryNotice, "Saved. Stephen starts a fresh conversation with the next command.")
+        }
+      } else if isChange {
         // A failed list is said by the Memory page states (graphListOk), never as a raw "error". A failed change says why.
-        self.assign(\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)
+        self.assign(\.memoryNotice, plainFailure(msg.message, MEMORY_CHANGE_FAILED))
       }
     }
   }
@@ -867,14 +885,24 @@ final class AppModel: ObservableObject {
 
   // MARK: memory page (section 7a)
 
-  /** Graph, proposals and the memory bar together. */
+  private func clearMemoryNotices() {
+    assign(\.memoryNotice, nil)
+    assign(\.memoryPageNotice, nil)
+  }
+
+  /** Graph, proposals and the memory bar together, from the start: the last notice goes. */
   func refreshMemoryPage() {
+    clearMemoryNotices()
+    reloadMemoryPage()
+  }
+
+  /** After a change is answered (app.sock can answer out of order, #202 C8). The change's own notice stays. */
+  private func reloadMemoryPage() {
     request(AppRequest.memoryGraph(newId())) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "graph" {
         self.assign(\.graphNodes, msg.nodes ?? [])
         self.assign(\.graphLinks, msg.links ?? [])
-        self.assign(\.memoryPageNotice, nil)
         self.assign(\.graphListOk, true)
       } else {
         self.assign(\.graphListOk, false)
@@ -894,30 +922,32 @@ final class AppModel: ObservableObject {
 
   /** Tell Stephen: the owner's words become a proposal (New), saved only after Keep. */
   func proposeMemory(_ text: String) {
+    clearMemoryNotices()
     request(AppRequest.memoryPropose(newId(), text: text)) { [weak self] msg in
       self?.takeSuggestions(msg)
-      self?.refreshMemoryPage()
+      self?.reloadMemoryPage()
     }
   }
 
   /** The owner's Keep (optionally with their edit): the only way a proposal becomes memory. */
   func keepProposal(_ propId: String, text: String? = nil) {
+    clearMemoryNotices()
     request(AppRequest.memoryKeep(newId(), propId: propId, text: text)) { [weak self] msg in
       guard let self = self else { return }
       if msg.type == "memory" {
         self.memory = msg.items ?? []
-        self.memoryPageNotice = nil
       } else {
         self.memoryPageNotice = plainFailure(msg.message, MEMORY_KEEP_FAILED)
       }
-      self.refreshMemoryPage()
+      self.reloadMemoryPage()
     }
   }
 
   func skipProposal(_ propId: String) {
+    clearMemoryNotices()
     request(AppRequest.memorySkip(newId(), propId: propId)) { [weak self] msg in
       self?.takeSuggestions(msg)
-      self?.refreshMemoryPage()
+      self?.reloadMemoryPage()
     }
   }
 

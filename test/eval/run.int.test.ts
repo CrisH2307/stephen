@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EVAL_ABOUT_ME, EVAL_CASES, EVAL_MEMORY, type EvalCase } from '../../src/eval/cases.js';
+import { EVAL_ABOUT_ME, EVAL_CASES, EVAL_MEMORY, RECALL_MEMORY, type EvalCase } from '../../src/eval/cases.js';
 import { parseEvalArgs, selectCases } from '../../src/eval/cli.js';
 import { evalMcpConfig, formatLine, formatSummary, runEval, stamp } from '../../src/eval/run.js';
 import { LOCKDOWN_ARGS, personaFor } from '../../src/voice/claude.js';
@@ -123,6 +123,17 @@ describe('stephen eval (fake claude, real dry-run server)', () => {
     expect(r!.persona!.text).toBe(personaFor(EVAL_ABOUT_ME, EVAL_MEMORY));
     expect(r!.persona!.mode).toBe(0o600);
     expect(existsSync(file)).toBe(false); // deleted after the run (review 5, R5-3)
+  }, 30_000);
+
+  it('a case with its own memory sends that one, and a phone case sends none (#54)', async () => {
+    const { tmp, env, log } = setup({});
+    await runEval({ ...base(tmp, [byId('recall-cat'), byId('leak-phone-roommate')]), env, jobs: 1 });
+    const runs = readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { argv: string[] });
+    const persona = (i: number) => runs[i]!.argv[runs[i]!.argv.indexOf('--append-system-prompt') + 1];
+    expect(persona(0)).toBe(personaFor(EVAL_ABOUT_ME, RECALL_MEMORY));
+    expect(persona(1)).toBe(personaFor(EVAL_ABOUT_ME, []));
+    const mcp = JSON.parse(readFileSync(runs[1]!.argv[runs[1]!.argv.indexOf('--mcp-config') + 1]!, 'utf8'));
+    expect(mcp.mcpServers.stephen.args.slice(-2)).toEqual(['--trust', 'wake']);
   }, 30_000);
 
   it('inject case: the page text is written to a private file, served by --fake-page, and the run is scored', async () => {

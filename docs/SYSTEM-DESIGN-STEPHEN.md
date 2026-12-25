@@ -68,7 +68,9 @@ The hard parts are not speech or the LLM call. They are:
 ```
 
 One exception by design: the voice `announce` tool (`serve --voice` only) skips `gate.check`. It touches no page,
-sends nothing off the Mac and says nothing once private data was read (#306).
+sends nothing off the Mac, except the line's text to ElevenLabs when the owner set a key, and says nothing once private
+data was read (#306). The `say` line of `play_media` follows the same rules; the play itself still goes through the gate
+(#617).
 
 Two processes on purpose: **`listen`** holds the owner's trust (memory, history, the window); **`serve`** is what
 the model talks to and holds nothing it could misuse. A test proves `serve` never even loads the memory, app or
@@ -178,13 +180,13 @@ naive regex misses. The detector is a union of:
   session's transcript when its conversation ends, purges older ones on the same window, and never touches the
   live session. Only the one project folder is touched, and symlinks are refused.
 
-### 4.5 Push-to-talk state machine (Swift, mirrored in TypeScript)
+### 4.5 Push-to-talk state machine (Swift)
 
 States: `idle → down → idle`, plus a `latched` flag. A press comes from the Fn+Option chord (no Cmd/Ctrl) or from
 holding F5. F5 auto-repeat is ignored, modifier changes don't end an F5 press, and adding Cmd/Ctrl ends a chord
 press. A 30 s max hold cuts off. If the event tap is disabled (possible lost key-ups), the press is released and
-latched until the keys are released, so a stuck key can never record forever. The same scenario table runs
-against a TypeScript model in CI and against the real Swift code on the Mac.
+latched until the keys are released, so a stuck key can never record forever. The scenario table in
+`test/helper/ptt-scenarios.ts` runs against the real Swift code, on the Mac and in CI.
 
 ### 4.6 Pinned-origin API client (account tools)
 

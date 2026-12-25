@@ -1,6 +1,6 @@
 /**
- * Plan A2, PR 2: `serve --command-file`. One command id joins history, tool log and audit. The id is a label only:
- * a bad file never fails a tool call, and the gate decides the same with and without it.
+ * Plan A2, PR 2: `serve --command-file`. One command id joins history, tool log and audit. A bad file
+ * never fails a tool call. The gate uses the id only to keep a Deny until the command ends (#769).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -231,7 +231,7 @@ async function realServer(h: ReturnType<typeof home>, opts: { commandFile?: bool
     cfg,
     manager,
     engine: makeEngine(),
-    // Like `stephen serve` (src/cli-main.ts), rebuilt by hand: the command id goes to the audit log, not to the gate.
+    // Like `stephen serve` (src/cli-main.ts), rebuilt by hand: the file's id goes to the audit log; the gate gets the id of the call from the hub (#769).
     // The real chain is run in the dist/cli.js test at the end of this file.
     safetyFactory: (c, d) => createSafety(c, { ...d, confirmer, ...(cmd ? { commandId: () => readCommandId(cmd) } : {}) }),
     confirmerFactory: () => confirmer,
@@ -272,6 +272,24 @@ describe('a bad command file never fails a tool call', () => {
     expect(audit.filter((e) => e.cmd !== undefined).every((e) => e.cmd === ID_A)).toBe(true);
     expect(audit.filter((e) => e.cmd === undefined).length).toBeGreaterThanOrEqual(badFiles(h).length);
     expect(readFileSync(h.log, 'utf8') + readFileSync(s.cfg.auditLogPath, 'utf8')).not.toMatch(/evil\.example|hunter2/);
+  });
+});
+
+describe('#769 a Deny counts until the command ends, over the real tool calls', () => {
+  it('one card per command; without a command file each try asks', async () => {
+    for (const commandFile of [true, false]) {
+      const h = home();
+      const s = await realServer(h, { commandFile });
+      s.confirmer.answer = 'declined';
+      const go = () => s.call('tab_open', { url: 'http://localhost:3000/', browser: 'zen', intent: 'open it' });
+      writeCommandFile(h.cmd, ID_A);
+      await go();
+      expect((await go()).isError).toBe(true);
+      expect(s.confirmer.prompts).toHaveLength(commandFile ? 1 : 2);
+      writeCommandFile(h.cmd, ID_B);
+      await go();
+      expect(s.confirmer.prompts).toHaveLength(commandFile ? 2 : 3);
+    }
   });
 });
 
@@ -486,7 +504,7 @@ describe('one id joins history, tool log and audit', () => {
   });
 });
 
-describe('the gate decides the same with and without a command file', () => {
+describe('the file alone does not change what the gate decides (a Deny counts per tool call id, #769)', () => {
   const requests: ActionRequest[] = [
     req({ element: button('Next') }),
     req({ element: button('Send'), intent: 'send the email' }),

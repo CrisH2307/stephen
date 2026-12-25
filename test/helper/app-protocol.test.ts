@@ -88,7 +88,7 @@ const RESPONSE_TYPES = [...new Set(Object.values(RESPONSES).flat())];
 // replay (#208): the "Recording on" sign follows the listener's push, not a cached settings answer.
 // resume (ADR-007 v2): New chat drops a stale arm.
 const PUSH_TYPES = ['state', 'heard', 'chat.step', 'chat.done', 'confirm', 'confirm.end', 'replay', 'resume'];
-const STATES = ['idle', 'listening', 'recording', 'working', 'speaking'];
+const STATES = ['idle', 'listening', 'recording', 'working', 'speaking', 'mic_off'];
 /** Where a proposal (and a kept item) came from; email, canvas and web are third-party text. */
 const ORIGINS = ['you', 'chat', 'email', 'canvas', 'web'];
 const KINDS = ['people', 'school', 'places', 'habits', 'projects', 'other'];
@@ -245,7 +245,7 @@ describe('app.sock protocol v1 fixture', () => {
           break;
         case 'accounts':
           for (const a of msg.accounts as Record<string, unknown>[]) {
-            expect(['connected', 'not_set', 'off']).toContain(a.state);
+            expect(['connected', 'sign_in_again', 'not_set', 'off']).toContain(a.state);
             expect([null, 'keychain', '.env']).toContain(a.source);
             expect(typeof a.name).toBe('string');
             expect(typeof a.hint).toBe('string');
@@ -750,7 +750,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
     expect(refresh).toContain('self.assign(\\.graphListOk, false)');
     expect(refresh).not.toContain('msg.message');
     // memory.list failing is not a raw notice either; a failed change still says why.
-    expect(client).toContain('self.assign(\\.memoryNotice, isChange ? plainFailure(msg.message, MEMORY_CHANGE_FAILED) : nil)');
+    expect(client).toContain('self.assign(\\.memoryNotice, plainFailure(msg.message, MEMORY_CHANGE_FAILED))');
     expect(mem).toContain('if nodes.isEmpty && model.graphListOk == nil {');
     expect(mem).toMatch(/graphListOk == false \{[\s\S]*MEMORY_LIST_FAILED[\s\S]*QuietButton\("Try again"[^\n]*model\.refreshMemoryPage\(\)/);
     expect(mem).toContain('let MEMORY_LIST_FAILED = "Couldn\'t load your memory right now."');
@@ -1222,7 +1222,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('Memory page (UI-V4-IA-PLAN 6.3): intro, graph, list alternative, inspector, proposals, Tell Stephen', () => {
     const page = read('MemoryPage.swift');
     expect(window).toContain('case .memory: MemoryPage(model: model)');
-    expect(page).toContain('model.refreshMemoryPage()');
+    // #202 C8: only opening the page, Try again and Refresh load it from here. A change loads it when it is answered.
+    expect(page.match(/^.*model\.refreshMemoryPage\(\).*$/gm)?.map((l) => l.trim())).toEqual([
+      'QuietButton("Try again", symbol: "arrow.clockwise") { model.refreshMemoryPage() }',
+      '.onAppear { model.refreshMemoryPage() }',
+      'Button("Refresh") { model.refreshMemoryPage() }',
+    ]);
     expect(page).toContain('Text(verbatim: "Things Stephen remembers about you. It only saves what you tell it or keep.")');
     // Keep and Skip happen only on a click; Tell Stephen only proposes. The page never calls memory.add.
     expect(page).not.toContain('addMemory');
@@ -1700,6 +1705,7 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('#649 F: a connected account says only Connected, wherever its secret is', () => {
     const fn = read('AppWindow.swift').match(/func accountStateWord\([^)]*\)[^{]*\{([\s\S]*?)\n\}/)?.[1] ?? '';
     expect(fn).toContain('case "connected": return ("Connected", .ok)');
+    expect(fn).toContain('case "sign_in_again": return ("Sign in again", .warn)');
     expect(fn).not.toMatch(/Keychain|source/);
   });
 

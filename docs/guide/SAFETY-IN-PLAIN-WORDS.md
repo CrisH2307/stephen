@@ -44,7 +44,10 @@ How to read it:
 3. **"Claude says (unverified)"** is the AI's reason. It may be wrong.
 4. **"Page says (unverified)"** is what the web page itself says. A page can lie.
 5. **Deny is always safe.** No answer in 2 minutes counts as Deny. **Deny** comes first, and the Return key never
-   presses Allow, so you can't allow something by accident.
+   presses Allow, so you can't allow something by accident. When you talk to Stephen, a Deny counts until that
+   command ends: Stephen refuses the same kind of step on that site and does not ask again. Say it again to be asked again.
+   With conversation history turned off, or in a `--text` run in Terminal, Stephen cannot tell where a command ends,
+   so it asks each time.
 
 A spoken "yes" never counts. Only a click on **Allow**.
 
@@ -71,7 +74,8 @@ or blocks". Each saved choice has three settings:
 
 - **Ask** removes the choice. Stephen asks you again before that step.
 - **Allow** means Stephen does that step on that site without asking.
-- **Block** means Stephen refuses that step on that site without asking.
+- **Block** means Stephen refuses that step on that site without asking. Block on a "send" choice stops both ways to
+  send there: Enter and a click on Send. It wins over Allow on the other one.
 
 "Remove all" clears the list after one more click. Nothing is added to the list from Settings. A choice gets there
 only when you click Always allow on a question.

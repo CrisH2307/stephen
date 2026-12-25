@@ -122,6 +122,7 @@ let WORD_NOT_LISTENING = "Not listening"
 
 enum UIState: String, CaseIterable {
   case idle, listening, recording, working, speaking
+  case micOff = "mic_off"
 
   /** Menu-bar SF Symbol: a different shape per state, so it reads without colour (#143). */
   var symbol: String {
@@ -131,6 +132,7 @@ enum UIState: String, CaseIterable {
     case .recording: return "mic.fill"
     case .working: return "hourglass"
     case .speaking: return "speaker.wave.2.fill"
+    case .micOff: return "mic.slash"
     }
   }
 
@@ -141,6 +143,7 @@ enum UIState: String, CaseIterable {
     case .recording: return "Recording"
     case .working: return "Working"
     case .speaking: return "Speaking"
+    case .micOff: return "Microphone off"
     }
   }
 }

@@ -125,7 +125,16 @@ URLs never open in any other app.
 
 "Play One Call Away by Charlie Puth" in **one** tool call (phase 1.6, owner feedback: 10 to 20 s and "I can't
 click a result"). `service` is `youtube` (default) or `youtube_music`; `browser` defaults to `defaultBrowser`.
-The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth"}`; nothing else.
+The model calls `play_media {query: "One Call Away Charlie Puth"}`; nothing else.
+
+On the voice server (`serve --voice`) it also passes `say`, the short line Stephen speaks first (#617). The line and the
+search (step 3) run together, and no page opens before the line has ended (or was cut off after 8 s). Then the lock is
+read again, and nothing opens if the command was stopped or Claude has ended.
+**No line is spoken** when the Mac is locked, when the gate denies or would ask (for the search, or for the results
+page or a video page of the chosen service), when the browser is in agent mode and not attached (Stephen asks before it
+uses the everyday window), when spoken replies are off, or when the line is refused by `announce`'s own rules
+(VOICE.md). A locked Mac or a denied search ends the play. In the other cases it goes on without the line, and the open
+is still checked: it may ask or be refused.
 
 1. **Locked screen** → refused, nothing fetched.
 2. **Gate pre-check** (`gate.evaluate`, pure, counts nothing) of `tab_open https://www.youtube.com/results?search_query=…`:
@@ -145,7 +154,7 @@ The model calls `announce`, then `play_media {query: "One Call Away Charlie Puth
    live streams are skipped; videos inside shelves, then live streams, then shorts are used only when
    nothing else matches. The video id must match `^[A-Za-z0-9_-]{11}$`.
    The fetch is a read of a public page: it **never arms the private-read taint**, and it is audited
-   (`tool: play_media`, `args: {fetch: "https://www.youtube.com/results?…", query, publicRead: true, ms, videoId, kind}`,
+   (`tool: play_media`, `kind: read`, `args: {fetch: "https://www.youtube.com/results?…", query, publicRead: true, ms, videoId, kind}`,
    or `outcome: error` with the reason).
 4. **Open `https://www.youtube.com/watch?v=<id>`** (`https://music.youtube.com/watch?v=<id>` for YouTube Music)
    through `Desktop.openParsed`. **The exact code path of `open_url`**: `gate.check` as `tab_open` (taint and

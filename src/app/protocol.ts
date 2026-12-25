@@ -8,7 +8,7 @@
  * (no response); a malformed request gets `{id?, type:"error", message}`. Extra fields are ignored.
  *
  * Additive: `{id, type:"accounts.status"}` → `{id, type:"accounts", accounts:[{id,name,state,source,detail?,hint}], note?}`
- * (which accounts are connected; never a secret value).
+ * (which accounts are connected; never a secret value; state: connected | sign_in_again | not_set | off).
  * Additive: `{id, type:"jobs.list"}` → `{id, type:"jobs", jobs:[JobRow]}` (newest first, summaries cleaned and capped) and
  * `{id, type:"jobs.stop", jobId}` → `{id, type:"job", job:JobRow}` or an error (unknown job, jobs are off). Stopping
  * from the window is the owner's own click, so it needs no dialog.
@@ -254,7 +254,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'permissions.set',
 ];
 
-export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking';
+export type AppState = 'idle' | 'listening' | 'recording' | 'working' | 'speaking' | 'mic_off';
 export type ChatOutcome = 'ok' | 'error' | 'cancelled' | 'memory';
 export type ConfirmResult = 'approved' | 'declined' | 'unavailable';
 /** Why a waiting question ended: the Ask box shows its timed out line only for 'timeout'. */

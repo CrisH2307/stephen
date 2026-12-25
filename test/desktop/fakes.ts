@@ -15,6 +15,7 @@ import type { DesktopDeps, DirEntry } from '../../src/desktop/system.js';
 import { plistString } from '../../src/drivers/macos.js';
 import { SafetyGate } from '../../src/safety/gate.js';
 import { buildServer, type ServerDeps } from '../../src/server/index.js';
+import type { AnnounceOptions } from '../../src/voice/announce.js';
 import { FakeAudit, FakeConfirmer, FakeManager, makeEngine } from '../server/fakes.js';
 import { FakeFetch } from './media-fixtures.js';
 
@@ -258,6 +259,8 @@ export interface DesktopSetupOptions {
   mac?: FakeMac;
   /** The command id file the server reads per tool call (the lock latch keys on its id). */
   commandFile?: string;
+  /** Makes it the voice server (`serve --voice`), with this fake speaker. */
+  voice?: AnnounceOptions;
 }
 
 /** The full MCP server (browser + desktop tools) with fakes, a REAL SafetyGate, and an MCP client. */
@@ -278,7 +281,7 @@ export async function setupDesktop(opts: DesktopSetupOptions = {}) {
   const confirmer = new FakeConfirmer();
   const gate = new SafetyGate({ safety: cfg.safety, confirmer, audit });
   const engine = makeEngine();
-  const deps: ServerDeps & { desktop: DesktopDeps } = {
+  const deps: ServerDeps & { desktop: DesktopDeps; voice?: AnnounceOptions } = {
     cfg,
     manager,
     engine,
@@ -287,6 +290,7 @@ export async function setupDesktop(opts: DesktopSetupOptions = {}) {
     orphanWaitMs: 500,
     desktop: mac.deps(),
     ...(opts.commandFile ? { commandFile: opts.commandFile } : {}),
+    ...(opts.voice ? { voice: opts.voice } : {}),
   };
   const server = buildServer(deps);
   const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });

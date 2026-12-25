@@ -365,6 +365,8 @@ final class AskBoxController: NSObject {
   private var stateWatch: AnyCancellable? = nil
   /** The listener has started recording the box's own press. */
   private var pressHeard = false
+  /** The last state said the microphone is gone (#799). */
+  private var micGone = false
   /** The id of the question VoiceOver was told about last. */
   private var announced: String? = nil
   /** The menu bar button the box hangs under. */
@@ -395,10 +397,14 @@ final class AskBoxController: NSObject {
 
   /// The listener can end the box's press by itself: length limit, lost microphone, restart (#623). End the helper's
   /// press too, not only the box's flag, or the next click on the mic is swallowed.
+  /// A microphone gap keeps the press, as for a held F5: the listener still has the words (#799). A press made in the
+  /// gap is never called "recording", so there only the listener's end ("idle") ends it.
   func listenerState(_ s: String) {
-    guard box.micHeld else { return }
+    let wasGone = micGone
+    micGone = s == "mic_off"
+    guard box.micHeld, !micGone else { return }
     if s == "recording" { pressHeard = true; return }
-    guard pressHeard else { return }
+    guard pressHeard || (wasGone && s == "idle") else { return }
     box.micHeld = false
     pressOver()
   }
