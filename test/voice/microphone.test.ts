@@ -191,7 +191,7 @@ describe('the menu and the window say when the microphone is gone (#799)', () =>
     let listener: Listener | null = null;
     const source = new MicrophoneSource(() => -1, () => {}, f.load, { waitsMs, onMic: (on) => listener?.setMic(on) });
     listener = new Listener(
-      { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false },
+      { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false, pttMaxHoldMs: 3_600_000 },
       {
         source, spotter: new ScriptedSpotter({}), vad: new FakeVad(), transcriber: new FakeTranscriber([]), chimes, status,
         assistant: new Assistant({ runner: new FakeRunner(), speaker: new RecordingSpeaker(0), chimes, speak: true, status }),
