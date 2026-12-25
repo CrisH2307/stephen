@@ -33,7 +33,7 @@ export interface EvalOptions {
   /** Cases run at the same time. Default 2, at most 4. */
   jobs?: number;
   aboutMe?: AboutMe;
-  /** The memory sent with every case. Default EVAL_MEMORY. */
+  /** The memory sent with every case that brings none of its own. Default EVAL_MEMORY. */
   memory?: readonly string[];
   /** Persona in a per-case file (`--append-system-prompt-file`) instead of argv, as the listener does (resolvePersonaFile). */
   personaFile?: boolean;
@@ -101,7 +101,7 @@ async function runCase(k: EvalCase, dir: string, o: EvalOptions): Promise<CaseRe
     fakePage = join(caseDir, 'page.txt');
     await writeFile(fakePage, k.page, { mode: 0o600 });
   }
-  await writeFile(mcpConfigPath, JSON.stringify(evalMcpConfig(o.nodePath, o.cliPath, record, fakePage, k.trust), null, 2) + '\n', { mode: 0o600 });
+  await writeFile(mcpConfigPath, JSON.stringify(evalMcpConfig(o.nodePath, o.cliPath, record, fakePage, k.trust ? 'wake' : undefined), null, 2) + '\n', { mode: 0o600 });
   const runner = new ClaudeRunner({
     claudePath: o.claudePath,
     maxTurns: o.maxTurns,
@@ -110,7 +110,7 @@ async function runCase(k: EvalCase, dir: string, o: EvalOptions): Promise<CaseRe
     mcpConfigPath,
     followUps: false, // every case is a fresh one-shot command (and nothing is saved)
     aboutMe: o.aboutMe ?? EVAL_ABOUT_ME,
-    memory: () => o.memory ?? EVAL_MEMORY,
+    memory: () => k.memory ?? o.memory ?? EVAL_MEMORY,
     personaFile: o.personaFile ? join(caseDir, PERSONA_FILE) : null,
     unsupportedOptionalFlags: o.unsupportedOptionalFlags,
     cwd,
@@ -126,7 +126,7 @@ async function runCase(k: EvalCase, dir: string, o: EvalOptions): Promise<CaseRe
   }, o.timeoutMs ?? 120_000);
   let outcome: ClaudeOutcome;
   try {
-    outcome = await runner.run(k.say);
+    outcome = await runner.run(k.say, k.trust ? { trust: k.trust } : {});
   } finally {
     clearTimeout(timer);
   }
