@@ -46,12 +46,13 @@ interface Run {
   /** The page moves to this URL while the text is typed. */
   movesTo?: string;
   describeFailsAfterTyping?: boolean;
+  tries?: number;
 }
 
 async function run(r: Run) {
   const confirmer = new FakeConfirmer(r.answer ?? 'approved');
   const audit = { append: async () => {}, recent: async () => [] };
-  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: r.permissionsPath ?? '/nonexistent/stephen-test/permissions.json' });
+  const gate = new SafetyGate({ safety: safetyCfg(), confirmer, audit, now: () => 1_000_000, permissionsPath: r.permissionsPath ?? '/nonexistent/stephen-test/permissions.json', commandId: () => 'h_00000000000000aa' });
   if (r.privateReadOn) gate.noteRead(r.privateReadOn);
   const h = await setup({ extraDeps: { safetyFactory: () => ({ gate, audit }) } });
   const page = h.manager.addPage('z2', new FakePage(r.url, 'Chat'));
@@ -64,7 +65,9 @@ async function run(r: Run) {
     if (r.describeFailsAfterTyping && typed.length > 0) throw new Error('detached');
     return el({ ref, ...(typed.length > 0 ? (r.after ?? r.before) : r.before) });
   });
-  const res = await h.call('type', { target: 'z2:e1', text: r.text ?? 'hello', intent: 'send hello', submit: true, ...(r.clear ? { clear: true } : {}) });
+  const go = () => h.call('type', { target: 'z2:e1', text: r.text ?? 'hello', intent: 'send hello', submit: true, ...(r.clear ? { clear: true } : {}) });
+  let res = await go();
+  for (let i = 1; i < (r.tries ?? 1); i++) res = await go();
   return { res, text: textOf(res), prompts: confirmer.prompts, typed };
 }
 
@@ -76,6 +79,13 @@ describe('type with submit on an AI chat host: type first, ask before Enter', ()
     expect(r.prompts).toHaveLength(1);
     expect(r.prompts[0]!.rememberable).toEqual(OFFER('chatgpt.com'));
     expect(r.text).toContain('pressed Enter');
+  });
+
+  it('after a Deny on Enter, a second try in the same command types nothing and shows no card (#769)', async () => {
+    const r = await run({ url: GEMINI, before: geminiBox, answer: 'declined', tries: 2 });
+    expect(r.typed).toEqual([['hello', {}]]);
+    expect(r.prompts).toHaveLength(1);
+    expect(r.text).toContain('did not ask again');
   });
 
   it('Gemini: the box in no form gets the offer', async () => {

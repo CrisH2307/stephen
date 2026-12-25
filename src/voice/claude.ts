@@ -377,7 +377,7 @@ export function mcpConfig(
   // --trust wake: a wake-word or phone conversation (R7-2, ADR-005): email shows only who and when (src/accounts/index.ts).
   // --confirm deny for the phone: nobody is at the Mac to answer a dialog, so every confirmation is declined.
   // --tool-log: tool names (never arguments) per call, for the command history (src/server/tool-log.ts).
-  // --command-file: the command id file; serve stamps the id on tool-log records and audit entries (a label only).
+  // --command-file: the command id file; serve stamps the id on tool-log records and audit entries.
   // It also carries the local addresses the owner said at full trust; the gate does not ask about those (#713).
   // --assume-private-read: a resumed chat (ADR-007 rule 5): the gate acts as if private data was read from the start.
   // --no-speak: spoken replies are off, so announce says nothing (#756).

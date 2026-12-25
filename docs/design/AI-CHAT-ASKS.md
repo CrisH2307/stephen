@@ -1,7 +1,7 @@
 # Allow questions in AI chats (#769, design note)
 
 Status: the owner said yes to questions 1, 2 and 3 on 2026-12-25. Question 4 was not asked, so nothing there changes.
-Questions 1 and 2 are built. The five cases below describe the code before that, at qa `52177611`. Parent notes:
+Questions 1, 2 and 3 are built. The five cases below describe the code before that, at qa `52177611`. Parent notes:
 [ALWAYS-ALLOW.md](ALWAYS-ALLOW.md) and [ALWAYS-ALLOW-SEND-CLICK.md](ALWAYS-ALLOW-SEND-CLICK.md).
 
 ## For Cris
@@ -98,6 +98,13 @@ the mark stays until the server stops. New chat does not clear it yet (#757).
   server) would make a Deny last longer than the command. #774 needs the same thing (refuse Stop after Stephen's own
   send in one command), so build it once, there first. A plain chat client has no command id and keeps asking.
   Question 3.
+- **As built:** sending, submitting and deleting are one kind, by click, key or shortcut, so a Deny on Enter also stops
+  the Send button, and a Deny on Delete also stops a later Send on that site in the same command. For every other
+  reason, the same reason on the same site is the same kind. A link or form also counts for the site it leads to. No
+  answer counts as Deny. A saved Block and `"confirm": "deny"` record nothing. Questions about a
+  browser or app step that do not come from the gate still ask each time: closing one of your own tabs, changing the
+  browser profile, and opening an app, an `http://` page or an address in your everyday browser. With history off, or
+  in a `--text` run, there is no command id, so each try asks again.
 
 ## Build order, after the owner's answers
 

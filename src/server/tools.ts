@@ -146,6 +146,8 @@ function typeBeforeAsk(hub: Hub, spec: ActionSpec, urlBefore: string): boolean {
   if (host === null || !AI_CHAT_HOSTS.has(host)) return false;
   const d = gate.evaluate(withEnter);
   if (d.verdict !== 'confirm' || d.rules.length !== 1 || d.rules[0] !== 'high-risk-key') return false;
+  // Enter would be refused with no question (#769): refuse the whole step, or each retry leaves the text in the box again.
+  if (gate.deniedThisCommand?.(withEnter)) return false;
   const { key: _enter, ...typingOnly } = withEnter;
   return gate.evaluate(typingOnly).verdict === 'allow';
 }

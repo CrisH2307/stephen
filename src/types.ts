@@ -436,6 +436,11 @@ export interface ISafetyGate {
    * non-read check on that tab clears it, whatever its outcome. Optional so test fakes need not have it.
    */
   noteTyped?(tab: TabId, ref: Ref, pageUrl: string): void;
+  /**
+   * True when `check` would refuse `req` with no question, because the user did not allow this kind of step on this
+   * site earlier in the running command (#769). Pure. Optional so test fakes need not have it.
+   */
+  deniedThisCommand?(req: ActionRequest): boolean;
 }
 
 export interface AuditEntry {
