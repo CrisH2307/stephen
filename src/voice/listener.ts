@@ -186,6 +186,7 @@ type Token = { cancelled: boolean; reachedClaude: boolean };
 
 export class Listener {
   private state: State = 'listening';
+  private micOff = false;
   private readonly ring = new Ring(RING_SEC * SAMPLE_RATE);
   private capture: Float32Array[] = [];
   private capturedSec = 0;
@@ -290,7 +291,18 @@ export class Listener {
     this.d.latency?.end(id, 'wake_ignored', { ignored });
   }
 
+  /** The microphone is gone and being opened again, or back (#799). A running or spoken command keeps its own state. */
+  setMic(on: boolean): void {
+    this.micOff = !on;
+    if (this.state !== 'busy') this.menu(this.state === 'listening' ? 'listening' : 'recording');
+  }
+
+  get micOn(): boolean {
+    return !this.micOff;
+  }
+
   private menu(s: MenuState): void {
+    if (this.micOff && (s === 'listening' || s === 'recording')) s = 'mic_off';
     this.d.helper?.setState(s);
     this.d.onState?.(s);
   }
@@ -642,10 +654,10 @@ export class Listener {
     this.capturedSec = 0;
     this.d.vad.reset();
     this.state = 'recording';
-    this.d.chimes.play('wake');
+    if (!this.micOff) this.d.chimes.play('wake');
     this.d.assistant.prewarm('trusted'); // after the cancel above, the runner starts it once the old process is gone
     this.menu('recording');
-    this.d.status('Recording… (release F5 to send)');
+    this.d.status(this.micOff ? 'The microphone is off. Trying to get it back…' : 'Recording… (release F5 to send)');
   }
 
   /** The helper connection dropped mid-press: never send a cut-off command ("close all tabs except…"). */
