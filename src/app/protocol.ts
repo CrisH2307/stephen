@@ -294,6 +294,8 @@ export type AppMessage =
   | { type: 'replay'; on: boolean }
   | { type: 'resume'; armed: boolean }
   | { type: 'heard'; text: string; source: string }
+  /** The latest tool Claude asked for, in fixed words (liveStep in src/app/steps.ts). Not that it was allowed or done. */
+  | { type: 'chat.step'; text: string }
   /** `steps`: what Stephen did (src/app/steps.ts), only when there is at least one; an older helper ignores it. */
   | { type: 'chat.done'; entryId: string; reply: string; outcome: ChatOutcome; tools: string[]; ms: number; steps?: ChatStep[] };
 

@@ -283,6 +283,11 @@ export class AppServer {
     this.broadcast({ type: 'heard', text: truncate(text, MAX_SAID_CHARS), source });
   }
 
+  /** The running command's latest step, in the fixed words of liveStep. */
+  step(text: string): void {
+    this.broadcast({ type: 'chat.step', text });
+  }
+
   /**
    * A command just ended: if memory changed while it ran, end the conversation again now. finishCommand calls it at
    * once, before the audit read, so the next command can't resume in the meantime. Safe to call twice.
