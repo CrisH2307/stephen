@@ -29,6 +29,6 @@ describe('#142 one name for each source, plain failure words', () => {
   });
 
   it('the Conversations waiting line ends in one ellipsis character', () => {
-    expect(conv).not.toMatch(/"[^"\n]*\.\.\."/);
+    expect(conv).toContain('let CONVERSATIONS_LOADING = "Loading your conversations…"');
   });
 });
