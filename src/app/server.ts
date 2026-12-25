@@ -283,7 +283,6 @@ export class AppServer {
     this.broadcast({ type: 'heard', text: truncate(text, MAX_SAID_CHARS), source });
   }
 
-  /** The running command's latest step, in the fixed words of liveStep. */
   step(text: string): void {
     this.broadcast({ type: 'chat.step', text });
   }
