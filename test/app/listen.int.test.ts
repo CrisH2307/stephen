@@ -107,6 +107,19 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     expect(await t.running).toBe(0);
   }, 60_000);
 
+  it.each([true, false])('#57 the window gets the live step only from the warm runner, before chat.done (voice.warm %s)', async (warm) => {
+    const t = start({}, undefined, undefined, { env: { ...process.env, FAKE_CLAUDE_STEPS: '5' } }, { claudePath: fakeClaudePath(), warm });
+    const sock = appSocketPath(t.home);
+    await waitFor(() => existsSync(sock), 20_000, 'app.sock');
+    const c = await TestClient.connect(sock);
+    await c.request({ id: 'c', type: 'chat.send', text: 'open youtube' });
+    await c.waitFor((m) => m.type === 'chat.done', 20_000);
+    expect(c.messages.filter((m) => m.type === 'chat.step' || m.type === 'chat.done').map((m) => m.text ?? m.type)).toEqual(warm ? ['open a page', 'chat.done'] : ['chat.done']);
+    c.close();
+    await t.source.stop();
+    expect(await t.running).toBe(0);
+  }, 60_000);
+
   it('T6 step 3: audit.recent hides the label, intent, error and args on mail and on the owner\'s sensitive sites', async () => {
     const home = mkdtempSync(join(tmp, 'priv-'));
     const line = (url: string) => JSON.stringify({ ts: new Date().toISOString(), tool: 'click', kind: 'click', urlBefore: url, element: 'row "your code is 771204"', intent: 'open the code mail', error: 'page said 771204', args: { text: '[6 chars] "771204"' }, outcome: 'error' });
