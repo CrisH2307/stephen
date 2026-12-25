@@ -56,7 +56,7 @@ export interface CommandRunner {
 export interface RunHooks {
   /** The command's trust (default `wake`, the most cautious). A conversation of another trust is never continued. */
   trust?: Trust;
-  /** The command's id (CommandReport.id). ToolLogRunner writes it to the command id file. A label only. */
+  /** The command's id (CommandReport.id). ToolLogRunner writes it to the command id file (src/lib/command-id.ts). */
   id?: string;
   /**
    * The local addresses in the owner's own words (#713, src/safety/said-address.ts), set at full trust only.
