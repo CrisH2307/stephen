@@ -61,7 +61,7 @@ struct ChatThreadView: View {
             // T6: a visible Stop (Esc still works). It sends chat.stop only; running jobs keep going.
             HStack(spacing: Space.s) {
               Text(verbatim: model.isWorking ? workingLine(model.liveStep) : "Speaking…").font(TypeScale.secondary).foregroundColor(t.ink2)
-                .lineLimit(1)
+                .lineLimit(2)
                 .accessibilityLabel(model.isWorking ? "Working. Press Escape to stop." : "Speaking. Press Escape to stop.")
               QuietButton("Stop", symbol: "stop.fill") { model.stopChat() }.accessibilityLabel("Stop Stephen")
             }
