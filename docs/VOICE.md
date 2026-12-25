@@ -144,7 +144,8 @@ install-helper`, and works as before.
   persona tells Claude to announce what it is about to play ("Playing Say So by Doja Cat", ≤ 12 words) before
   starting music, a video or a podcast, and to keep the final reply very short after that.
 - **Menu-bar state.** The listener sends `listening` (idle and armed), `recording` (push-to-talk held, or after the
-  wake word), `working` (transcribing / Claude running), `speaking`, and `idle` when it quits.
+  wake word), `working` (transcribing / Claude running), `speaking`, `mic_off` (the microphone is gone and Stephen is
+  opening it again) and `idle` when it quits.
 
 Notes: the helper sees *any* sound on the default output, including Stephen's own chimes and voice. The wake word
 is ignored anyway while Stephen speaks, and the chimes are short. Sound that plays through a device other than the
