@@ -56,7 +56,11 @@ describe('#659 one word list for the listener state', () => {
 
   it('every menu bar state gives one word', () => {
     const table = Object.fromEntries(Object.entries(stateWords).map(([k, v]) => [k, resolve(String(v))]));
-    expect(table).toEqual({ idle: 'Not listening', listening: 'Ready', recording: 'Recording', working: 'Working', speaking: 'Speaking' });
+    expect(table).toEqual({ idle: 'Not listening', listening: 'Ready', recording: 'Recording', working: 'Working', speaking: 'Speaking', micOff: 'Microphone off' });
+  });
+
+  it('#799: the window reads the microphone from every state push', () => {
+    expect(read('AppClient.swift')).toMatch(/case "state":\s*if let s = msg\.state \{\s*assign\(\\\.state, s\)\s*assign\(\\\.listening, micOnAfter\(s, was: listening\)\)/);
   });
 
   it('the sidebar and the window use the same word when no listener runs', () => {

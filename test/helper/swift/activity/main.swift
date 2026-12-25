@@ -425,6 +425,10 @@ check(look(.idle, .starting, starting: 60) == NOTICE, "starting 60 s: the notice
 check(look(.idle, .stopped, gaveUp: true) == "ear.trianglebadge.exclamationmark | Not listening | \(LISTEN_GAVE_UP)", "gave up: the gave-up line")
 check(look(.idle, .running(fromApp: false)) == "ear | Ready | -", "link drop while a listener answers: Ready")
 check(look(.working, .stopped) == "hourglass | Working | -", "a listener that talks to the helper is there")
+// #799: the microphone is gone and the listener is opening it again.
+check(UIState(rawValue: "mic_off").map { look($0, .running(fromApp: true)) } == "mic.slash | Microphone off | -", "microphone gone: Microphone off")
+check(!micOnAfter("mic_off", was: true) && !micOnAfter("working", was: false) && !micOnAfter("speaking", was: false), "gone, and still gone while a command runs")
+check(micOnAfter("listening", was: false) && micOnAfter("recording", was: false) && micOnAfter("working", was: true), "back, and on while a command runs")
 check(stopStands(stopped: 42, answering: 42) == 42, "the stopped listener still answering keeps Stop")
 check(stopStands(stopped: 42, answering: 43) == nil, "another listener forgets Stop")
 check(stopStands(stopped: 0, answering: 43) == nil, "Stop of a waiting restart is forgotten too")

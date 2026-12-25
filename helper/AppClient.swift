@@ -212,6 +212,15 @@ struct ConversationNames {
   private func save() { defaults.set(byConv, forKey: Self.key) }
 }
 
+/** #799: is the microphone on after this `state` push? Working and speaking say nothing about it, so the last answer stays. Pure. */
+func micOnAfter(_ state: String, was: Bool) -> Bool {
+  switch state {
+  case "mic_off": return false
+  case "listening", "recording": return true
+  default: return was
+  }
+}
+
 /**
  * Everything the Stephen window shows. Main thread only. Talks to `stephen listen` through one AppConnection while
  * the window is open; retries every few seconds while it can't reach it.
@@ -515,7 +524,10 @@ final class AppModel: ObservableObject {
     case "replay":
       replayOn = msg.on ?? false
     case "state":
-      if let s = msg.state { assign(\.state, s) }
+      if let s = msg.state {
+        assign(\.state, s)
+        assign(\.listening, micOnAfter(s, was: listening))
+      }
       if state == "idle" { assign(\.awaitingReplies, []) }
     case "resume":
       resumeArmed = msg.armed ?? false
