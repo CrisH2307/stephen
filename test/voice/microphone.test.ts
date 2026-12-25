@@ -180,9 +180,10 @@ describe('Listener with a microphone that fails for a moment (#790)', () => {
 
 describe('the menu and the window say when the microphone is gone (#799)', () => {
   /** A listener on a fake recorder: `gone` makes every read and open fail. `states` is what app.sock gets, the helper's own are `fake.states`. */
-  function rig(waitsMs: number[]) {
+  function rig(waitsMs: number[], say: { frame?: number; texts?: string[] } = {}) {
     const at = { gone: false };
-    const f = fakeRecorder({ failReads: () => at.gone, failOpen: () => at.gone, frame: () => 1 });
+    const f = fakeRecorder({ failReads: () => at.gone, failOpen: () => at.gone, frame: () => say.frame ?? 1 });
+    const runner = new FakeRunner();
     const fake = new FakeHelper();
     const states: string[] = [];
     const chimes = new RecordingChimes();
@@ -193,12 +194,12 @@ describe('the menu and the window say when the microphone is gone (#799)', () =>
     listener = new Listener(
       { wakePhrase: 'hey stephen', silenceSec: 0.8, maxCommandSec: 12, noSpeechTimeoutSec: 5, verifyWake: true, once: false, pttMaxHoldMs: 3_600_000 },
       {
-        source, spotter: new ScriptedSpotter({}), vad: new FakeVad(), transcriber: new FakeTranscriber([]), chimes, status,
-        assistant: new Assistant({ runner: new FakeRunner(), speaker: new RecordingSpeaker(0), chimes, speak: true, status }),
+        source, spotter: new ScriptedSpotter({}), vad: new FakeVad(), transcriber: new FakeTranscriber(say.texts ?? []), chimes, status,
+        assistant: new Assistant({ runner, speaker: new RecordingSpeaker(0), chimes, speak: true, status }),
         helper: new HelperBridge(fake), onState: (s) => states.push(s),
       },
     );
-    return { at, fake, states, chimes, lines, listener };
+    return { at, runner, fake, states, chimes, lines, listener };
   }
   const retries = Array<number>(2000).fill(2);
   const last = (r: ReturnType<typeof rig>, want: string) => waitFor(() => r.fake.states.at(-1) === want && r.states.at(-1) === want, 5000, want);
@@ -243,6 +244,22 @@ describe('the menu and the window say when the microphone is gone (#799)', () =>
     await last(r, 'recording');
     r.fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 10 });
     await last(r, 'listening');
+    r.listener.requestExit();
+    await run;
+  });
+
+  it('words said before the gap are sent when the press ends in the gap', async () => {
+    const r = rig(retries, { frame: 16384, texts: ['Open YouTube.'] });
+    const run = r.listener.run();
+    await last(r, 'listening');
+    r.fake.emit({ type: 'ptt_down', at: Date.now() });
+    await last(r, 'recording');
+    r.at.gone = true;
+    await last(r, 'mic_off');
+    r.fake.emit({ type: 'ptt_up', at: Date.now(), heldMs: 900 });
+    await waitFor(() => r.runner.prompts.length === 1, 5000, 'the command');
+    expect(r.runner.prompts).toEqual(['open youtube']);
+    await last(r, 'mic_off');
     r.listener.requestExit();
     await run;
   });
