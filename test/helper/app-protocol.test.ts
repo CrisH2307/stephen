@@ -1218,7 +1218,12 @@ describe('Stephen window Swift sources (compiled only on the Mac)', () => {
   it('Memory page (UI-V4-IA-PLAN 6.3): intro, graph, list alternative, inspector, proposals, Tell Stephen', () => {
     const page = read('MemoryPage.swift');
     expect(window).toContain('case .memory: MemoryPage(model: model)');
-    expect(page).toContain('model.refreshMemoryPage()');
+    // #202 C8: only opening the page, Try again and Refresh load it from here. A change loads it when it is answered.
+    expect(page.match(/^.*model\.refreshMemoryPage\(\).*$/gm)?.map((l) => l.trim())).toEqual([
+      'QuietButton("Try again", symbol: "arrow.clockwise") { model.refreshMemoryPage() }',
+      '.onAppear { model.refreshMemoryPage() }',
+      'Button("Refresh") { model.refreshMemoryPage() }',
+    ]);
     expect(page).toContain('Text(verbatim: "Things Stephen remembers about you. It only saves what you tell it or keep.")');
     // Keep and Skip happen only on a click; Tell Stephen only proposes. The page never calls memory.add.
     expect(page).not.toContain('addMemory');
