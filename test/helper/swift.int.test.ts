@@ -155,6 +155,19 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
     }
   }, 60_000);
 
+  it('max hold ends a press at the limit, not before, and reports the whole hold', async () => {
+    const sock = mk();
+    const h = await start(sock);
+    const c = client(sock);
+    const held: number[] = [];
+    c.on('ptt_up', (e) => held.push(e.heldMs));
+    await c.start();
+    h.input('flags fn opt');
+    await until(() => held.length > 0);
+    expect(held[0]).toBeGreaterThanOrEqual(400);
+    expect(held[0]).toBeLessThan(1_000);
+  });
+
   it('heldMs measures the hold; Esc carries a wall-clock timestamp', async () => {
     const sock = mk();
     const h = await start(sock);
