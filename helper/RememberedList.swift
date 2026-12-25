@@ -18,11 +18,12 @@ let REMEMBERED_FOOTER =
 
 /**
  * What a row on Block also stops (#763). Allow covers only the step the row names, but Block refuses every step on that
- * host that its rule fires on (rememberedVerdict in src/safety/remembered.ts). Must name every id in REMEMBERABLE_RULES there.
+ * host that its rule fires on, and the other way to send (#769; rememberedVerdict in
+ * src/safety/remembered.ts). Must name every id in REMEMBERABLE_RULES there.
  */
 let REMEMBERED_BLOCK_ALSO: [String: String] = [
-  "high-risk-key": "Block also stops Enter in text fields, except search boxes, and Command Enter on this site.",
-  "high-risk-click": "Block also stops other risky buttons on this site, like Submit, Post or Delete.",
+  "high-risk-key": "Block also stops a click on Send, Command Enter, and Enter in text fields except search boxes. Stephen may still type here, and may ask first.",
+  "high-risk-click": "Block also stops Enter in message boxes, Command Enter, and other risky buttons like Submit, Post or Delete. Stephen may still type here, and may ask first.",
 ]
 
 /** Why the list could not be read or changed, keyed by the listener's fixed text (PERMISSION_MESSAGES in src/app/server.ts). */

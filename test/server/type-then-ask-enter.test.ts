@@ -169,6 +169,22 @@ describe('a saved Allow row for Enter on an AI chat host', () => {
   });
 });
 
+describe('only the Send click row is on Block (#769)', () => {
+  it('the text is typed and stays, and Enter is refused with no card', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stephen-type-block-'));
+    try {
+      const permissionsPath = join(dir, 'permissions.json');
+      expect(writePermissions(permissionsPath, [{ host: 'gemini.google.com', rule: 'high-risk-click', choice: 'block', since: '2026-12-25' }])).toBe('saved');
+      const r = await run({ url: GEMINI, before: geminiBox, permissionsPath });
+      expect(r.prompts).toHaveLength(0);
+      expect(r.typed).toEqual([['hello', {}]]);
+      expect(r.text).toContain('did not press Enter: the text is in the box, unsent.');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('type with submit keeps the single ask before typing', () => {
   it('on a site that is not an AI chat host', async () => {
     const url = 'https://chat.example.com/';

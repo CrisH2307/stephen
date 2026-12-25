@@ -28,8 +28,8 @@ describe('#763: a Block row in Settings says what else it stops', () => {
     const block = list.match(/let REMEMBERED_BLOCK_ALSO: \[String: String\] = \[\n([\s\S]*?)\n\]/)?.[1] ?? '';
     const words = Object.fromEntries([...block.matchAll(/^ {2}"([a-z-]+)": "([^"]+)",$/gm)].map((m) => [m[1], m[2]]));
     expect(words).toEqual({
-      'high-risk-key': 'Block also stops Enter in text fields, except search boxes, and Command Enter on this site.',
-      'high-risk-click': 'Block also stops other risky buttons on this site, like Submit, Post or Delete.',
+      'high-risk-key': 'Block also stops a click on Send, Command Enter, and Enter in text fields except search boxes. Stephen may still type here, and may ask first.',
+      'high-risk-click': 'Block also stops Enter in message boxes, Command Enter, and other risky buttons like Submit, Post or Delete. Stephen may still type here, and may ask first.',
     });
     expect(Object.keys(words).sort()).toEqual([...REMEMBERABLE_RULES].sort());
   });
@@ -69,6 +69,16 @@ describe('#763: a Block row in Settings says what else it stops', () => {
     expect(evaluate(submit, state()).rules).toEqual(['high-risk-click']);
     expect(verdict(submit, 'high-risk-key', 'block')).toBe('ask');
     expect(verdict(submit, 'high-risk-click', 'block')).toBe('block');
+  });
+
+  it('#769: each send row on Block stops the other way to send too, and the rest still asks', () => {
+    const message = { tag: 'div', role: 'textbox', inputType: null, ariaLabel: 'Message' };
+    const rename = { tag: 'input', inputType: 'text', ariaLabel: 'Name' };
+    expect(verdict(click('Send message'), 'high-risk-key', 'block')).toBe('block');
+    for (const name of ['Submit', 'Post', 'Delete', 'Send and delete']) expect(verdict(click(name), 'high-risk-key', 'block'), name).toBe('ask');
+    expect(verdict(press('Enter', message), 'high-risk-click', 'block')).toBe('block');
+    for (const field of [message, rename]) expect(verdict(press('Meta+Enter', field), 'high-risk-click', 'block')).toBe('block');
+    expect(verdict(press('Enter', rename), 'high-risk-click', 'block')).toBe('ask');
   });
 
   it('a step in a frame from another site has no row, so it still asks', () => {
