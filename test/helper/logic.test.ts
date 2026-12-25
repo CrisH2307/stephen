@@ -1,6 +1,8 @@
 /** Helper protocol logic: line framing and event validation. */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LineFramer, MAX_LINE_BYTES, encodeCommand, parseHelperLine } from '../../src/helper/framing.js';
+import { PTT_MAX_HOLD_MS, PTT_MIN_HOLD_MS } from '../../src/helper/protocol.js';
 
 describe('LineFramer', () => {
   it('splits lines across chunks, accepts CRLF, skips empty lines', () => {
@@ -54,5 +56,18 @@ describe('parseHelperLine', () => {
     expect(encodeCommand({ type: 'query_audio' })).toBe('{"type":"query_audio"}\n');
     expect(encodeCommand({ type: 'open_window' })).toBe('{"type":"open_window"}\n');
     expect(encodeCommand({ type: 'press_over' })).toBe('{"type":"press_over"}\n');
+  });
+});
+
+describe('push-to-talk hold limits', () => {
+  const core = readFileSync(new URL('../../helper/Core.swift', import.meta.url), 'utf8');
+
+  it.each([
+    ['PTT_MIN_HOLD_MS', PTT_MIN_HOLD_MS],
+    ['PTT_MAX_HOLD_MS', PTT_MAX_HOLD_MS],
+  ])('%s is the same in Core.swift and protocol.ts', (name, ms) => {
+    const swift = core.match(new RegExp(`^let ${name}: Int64 = ([\\d_]+)$`, 'm'))?.[1];
+    expect(swift, `${name} not found in Core.swift`).toBeDefined();
+    expect(Number(swift!.replaceAll('_', ''))).toBe(ms);
   });
 });
