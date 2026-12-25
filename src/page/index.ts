@@ -806,7 +806,29 @@ async function reacted(frame: Frame): Promise<boolean> {
 
 const NO_CHANGE_NOTE = '(no change on the page after the click: it may still be loading or the click missed; snapshot to check before retrying)';
 
-/** Click element n of frame at its hit-tested point; OBSCURED (and no click) if something covers it. */
+const LOST_NOTE =
+  '(the click was not confirmed: something on the page changed, but the browser saw no press there; snapshot to check before retrying)';
+
+/**
+ * The browser's own count of presses in the frame's document, or null when it cannot be read. Not a listener: a page
+ * can stop or cancel the press events before a listener of ours sees them, and that would look like a lost click.
+ * timeOrigin is in it because the count starts again in a new document.
+ */
+async function pressCount(frame: Frame): Promise<string | null> {
+  return withTimeout(
+    realmOf(frame).evaluate(() => {
+      const count = performance.eventCounts?.get('pointerdown');
+      return count === undefined ? null : `${performance.timeOrigin}:${count}`;
+    }),
+    VERIFY_MS,
+    'press count',
+  ).catch(() => null);
+}
+
+/**
+ * Click element n of frame at its hit-tested point; OBSCURED (and no click) if something covers it. Returns why the
+ * click was not confirmed, or null for an element without a box, which is clicked without a press.
+ */
 async function clickTarget(
   page: Page,
   frame: Frame,
@@ -814,7 +836,7 @@ async function clickTarget(
   ref: Ref,
   d: Deadline,
   opts?: { double?: boolean; button?: 'left' | 'right' | 'middle' },
-): Promise<string | undefined> {
+): Promise<string | null | undefined> {
   const button = opts?.button ?? 'left';
   const count = opts?.double ? 2 : 1;
   let pt = await pointFor(frame, n, ref);
@@ -823,7 +845,7 @@ async function clickTarget(
     // Elements without a box (e.g. hidden file inputs) cannot take a real click.
     if (button === 'left' && count === 1) {
       if (!(await rt(frame, 'domClick', n))) throw staleError(ref);
-      return;
+      return null;
     }
     throw new HubError('INVALID_ARG', `Element ${ref} has no clickable area (hidden or zero-size); it cannot be ${button}-clicked.`);
   }
@@ -880,10 +902,14 @@ async function painted(frames: Frame[]): Promise<void> {
 
 async function click(page: Page, ref: Ref, opts?: { double?: boolean; button?: 'left' | 'right' | 'middle' }): Promise<string | void> {
   return withTarget(page, ref, 'click', async (frame, n, d) => {
+    const before = await pressCount(frame);
     await rt(frame, 'watch', true).catch(() => undefined);
     const unconfirmed = await timed('click.press', () => clickTarget(page, frame, n, ref, d, opts));
-    // A page that reacted got the click after all (late delivery); otherwise say why it may have missed.
-    return (await timed('click.verify', () => reacted(frame))) ? undefined : (unconfirmed ?? NO_CHANGE_NOTE);
+    if (!(await timed('click.verify', () => reacted(frame)))) return unconfirmed ?? NO_CHANGE_NOTE;
+    // A page can change by itself (a clock, a player), so a change alone does not prove that the click arrived (#207).
+    // Read after the wait, so a late press still counts.
+    const lost = unconfirmed !== null && before !== null && before === (await pressCount(frame));
+    return lost ? (unconfirmed ?? LOST_NOTE) : undefined;
   });
 }
 
