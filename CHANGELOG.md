@@ -5,7 +5,7 @@ What changed in each release, in plain words for the people who use Stephen.
 ## Unreleased
 
 ### Fixed
-- After you connect an account or change a setting during a chat, the next command uses it at once. Stephen starts a new chat for it.
+- After you connect an account during a chat, the next command can use it at once. Stephen starts a new chat for it.
 
 ## 0.1.5 (2026-12-23)
 
