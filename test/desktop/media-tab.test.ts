@@ -283,6 +283,25 @@ describe('media_control play and pause act only on a known state (R44)', () => {
       expect(textOf(await h.call('media_control', { action: 'play', intent }))).toBe('Pressed play on YouTube, but it still looks paused (tab z1).');
     });
 
+    it('toggle that does not start a paused video is not reported as paused either', async () => {
+      const { h } = await hiddenButtons(true);
+      h.engine.pressKey.mockImplementation(async () => {});
+      expect(textOf(await h.call('media_control', { action: 'toggle', intent }))).toBe('Pressed play on YouTube, but it still looks paused (tab z1).');
+    });
+
+    it.each([
+      ['pause', false],
+      ['play', true],
+    ])('%s presses nothing when the video changed between the read and the key', async (action, before) => {
+      const { h } = await hiddenButtons(before);
+      const page = (await h.manager.getPage('z1')) as unknown as { mainFrame: () => unknown };
+      let reads = 0;
+      page.mainFrame = () => ({ evaluate: async () => (reads++ === 0 ? before : !before) });
+      const out = await h.call('media_control', { action, intent });
+      expect(textOf(out)).toMatch(/Nothing pressed on YouTube \(tab z1\): the video changed in the meantime/);
+      expect(keys(h)).toEqual([]);
+    });
+
     it('YouTube Music is not read this way: its shortcut is not verified, so nothing is pressed', async () => {
       const { h } = await hiddenButtons(false, YTM);
       expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toMatch(NO_TOGGLE);
