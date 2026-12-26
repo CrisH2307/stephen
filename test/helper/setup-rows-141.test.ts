@@ -67,6 +67,10 @@ let two = setupAccountsRow(online: true, [acc("gmail:1", "Gmail", "connected"), 
 check(two.word == "2 connected" && two.why.hasSuffix(" Connected: Gmail. Turned off: Notion."), "turned off on purpose is nothing left to do: \(two)")
 let failed = setupAccountsRow(online: true, [acc("notion", "Notion", "connected")], notice: ACCOUNTS_FAILED)
 check(!failed.on && failed.word == "Not checked" && failed.why.hasSuffix(" " + ACCOUNTS_FAILED), "a failed check says so and keeps no old answer: \(failed)")
+for raw in [#"config.json "accounts": timeZone "Mars/Base" is not a known time zone"#, "could not read the accounts config"] {
+  let broken = setupAccountsRow(online: true, [acc("notion", "Notion", "not_set")], notice: raw)
+  check(!broken.on && broken.word == "Not checked" && broken.why == "Optional. So Stephen can read your mail, calendar and notes. " + ACCOUNTS_PART_BROKEN, "a broken accounts part in plain words, never the raw error: \(broken)")
+}
 check(!some.why.contains("private-label") && !some.why.contains("HINT") && !some.why.contains("Weather") && !some.why.contains("Phone"), "names of accounts only: \(some)")
 let none = setupAccountsRow(online: true, [weather, acc("notion", "Notion", "not_set")], notice: nil)
 check(!none.on && none.word == "None connected", "no accounts: \(none)")
