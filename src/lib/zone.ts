@@ -22,9 +22,10 @@ export function tzOffset(ms: number, tz: string): number {
 /** Wall clock in `tz` → UTC ms (two fixed-point steps settle DST edges; a skipped hour moves forward). */
 export function zonedToUtc(y: number, mo: number, d: number, h: number, mi: number, s: number, tz: string): number {
   const guess = Date.UTC(y, mo, d, h, mi, s);
-  let t = guess - tzOffset(guess, tz);
-  t = guess - tzOffset(t, tz);
-  return t;
+  const a = guess - tzOffset(guess, tz);
+  const b = guess - tzOffset(a, tz);
+  // In a skipped hour neither step reads back as the wall time asked for: the later one is the one after the change.
+  return guess - tzOffset(b, tz) === b ? b : Math.max(a, b);
 }
 
 /** UTC ms → wall-clock parts in `tz`. */
