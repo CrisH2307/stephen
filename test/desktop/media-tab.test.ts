@@ -219,6 +219,49 @@ describe('media_control play and pause act only on a known state (R44)', () => {
     expect(osa(h)).toEqual([]);
   });
 
+  describe('the player hid its buttons (YouTube fades them out during a song)', () => {
+    /** find() sees no button; the page's own video still says whether it plays, and `k` flips it. */
+    async function hiddenButtons(paused: boolean | null) {
+      const h = await withTabs([YT]);
+      h.engine.find.mockImplementation(async () => []);
+      const v = { paused };
+      const page = (await h.manager.getPage('z1')) as unknown as { mainFrame: () => unknown };
+      page.mainFrame = () => ({ evaluate: async () => v.paused });
+      h.engine.pressKey.mockImplementation(async (_p: Page, key: string) => {
+        if (key === 'k' && v.paused !== null) v.paused = !v.paused;
+      });
+      return { h, v };
+    }
+
+    it.each([
+      ['pause', false, 'Paused YouTube (tab z1).', true],
+      ['play', true, 'Playing YouTube (tab z1).', false],
+    ] as const)('%s presses the shortcut once and reports the real state', async (action, before, text, after) => {
+      const { h, v } = await hiddenButtons(before);
+      expect(textOf(await h.call('media_control', { action, intent }))).toBe(text);
+      expect(keys(h)).toEqual(['k']);
+      expect(v.paused).toBe(after);
+    });
+
+    it('play while it plays presses nothing', async () => {
+      const { h } = await hiddenButtons(false);
+      expect(textOf(await h.call('media_control', { action: 'play', intent }))).toMatch(/already playing/);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it('pause while it is paused presses nothing', async () => {
+      const { h } = await hiddenButtons(true);
+      await h.call('media_control', { action: 'pause', intent });
+      expect(keys(h)).toEqual([]);
+    });
+
+    it('no video on the page: nothing pressed', async () => {
+      const { h } = await hiddenButtons(null);
+      expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toMatch(NO_TOGGLE);
+      expect(keys(h)).toEqual([]);
+    });
+  });
+
   it.each(['play', 'pause'])('%s on a read that stopped early: one fixed sentence, try again, nothing pressed', async (action) => {
     const h = await withTabs([YT]);
     h.mac.players.Spotify = { running: true, state: 'playing' };
