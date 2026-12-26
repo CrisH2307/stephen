@@ -92,6 +92,28 @@ describe.skipIf(!kws.ok)('stephen listen serves app.sock', () => {
     expect(existsSync(launchInfoPath(t.home))).toBe(false); // R9-8: only install-helper writes it
   });
 
+  it('the accounts list follows a settings change without a restart (#68)', async () => {
+    const home = mkdtempSync(join(tmp, 'accounts-'));
+    const off = { enabled: false };
+    let weather: object | null = off;
+    const loadConfig = () => {
+      if (!weather) throw new Error('half written');
+      return { home, voice: {}, app: {}, auditLogPath: join(home, 'audit.log'), accounts: { canvas: off, calendar: off, notion: off, weather } };
+    };
+    const t = start({}, home, undefined, { loadConfig });
+    await waitFor(() => existsSync(appSocketPath(home)), 10_000, 'app.sock');
+    const c = await TestClient.connect(appSocketPath(home));
+    const state = async (id: string) => ((await c.request({ id, type: 'accounts.status' })) as unknown as { accounts: { id: string; state: string }[] }).accounts.find((x) => x.id === 'weather')?.state;
+    expect(await state('a')).toBe('off');
+    weather = { enabled: true };
+    expect(await state('b')).toBe('connected');
+    weather = null;
+    expect(await state('c')).toBe('off'); // unreadable: the settings from the start
+    c.close();
+    await t.source.stop();
+    expect(await t.running).toBe(0);
+  });
+
   it.each([true, false])('#139 heard gets the command id only from the warm runner (voice.warm %s)', async (warm) => {
     const heard = vi.spyOn(AppServer.prototype, 'heard');
     const t = start({}, undefined, undefined, {}, { claudePath: fakeClaudePath(), warm });

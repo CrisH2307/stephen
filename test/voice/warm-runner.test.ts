@@ -13,7 +13,7 @@ import { mcpConfig, writeMcpConfig, type ClaudeOutcome, type ClaudeTiming, type 
 import { newServeInstance, pidAlive, serveLockPath } from '../../src/server/instance.js';
 import { removeSessionTranscript } from '../../src/voice/transcripts.js';
 import { ToolLogRunner } from '../../src/voice/command-log.js';
-import { CONVERSATION_FILE, Conversation, MAX_WARM_COMMANDS, PREWARM_UNUSED_MS, WarmConversationRunner, memoryKey } from '../../src/voice/conversation.js';
+import { CONVERSATION_FILE, Conversation, MAX_WARM_COMMANDS, PREWARM_UNUSED_MS, WarmConversationRunner, memoryKey, settingsText } from '../../src/voice/conversation.js';
 import { WarmClaude, type WarmClaudeOptions, type WarmProcess } from '../../src/voice/warm-claude.js';
 import { toolLogPath } from '../../src/server/tool-log.js';
 import { fakeClaudePath, isAlive, RecordingChimes, RecordingSpeaker, waitFor } from './helpers.js';
@@ -856,5 +856,22 @@ describe('WarmConversationRunner with the real fake claude', () => {
     expect(await runner.run('what time is it')).toMatchObject({ kind: 'ok' });
     expect(runner.tools()).toEqual([]);
     await h.runner.shutdown();
+  });
+});
+
+describe('settingsText (#68)', () => {
+  it('changes with the settings, not with voice, and keeps the last good text when a read fails', () => {
+    let cfg: object | null = { accounts: {}, voice: { tone: 'a' } };
+    const text = settingsText(() => {
+      if (!cfg) throw new Error('half written');
+      return cfg;
+    });
+    const before = text();
+    cfg = { accounts: {}, voice: { tone: 'b' } };
+    expect(text()).toBe(before);
+    cfg = null;
+    expect(text()).toBe(before);
+    cfg = { accounts: { gmail: { accounts: ['personal'] } }, voice: { tone: 'b' } };
+    expect(text()).not.toBe(before);
   });
 });
