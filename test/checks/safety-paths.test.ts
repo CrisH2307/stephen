@@ -123,6 +123,13 @@ describe('safety paths check', () => {
     expect(safetyFiles([`${f}.bak`, f.replace('.ts', 's.ts'), f.replace('src/', 'test/').replace('.ts', '.test.ts')])).toEqual([]);
   });
 
+  it('src/voice/memory-router.ts is a safety path, by its exact name: which channel may change memory', () => {
+    const f = 'src/voice/memory-router.ts';
+    expect(safetyProblem('fix: tidy', ['README.md', f])).toContain(`  ${f}`);
+    expect(safetyProblem('[DEV REVIEW] fix: tidy', [f])).toBeNull();
+    expect(safetyFiles([`${f}.bak`, 'src/voice/memory-routers.ts', 'test/voice/memory-router.test.ts', 'src/voice/listener.ts'])).toEqual([]);
+  });
+
   it('every listed path exists, so a rename cannot drop a file from the check', () => {
     expect((SAFETY_PATHS as string[]).filter((p) => !existsSync(join(ROOT, p)))).toEqual([]);
   });
