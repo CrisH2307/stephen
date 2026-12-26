@@ -205,6 +205,7 @@ For one-shot requests like "turn it down and play the next song" (`src/desktop/s
   A named `player` ("Spotify"/"Music") goes straight to that app. On a tab, the player is read with the page engine
   (gated read); play/pause/toggle click the player's own Play/Pause button when exactly one is found. YouTube hides
   its buttons during a song: then the video itself says whether it plays, and play and pause press the shortcut.
+  The video is read again right before the key: if it changed in the meantime, nothing is pressed.
   When the state stays unknown, play and pause press nothing and say so; toggle presses the shortcut; next/previous press the shortcut, or click the one Next/Previous button when focus is in a text
   field. Every click and key goes through `hub.action` (gate, rate limit, focus/identity re-check, audit). The tab
   is not brought to the front. Results say what happened ("Paused YouTube Music (tab z2).", "No YouTube Music tab
