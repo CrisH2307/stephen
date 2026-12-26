@@ -109,6 +109,7 @@ describe('stripForSpeech', () => {
     ['4. Anything else?', '4. Anything else?'],
     ['4.\n\nAnything else?', '4. Anything else?'],
     ['3 * 4 is 12, and 2*3 is 6.', '3 times 4 is 12, and 2 times 3 is 6.'],
+    ['July 4 *2026*, *5* 3', 'July 4 2026, 5 3'],
     ['1. Milk\n2) Eggs\n- Tea', 'Milk Eggs Tea'],
     ['You have **3** *new* tasks', 'You have 3 new tasks'],
     ['', ''],

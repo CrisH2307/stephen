@@ -21,7 +21,8 @@ export function stripForSpeech(text: string, max: number = SPEECH_MAX_CHARS): st
     .replace(/^\s*[-*+•]\s+/gm, '')
     // A number is a list marker only in a reply of several lines: "4. Anything else?" is an answer.
     .replace(/^\s*\d+[.)][ \t]+/gm, (m) => (text.trim().includes('\n') ? '' : m))
-    .replace(/(\d)\s*\*\s*(?=\d)/g, '$1 times ')
+    // Even spacing only: in "July 4 *2026*" the star is emphasis.
+    .replace(/(\d)( ?)\*\2(?=\d)/g, '$1 times ')
     .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/gm, ' ')
     .replace(/\|/g, ', ')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
