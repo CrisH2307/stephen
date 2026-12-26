@@ -247,12 +247,21 @@ describe('mediaCommand (grammar classifier, Tier 1 media verbs only)', () => {
     ['next song', { verb: 'next' }],
     ['previous track', { verb: 'previous' }],
     ['volume up', { verb: 'volume', arg: 'up' }],
+    ['Turn it down.', { verb: 'volume', arg: 'down' }],
+    ['turn it up a bit', { verb: 'volume', arg: 'up' }],
+    ['turn down the music', { verb: 'volume', arg: 'down' }],
+    ['turn the music up', { verb: 'volume', arg: 'up' }],
+    ['pause the song', { verb: 'pause' }],
+    ['pause this video', { verb: 'pause' }],
+    ['stop the song', { verb: 'stop' }],
+    ['resume the song', { verb: 'resume' }],
     ['set the volume to 30', { verb: 'volume', arg: 30 }],
     ['mute', { verb: 'mute' }],
     ['unmute', { verb: 'unmute' }],
   ])('%s → media', (text, want) => expect(mediaCommand(text)).toEqual(want));
 
-  it.each(['play lofi', 'play lofi on youtube', 'open youtube', 'set a timer for 5 minutes', 'remember my code is 4', 'pause and open mail', 'what is playing', 'delete my email', ''])(
+  it.each(['play lofi', 'play lofi on youtube', 'open youtube', 'set a timer for 5 minutes', 'remember my code is 4', 'pause and open mail', 'what is playing', 'delete my email', '',
+    'turn it off', 'turn down the offer', 'turn it down and open mail', 'pause the download', 'stop the job', 'stop it'])(
     '%s → not media',
     (text) => expect(mediaCommand(text)).toBeNull(),
   );
