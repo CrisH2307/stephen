@@ -95,6 +95,15 @@ describe('parsing', () => {
     expect(iso(zonedToUtc(2026, 9, 5, 10, 0, 0, TZ))).toBe('2026-10-05T14:00:00.000Z'); // EDT, UTC-4
     expect(iso(zonedToUtc(2026, 10, 2, 10, 0, 0, TZ))).toBe('2026-11-02T15:00:00.000Z'); // EST, UTC-5
   });
+
+  it('a wall time skipped by the spring change moves forward, on both sides of UTC; the times around it stay', () => {
+    const toronto = (h: number, mi: number) => iso(zonedToUtc(2026, 2, 8, h, mi, 0, TZ));
+    expect(toronto(1, 59)).toBe('2026-03-08T06:59:00.000Z');
+    expect(toronto(2, 30)).toBe('2026-03-08T07:30:00.000Z'); // 3:30 am
+    expect(toronto(3, 0)).toBe('2026-03-08T07:00:00.000Z');
+    expect(iso(zonedToUtc(2026, 2, 29, 2, 30, 0, 'Europe/Berlin'))).toBe('2026-03-29T01:30:00.000Z'); // 3:30 am
+    expect(iso(zonedToUtc(2026, 10, 1, 1, 30, 0, TZ))).toBe('2026-11-01T05:30:00.000Z'); // twice in fall: the first one
+  });
 });
 
 describe('recurrence', () => {
