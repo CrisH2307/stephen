@@ -8,6 +8,7 @@
 import { AccountsConfigError, parseAccountsConfig, type AccountsConfig } from '../accounts/config.js';
 import { gmailRefused } from '../accounts/gmail-refused.js';
 import { gmailTokenPresent, secretPresent, type SecretDeps, type SecretName } from '../accounts/secrets.js';
+import { untilDate } from '../history/store.js';
 
 export type AccountState = 'connected' | 'sign_in_again' | 'not_set' | 'off';
 
@@ -83,7 +84,7 @@ export async function accountsStatus(rawAccounts: unknown, deps: SecretDeps = {}
 
 /** The phone link as an Accounts row (docs/ADR-005): on/off, and the phone config's own sign-in. */
 export function phoneAccountRow(p: { on: boolean; loggedIn: boolean; expiresAt: string | null }): AccountRow {
-  const signIn = p.loggedIn ? `Signed in${p.expiresAt ? ` until ${p.expiresAt.slice(0, 10)}` : ''}` : 'Not signed in';
+  const signIn = p.loggedIn ? `Signed in${untilDate(p.expiresAt)}` : 'Not signed in';
   return {
     id: 'phone',
     name: 'Phone link',
