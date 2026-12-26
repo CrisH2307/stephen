@@ -23,6 +23,7 @@
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { Page } from 'puppeteer-core';
+import { realmOf } from '../page/frames.js';
 import { clean } from '../safety/text.js';
 import type { Hub } from '../server/hub.js';
 import { siteKey } from '../server/tab-reuse.js';
@@ -118,6 +119,22 @@ function onlyButton(matches: FindMatch[], re: RegExp): string | undefined {
   return hits.length === 1 ? hits[0]!.ref : undefined;
 }
 
+/**
+ * YouTube fades its buttons out a few seconds into a song, and the page engine skips what a person cannot see. The
+ * video itself still says whether it plays. A page can lie here; the worst case is one press of its own play key.
+ */
+async function videoState(page: Page): Promise<PlayState> {
+  try {
+    const paused = await realmOf(page.mainFrame()).evaluate(() => {
+      const v = document.querySelector<HTMLVideoElement>('#movie_player video');
+      return v ? v.paused || v.ended : null;
+    });
+    return paused === null ? 'unknown' : paused ? 'paused' : 'playing';
+  } catch {
+    return 'unknown';
+  }
+}
+
 /** What run() did, for the tool result. `skipped` = pause on a tab that is not playing (nothing done there). */
 export type TabOutcome = { done: true; result: CallToolResult; tab: TabId; site: MediaSite } | { done: false; skipped: 'not playing'; tab: TabId; site: MediaSite };
 
@@ -146,6 +163,7 @@ export class TabMediaControl {
       const playFound = pauseRef || (cutPause && action !== 'toggle') ? undefined : await find('play');
       const playRef = playFound && onlyButton(playFound, PLAY_RE);
       const out: PlayerRead = { state: pauseRef ? 'playing' : playRef ? 'paused' : 'unknown', pauseRef, playRef };
+      if (out.state === 'unknown') out.state = await hub.guarded(tab, () => videoState(page), 'find');
       if (out.state === 'unknown' && (cutPause || playFound?.stoppedEarly)) out.cut = true;
       if (action === 'next') out.nextRef = onlyButton(await find('next'), NEXT_RE);
       if (action === 'previous') out.previousRef = onlyButton(await find('previous'), PREVIOUS_RE);
