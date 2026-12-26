@@ -4,6 +4,7 @@
 import { spawn as nodeSpawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { join } from 'node:path';
 import { loadConfig } from '../config.js';
+import { untilDate } from '../history/store.js';
 import { writePrivateJsonFileSync } from '../lib/fs.js';
 import { socketAnswers } from '../lib/private-socket.js';
 import { commandOf as defaultCommandOf } from '../lib/process.js';
@@ -107,7 +108,7 @@ export async function runPhoneCli(argv: string[], e: PhoneCliEnv = {}): Promise<
     out(m ? `Phone link: on${rcAlive ? ` (Remote Control pid ${m.rc})` : ', but Remote Control is not running (run `stephen phone off`, then `on`)'}.` : 'Phone link: off.');
     out((await listening) ? '✓ stephen listen answers phone requests.' : '• stephen listen is not running: phone requests fail until you start it.');
     const a = await auth();
-    out(a.loggedIn ? `✓ Phone sign-in OK${a.expiresAt ? ` until ${a.expiresAt.slice(0, 10)}` : ''}.` : '• The phone config is not signed in: run `stephen phone login`.');
+    out(a.loggedIn ? `✓ Phone sign-in OK${untilDate(a.expiresAt)}.` : '• The phone config is not signed in: run `stephen phone login`.');
     return 0;
   }
   if (cmd === 'off') {
