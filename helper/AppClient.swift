@@ -233,6 +233,8 @@ final class AppModel: ObservableObject {
   @Published private(set) var modelName = ""
   /** Last `state` push: idle / listening / recording / working / speaking. */
   @Published private(set) var state = "idle"
+  /** #57: the latest step Claude asked for, in the listener's fixed words. It does not say that the step was allowed or done. */
+  @Published private(set) var liveStep: String? = nil
 
   @Published private(set) var chat: [ChatBubble] = []
   /** Bubbles with an id at or below this belong to an earlier chat (⌘N). The Ask box and Home both show `thread`. */
@@ -459,6 +461,7 @@ final class AppModel: ObservableObject {
     awaitingReplies = []
     confirms = []
     shownConfirms = []
+    assign(\.liveStep, nil)
     for (id, handler) in waiting { handler(AppMessage(localError: REQUEST_SEND_FAILED, id: id)) }
     if connection == .online { log("app.sock: disconnected") }
     goOffline(users.isEmpty ? "window closed" : "The connection to Stephen ended.")
@@ -529,6 +532,9 @@ final class AppModel: ObservableObject {
         assign(\.listening, micOnAfter(s, was: listening))
       }
       if state == "idle" { assign(\.awaitingReplies, []) }
+      assign(\.liveStep, nil)
+    case "chat.step":
+      assign(\.liveStep, msg.text)
     case "resume":
       resumeArmed = msg.armed ?? false
     case "heard":
@@ -546,7 +552,9 @@ final class AppModel: ObservableObject {
         confirms.append(PendingConfirm(id: id, title: msg.title ?? "", body: msg.body ?? "", rememberable: msg.rememberable ?? [], source: msg.source))
         shownConfirms.insert(id)
       }
+      assign(\.liveStep, nil)
     case "confirm.end":
+      assign(\.liveStep, nil)
       confirms.removeAll { $0.id == msg.confirmId }
       let shown = msg.confirmId.map { shownConfirms.remove($0) != nil } ?? false
       if let line = confirmEndLine(reason: msg.reason, shown: shown) { addBubble(.info, line, detail: "") }

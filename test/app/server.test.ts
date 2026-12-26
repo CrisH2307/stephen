@@ -1022,6 +1022,14 @@ describe('pushes', () => {
     }
   });
 
+  it('#57 chat.step: every push is sent, also the same words again and a 41st one', async () => {
+    const h = await harness();
+    for (let i = 0; i < 41; i++) h.server.step('read a page');
+    h.server.setState('speaking');
+    await h.client.waitFor((m) => m.type === 'state' && m.state === 'speaking');
+    expect(h.client.messages.filter((m) => m.type === 'chat.step')).toEqual(Array(41).fill({ type: 'chat.step', text: 'read a page' }));
+  });
+
   it('voice commands get chat.done too (from commandDone)', async () => {
     const h = await harness();
     h.server.commandDone({ id: 'h_v', result: 'cancelled', outcome: 'cancelled', source: 'voice-ptt', said: 'x', reply: '', ranClaude: true, followUp: false, ms: 900, turns: 0, route: 'model', replyMs: 0 }, []);
@@ -1210,17 +1218,18 @@ describe('Ask box confirmations (confirm.ask / confirm / confirm.answer / confir
     expect(await gate.waitFor((m) => m.id === 'g1')).toMatchObject({ outcome: 'approved' });
   });
 
-  it('R9-7 a gate connection (sent confirm.ask) gets no heard / chat.done / state pushes', async () => {
+  it('R9-7 a gate connection (sent confirm.ask) gets no heard / chat.step / chat.done / state pushes', async () => {
     const { h, box, gate } = await withBox();
     gate.send({ id: 'g0', type: 'hello', version: '1' });
     gate.send({ id: 'g1', ...ASK });
     await box.waitFor((m) => m.type === 'confirm');
     h.server.heard('read my email', 'voice-ptt');
     h.server.setState('working');
+    h.server.step('read an email');
     h.server.commandDone({ id: 'h_x', reply: 'You have 3 new emails', outcome: 'ok', ms: 5 } as never, []);
     await box.waitFor((m) => m.type === 'chat.done');
     await sleep(20);
-    expect(gate.messages.filter((m) => m.type === 'heard' || m.type === 'chat.done' || m.type === 'state')).toEqual([]);
+    expect(gate.messages.filter((m) => ['heard', 'chat.step', 'chat.done', 'state'].includes(m.type))).toEqual([]);
   });
 
   it('R9-7 AppConfirmer applies the 4096-byte cap per line, not to several lines read at once', async () => {

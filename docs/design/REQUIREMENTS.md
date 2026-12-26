@@ -35,6 +35,7 @@ What Stephen does. Each line names where it lives.
 | F13 | **Talk from the phone** through Claude Code's remote control, only while the owner turns it on. | `src/phone/` |
 | F14 | **Set up, check and update itself:** `stephen setup`, `stephen doctor`, `stephen update`. | `src/setup.ts`, `src/update.ts` |
 | F15 | **Report a crash without content:** `stephen report` shows an incident file and files it only after the owner types y (or yes). | `src/telemetry/` |
+| F16 | **Show the latest step while a command runs** (#57): "Working… Latest step: search your mail". Fixed words only, never page text or what was typed. It names what Claude asked for last, so it does not say that the step was allowed or done. Only with `voice.warm` on. | `src/app/steps.ts`, `helper/Components/ChatThread.swift` |
 
 **What Always allow can remember (F8).** Enter to send in a message box, on the exact site the owner chose. A box
 inside a form is never remembered, with one exception (#547): on the four AI chat sites, where Stephen can read every

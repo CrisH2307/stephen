@@ -75,6 +75,8 @@ export interface WarmClaudeOptions extends ClaudeSettings {
   readyTimeoutMs?: number;
   mcpPollMs?: number;
   now?: () => number;
+  /** A tool Claude asked for in the running turn: its name only, never its input. Called before the tool runs. */
+  onTool?: (name: string) => void;
 }
 
 /** What WarmConversationRunner needs from a process (WarmClaude; tests also use an in-memory fake). */
@@ -434,6 +436,7 @@ export class WarmClaude implements WarmProcess {
       const t = this.timing;
       if (t?.textAt !== undefined && t.times.tailMs === undefined) t.times.tailMs = Math.max(0, Math.round(this.now() - t.textAt));
       this.clock('tool');
+      this.reportTools(msg);
     } else if (msg.type === 'user') {
       this.clock('model'); // a tool result went back to the model
       if (this.timing) {
@@ -451,6 +454,19 @@ export class WarmClaude implements WarmProcess {
       }
     }
     // system/*, rate_limit_event…: ignored.
+  }
+
+  private reportTools(msg: Record<string, unknown>): void {
+    const content = (msg.message as { content?: unknown } | null | undefined)?.content;
+    if (!this.o.onTool || !this.current || this.killing || !Array.isArray(content)) return;
+    for (const b of content as ({ type?: unknown; name?: unknown } | null)[]) {
+      if (b?.type !== 'tool_use' || typeof b.name !== 'string') continue;
+      try {
+        this.o.onTool(b.name);
+      } catch {
+        /* a hook never breaks the turn */
+      }
+    }
   }
 
   /**
