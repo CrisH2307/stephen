@@ -277,7 +277,7 @@ describe('media_control play and pause act only on a known state (R44)', () => {
       expect(keys(h)).toEqual(['k']);
     });
 
-    it('play that does not start is never reported as paused by request', async () => {
+    it('play that does not start says it still looks paused, not that it was paused', async () => {
       const { h } = await hiddenButtons(true);
       h.engine.pressKey.mockImplementation(async () => {});
       expect(textOf(await h.call('media_control', { action: 'play', intent }))).toBe('Pressed play on YouTube, but it still looks paused (tab z1).');
