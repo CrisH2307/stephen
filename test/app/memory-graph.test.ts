@@ -20,6 +20,14 @@ describe('memory kinds', () => {
     ['I moved to Oshawa', 'places'],
     ['my gym is Fit4Less', 'places'],
     ['I play guitar', 'other'],
+    // A month, or a word like "born" or "room", before four digits is not a course code.
+    ['I moved to Oshawa in May 2024', 'places'],
+    ['I visited Japan in June 2025', 'other'],
+    ['My lease ends Sept 2027', 'other'],
+    ['I was born 2003', 'other'],
+    ['my apartment is unit 1204', 'places'],
+    ['MATH 2050 is hard', 'school'],
+    ['csci2010 starts at nine', 'school'],
   ])('%s → %s', (text, kind) => {
     expect(memoryKind(text)).toBe(kind);
   });
