@@ -7,8 +7,9 @@
  *    with a pending dialog, only https pages.
  *  - TabMediaControl.run: reads the player's Play/Pause button with the page engine (a gated read, like
  *    play_media's ensurePlaying), then acts through hub.action (gate check, identity / focus re-check, audit):
- *    play / pause click the player's own Play or Pause button when exactly one is found, and press nothing when
- *    the state is unknown; toggle clicks it too, else presses the site's shortcut; next / previous press the
+ *    play / pause click the player's own Play or Pause button when exactly one is found; on youtube.com, which hides
+ *    its buttons during a song, the video says the state and the shortcut is pressed; with no known state they press
+ *    nothing; toggle clicks it too, else presses the site's shortcut; next / previous press the
  *    shortcut, or click the Next / Previous button when focus is in a text field (where the key would type). The
  *    tab is not brought to the front.
  *
@@ -119,10 +120,7 @@ function onlyButton(matches: FindMatch[], re: RegExp): string | undefined {
   return hits.length === 1 ? hits[0]!.ref : undefined;
 }
 
-/**
- * YouTube fades its buttons out a few seconds into a song, and the page engine skips what a person cannot see. The
- * video itself still says whether it plays. A page can lie here; the worst case is one press of its own play key.
- */
+/** YouTube fades its buttons out during a song and the page engine skips what is not visible; the video still knows. */
 async function videoState(page: Page): Promise<PlayState> {
   try {
     const paused = await realmOf(page.mainFrame()).evaluate(() => {
@@ -163,7 +161,7 @@ export class TabMediaControl {
       const playFound = pauseRef || (cutPause && action !== 'toggle') ? undefined : await find('play');
       const playRef = playFound && onlyButton(playFound, PLAY_RE);
       const out: PlayerRead = { state: pauseRef ? 'playing' : playRef ? 'paused' : 'unknown', pauseRef, playRef };
-      if (out.state === 'unknown') out.state = await hub.guarded(tab, () => videoState(page), 'find');
+      if (out.state === 'unknown' && mediaSiteOf(page.url()) === 'youtube') out.state = await hub.guarded(tab, () => videoState(page), 'find');
       if (out.state === 'unknown' && (cutPause || playFound?.stoppedEarly)) out.cut = true;
       if (action === 'next') out.nextRef = onlyButton(await find('next'), NEXT_RE);
       if (action === 'previous') out.previousRef = onlyButton(await find('previous'), PREVIOUS_RE);
@@ -209,7 +207,7 @@ export class TabMediaControl {
     } else {
       await this.sleep(this.pollMs);
       const after = await this.read(tab, page, action).catch((): PlayerRead => ({ state: 'unknown' }));
-      if (after.state === 'paused') text = `Paused ${label}`;
+      if (after.state === 'paused') text = action === 'play' ? `Pressed play on ${label}, but it still looks paused` : `Paused ${label}`;
       else if (after.state === 'playing') text = before.state === 'playing' ? `Pressed pause on ${label}, but it still looks like it is playing` : `Playing ${label}`;
       else text = `Pressed play/pause on ${label} (Stephen couldn't see the player's button to confirm)`;
     }
