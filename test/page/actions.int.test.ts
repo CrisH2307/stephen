@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Page } from 'puppeteer-core';
+import type { JSHandle, Page } from 'puppeteer-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { isHubError } from '../../src/errors.js';
 import { realmOf } from '../../src/page/frames.js';
@@ -226,6 +226,31 @@ describe.each(PROTOCOLS)('page engine actions over %s', (protocol) => {
     await holdCount(page);
     expect(await pe.click(page, ref)).toBeUndefined();
     expect(await page.evaluate(() => (window as unknown as { hits: number }).hits)).toBe(1);
+    await page.close();
+  });
+
+  it('lets go of its press watch after each click: one that worked, one that threw, one that navigated', async () => {
+    const page = await busyPage('<button>Go</button><a href="about:blank">Away</a>');
+    const text = await snap(page);
+    const go = refIn(text, /"Go"/);
+    const away = refIn(text, /"Away"/);
+    const realm = realmOf(page.mainFrame());
+    const make = realm.evaluateHandle.bind(realm) as (...args: unknown[]) => Promise<JSHandle & { disposed: boolean }>;
+    const made: { disposed: boolean }[] = [];
+    Object.assign(realm, {
+      evaluateHandle: async (...args: unknown[]) => {
+        const h = await make(...args);
+        made.push(h);
+        return h;
+      },
+    });
+    const click = page.mouse.click.bind(page.mouse);
+    expect(await pe.click(page, go)).toBeUndefined();
+    page.mouse.click = () => Promise.reject(new Error('input failed'));
+    expect(await code(pe.click(page, go))).not.toBe('no error');
+    page.mouse.click = click;
+    expect(await pe.click(page, away)).toBeUndefined();
+    expect(made.map((h) => h.disposed)).toEqual([true, true, true]);
     await page.close();
   });
 
