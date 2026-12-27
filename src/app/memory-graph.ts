@@ -23,9 +23,10 @@ export interface MemoryGraph {
 }
 
 // First match wins, in this order: "my mom's gym" is about a person, "the gym every morning" is a habit.
+// A course code is 3 or 4 letters and 4 digits ("sofe 3980"); a month or a word like "born" or "unit" before them is not.
 const RULES: [Exclude<MemoryKind, 'other'>, RegExp][] = [
   ['people', /\b(?:mom|mum|dad|mother|father|brother|sister|wife|husband|girlfriend|boyfriend|partner|friend|roommate|cousin|aunt|uncle|grandma|grandpa|son|daughter|boss|manager|teammate|prof|professor|dr|doctor|birthday|named|called)\b/],
-  ['school', /\b(?:school|university|college|class|course|lab|exam|midterm|final|assignment|homework|quiz|lecture|tutorial|semester|term|study|studying|grade|canvas)\b|\b[a-z]{3,4} ?\d{4}\b/],
+  ['school', /\b(?:school|university|college|class|course|lab|exam|midterm|final|assignment|homework|quiz|lecture|tutorial|semester|term|study|studying|grade|canvas)\b|\b(?!(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|born|from|till|year|room|unit|code) ?\d)[a-z]{3,4} ?\d{4}\b/],
   ['projects', /\b(?:project|projects|building|repo|app|startup|hackathon|internship|thesis|portfolio|side project|working on)\b/],
   ['habits', /\b(?:every|usually|always|often|daily|weekly|weekdays|weekends|prefer|like|likes|love|hate|favorite|favourite|morning|night|wake|sleep|coffee|tea|vegetarian|vegan|allergic)\b/],
   ['places', /\b(?:live|lives|living|moved|move|gym|apartment|address|city|street|office|home|near|neighbourhood|neighborhood)\b/],
