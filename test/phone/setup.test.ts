@@ -106,7 +106,7 @@ describe('stephen phone on | off | status', () => {
   const locked = async () => ({ ...compareTools(PHONE_TOOLS), error: '' });
   const run = async (argv: string[], home: string, o: Partial<PhoneCliEnv> = {}) => {
     const out: string[] = [];
-    const code = await runPhoneCli(argv, { home, check: locked, listening: async () => true, auth: () => ({ loggedIn: true, expiresAt: '2026-12-01T00:00:00Z' }), out: (l) => out.push(l), err: (l) => out.push(l), ...o });
+    const code = await runPhoneCli(argv, { home, check: locked, listening: async () => true, auth: () => ({ loggedIn: true, expiresAt: '2026-12-01T12:00:00Z' }), out: (l) => out.push(l), err: (l) => out.push(l), ...o });
     return { code, text: out.join('\n') };
   };
 
@@ -161,6 +161,12 @@ describe('stephen phone on | off | status', () => {
     mkdirSync(phoneDir(home), { recursive: true });
     writeFileSync(phoneOnPath(home), JSON.stringify({ pid: 1, rc: 77 }));
     expect((await run(['status'], home, { commandOf: () => 'claude remote-control' })).text).toBe('Phone link: on (Remote Control pid 77).\n✓ stephen listen answers phone requests.\n✓ Phone sign-in OK until 2026-12-01.');
+  });
+
+  it('status: the sign-in date is the local day, and an unreadable one is left out', async () => {
+    const line = async (expiresAt: string) => (await run(['status'], join(tmp, 'st2'), { auth: () => ({ loggedIn: true, expiresAt }) })).text.split('\n').at(-1);
+    expect(await line('2026-12-02T03:00:00+14:00')).toBe('✓ Phone sign-in OK until 2026-12-01.'); // Dec 1, 13:00 UTC
+    expect(await line('soon')).toBe('✓ Phone sign-in OK.');
   });
 });
 

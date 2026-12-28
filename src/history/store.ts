@@ -138,6 +138,12 @@ export function localDate(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** " until YYYY-MM-DD" (local date) for an ISO time; '' when there is none or it can't be read. */
+export function untilDate(iso: string | null): string {
+  const d = new Date(iso ?? NaN);
+  return Number.isNaN(d.getTime()) ? '' : ` until ${localDate(d)}`;
+}
+
 export class HistoryError extends Error {
   constructor(message: string) {
     super(message);
