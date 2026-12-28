@@ -62,6 +62,11 @@ describe('durations and clock times', () => {
 });
 
 describe('parseTimerIntent', () => {
+  it('a reminder for an hour the spring change skips rings right after the change', () => {
+    const night = Date.parse('2026-03-08T06:45:00Z'); // 1:45 am in Toronto, 15 minutes before the change
+    expect(parseTimerIntent('remind me at 2:30 am to call mom', night, TZ)).toMatchObject({ dueAt: Date.parse('2026-03-08T07:30:00Z') });
+  });
+
   it('timers', () => {
     expect(p('set a timer for 10 minutes')).toEqual({ kind: 'timer', ms: 10 * MIN });
     expect(p('Set a timer for 10 minutes.')).toEqual({ kind: 'timer', ms: 10 * MIN });
