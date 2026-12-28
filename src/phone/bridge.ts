@@ -38,8 +38,8 @@ export function phoneRequest(socketPath: string, req: Record<string, unknown>, t
     };
     const timer = setTimeout(() => finish({ type: 'error', message: 'Stephen took too long to answer.' }), timeoutMs);
     s.on('connect', () => s.write(JSON.stringify(req) + '\n'));
-    s.on('data', (d) => {
-      buf += String(d);
+    s.setEncoding('utf8').on('data', (d: string) => {
+      buf += d;
       const nl = buf.indexOf('\n');
       if (nl === -1) return;
       try {
