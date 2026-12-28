@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -61,6 +62,23 @@ describe('stephen phone-bridge', () => {
     const r = await (await client(join(tmp, 'run', 'nobody.sock'))).callTool({ name: 'ask', arguments: { text: 'hi' } });
     expect(r.isError).toBe(true);
     expect(text(r)).toMatch(/isn't running on the Mac/);
+  });
+
+  it.each(['é', '😀'])('a reply cut in the middle of %s arrives whole', async (letter) => {
+    const reply = { type: 'reply', text: `caf${letter} now` };
+    const line = Buffer.from(JSON.stringify(reply) + '\n');
+    const cut = line.indexOf(Buffer.from(letter)) + 1;
+    const path = join(tmp, 'cut.sock');
+    const srv = createServer((sock) => {
+      sock.resume().setNoDelay(true).write(line.subarray(0, cut));
+      setTimeout(() => sock.write(line.subarray(cut)), 50);
+    });
+    await new Promise<void>((resolve) => srv.listen(path, resolve));
+    try {
+      expect(await phoneRequest(path, { id: '1', type: 'job_status' }, 5_000)).toEqual(reply);
+    } finally {
+      await new Promise((resolve) => srv.close(resolve));
+    }
   });
 
   it('phoneRequest times out instead of hanging', async () => {
