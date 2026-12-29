@@ -99,6 +99,18 @@ describe('the echo-cancelled microphone', () => {
     expect(alive).toEqual([false, false]);
   });
 
+  it("passes on when the Mac's sound is taken out, and says no as soon as the helper is gone", async () => {
+    const told: boolean[] = [];
+    const js = `${SAMPLES}const w=(s)=>require("fs").writeSync(3,s);w("0");setTimeout(()=>{w("1");process.stdout.write(b)},50);${UNTIL_STDIN_ENDS}`;
+    const load = echoMicLoader({ argv: child(js), onFallback: () => {}, onLearned: (on) => told.push(on), fallback: () => NormalMic as PvRecorderCtor });
+    const src = new MicrophoneSource(() => -1, () => {}, load);
+    await src.start();
+    await src.read();
+    await expect.poll(() => told).toEqual([false, true]);
+    await src.stop();
+    expect(told.at(-1)).toBe(false);
+  });
+
   it('stop during a read ends it at once', async () => {
     const r = rig(UNTIL_STDIN_ENDS);
     await r.src.start();

@@ -1,8 +1,10 @@
 /**
  * The echo-cancelled microphone (voice.echoCancel): Stephen Helper run as `--echo-mic` (helper/EchoMic.swift) writes
- * 16 kHz mono 16-bit samples to stdout. Shaped like PvRecorder, so MicrophoneSource keeps its retries.
+ * 16 kHz mono 16-bit samples to stdout, and on fd 3 a "1" while it knows the Mac's sound well enough to take it out, a
+ * "0" when not. Shaped like PvRecorder, so MicrophoneSource keeps its retries.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import { loadPvRecorder, type PvRecorderCtor, type PvRecorderLike } from './audio.js';
 import { SAMPLE_RATE } from './wav.js';
 
@@ -16,6 +18,8 @@ export interface EchoMicOptions {
   /** Program and arguments to run. */
   argv: readonly [string, ...string[]];
   onFallback: () => void;
+  /** Is the Mac's sound really being taken out right now? False until the helper says so, and once it is gone. */
+  onLearned?: (on: boolean) => void;
   stallMs?: number;
   fallback?: () => PvRecorderCtor;
 }
@@ -44,14 +48,20 @@ export function echoMicLoader(o: EchoMicOptions): () => PvRecorderCtor {
       badOpens++;
       const [cmd, ...args] = o.argv;
       // stdin stays open: the helper ends when it closes, so it never outlives a listener that crashed.
-      const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+      const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore', 'pipe'] });
       this.child = child;
-      child.stdin.on('error', () => {});
-      child.stdout.on('data', (b: Buffer) => {
+      child.stdin!.on('error', () => {});
+      const learned = child.stdio[3] as Readable;
+      learned.on('error', () => {});
+      learned.on('data', (b: Buffer) => {
+        if (!this.error) o.onLearned?.(b[b.length - 1] === 0x31); // "1"
+      });
+      const sound = child.stdout!;
+      sound.on('data', (b: Buffer) => {
         this.chunks.push(b);
         this.bytes += b.length;
         // Full: leave the rest in the pipe. read() resumes it.
-        if (this.bytes >= this.maxBytes) child.stdout.pause();
+        if (this.bytes >= this.maxBytes) sound.pause();
         this.wake?.();
       });
       child.on('error', () => this.fail());
@@ -60,6 +70,7 @@ export function echoMicLoader(o: EchoMicOptions): () => PvRecorderCtor {
 
     private fail(why = 'The echo-cancelled microphone stopped.'): void {
       this.error ??= new Error(why);
+      o.onLearned?.(false);
       this.wake?.();
     }
 
