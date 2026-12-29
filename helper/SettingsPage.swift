@@ -480,7 +480,7 @@ private struct EchoSwitch: View {
     VStack(alignment: .leading, spacing: Space.xs) {
       Toggle("Hear me over videos", isOn: Binding(get: { voiceValue(model.configJSON, "echoCancel") == "true" }, set: { change($0) }))
         .tint(t.accent).disabled(offline)
-      Note("Takes the Mac's own sound out of the microphone, so Stephen hears its name while a video talks. Other sound may get a little quieter. While sound plays, Stephen still only takes commands like pause, next and volume.")
+      Note("Stephen hears everything this Mac plays and takes it out of the microphone, so it hears its name while a video talks. While sound plays, it also turns what is said in the room into text on this Mac, to look for its name. The sound is not saved, and neither is text that doesn't start with its name. Stephen still only takes commands like pause, next and volume then. macOS asks for permission the first time.")
       if changed { Text(verbatim: "Saved. Stop and start Stephen to use it.").font(TypeScale.secondary).foregroundColor(t.ok) }
       if let p = problem { Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.bad) }
       if offline { Note("Start Stephen to change this.") }
