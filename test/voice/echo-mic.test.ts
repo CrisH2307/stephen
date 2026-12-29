@@ -1,4 +1,8 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isPidAlive } from '../../src/lib/process.js';
 import { FRAME, MicrophoneSource, type PvRecorderCtor } from '../../src/voice/audio.js';
 import { echoMicLoader } from '../../src/voice/echo-mic.js';
 
@@ -62,6 +66,37 @@ describe('the echo-cancelled microphone', () => {
     await src.start();
     expect((await src.read())![0]).toBeCloseTo(7 / 32768);
     await src.stop();
+  });
+
+  it('a helper that dies mid-stream is started again and listening goes on', async () => {
+    const r = rig(`${SAMPLES}process.stdout.write(b,()=>process.exit(1))`);
+    await r.src.start();
+    for (let i = 0; i < 6; i++) expect(await r.src.read()).toHaveLength(FRAME);
+    expect(r.lines).toHaveLength(1);
+    expect(r.fellBack()).toBe(0);
+    await r.src.stop();
+  });
+
+  it('the stalled helper is gone before the normal microphone opens', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stephen-echo-'));
+    const log = join(dir, 'pids');
+    let alive: boolean[] = [];
+    class Checked extends NormalMic {
+      constructor() {
+        super();
+        alive = readFileSync(log, 'utf8').trim().split('\n').map((p) => isPidAlive(Number(p)));
+      }
+    }
+    const load = echoMicLoader({
+      argv: child(`require("fs").appendFileSync(${JSON.stringify(log)},process.pid+"\\n");${UNTIL_STDIN_ENDS}`),
+      stallMs: 500, onFallback: () => {}, fallback: () => Checked as PvRecorderCtor,
+    });
+    const src = new MicrophoneSource(() => -1, () => {}, load, { waitsMs: [200, 200] });
+    await src.start();
+    await src.read();
+    await src.stop();
+    rmSync(dir, { recursive: true, force: true });
+    expect(alive).toEqual([false, false]);
   });
 
   it('stop during a read ends it at once', async () => {
