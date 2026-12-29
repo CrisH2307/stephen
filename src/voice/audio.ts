@@ -63,7 +63,7 @@ export async function wavFileSource(path: string, opts: { realtime?: number } = 
 // ───────────────────────────── microphone (PvRecorder) ─────────────────────────────
 
 /** The subset of @picovoice/pvrecorder-node we use (no AccessKey needed — PvRecorder is plain Apache-2.0 audio capture). */
-interface PvRecorderLike {
+export interface PvRecorderLike {
   readonly sampleRate: number;
   start(): void;
   stop(): void;
@@ -71,12 +71,12 @@ interface PvRecorderLike {
   release(): void;
   getSelectedDevice(): string;
 }
-interface PvRecorderCtor {
+export interface PvRecorderCtor {
   new (frameLength: number, deviceIndex?: number, bufferedFramesCount?: number): PvRecorderLike;
   getAvailableDevices(): string[];
 }
 
-function loadPvRecorder(): PvRecorderCtor {
+export function loadPvRecorder(): PvRecorderCtor {
   const require = createRequire(import.meta.url);
   try {
     const mod = require('@picovoice/pvrecorder-node') as { PvRecorder: PvRecorderCtor };
