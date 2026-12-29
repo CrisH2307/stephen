@@ -131,6 +131,12 @@ install-helper`, and works as before.
   play/pause media key, through the helper). The busy rules are unchanged: ignored while Stephen speaks, and it
   cancels a running command. If the helper disconnects, the listener falls back to the 20 s cooldown until it is
   back.
+- **Hear me over videos** (`voice.echoCancel`, off by default; Settings > Voice > Wake word and F5). The helper app
+  captures the microphone through Apple's voice processing, which takes the Mac's own sound out, and passes it to the
+  listener (`helper/EchoMic.swift`, `src/voice/echo-mic.ts`). Without it, a video that talks as loud as you do hides
+  the wake word. macOS turns other sound down a little while it is on. It works with the default microphone only and
+  applies when Stephen starts. If it fails twice, the normal microphone is used. What a wake word over playing sound
+  may run stays the same.
 - **Push-to-talk only.** `"wakeWord": false` in the `voice` config (or `stephen listen --ptt-only`) turns "Hey
   Stephen" off completely. This needs the helper; without it `stephen listen` exits with a message. The stop
   phrase still works.
