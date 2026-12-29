@@ -5,6 +5,15 @@
 
 import AVFoundation
 
+/**
+ * Voice processing opens the speakers too, so the output device always runs beside the echo-cancelled microphone: is
+ * anything else playing? nil = that microphone is not running, and the device's own state is right.
+ */
+func soundWithoutEchoMic(_ processes: [(echoMic: Bool, playing: Bool)]) -> Bool? {
+  guard processes.contains(where: { $0.echoMic }) else { return nil }
+  return processes.contains { !$0.echoMic && $0.playing }
+}
+
 func runEchoMic() -> Never {
   let engine = AVAudioEngine()
   let input = engine.inputNode
@@ -13,6 +22,8 @@ func runEchoMic() -> Never {
   } catch {
     exit(1)
   }
+  // Over a loud video 2 of about 5 sentences came through with gain control, 6 of 6 without (one take each, 2026-12-29).
+  input.isVoiceProcessingAGCEnabled = false
   // Voice processing turns other apps down. Keep that as small as macOS allows: the video should keep playing.
   input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
 
