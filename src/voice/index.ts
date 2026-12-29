@@ -50,6 +50,8 @@ import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
 import { localTimeLine } from './local-time.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
+import { echoMicLoader } from './echo-mic.js';
+import { HELPER_EXECUTABLE, helperAppPath } from '../helper/paths.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
 import {
   ClaudeRunner,
@@ -103,6 +105,8 @@ import type { SpawnFn as JobSpawnFn } from '../jobs/runner.js';
 
 export { LISTEN_USAGE } from './args.js';
 
+const ECHO_NEEDS_DEFAULT_MIC = 'Note: echo cancellation works only on a Mac with the default microphone. Using the normal microphone.';
+const ECHO_FELL_BACK = 'Note: echo cancellation did not work, so Stephen uses the normal microphone. If it keeps happening, run `stephen install-helper`.';
 export const MIC_PERMISSION_HINT =
   'The microphone is sending pure silence. On macOS that usually means your terminal app has no Microphone ' +
   'permission: System Settings → Privacy & Security → Microphone → turn on your terminal (Terminal, iTerm…), then restart it.';
@@ -1045,7 +1049,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       else {
         const device = (): number => resolveDeviceIndex(cfg.device, listInputDevices());
         device(); // a missing named device stops here, before app.sock, the phone and Claude start
-        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err, onMic: (on) => listener?.setMic(on) });
+        const echo = cfg.echoCancel && cfg.device === null && process.platform === 'darwin';
+        if (cfg.echoCancel && !echo) err(ECHO_NEEDS_DEFAULT_MIC);
+        const load = echo ? echoMicLoader({ argv: [join(helperAppPath(), 'Contents', 'MacOS', HELPER_EXECUTABLE), '--echo-mic'], onFallback: () => err(ECHO_FELL_BACK) }) : undefined;
+        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), load, { onRetry: err, onMic: (on) => listener?.setMic(on) });
       }
     } catch (e) {
       err((e as Error).message);
