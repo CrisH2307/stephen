@@ -3,7 +3,7 @@
  *
  * "Stephen Helper.app" is a tiny signed Swift menu-bar agent (LSUIElement) built on the user's Mac by
  * `stephen install-helper`. It owns the Input Monitoring permission (global Fn+Option and Esc) and watches
- * whether the Mac is playing sound. It does NOT record audio (the microphone stays with `stephen listen`).
+ * whether the Mac is playing sound. It does NOT record audio (the microphone stays with `stephen listen`; `--echo-mic` is a separate run, helper/EchoMic.swift).
  *
  * Transport: a Unix domain socket created by the HELPER at `<stephen home>/run/helper.sock` (dir 0700,
  * socket 0600). `stephen listen` connects as a client (one client at a time; a new client replaces the old).
