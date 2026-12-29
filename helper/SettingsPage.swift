@@ -250,6 +250,7 @@ private struct VoiceSettingsPane: View {
               FormRow("Wake word", detail: (voiceValue(model.configJSON, "wakeWord") ?? "true") == "true" ? "On" : "Off")
               FormRow("Wake phrases", detail: voiceValue(model.configJSON, "wakePhrases") ?? "hey stephen")
               FormRow("Push to talk", detail: "Hold F5 (Fn and Option work too)")
+              EchoSwitch(model: model)
               Note("You don't need to change these. To change them, open the settings file, edit wakeWord or wakePhrases under voice, save, and restart Stephen.")
               QuietButton("Open settings file") { openConfigFile(model.configPath) }
             }
@@ -463,6 +464,35 @@ struct BrowserPicker: View {
     model.saveBrowser(browser) { err in
       pending = nil
       problem = err
+    }
+  }
+}
+
+/** voice.echoCancel (app.sock echo.set): off by default, only this click changes it. */
+private struct EchoSwitch: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  @State private var problem: String? = nil
+  @State private var changed = false
+
+  var body: some View {
+    let offline = model.connection != .online || model.configJSON == nil
+    VStack(alignment: .leading, spacing: Space.xs) {
+      Toggle("Hear me over videos", isOn: Binding(get: { voiceValue(model.configJSON, "echoCancel") == "true" }, set: { change($0) }))
+        .tint(t.accent).disabled(offline)
+      Note("Takes the Mac's own sound out of the microphone, so Stephen hears its name while a video talks. Other sound may get a little quieter. While sound plays, Stephen still only takes commands like pause, next and volume.")
+      if changed { Text(verbatim: "Saved. Stop and start Stephen to use it.").font(TypeScale.secondary).foregroundColor(t.ok) }
+      if let p = problem { Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.bad) }
+      if offline { Note("Start Stephen to change this.") }
+    }
+  }
+
+  private func change(_ on: Bool) {
+    problem = nil
+    changed = false
+    model.saveEcho(on) { err in
+      problem = err
+      changed = err == nil
     }
   }
 }
