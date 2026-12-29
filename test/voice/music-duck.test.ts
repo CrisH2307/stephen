@@ -53,6 +53,8 @@ function setup(opts: {
   /** Sound playing from the first frame (default true). */
   playing?: boolean | null;
   sound?: boolean;
+  /** The Mac's sound is being taken out of the microphone (voice.echoCancel). */
+  echoLearned?: boolean;
   /** Use the real soundControl on this fake Mac (media keys through the fake helper) instead of FakeSound. */
   mac?: FakeMac;
   transcriber?: Transcriber;
@@ -77,22 +79,24 @@ function setup(opts: {
   });
   for (const [i, g] of opts.gates?.({ fake }) ?? []) gates.set(i, g);
   gates.set(opts.mark ?? 110, () => void sound.log.push('mark'));
+  const transcriber = opts.transcriber ?? new FakeTranscriber(opts.texts);
   const listener = new Listener(
     { ...OPTS, ...opts.o },
     {
       source: new ScriptedSource(frames(opts.pattern), gates as Map<number, () => Promise<void>>),
       spotter: new ScriptedSpotter(opts.hits ?? {}),
       vad: new FakeVad(),
-      transcriber: opts.transcriber ?? new FakeTranscriber(opts.texts),
+      transcriber,
       assistant,
       chimes,
       status,
       helper: bridge,
+      ...(opts.echoLearned !== undefined ? { echoLearned: () => opts.echoLearned! } : {}),
       sound: opts.sound === false ? null : opts.mac ? soundControl(opts.mac.deps(), () => bridge) : sound,
       audit: { append: async (e) => void audit.push(e) },
     },
   );
-  return { listener, runner, speaker, chimes, lines, sound, fake, audit };
+  return { listener, runner, speaker, chimes, lines, sound, fake, audit, heard: () => ('heard' in transcriber ? transcriber.heard.length : 0) };
 }
 
 /** Wake at frame 12, speech 10–29, then silence. */
@@ -368,5 +372,58 @@ describe('"play" never pauses what is already playing (R45)', () => {
     expect(keys(t.fake)).toEqual([]);
     expect(mac.players.Spotify.state).toBe('playing');
     expect(t.lines).toContain('Playing.');
+  });
+});
+
+describe("the name over sound that is taken out of the microphone, when the spotter misses it", () => {
+  it('a piece of speech that starts with the name runs its media command', async () => {
+    const t = setup({ pattern: SPOKEN, echoLearned: true, texts: ['Hey Stephen, pause.', 'Hey Stephen, pause.'] });
+    await t.listener.run();
+    expect(t.sound.log).toEqual(['media:pause', 'mark']);
+    expect(t.runner.prompts).toEqual([]);
+    expect(t.audit.map((e) => [e.args, e.outcome])).toEqual([[{ verb: 'pause' }, 'ok']]);
+  });
+
+  it('anything but a media command is still not run', async () => {
+    const t = setup({ pattern: SPOKEN, echoLearned: true, texts: ['Hey Stephen, open my email.', 'Hey Stephen, open my email.'] });
+    await t.listener.run();
+    expect(t.runner.prompts).toEqual([]);
+    expect(t.sound.log).toEqual(['mark']);
+    expect(t.audit.map((e) => e.outcome)).toEqual(['denied']);
+  });
+
+  it('just the name: Stephen listens for the command, with the volume down', async () => {
+    const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40) + 's'.repeat(20) + '.'.repeat(60), echoLearned: true, texts: ['Hey Stephen.', 'Next.'], mark: 145 });
+    await t.listener.run();
+    expect(t.sound.log).toEqual(['duck:20', 'media:next', 'restore:60', 'mark']);
+  });
+
+  it.each(['Even Stephen agreed to pause.', 'Stephanie said pause.', 'Pause the video.', 'My secret plan'])('%j does nothing, and no word of it is shown', async (text) => {
+    const t = setup({ pattern: SPOKEN, echoLearned: true, texts: [text] });
+    await t.listener.run();
+    expect(t.heard()).toBe(1);
+    expect(t.sound.log).toEqual(['mark']);
+    expect(t.listener.wakes).toBe(0);
+    expect(t.audit).toEqual([]);
+    expect(t.lines.filter((l) => !l.startsWith('Listening for'))).toEqual([]);
+  });
+
+  it.each([
+    ['the sound is not taken out (no permission, or not learned yet)', { echoLearned: false }],
+    ['the switch is off', {}],
+    ['no sound plays', { echoLearned: true, playing: false }],
+    ['nobody knows if sound plays', { echoLearned: true, playing: null }],
+    ['the wake word is off', { echoLearned: true, o: { wakeWord: false } }],
+  ])('nothing is written down when %s', async (_why, opts) => {
+    const t = setup({ pattern: SPOKEN, texts: ['Hey Stephen, pause.'], ...opts });
+    await t.listener.run();
+    expect(t.heard()).toBe(0);
+    expect(t.sound.log).toEqual(['mark']);
+  });
+
+  it('long talk is not written down', async () => {
+    const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(260) + '.'.repeat(60), echoLearned: true, texts: ['Hey Stephen, pause.'], mark: 320 });
+    await t.listener.run();
+    expect(t.heard()).toBe(0);
   });
 });

@@ -1049,6 +1049,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       return 1;
     }
     let source: AudioSource;
+    let echoLearned = false;
     try {
       if (env.source) source = env.source;
       else if (args.wav) source = await wavFileSource(args.wav);
@@ -1057,7 +1058,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         device(); // a missing named device stops here, before app.sock, the phone and Claude start
         const echo = cfg.echoCancel && cfg.device === null && process.platform === 'darwin';
         if (cfg.echoCancel && !echo) err(ECHO_NEEDS_DEFAULT_MIC);
-        const load = echo ? echoMicLoader({ argv: [join(helperAppPath(), 'Contents', 'MacOS', HELPER_EXECUTABLE), '--echo-mic'], onFallback: () => err(ECHO_FELL_BACK) }) : undefined;
+        const load = echo ? echoMicLoader({ argv: [join(helperAppPath(), 'Contents', 'MacOS', HELPER_EXECUTABLE), '--echo-mic'], onFallback: () => err(ECHO_FELL_BACK), onLearned: (on) => (echoLearned = on) }) : undefined;
         source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), load, { onRetry: err, onMic: (on) => listener?.setMic(on) });
       }
     } catch (e) {
@@ -1100,6 +1101,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         latency,
         // A wake word over playing sound (issue #205). Tests with a fake helper never touch the real volume.
         audit,
+        echoLearned: () => echoLearned,
         sound: env.sound !== undefined ? env.sound : !args.dryRun && !env.helper && process.platform === 'darwin' ? soundControl(defaultDesktopDeps(), () => bridge) : null,
         names: () => {
           refreshApps(); // in the background, never awaited on the command path
