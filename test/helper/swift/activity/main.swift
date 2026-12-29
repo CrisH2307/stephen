@@ -859,5 +859,32 @@ MainActor.assumeIsolated {
   check(launchFirst == stephen + edit, "window menu as before: \(launchFirst)")
 }
 
+// Hear me over videos: the Mac's sound comes out of the microphone, and a voice on top of it stays.
+do {
+  var seed: UInt32 = 7
+  func noise() -> Float { seed = seed &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.2 }
+  let count = 16_000 * 6, mac = (0..<count).map { _ in noise() }
+  let voice = (0..<count).map { $0 > 16_000 * 4 ? 0.05 * sinf(Float($0) * 0.2) : 0 }
+  // The room: 50 ms late, with one echo.
+  let mic = (0..<count).map { i in voice[i] + (i >= 800 ? 0.5 * mac[i - 800] : 0) + (i >= 1_900 ? 0.2 * mac[i - 1_900] : 0) }
+  let canceller = EchoCanceller()
+  var learned = EchoLearned(), learnedAt: Int? = nil, out: [Float] = []
+  for i in stride(from: 0, to: count - 255, by: 256) {
+    let sound = Array(mac[i..<i + 256])
+    out += canceller.process(mic: Array(mic[i..<i + 256]), mac: sound)
+    if learned.update(sound) && learnedAt == nil { learnedAt = i }
+  }
+  func power(_ x: [Float], _ r: Range<Int>) -> Float { r.reduce(Float(0)) { $0 + x[$1] * x[$1] } / Float(r.count) }
+  let alone = 16_000 * 3..<16_000 * 4, both = 16_000 * 5..<16_000 * 5 + 15_000
+  check(power(out, alone) < power(mic, alone) / 100, "echo down by 20 dB or more: \(power(mic, alone)) to \(power(out, alone))")
+  let lost = zip(out, voice).map { $0 - $1 }
+  check(power(lost, both) < power(voice, both) / 10, "the voice stays: \(power(lost, both)) of \(power(voice, both)) wrong")
+  check((learnedAt ?? 0) >= 16_000 && (learnedAt ?? count) < 16_000 * 3, "learned after about 2 s: \(String(describing: learnedAt))")
+  let silence = [Float](repeating: 0, count: 256)
+  check(!(0..<200).map { _ in learned.update(silence) }.last!, "silence: not taken out any more")
+  var denied = EchoLearned()
+  check(!(0..<1_000).contains { _ in denied.update(silence) }, "a silent track (no permission) never counts as learned")
+}
+
 if failed > 0 { exit(1) }
 print("ok")
