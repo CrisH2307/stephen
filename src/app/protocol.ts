@@ -93,6 +93,9 @@
  * Additive (issue #575, choose browser part 1), sent only by the window, the owner's own click; refused from any other connection:
  *  - `{id, type:"browser.set", browser}` (zen or chrome) → `settings` (config.defaultBrowser is the saved value). Saved to
  *    config.json's defaultBrowser and used from the next command; a browser named in the command still wins.
+ * Additive (hear Stephen over a video), sent only by the window, the owner's own click; refused from any other connection:
+ *  - `{id, type:"echo.set", enabled}` → `settings` (config.voice.echoCancel is the saved value). The listener opens the
+ *    microphone once, so it applies when Stephen starts again.
  * Additive (#547 Always allow, docs/design/ALWAYS-ALLOW.md), [DEV REVIEW]; `<home>/permissions.json` is written only here:
  *  - `confirm.ask` may carry `rememberable:[{host, rule}]` (at most APP_REMEMBERABLE_MAX; a bad shape makes the ask
  *    invalid), and the `confirm` push carries it on. The listener does not trust it: it runs canRememberHost itself.
@@ -200,6 +203,7 @@ export type AppRequest =
   | { id: string; type: 'history.conversation'; conv: string }
   | { id: string; type: 'history.deleteVersion'; entryId: string }
   | { id: string; type: 'browser.set'; browser: BrowserName }
+  | { id: string; type: 'echo.set'; enabled: boolean }
   | { id: string; type: 'permissions.list' }
   | { id: string; type: 'permissions.set'; host: string; rule: string; choice: PermissionChoice };
 
@@ -250,6 +254,7 @@ export const APP_REQUEST_TYPES: readonly AppRequestType[] = [
   'history.conversation',
   'history.deleteVersion',
   'browser.set',
+  'echo.set',
   'permissions.list',
   'permissions.set',
 ];
@@ -319,6 +324,7 @@ type Check = { ok: true } | { ok: false; message: string };
 
 const ok: Check = { ok: true };
 const bad = (message: string): Check => ({ ok: false, message });
+const switchValue = (o: Record<string, unknown>): Check => (typeof o.enabled === 'boolean' ? ok : bad('enabled must be true or false'));
 
 function text(o: Fields, key: string, max: number, what: string): Check {
   const v = o[key];
@@ -433,7 +439,8 @@ const CHECKS: Record<AppRequestType, (o: Fields) => Check> = {
   },
   'memory.skip': propId,
   'memory.usage': () => ok,
-  'replay.set': (o) => (typeof o.enabled === 'boolean' ? ok : bad('enabled must be true or false')),
+  'replay.set': switchValue,
+  'echo.set': switchValue,
   'replay.delete': () => ok,
   'chat.resume': conv,
   'chat.resume.cancel': () => ok,
@@ -501,6 +508,7 @@ function pick(type: AppRequestType, id: string, o: Fields): AppRequest {
     case 'latency.get':
       return { id, type, ...(has('days') ? { days: o.days as number } : {}) };
     case 'replay.set':
+    case 'echo.set':
       return { id, type, enabled: o.enabled as boolean };
     case 'chat.resume':
     case 'history.conversation':

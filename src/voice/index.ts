@@ -21,6 +21,7 @@ import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
 import { writeDefaultBrowser } from '../app/browser.js';
+import { writeEchoSwitch } from '../app/echo.js';
 import { configFilePath, loadConfig } from '../config.js';
 import { HistoryConfigError, parseHistoryConfig, type HistoryConfig } from '../history/config.js';
 import { HistoryStore, localDate } from '../history/store.js';
@@ -550,6 +551,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
   let defaultBrowser = loaded.defaultBrowser;
+  let echoCancel = cfg.echoCancel; // the saved value; the microphone keeps the one it started with
   const settings: ClaudeSettings = {
     claudePath: cfg.claudePath,
     maxTurns: cfg.maxTurns,
@@ -886,7 +888,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
       // Always allow (#547): config.json is read again on every save, so a new sensitiveDomains entry counts at once.
       permissions: { path: join(home, PERMISSIONS_FILE), lists: () => safetyLists((env.loadConfig ?? loadConfig)()) },
-      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
+      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), echoCancel, defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
       ...(jobManager && jobRouter ? { jobs: appJobs(jobManager, jobRouter) } : {}),
@@ -896,6 +898,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       setBrowser: (b) => {
         writeDefaultBrowser(configPath, b);
         defaultBrowser = b;
+      },
+      setEcho: (on) => {
+        writeEchoSwitch(configPath, on);
+        echoCancel = on;
       },
       // The owner's Settings switch (app.sock replay.set / replay.delete, issue #48 PR 2).
       ...(rec.recorder ? { replay: { set: (on: boolean) => writeReplaySwitch(configPath, on), deleteAll: () => rec.recorder!.deleteAll(), on: rec.on } } : {}),

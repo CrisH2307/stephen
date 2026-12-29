@@ -18,7 +18,7 @@ export interface AppSettings {
   configPath: string;
 }
 
-export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; history: HistoryConfig; app: AppConfig; configPath: string; talk?: TalkState; model?: ModelPrefs; replay?: boolean; defaultBrowser?: BrowserName }): AppSettings {
+export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; history: HistoryConfig; app: AppConfig; configPath: string; talk?: TalkState; model?: ModelPrefs; replay?: boolean; echoCancel?: boolean; defaultBrowser?: BrowserName }): AppSettings {
   const v = o.voice;
   const talk = o.talk ?? talkFromConfig(v);
   return {
@@ -29,6 +29,7 @@ export function appSettings(o: { voice: VoiceConfig; memory: MemoryConfig; histo
         maxTurns: v.maxTurns,
         asrModel: v.asrModel ?? DEFAULT_ASR_MODEL,
         wakeWord: v.wakeWord,
+        echoCancel: o.echoCancel ?? v.echoCancel,
         wakePhrases: [...v.wakePhrases],
         stopPhrase: v.stopPhrase,
         speak: talk.speak,

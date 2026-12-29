@@ -23,6 +23,7 @@ import {
   type AppCommandQueue,
   type AppServerOptions,
 } from '../../src/app/server.js';
+import { writeEchoSwitch } from '../../src/app/echo.js';
 import { appSettings } from '../../src/app/settings.js';
 import type { AppControl } from '../../src/app/control.js';
 import { accountsStatus } from '../../src/app/accounts-status.js';
@@ -155,6 +156,7 @@ async function harness(o: Partial<AppServerOptions> = {}, home = mkdtempSync(joi
     setTalk: (c) => void talk.set(c),
     setModel: (c) => void new ModelStore(join(home, 'config.json'), { model: 'sonnet', effort: null }).set(c),
     setBrowser: (b) => writeDefaultBrowser(join(home, 'config.json'), b),
+    setEcho: () => {},
     replay: { set: () => {}, deleteAll: async () => 0, on: () => false },
     accounts: () => accountsStatus({ canvas: { enabled: false } }, { platform: 'linux', envFile: null }),
     jobs: {
@@ -234,7 +236,7 @@ describe('protocol fixture (test/fixtures/app-protocol-v1.jsonl) against the rea
     for (let req of requests) {
       const always = req.type === 'confirm.answer' && req.always === true;
       const windowOnly =
-        req.type.startsWith('chat.resume') || req.type === 'chat.new' || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set' || req.type.startsWith('permissions.') || always;
+        req.type.startsWith('chat.resume') || req.type === 'chat.new' || req.type === 'chat.edit' || req.type === 'history.deleteVersion' || req.type === 'browser.set' || req.type === 'echo.set' || req.type.startsWith('permissions.') || always;
       if (windowOnly && !win) {
         win = await h.connect();
         await win.request({ id: 'w0', type: 'hello', version: '1', confirms: true });
@@ -745,6 +747,20 @@ describe('memory, history, settings, audit, window', () => {
     expect(loadConfig(undefined, { HOME: home, STEPHEN_HOME: home }).defaultBrowser).toBe('chrome');
     await win.request({ id: 'b2', type: 'browser.set', browser: 'zen' });
     expect(loadConfig(undefined, { HOME: home, STEPHEN_HOME: home }).defaultBrowser).toBe('zen');
+  });
+
+  it('echo.set saves only voice.echoCancel, from the window only', async () => {
+    const home = mkdtempSync(join(tmp, 'echo-'));
+    const file = join(home, 'config.json');
+    writeFileSync(file, JSON.stringify({ voice: { wakeWord: false } }));
+    const settings = () => appSettings({ voice: parseVoiceConfig(JSON.parse(readFileSync(file, 'utf8')).voice), memory: parseMemoryConfig({}), history: parseHistoryConfig({}), app: parseAppConfig({}), configPath: file });
+    const h = await harness({ settings, setEcho: (on) => writeEchoSwitch(file, on) }, home);
+    expect(await h.client.request({ id: 'e', type: 'echo.set', enabled: true })).toEqual({ id: 'e', type: 'error', message: 'Only the Stephen window can change this setting.' });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ voice: { wakeWord: false } });
+    const win = await h.connect();
+    await win.request({ id: 'w', type: 'hello', version: '1', confirms: true });
+    expect(await win.request({ id: 'e2', type: 'echo.set', enabled: true })).toMatchObject({ type: 'settings', config: { voice: { echoCancel: true } } });
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ voice: { wakeWord: false, echoCancel: true } });
   });
 
   it('browser.set is refused from a non-window connection, for a bad value, and without a setter; config.json is not touched', async () => {
