@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 /**
  * The environment Stephen gives every `claude` it starts (voice, phone): an allow-list, never the whole shell (R23).
@@ -84,6 +84,9 @@ export function withoutSecrets(env: NodeJS.ProcessEnv, home: string = homedir())
   return out;
 }
 
+/** True if a `relative()` result stays below its root. Only ".." as a whole part leaves it: a folder may be named "..cfg". */
+const isBelow = (rel: string) => rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+
 /**
  * The shell's CLAUDE_CONFIG_DIR when it is safe to use, else undefined (then Claude uses ~/.claude): an absolute path,
  * inside the person's home folder, and a real folder (not a symlink). Returned resolved. The check runs on the real
@@ -94,11 +97,11 @@ export function claudeConfigDir(env: NodeJS.ProcessEnv, home: string = homedir()
   if (!v || !isAbsolute(v)) return undefined;
   const dir = resolve(v);
   const rel = relative(resolve(home), dir);
-  if (!rel || rel.startsWith('..') || isAbsolute(rel)) return undefined;
+  if (!isBelow(rel)) return undefined;
   try {
     if (!lstatSync(dir).isDirectory()) return undefined;
     const real = relative(realpathSync(home), realpathSync(dir));
-    return real && !real.startsWith('..') && !isAbsolute(real) ? dir : undefined;
+    return isBelow(real) ? dir : undefined;
   } catch {
     return undefined;
   }

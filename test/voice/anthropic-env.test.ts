@@ -145,8 +145,25 @@ describe('R23 review L1: one safe CLAUDE_CONFIG_DIR for Claude and for transcrip
     expect(claudeConfigDir({ CLAUDE_CONFIG_DIR: join(linked, '.escape', 'cfg') }, linked)).toBeUndefined();
   });
 
+  it('a folder in the home whose name starts with two dots is kept (#889)', () => {
+    for (const name of ['..cfg', '...', '..cfg/claude']) {
+      const dir = join(home, name);
+      mkdirSync(dir, { recursive: true });
+      expect(claudeConfigDir({ CLAUDE_CONFIG_DIR: dir }, home), name).toBe(dir);
+      expect(withoutSecrets({ CLAUDE_CONFIG_DIR: dir }, home).CLAUDE_CONFIG_DIR, name).toBe(dir);
+    }
+  });
+
+  it('a link named with two dots that points outside the home is dropped (#889)', () => {
+    mkdirSync(join(tmp, '..out', 'cfg'), { recursive: true });
+    symlinkSync(join(tmp, '..out'), join(home, '..link'));
+    for (const bad of [join(home, '..link'), join(home, '..link', 'cfg'), join(tmp, '..out')]) {
+      expect(claudeConfigDir({ CLAUDE_CONFIG_DIR: bad }, home), bad).toBeUndefined();
+    }
+  });
+
   it('outside the home, relative, missing, a symlink or the home itself: dropped', () => {
-    for (const bad of [join(tmp, 'outside'), '.claude-alt', join(home, 'missing'), join(home, '.claude-link'), home, '']) {
+    for (const bad of [tmp, join(tmp, 'outside'), '.claude-alt', join(home, 'missing'), join(home, '.claude-link'), home, '']) {
       expect(claudeConfigDir({ CLAUDE_CONFIG_DIR: bad }, home), bad).toBeUndefined();
       expect(withoutSecrets({ CLAUDE_CONFIG_DIR: bad }, home), bad).not.toHaveProperty('CLAUDE_CONFIG_DIR');
     }
