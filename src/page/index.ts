@@ -945,12 +945,17 @@ async function painted(frames: Frame[]): Promise<void> {
 async function click(page: Page, ref: Ref, opts?: { double?: boolean; button?: 'left' | 'right' | 'middle' }): Promise<string | void> {
   return withTarget(page, ref, 'click', async (frame, n, d) => {
     const press = await armPress(frame, n);
-    await rt(frame, 'watch', true).catch(() => undefined);
-    const unconfirmed = await timed('click.press', () => clickTarget(page, frame, n, ref, d, opts));
-    if (!(await timed('click.verify', () => reacted(frame)))) return unconfirmed ?? NO_CHANGE_NOTE;
-    // A page can change by itself (a clock, a player), so a change alone does not prove that the click arrived (#207).
-    // Checked after the wait, so a late press still counts.
-    return press && (await pressLost(press)) ? (unconfirmed ?? LOST_NOTE) : undefined;
+    try {
+      await rt(frame, 'watch', true).catch(() => undefined);
+      const unconfirmed = await timed('click.press', () => clickTarget(page, frame, n, ref, d, opts));
+      if (!(await timed('click.verify', () => reacted(frame)))) return unconfirmed ?? NO_CHANGE_NOTE;
+      // A page can change by itself (a clock, a player), so a change alone does not prove that the click arrived (#207).
+      // Checked after the wait, so a late press still counts.
+      return press && (await pressLost(press)) ? (unconfirmed ?? LOST_NOTE) : undefined;
+    } finally {
+      // Not awaited, and never fails: after a navigation the browser no longer knows the handle.
+      void press?.dispose().catch(() => undefined);
+    }
   });
 }
 
