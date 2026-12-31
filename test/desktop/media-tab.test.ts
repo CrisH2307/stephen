@@ -219,6 +219,106 @@ describe('media_control play and pause act only on a known state (R44)', () => {
     expect(osa(h)).toEqual([]);
   });
 
+  describe('the player hid its buttons (YouTube fades them out during a song)', () => {
+    /** find() sees no button; the page's own video still says whether it plays, and `k` flips it. */
+    async function hiddenButtons(paused: boolean | null, url = YT) {
+      const h = await withTabs([url]);
+      h.engine.find.mockImplementation(async () => []);
+      const v = { paused };
+      const page = (await h.manager.getPage('z1')) as unknown as { mainFrame: () => unknown };
+      page.mainFrame = () => ({ evaluate: async () => v.paused });
+      h.engine.pressKey.mockImplementation(async (_p: Page, key: string) => {
+        if (key === 'k' && v.paused !== null) v.paused = !v.paused;
+      });
+      return { h, v };
+    }
+
+    it.each([
+      ['pause', false, 'Paused YouTube (tab z1).', true],
+      ['play', true, 'Playing YouTube (tab z1).', false],
+    ] as const)('%s presses the shortcut once and reports the real state', async (action, before, text, after) => {
+      const { h, v } = await hiddenButtons(before);
+      expect(textOf(await h.call('media_control', { action, intent }))).toBe(text);
+      expect(keys(h)).toEqual(['k']);
+      expect(v.paused).toBe(after);
+    });
+
+    it('play while it plays presses nothing', async () => {
+      const { h } = await hiddenButtons(false);
+      expect(textOf(await h.call('media_control', { action: 'play', intent }))).toMatch(/already playing/);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it('pause while it is paused presses nothing in the tab and says it is already paused', async () => {
+      const { h } = await hiddenButtons(true);
+      expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toMatch(/^Nothing done: YouTube is already paused \(tab z1\)/);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it.each(['play', 'pause'])('%s with no video on the page: nothing pressed', async (action) => {
+      const { h } = await hiddenButtons(null);
+      expect(textOf(await h.call('media_control', { action, intent }))).toMatch(NO_TOGGLE);
+      expect(keys(h)).toEqual([]);
+      expect(h.mac.mediaKeys).toEqual([]);
+    });
+
+    it('the video cannot be read: nothing pressed', async () => {
+      const { h } = await hiddenButtons(false);
+      const page = (await h.manager.getPage('z1')) as unknown as { mainFrame: () => unknown };
+      page.mainFrame = () => ({ evaluate: async () => Promise.reject(new Error('gone')) });
+      expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toMatch(NO_TOGGLE);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it('a cut page read is settled by the video', async () => {
+      const { h } = await hiddenButtons(false);
+      h.engine.find.mockImplementation(async () => Object.assign([], { stoppedEarly: true as const }));
+      expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toBe('Paused YouTube (tab z1).');
+      expect(keys(h)).toEqual(['k']);
+    });
+
+    it('play that does not start says it still looks paused, not that it was paused', async () => {
+      const { h } = await hiddenButtons(true);
+      h.engine.pressKey.mockImplementation(async () => {});
+      expect(textOf(await h.call('media_control', { action: 'play', intent }))).toBe('Pressed play on YouTube, but it still looks paused (tab z1).');
+    });
+
+    it('toggle that does not start a paused video is not reported as paused either', async () => {
+      const { h } = await hiddenButtons(true);
+      h.engine.pressKey.mockImplementation(async () => {});
+      expect(textOf(await h.call('media_control', { action: 'toggle', intent }))).toBe('Pressed play on YouTube, but it still looks paused (tab z1).');
+    });
+
+    it.each([
+      ['pause', false],
+      ['play', true],
+    ])('%s presses nothing when the video changed between the read and the key', async (action, before) => {
+      const { h } = await hiddenButtons(before);
+      const page = (await h.manager.getPage('z1')) as unknown as { mainFrame: () => unknown };
+      let reads = 0;
+      page.mainFrame = () => ({ evaluate: async () => (reads++ === 0 ? before : !before) });
+      const out = await h.call('media_control', { action, intent });
+      expect(textOf(out)).toMatch(/Nothing pressed on YouTube \(tab z1\): the video changed in the meantime/);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it('YouTube Music is not read this way: its shortcut is not verified, so nothing is pressed', async () => {
+      const { h } = await hiddenButtons(false, YTM);
+      expect(textOf(await h.call('media_control', { action: 'pause', intent }))).toMatch(NO_TOGGLE);
+      expect(keys(h)).toEqual([]);
+    });
+
+    it.each([
+      ['toggle', 'k'],
+      ['next', 'Shift+N'],
+      ['previous', 'Shift+P'],
+    ])('%s still presses its shortcut once', async (action, key) => {
+      const { h } = await hiddenButtons(false);
+      await h.call('media_control', { action, intent });
+      expect(keys(h)).toEqual([key]);
+    });
+  });
+
   it.each(['play', 'pause'])('%s on a read that stopped early: one fixed sentence, try again, nothing pressed', async (action) => {
     const h = await withTabs([YT]);
     h.mac.players.Spotify = { running: true, state: 'playing' };
