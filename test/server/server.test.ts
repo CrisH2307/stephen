@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { HubError } from '../../src/errors.js';
-import { isUploadAllowedFile } from '../../src/lib/owner-only.js';
+import { isNeverReadFile, isOwnerOnlyFile, isUploadAllowedFile } from '../../src/lib/owner-only.js';
 import { REPO_ROOT } from '../../src/lib/repo.js';
 import { normalizeUrl } from '../../src/server/index.js';
 import type { ActionRequest } from '../../src/types.js';
@@ -634,6 +634,25 @@ describe('actions', () => {
       expect(isUploadAllowedFile(join(home, 'Downloads', '..', '.netrc'), home, [])).toBe(false);
       expect(isUploadAllowedFile(join(home, 'Library', 'Mail', 'x.emlx'), home, [])).toBe(false);
       expect(isUploadAllowedFile(join(home, 'DOWNLOADS', 'a.pdf'), home, [])).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('names that start with two dots: private folders still refuse them, Downloads allows them, links out do not', () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'stephen-up-')));
+    const stephen = join(home, '.stephen');
+    try {
+      for (const d of ['Downloads/..notes', '.gnupg', '.ssh', '.stephen/replay', '..Downloads']) mkdirSync(join(home, d), { recursive: true });
+      expect(isOwnerOnlyFile(join(stephen, 'replay', '..clip.wav'), stephen)).toBe(true);
+      expect(isNeverReadFile(join(stephen, '..state', 'a.json'), stephen, '/repo', home)).toBe(true);
+      expect(isNeverReadFile(join(home, 'Library', 'Keychains', '..old', 'a.db'), stephen, '/repo', home)).toBe(true);
+
+      for (const f of ['..a.pdf', join('..notes', 'a.pdf')]) expect(isUploadAllowedFile(join(home, 'Downloads', f), home, []), f).toBe(true);
+      expect(isUploadAllowedFile(join(home, '..Downloads', 'a.pdf'), home, [])).toBe(false);
+      symlinkSync(join(home, '.gnupg'), join(home, 'Downloads', '..link'));
+      expect(isUploadAllowedFile(join(home, 'Downloads', '..link', 'key'), home, [])).toBe(false);
+      expect(isNeverReadFile(join(home, 'Downloads', '..notes', '.env'), stephen, '/repo', home)).toBe(true);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
