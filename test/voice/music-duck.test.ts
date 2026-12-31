@@ -96,7 +96,7 @@ function setup(opts: {
       audit: { append: async (e) => void audit.push(e) },
     },
   );
-  return { listener, runner, speaker, chimes, lines, sound, fake, audit, heard: () => ('heard' in transcriber ? transcriber.heard.length : 0) };
+  return { listener, runner, speaker, chimes, lines, sound, fake, audit, heard: () => (transcriber as FakeTranscriber).heard.length };
 }
 
 /** Wake at frame 12, speech 10–29, then silence. */
