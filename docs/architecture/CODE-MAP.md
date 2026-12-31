@@ -1,6 +1,6 @@
 # Code map
 
-Made by `node scripts/code-map.mjs` at commit `539b0695`. Do not edit by hand: change the script and run it again.
+Made by `node scripts/code-map.mjs` at commit `2963ea7f`. Do not edit by hand: change the script and run it again.
 This file is a snapshot. Counts move with every PR. Before you change a file, ask for fresh facts:
 
 ```bash
@@ -154,7 +154,7 @@ flowchart LR
 | `server` (safety) | The MCP tool server and its browser tools | 12 | 3829 | 86 | accounts, core, desktop, drivers, lib, page, safety, voice | accounts, cli, desktop, eval, history, selftest, voice | 37 |
 | `telemetry` | Latency records, incidents, `stephen latency`, `stephen report` | 6 | 1615 | 16 | core, history, lib, voice | checks, cli, voice | 16 |
 | `timers` (safety) | Timers and reminders | 4 | 651 | 2 | lib, memory | app, voice | 7 |
-| `voice` (safety) | Listener, wake word, speech to text, routers, Claude runners, speech out, cost limit | 42 | 9851 | 94 | accounts, app, core, desktop, helper, history, jobs, lib, memory, phone, replay, safety, server, telemetry, timers | app, cli, connect, desktop, eval, history, phone, replay, server, telemetry | 103 |
+| `voice` (safety) | Listener, wake word, speech to text, routers, Claude runners, speech out, cost limit | 42 | 9851 | 96 | accounts, app, core, desktop, helper, history, jobs, lib, memory, phone, replay, safety, server, telemetry, timers | app, cli, connect, desktop, eval, history, phone, replay, server, telemetry | 103 |
 
 "Test files" counts test files that import a file of the module directly.
 
@@ -283,12 +283,12 @@ A file that is large, changes often and has many importers is where a change is 
 | `src/server/hub.ts` | 37 | 26 | 926 | yes |
 | `src/voice/assistant.ts` | 36 | 6 | 529 |  |
 | `src/app/protocol.ts` | 35 | 12 | 553 | yes |
+| `helper/main.swift` | 32 | 14 | 675 |  |
+| `src/voice/listener.ts` | 32 | 14 | 1041 |  |
 | `helper/ConversationsPage.swift` | 31 | 13 | 336 |  |
-| `helper/main.swift` | 31 | 13 | 675 |  |
 | `helper/SettingsPage.swift` | 31 | 10 | 835 | yes |
 | `src/eval/cases.ts` | 31 | 15 | 1007 |  |
 | `src/helper/install.ts` | 31 | 3 | 475 | yes |
-| `src/voice/listener.ts` | 31 | 13 | 1041 |  |
 | `helper/HomeView.swift` | 30 | 9 | 148 |  |
 | `helper/StephenControl.swift` | 30 | 17 | 864 |  |
 
@@ -301,7 +301,7 @@ A file that is large, changes often and has many importers is where a change is 
 | `src/server/tools.ts` | 1380 | 51 | yes |
 | `helper/AppClient.swift` | 1249 | 89 |  |
 | `src/voice/index.ts` | 1214 | 81 |  |
-| `src/voice/listener.ts` | 1041 | 31 |  |
+| `src/voice/listener.ts` | 1041 | 32 |  |
 | `helper/Core.swift` | 1038 | 13 | yes |
 | `src/eval/cases.ts` | 1007 | 31 |  |
 | `src/app/server.ts` | 982 | 42 | yes |
@@ -314,7 +314,7 @@ A file that is large, changes often and has many importers is where a change is 
 | `src/desktop/index.ts` | 766 | 28 | yes |
 | `src/jobs/manager.ts` | 743 | 19 | yes |
 | `src/drivers/zen.ts` | 733 | 11 |  |
-| `helper/main.swift` | 675 | 31 |  |
+| `helper/main.swift` | 675 | 32 |  |
 | `src/safety/policy.ts` | 671 | 12 | yes |
 
 ### Most importers
@@ -779,7 +779,7 @@ Listener, wake word, speech to text, routers, Claude runners, speech out, cost l
 | `voice/config.ts` | 274 | 18 | 14 | 19 |  |
 | `voice/conversation.ts` | 599 | 16 | 2 | 14 | Follow-up conversations: |
 | `voice/daily-limit.ts` | 112 | 1 | 2 | 3 | Daily cost limit (docs/NFR-STEPHEN.md section 6, Cris 2026-11-23). |
-| `voice/echo-mic.ts` | 121 | 2 | 1 | 1 | The echo-cancelled microphone (voice.echoCancel): |
+| `voice/echo-mic.ts` | 121 | 3 | 1 | 1 | The echo-cancelled microphone (voice.echoCancel): |
 | `voice/engine.ts` | 338 | 2 | 2 | 7 | Thin adapters over sherpa-onnx-node (keyword spotter, Silero VAD, offline recognizer). |
 | `voice/grammar/classify.ts` | 158 | 5 | 4 | 2 | Command-grammar classifier, SHADOW MODE (docs/research/PRODUCT-PLAN-2026-11.md 2.5 and 7.0 E6, PLAN-REVIEW 3.5). |
 | `voice/grammar/sites.ts` | 23 | 1 | 1 | 1 | Code-owned site list for the command-grammar classifier (src/voice/grammar/classify.ts). |
@@ -789,7 +789,7 @@ Listener, wake word, speech to text, routers, Claude runners, speech out, cost l
 | `voice/keywords.ts` | 355 | 2 | 2 | 1 | Keyword-file generation for the sherpa-onnx open-vocabulary keyword spotter. |
 | `voice/leftover-serves.ts` | 62 | 2 | 1 | 1 | No command runs twice after a crash (docs/design/LISTENER-RESTART.md): |
 | `voice/listen-lock.ts` | 85 | 3 | 1 | 1 | One listener per home: |
-| `voice/listener.ts` | 1041 | 31 | 1 | 10 | The listening loop: |
+| `voice/listener.ts` | 1041 | 32 | 1 | 10 | The listening loop: |
 | `voice/local-time.ts` | 11 | 1 | 1 | 1 | One plain line for the model with the Mac's local date, time and zone: |
 | `voice/media-command.ts` (safety) | 89 | 5 | 2 | 1 | Wake word while sound plays (issue #205): |
 | `voice/memory-router.ts` (safety) | 197 | 9 | 3 | 9 | Memory commands handled before Claude (docs/PLAN-1.9-MEMORY-DASHBOARD.md sections 4 and 12.3). |
@@ -834,7 +834,7 @@ Swift has one module, so there is no import graph here. Tests: `test/helper/` (T
 | `helper/Components/Sidebar.swift` | 111 | 8 | 3 |  |
 | `helper/ConversationsPage.swift` | 336 | 31 | 13 |  |
 | `helper/Core.swift` | 1038 | 13 | 3 | yes |
-| `helper/EchoMic.swift` | 221 | 4 | 4 |  |
+| `helper/EchoMic.swift` | 221 | 5 | 5 |  |
 | `helper/HomeView.swift` | 148 | 30 | 9 |  |
 | `helper/JobsPage.swift` | 241 | 22 | 11 |  |
 | `helper/MainWindow.swift` | 509 | 43 | 16 |  |
@@ -845,4 +845,4 @@ Swift has one module, so there is no import graph here. Tests: `test/helper/` (T
 | `helper/SettingsPage.swift` | 835 | 31 | 10 | yes |
 | `helper/StephenControl.swift` | 864 | 30 | 17 |  |
 | `helper/Theme.swift` | 318 | 23 | 4 |  |
-| `helper/main.swift` | 675 | 31 | 13 |  |
+| `helper/main.swift` | 675 | 32 | 14 |  |
