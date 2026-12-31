@@ -76,14 +76,15 @@ type ArgFn = (m: RegExpExecArray) => string | number | null | undefined;
 /** Whole-phrase patterns for verbs with no entity. First match wins. arg null = out of range. */
 // ponytail: digits only for numbers ("thirty" is Tier 2); no "1 hour 30 minutes"; add when the replay set needs it.
 const PHRASES: ReadonlyArray<readonly [Verb, RegExp, ArgFn?]> = [
-  ['pause', /^pause(?: (?:the )?music| it)?$/],
-  ['resume', /^(?:resume|unpause)(?: (?:the )?music| playing| it)?$/],
+  ['pause', /^pause(?: (?:(?:the|this) )?(?:music|song|video)| it)?$/],
+  ['resume', /^(?:resume|unpause)(?: (?:(?:the|this) )?(?:music|song|video)| playing| it)?$/],
   ['next', /^(?:next(?: song| track)?|skip(?: this song| this track| song)?)$/],
   ['previous', /^(?:previous(?: song| track)?|go back a (?:song|track))$/],
-  ['stop', /^stop(?: (?:the )?music| playing)?$/],
+  ['stop', /^stop(?: (?:(?:the|this) )?(?:music|song|video)| playing)?$/],
   ['mute', /^mute(?: it| the sound)?$/],
   ['unmute', /^unmute(?: it| the sound)?$/],
-  ['volume', /^(?:turn (?:the )?)?volume (up|down)$|^turn (up|down) the volume$/, (m) => m[1] ?? m[2]],
+  ['volume', /^(?:(?:turn (?:the )?)?volume|turn (?:it|the music)) (up|down)(?: a (?:bit|little))?$/, (m) => m[1]],
+  ['volume', /^turn (up|down) the (?:volume|music)(?: a (?:bit|little))?$/, (m) => m[1]],
   ['volume', /^(?:set )?(?:the )?volume (?:to )?(\d{1,3})(?: percent)?$/, (m) => ((m[1] ?? '') === '' ? null : num(m[1], 100) ?? (m[1] === '0' ? 0 : null))],
   ['timer', /^(?:set )?(?:a )?timer for (\d{1,5}) (second|minute|hour)s?$/, (m) => { const n = num(m[1], 86400); return n === null ? null : n * (UNIT_SECONDS[m[2]!] ?? 0) <= 86400 ? n * (UNIT_SECONDS[m[2]!] ?? 0) : null; }],
 ];

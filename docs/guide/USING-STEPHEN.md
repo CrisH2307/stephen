@@ -17,7 +17,7 @@ can hold your F5 key. So after the wake word, Stephen is more careful: for examp
 something, and it says how many things it remembers instead of reading them out loud.
 
 **Music playing?** While your Mac plays sound, "Hey Stephen" only works for media commands like "pause", "next" or
-"volume down". For anything else, Stephen says "Hold F5 for that." This stops a video from giving orders.
+"turn it down". For anything else, Stephen says "Hold F5 for that." This stops a video from giving orders.
 
 ## Stop it
 
