@@ -129,8 +129,9 @@ describe('wake word while sound plays (issue #205)', () => {
     await t.listener.run();
     expect(t.runner.prompts).toEqual([]);
     expect(t.sound.log).toEqual(['duck:20', 'restore:60', 'mark']);
-    expect(t.lines.some((l) => l.endsWith(HOLD_F5) && l.startsWith('Heard: "open my email'))).toBe(true);
-    // The refusal is audited too, and the spoken words stay out of the log.
+    expect(t.lines.some((l) => l.endsWith(HOLD_F5) && l.startsWith('Over playing sound'))).toBe(true);
+    // The refusal is audited too, and the spoken words stay out of the audit log and listen.log.
+    expect(JSON.stringify(t.lines)).not.toContain('email');
     expect(t.audit.map((e) => [e.tool, e.args, e.outcome])).toEqual([['voice_media', { verb: null }, 'denied']]);
     expect(JSON.stringify(t.audit)).not.toContain('email');
   });
@@ -396,6 +397,14 @@ describe("the name over sound that is taken out of the microphone, when the spot
     const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40) + 's'.repeat(20) + '.'.repeat(60), echoLearned: true, texts: ['Hey Stephen.', 'Next.'], mark: 145 });
     await t.listener.run();
     expect(t.sound.log).toEqual(['duck:20', 'media:next', 'restore:60', 'mark']);
+  });
+
+  it('just the name, then words that are no command (the video goes on): not run, and no word of it is shown', async () => {
+    const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(20) + '.'.repeat(40) + 's'.repeat(20) + '.'.repeat(60), echoLearned: true, texts: ['Hey Stephen.', 'My secret plan'], mark: 145 });
+    await t.listener.run();
+    expect(t.runner.prompts).toEqual([]);
+    expect(t.sound.log).toEqual(['duck:20', 'restore:60', 'mark']);
+    expect(JSON.stringify([t.lines, t.audit])).not.toContain('secret');
   });
 
   it.each(['Even Stephen agreed to pause.', 'Stephanie said pause.', 'Pause the video.', 'My secret plan'])('%j does nothing, and no word of it is shown', async (text) => {

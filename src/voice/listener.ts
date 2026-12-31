@@ -824,6 +824,7 @@ export class Listener {
     } else {
       this.speechSec = 0; // a blip, not a command
     }
+    // An empty prefix is the name alone over sound: the command is still to come, so it gets the full wait.
     const noSpeechSec = this.prefix ? Math.min(this.o.noSpeechTimeoutSec, this.o.continueSec ?? 0) : this.o.noSpeechTimeoutSec;
     if (!this.heardSpeech && this.capturedSec >= noSpeechSec) {
       // The wake phrase might have run straight into a short command that ended before we started listening
@@ -943,7 +944,7 @@ export class Listener {
     }
     // Push-to-talk needs no wake word (the keys are the intent); a spoken "hey stephen" is still stripped.
     if (!ptt && this.o.verifyWake && !hadWake) {
-      this.d.status(`Ignored: "${this.o.wakePhrase}" wasn't in the transcript${raw ? ` ("${raw.slice(0, 80)}")` : ''}.`);
+      this.d.status(`Ignored: "${this.o.wakePhrase}" wasn't in the transcript${raw && !wake.sound ? ` ("${raw.slice(0, 80)}")` : ''}.`);
       lat?.end(id, 'no_wake');
       return null;
     }
@@ -1008,7 +1009,8 @@ export class Listener {
         lat?.end(id, 'no_speech');
         return 'error';
       }
-      this.d.status(`Heard: "${text}". Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
+      // The words stay out: this line goes to listen.log, and over sound they may be a video's or the room's.
+      this.d.status(`Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
       lat?.end(id, 'error');
       await this.auditMedia({ verb: null }, 'denied', 'not a media command over sound (hold F5)', id);
       await previous;
