@@ -18,7 +18,11 @@ export function stripForSpeech(text: string, max: number = SPEECH_MAX_CHARS): st
     .replace(/`([^`]*)`/g, '$1')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s*>\s?/gm, '')
-    .replace(/^\s*(?:[-*+•]|\d+[.)])\s+/gm, '')
+    .replace(/^\s*[-*+•]\s+/gm, '')
+    // A number is a list marker only in a reply of several lines: "4. Anything else?" is an answer.
+    .replace(/^\s*\d+[.)][ \t]+/gm, (m) => (text.trim().includes('\n') ? '' : m))
+    // Even spacing only: in "July 4 *2026*" the star is emphasis.
+    .replace(/(\d)( ?)\*\2(?=\d)/g, '$1 times ')
     .replace(/^\s*\|?(?:\s*:?-{2,}:?\s*\|)+\s*:?-*:?\s*$/gm, ' ')
     .replace(/\|/g, ', ')
     .replace(/(\*\*|__)(.*?)\1/g, '$2')
