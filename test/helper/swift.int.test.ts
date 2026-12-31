@@ -419,7 +419,7 @@ run(`Swift core (${SWIFTC ?? 'no swiftc'})`, () => {
   it.runIf(process.platform === 'darwin')('T6 step 4: Activity rows say host only, never args or error text, quote and cut page text; R7 failures in plain words; #785 Edit menu at launch', () => {
     const bin = join(work, 'activity');
     const sources = HELPER_SOURCES.filter((f) => f !== 'main.swift').map((f) => join(ROOT, 'helper', f));
-    const args = ['-swift-version', '5', '-o', bin, ...sources, join(ROOT, 'test', 'helper', 'swift', 'activity', 'main.swift'), ...HELPER_FRAMEWORKS.flatMap((f) => ['-framework', f])];
+    const args = ['-O', '-swift-version', '5', '-o', bin, ...sources, join(ROOT, 'test', 'helper', 'swift', 'activity', 'main.swift'), ...HELPER_FRAMEWORKS.flatMap((f) => ['-framework', f])];
     const c = spawnSync(SWIFTC!, args, { encoding: 'utf8', timeout: 600_000 });
     expect(c.stderr + c.stdout).not.toMatch(/error:/);
     const r = spawnSync(bin, [], { encoding: 'utf8', timeout: 10_000 });
