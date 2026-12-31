@@ -181,6 +181,15 @@ describe('buildSelftestConfig (never real mode)', () => {
     expect(() => assertSelftestConfig({ ...good, safety: { ...good.safety, confirm: 'auto' } }, runDir)).toThrow(/deny/);
   });
 
+  it('assertSelftestConfig: a name that starts with two dots is inside the temp dir; the dir itself and paths outside it are not', () => {
+    const user = userConfig();
+    const runDir = join(user.home, 'selftest', 'chrome-1');
+    const good = buildSelftestConfig(user, 'chrome', runDir, '/c');
+    const withState = (stateDir: string) => () => assertSelftestConfig({ ...good, stateDir }, runDir);
+    for (const d of ['..state', join('..state', 'a'), '...']) expect(withState(join(runDir, d)), d).not.toThrow();
+    for (const d of ['.', '..', join('..', 'other'), join('..', '..state'), join('..', '..')]) expect(withState(join(runDir, d)), d).toThrow(/stateDir is outside/);
+  });
+
   it('the attach-only Zen default does not reach the selftest: it always launches its own temporary agent Zen', () => {
     const user = userConfig();
     expect([user.zen.mode, (user as HubConfig).zen.launch]).toEqual(['real', 'never']);
