@@ -4,8 +4,9 @@
 //
 // It owns the Input Monitoring permission (a listen-only CGEventTap for Fn+Option and Esc), watches whether the
 // default output device is playing (CoreAudio), shows Stephen's state in the menu bar, and talks to
-// `stephen listen` over <home>/run/helper.sock (newline JSON; src/helper/protocol.ts). It never records audio
-// and never sees what you type: only modifier-key state and Esc key-downs reach it from the tap.
+// `stephen listen` over <home>/run/helper.sock (newline JSON; src/helper/protocol.ts). The app never records audio
+// and never sees what you type: only modifier-key state and Esc key-downs reach it from the tap. `--echo-mic`
+// (EchoMic.swift) is a separate run that only passes the microphone on to `stephen listen`.
 //
 // Threading: everything here runs on the main thread (event tap on the main run loop, CoreAudio listeners and
 // timers on the main queue). Only StatusMenu and AppWindowController are @MainActor; they are reached through
@@ -484,6 +485,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 }
 
 // ───────────────────────────── main ─────────────────────────────
+
+// Before the socket, the key tap and the menu: this run is only a microphone.
+if CommandLine.arguments.contains("--echo-mic") { runEchoMic() }
 
 let home = resolveHome(CommandLine.arguments)
 let fileLog = FileLog(path: home + "/logs/helper.log")

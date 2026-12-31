@@ -131,6 +131,8 @@ export interface AppServerOptions {
   setTalk?: (changes: Partial<TalkState>) => void;
   /** model.set (Settings > Model): validated changes in; applies from the next command. Absent = read-only. */
   setModel?: (changes: ModelChanges) => void;
+  /** echo.set: saves config.json's voice.echoCancel; applies at the next start. Absent = read-only. */
+  setEcho?: (enabled: boolean) => void;
   /** browser.set: saves config.json's defaultBrowser; applies from the next command. Absent = read-only. */
   setBrowser?: (browser: BrowserName) => void;
   /**
@@ -402,6 +404,10 @@ export class AppServer {
       this.send(sock, this.deleteVersion(sock, req));
       return;
     }
+    if (req.type === 'echo.set') {
+      this.send(sock, this.echoSet(sock, req));
+      return;
+    }
     if (req.type === 'browser.set') {
       this.send(sock, this.browserSet(sock, req));
       return;
@@ -550,6 +556,20 @@ export class AppServer {
       this.o.setBrowser(req.browser);
       // A warm conversation's serve read the old default when it started: end it so the next command uses the new one.
       this.memoryChanged();
+      const s = this.o.settings();
+      return { id, type: 'settings', config: s.config, configPath: s.configPath };
+    } catch {
+      return { id, type: 'error', message: 'could not save the setting' };
+    }
+  }
+
+  /** echo.set, [DEV REVIEW]: only from the window, like browser.set. */
+  private echoSet(sock: Socket, req: Extract<AppRequest, { type: 'echo.set' }>): AppMessage {
+    const { id } = req;
+    if (!this.o.setEcho) return { id, type: 'error', message: 'not available in this listener' };
+    if (!this.isWindow(sock)) return { id, type: 'error', message: 'Only the Stephen window can change this setting.' };
+    try {
+      this.o.setEcho(req.enabled);
       const s = this.o.settings();
       return { id, type: 'settings', config: s.config, configPath: s.configPath };
     } catch {
@@ -730,7 +750,7 @@ export class AppServer {
   }
 
   private async answer(
-    req: Exclude<AppRequest, { type: 'chat.send' | 'chat.new' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' | 'permissions.list' | 'permissions.set' }>,
+    req: Exclude<AppRequest, { type: 'chat.send' | 'chat.new' | 'confirm.ask' | 'confirm.answer' | 'chat.resume' | 'chat.resume.cancel' | 'chat.edit' | 'jobs.edit' | 'history.deleteVersion' | 'browser.set' | 'echo.set' | 'permissions.list' | 'permissions.set' }>,
   ): Promise<AppMessage> {
     const { id } = req;
     const mem = this.o.memory;

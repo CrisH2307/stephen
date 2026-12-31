@@ -137,3 +137,5 @@
 {"from":"node","kind":"response","msg":{"id":"a58","type":"permissions","rows":[{"host":"gemini.google.com","rule":"high-risk-key","choice":"block","since":"2026-12-11"}]}}
 {"from":"app","kind":"request","msg":{"id":"a59","type":"permissions.set","host":"mail.google.com","rule":"high-risk-key","choice":"allow"}}
 {"from":"node","kind":"response","msg":{"id":"a59","type":"error","message":"This step cannot be remembered."}}
+{"from":"app","kind":"request","msg":{"id":"a63","type":"echo.set","enabled":true}}
+{"from":"node","kind":"response","msg":{"id":"a63","type":"settings","config":{"voice":{"model":"sonnet","echoCancel":true}},"configPath":"/Users/cris/.stephen/config.json"}}

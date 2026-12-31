@@ -16,6 +16,9 @@
  *    (`duckVolume`) and restored on every path; the command may only be a media command, decided by the grammar
  *    classifier, and runs without the model. Anything else is not run ("Hold F5 for that."). Unknown audio state
  *    (no audio event yet) still ignores the wake word.
+ *  - With the Mac's sound taken out of the microphone (`echoLearned`, src/voice/echo-mic.ts), what is said over playing
+ *    sound is also written down on this Mac piece by piece, because the spotter misses about half of the names there.
+ *    Only a piece that starts with the wake phrase goes on, as that same media-only wake; the rest is dropped, unlogged.
  *  - The stop phrase ("stephen stop") cancels the running command or the spoken reply, at any time. With nothing
  *    running and sound playing, it pauses the sound (play/pause media key).
  *  - Follow-ups (src/voice/conversation.ts): any cancel, Esc or the stop phrase, even when idle, also ends the
@@ -108,6 +111,8 @@ export interface ListenerDeps {
   } | null;
   /** Volume and media keys for the wake word over playing sound (issue #205). Absent = that wake word is ignored. */
   sound?: SoundControl | null;
+  /** True while the Mac's own sound is really being taken out of the microphone. Absent = never. */
+  echoLearned?: () => boolean;
   /** Audit log: one `voice_media` line per media command run over sound, and per refusal (verb only, never what was said). */
   audit?: Pick<IAuditLog, 'append'> | null;
 }
@@ -135,6 +140,9 @@ const SPOTTER_PRIME_SEC = 2;
 /** Push-to-talk audio kept before the first / after the last frame the VAD calls speech (its detection lags). */
 const PTT_LEAD_SEC = 0.5;
 const PTT_TAIL_SEC = 0.25;
+/** A piece of speech over sound (see watchPiece): audio kept from before the VAD noticed it, and the longest one read. */
+const PIECE_LEAD_SEC = 0.7;
+export const PIECE_MAX_SEC = 6;
 /** Backstop: a ducked volume is restored after this long even if no path restored it. */
 export const DUCK_MAX_MS = 60_000;
 /** After this much speech in one command, the longer pause (`longSilenceSec`) ends it. */
@@ -231,6 +239,11 @@ export class Listener {
   private soundWake = false;
   /** The volume to restore (null = nothing was changed); null itself when nothing is ducked. */
   private ducked: Promise<number | null> | null = null;
+  /** What is being said over playing sound right now (watchPiece); null = nobody talks. */
+  private piece: { frames: Float32Array[]; sec: number } | null = null;
+  private checkingPiece = false;
+  /** Pieces up to this sample may hold a stop phrase that was already obeyed. */
+  private skipPiecesUntil = -1;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
   /** Duck and restore run one at a time, in order: a restore ends before the next duck reads the volume. */
   private soundQ: Promise<unknown> = Promise.resolve();
@@ -421,11 +434,18 @@ export class Listener {
     this.ring.push(frame);
     this.totalSamples += frame.length;
     const hit = this.d.spotter.accept(frame);
+    if (hit?.id === 'STOP') {
+      this.dropPiece();
+      this.skipPieces();
+    }
     switch (this.state) {
       case 'listening':
         if (hit?.id === 'STOP') this.onIdleStop();
         else if (hit?.id === 'WAKE') this.onWake(hit);
-        else this.maybeRecycleSpotter(frame.length);
+        else {
+          this.maybeRecycleSpotter(frame.length);
+          if (this.idle) this.watchPiece(frame);
+        }
         this.tickCooldown(frame.length);
         break;
       case 'capturing':
@@ -444,6 +464,76 @@ export class Listener {
           if (this.d.assistant.phase === 'running') this.cancel('wake word');
         }
         break;
+    }
+  }
+
+  /** May a piece of speech wake Stephen now? Only over sound that is taken out: a video must not get to talk to us. */
+  private get readsPieces(): boolean {
+    return this.wakeOn && this.idle && !!this.d.sound && this.helperUp && this.d.helper!.audioPlaying === true && this.d.echoLearned?.() === true;
+  }
+
+  private watchPiece(frame: Float32Array): void {
+    if (!this.readsPieces) {
+      if (this.piece) this.dropPiece();
+      return;
+    }
+    this.d.vad.accept(frame);
+    if (this.totalSamples <= this.skipPiecesUntil) {
+      if (this.d.vad.speaking()) this.skipPieces(); // the same breath goes on
+      return;
+    }
+    if (this.d.vad.speaking()) {
+      // The ring already holds this frame.
+      if (!this.piece) this.piece = { frames: [this.ring.last(PIECE_LEAD_SEC).slice()], sec: 0 };
+      else if (this.piece.sec <= PIECE_MAX_SEC) this.piece.frames.push(frame);
+      else this.piece.frames = []; // people talking, not a pause or a volume command
+      this.piece.sec += frame.length / SAMPLE_RATE;
+    } else if (this.piece) {
+      const p = this.piece;
+      this.dropPiece();
+      if (p.sec <= PIECE_MAX_SEC) void this.checkPiece(concatSamples(p.frames));
+    }
+  }
+
+  private dropPiece(): void {
+    this.piece = null;
+    this.d.vad.reset();
+  }
+
+  /** For as long as a new piece would still reach back to now. */
+  private skipPieces(): void {
+    this.skipPiecesUntil = this.totalSamples + PIECE_LEAD_SEC * SAMPLE_RATE;
+  }
+
+  /** Runs a piece that starts with the wake phrase as a wake over sound. Nothing about any other piece is kept or shown. */
+  private async checkPiece(audio: Float32Array): Promise<void> {
+    if (this.checkingPiece) return;
+    this.checkingPiece = true;
+    const end = this.totalSamples;
+    try {
+      const raw = await this.d.transcriber.transcribe(audio);
+      const norm = normalizeTranscript(raw, this.o.wakePhrases ?? [this.o.wakePhrase], { anchored: true, strict: true });
+      if (!norm.hadWake || !this.readsPieces || end <= this.skipPiecesUntil) return;
+      if (!norm.text) {
+        // Just the name: listen for the command, from where the name ended.
+        this.startDuck();
+        this.beginCapture({ id: 'WAKE', startAgoSec: (this.totalSamples - end) / SAMPLE_RATE }, true);
+        this.prefix = ''; // the name is checked already
+        return;
+      }
+      this.wakeCount++;
+      this.piece = null;
+      this.cmdId = newHistoryId();
+      this.d.latency?.begin(this.cmdId, 'wake');
+      this.bareWake = true;
+      this.soundWake = true;
+      this.d.status('Wake word heard over sound.');
+      // ponytail: written down a second time there (about 0.4 s); hand the text over if that delay is felt.
+      this.startProcessing(audio, false);
+    } catch (e) {
+      this.d.status(`Problem: ${(e as Error).message}`);
+    } finally {
+      this.checkingPiece = false;
     }
   }
 
@@ -596,6 +686,7 @@ export class Listener {
     this.heardSpeech = false;
     this.extraSilenceSec = 0;
     this.prefix = null;
+    this.piece = null;
     this.d.vad.reset();
     this.state = 'capturing';
     this.menu('recording');
@@ -652,6 +743,7 @@ export class Listener {
     this.capture = [];
     this.speechFlags = [];
     this.capturedSec = 0;
+    this.piece = null;
     this.d.vad.reset();
     this.state = 'recording';
     if (!this.micOff) this.d.chimes.play('wake');
@@ -747,7 +839,8 @@ export class Listener {
     } else {
       this.speechSec = 0; // a blip, not a command
     }
-    const noSpeechSec = this.prefix !== null ? Math.min(this.o.noSpeechTimeoutSec, this.o.continueSec ?? 0) : this.o.noSpeechTimeoutSec;
+    // An empty prefix is the name alone over sound: the command is still to come, so it gets the full wait.
+    const noSpeechSec = this.prefix ? Math.min(this.o.noSpeechTimeoutSec, this.o.continueSec ?? 0) : this.o.noSpeechTimeoutSec;
     if (!this.heardSpeech && this.capturedSec >= noSpeechSec) {
       // The wake phrase might have run straight into a short command that ended before we started listening
       // for it; transcribe what we have: verifyWake/normalization decide whether it was a command.
@@ -826,6 +919,7 @@ export class Listener {
     this.capture = [];
     this.prefix = null;
     this.soundWake = false;
+    this.dropPiece();
     void this.unduck();
     this.state = 'listening';
     this.sinceRecycleSec = 0;
@@ -865,7 +959,7 @@ export class Listener {
     }
     // Push-to-talk needs no wake word (the keys are the intent); a spoken "hey stephen" is still stripped.
     if (!ptt && this.o.verifyWake && !hadWake) {
-      this.d.status(`Ignored: "${this.o.wakePhrase}" wasn't in the transcript${raw ? ` ("${raw.slice(0, 80)}")` : ''}.`);
+      this.d.status(`Ignored: "${this.o.wakePhrase}" wasn't in the transcript${raw && !wake.sound ? ` ("${raw.slice(0, 80)}")` : ''}.`);
       lat?.end(id, 'no_wake');
       return null;
     }
@@ -930,7 +1024,8 @@ export class Listener {
         lat?.end(id, 'no_speech');
         return 'error';
       }
-      this.d.status(`Heard: "${text}". Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
+      // The words stay out: this line goes to listen.log, and over sound they may be a video's or the room's.
+      this.d.status(`Over playing sound I only take pause, play, next, previous, volume or mute. ${HOLD_F5}`);
       lat?.end(id, 'error');
       await this.auditMedia({ verb: null }, 'denied', 'not a media command over sound (hold F5)', id);
       await previous;
@@ -938,7 +1033,7 @@ export class Listener {
       return 'error';
     }
     await previous;
-    this.d.status(`Heard: "${text}"`);
+    this.d.status(`Heard: "${Object.values(cmd).join(' ')}"`); // the command, not the words
     // A volume command acts on the real volume, so restore first. The rest act first: no loud blip before a pause.
     if (cmd.verb === 'volume' || cmd.verb === 'mute' || cmd.verb === 'unmute') await this.unduck();
     let result: CommandResult = 'ok';

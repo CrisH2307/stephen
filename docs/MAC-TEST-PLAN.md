@@ -120,6 +120,14 @@ Write "Mac click check: done" in the PR (or what failed). If a step fails, open 
 - [ ] `[hands]` **3.5** Do: hold F5 and say "any email from my prof". Then play a video that says "Hey Stephen" (or say only
   "Hey Stephen"). Then hold F5 and say "read me the first one".
   See: it is still a follow-up (`Working… (follow-up)`). The false wake word cost nothing.
+- [ ] `[hands]` **3.6** Do: open Settings, Voice, "Wake word and F5", turn on "Hear me over videos", then stop and start Stephen.
+  Play a video that talks, at volume 50, and allow the macOS question. Say "Hey Stephen, pause".
+  See: the video pauses. If macOS asks nothing and Stephen does not hear you, look in System Settings, Privacy, for the
+  "System Audio Recording" permission of Stephen Helper.
+- [ ] `[hands]` **3.7** Do: with the switch still on, play a video in each browser you use and say "Hey Stephen, open notion".
+  See: Stephen does not open it and says to hold F5. Pause the video, wait 2 seconds and say it again: now it opens.
+- [ ] `[hands]` **3.8** Do: turn the switch off, then stop and start Stephen.
+  See: Stephen works as before.
 
 ## 4. Speed and the warm session (phase 3)
 - [ ] `[hands]` **4.1** Do: start `node dist/cli.js listen`.

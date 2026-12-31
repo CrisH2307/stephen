@@ -250,6 +250,7 @@ private struct VoiceSettingsPane: View {
               FormRow("Wake word", detail: (voiceValue(model.configJSON, "wakeWord") ?? "true") == "true" ? "On" : "Off")
               FormRow("Wake phrases", detail: voiceValue(model.configJSON, "wakePhrases") ?? "hey stephen")
               FormRow("Push to talk", detail: "Hold F5 (Fn and Option work too)")
+              EchoSwitch(model: model)
               Note("You don't need to change these. To change them, open the settings file, edit wakeWord or wakePhrases under voice, save, and restart Stephen.")
               QuietButton("Open settings file") { openConfigFile(model.configPath) }
             }
@@ -463,6 +464,35 @@ struct BrowserPicker: View {
     model.saveBrowser(browser) { err in
       pending = nil
       problem = err
+    }
+  }
+}
+
+/** voice.echoCancel (app.sock echo.set): off by default, only this click changes it. */
+private struct EchoSwitch: View {
+  @Environment(\.stephenTheme) var t
+  @ObservedObject var model: AppModel
+  @State private var problem: String? = nil
+  @State private var changed = false
+
+  var body: some View {
+    let offline = model.connection != .online || model.configJSON == nil
+    VStack(alignment: .leading, spacing: Space.xs) {
+      Toggle("Hear me over videos", isOn: Binding(get: { voiceValue(model.configJSON, "echoCancel") == "true" }, set: { change($0) }))
+        .tint(t.accent).disabled(offline)
+      Note("Stephen hears everything this Mac plays and takes it out of the microphone, so it hears its name while a video talks. While sound plays, it also turns what is said in the room into text on this Mac, to look for its name. The sound is not saved, and neither is text that doesn't start with its name. Stephen still only takes commands like pause, next and volume then. macOS asks for permission the first time.")
+      if changed { Text(verbatim: "Saved. Stop and start Stephen to use it.").font(TypeScale.secondary).foregroundColor(t.ok) }
+      if let p = problem { Text(verbatim: p).font(TypeScale.secondary).foregroundColor(t.bad) }
+      if offline { Note("Start Stephen to change this.") }
+    }
+  }
+
+  private func change(_ on: Bool) {
+    problem = nil
+    changed = false
+    model.saveEcho(on) { err in
+      problem = err
+      changed = err == nil
     }
   }
 }

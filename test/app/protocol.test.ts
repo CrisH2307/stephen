@@ -36,6 +36,7 @@ describe('parseAppRequest', () => {
     ['model.set', { id: 'a', type: 'model.set', model: 'haiku', effort: 'low', x: 1 }, { id: 'a', type: 'model.set', model: 'haiku', effort: 'low' }],
     ['model.set effort only', { id: 'a', type: 'model.set', effort: 'default' }, { id: 'a', type: 'model.set', effort: 'default' }],
     ['replay.set', { id: 'a', type: 'replay.set', enabled: true, x: 1 }, { id: 'a', type: 'replay.set', enabled: true }],
+    ['echo.set', { id: 'a', type: 'echo.set', enabled: true, x: 1 }, { id: 'a', type: 'echo.set', enabled: true }],
     ['browser.set zen', { id: 'a', type: 'browser.set', browser: 'zen', x: 1 }, { id: 'a', type: 'browser.set', browser: 'zen' }],
     ['browser.set chrome', { id: 'a', type: 'browser.set', browser: 'chrome' }, { id: 'a', type: 'browser.set', browser: 'chrome' }],
     ['replay.delete', { id: 'a', type: 'replay.delete', x: 1 }, { id: 'a', type: 'replay.delete' }],
@@ -80,6 +81,7 @@ describe('parseAppRequest', () => {
     ['settings.set no values', line({ id: 'a', type: 'settings.set' }), { kind: 'invalid', id: 'a', message: 'values must be an object' }],
     ['replay.set without enabled', line({ id: 'a', type: 'replay.set' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
     ['replay.set "true" as text', line({ id: 'a', type: 'replay.set', enabled: 'true' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
+    ['echo.set "true" as text', line({ id: 'a', type: 'echo.set', enabled: 'true' }), { kind: 'invalid', id: 'a', message: 'enabled must be true or false' }],
     ['browser.set without browser', line({ id: 'a', type: 'browser.set' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
     ['browser.set safari', line({ id: 'a', type: 'browser.set', browser: 'safari' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
     ['browser.set "Chrome" with a capital', line({ id: 'a', type: 'browser.set', browser: 'Chrome' }), { kind: 'invalid', id: 'a', message: 'browser must be zen or chrome' }],
@@ -105,7 +107,7 @@ describe('parseAppRequest', () => {
 
   it('knows every request type of the table plus window.open, the confirm pair and the P2 control requests', () => {
     expect([...APP_REQUEST_TYPES].sort()).toEqual(
-      ['audit.recent', 'chat.send', 'chat.stop', 'chat.new', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.conversation', 'history.deleteVersion', 'jobs.edit', 'browser.set', 'permissions.list', 'permissions.set'].sort(),
+      ['audit.recent', 'chat.send', 'chat.stop', 'chat.new', 'accounts.status', 'hello', 'history.clear', 'history.list', 'jobs.list', 'latency.get', 'jobs.stop', 'memory.clear', 'memory.forget', 'memory.list', 'memory.update', 'settings.get', 'settings.set', 'model.set', 'window.open', 'confirm.ask', 'confirm.answer', 'phone.on', 'phone.off', 'zen.open', 'doctor.run', 'usage.get', 'personal.summary', 'memory.graph', 'memory.suggestions', 'memory.propose', 'memory.keep', 'memory.skip', 'memory.usage', 'replay.set', 'replay.delete', 'media.key', 'chat.resume', 'chat.resume.cancel', 'chat.edit', 'history.versions', 'history.conversation', 'history.deleteVersion', 'jobs.edit', 'browser.set', 'echo.set', 'permissions.list', 'permissions.set'].sort(),
     );
   });
 

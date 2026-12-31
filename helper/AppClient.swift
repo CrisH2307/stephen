@@ -1085,6 +1085,19 @@ final class AppModel: ObservableObject {
     }
   }
 
+  /** Settings > Voice > Wake word and F5: hear the wake word over a video; `done(nil)` on success, else one plain sentence. */
+  func saveEcho(_ on: Bool, done: @escaping (String?) -> Void) {
+    request(AppRequest.echoSet(newId(), enabled: on)) { [weak self] msg in
+      guard let self = self else { return }
+      if msg.type == "settings" {
+        self.configJSON = msg.config
+        done(nil)
+      } else {
+        done(plainFailure(msg.message, SETTINGS_SAVE_FAILED))
+      }
+    }
+  }
+
   /** Settings > Connected and setup: the browser Stephen uses; `done(nil)` on success, else one plain sentence. */
   func saveBrowser(_ browser: String, done: @escaping (String?) -> Void) {
     request(AppRequest.browserSet(newId(), browser: browser)) { [weak self] msg in

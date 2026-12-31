@@ -184,6 +184,12 @@ const VoiceConfigSchema = z
      * listens, then goes back. Only media commands run then (pause, next, volume…); hold F5 for anything else.
      */
     duckVolume: z.number().int().min(0).max(100).default(20),
+    /**
+     * Take the Mac's own sound out of the microphone, so "Stephen" is heard over a talking video (voice/echo-mic.ts).
+     * Needs Stephen Helper, its System Audio Recording permission and the default microphone; without them the normal microphone is used. What a wake word
+     * over playing sound may run does not change.
+     */
+    echoCancel: z.boolean().default(false),
     /** Give up if nothing is said this long after the wake word. */
     noSpeechTimeoutSec: z.number().min(1).max(30).default(5),
     /**

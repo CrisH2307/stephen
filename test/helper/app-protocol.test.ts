@@ -75,6 +75,8 @@ const RESPONSES: Record<string, string[]> = {
   'history.deleteVersion': ['ok', 'error'],
   // Issue #575: the default browser. Window only; sent by the "Browser Stephen uses" picker (#576).
   'browser.set': ['settings', 'error'],
+  // Hear Stephen over a video: the switch in Settings > Voice. Window only.
+  'echo.set': ['settings', 'error'],
   // #547: the remembered Always allow choices. Window only; no button sends them yet.
   'permissions.list': ['permissions', 'error'],
   'permissions.set': ['permissions', 'error'],

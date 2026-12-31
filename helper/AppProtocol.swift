@@ -138,7 +138,7 @@ struct AppRequest: Encodable {
   /** model.set: a model alias or name ("haiku", "default") and/or an effort level ("low"..."max", "default"). */
   var model: String? = nil
   var effort: String? = nil
-  /** replay.set: the replay recorder switch (Settings > Privacy and permissions, the owner's click only). */
+  /** replay.set and echo.set: a Settings switch, the owner's click only. */
   var enabled: Bool? = nil
   /**
    * chat.resume and history.conversation: the conversation id ("c_" + 16 hex) of the opened earlier chat.
@@ -212,6 +212,9 @@ struct AppRequest: Encodable {
   /** Settings > Privacy and permissions (issue #48): the owner's switch and its Delete. Nothing else sends these. */
   static func replaySet(_ id: String, enabled: Bool) -> AppRequest {
     return AppRequest(id: id, type: "replay.set", enabled: enabled)
+  }
+  static func echoSet(_ id: String, enabled: Bool) -> AppRequest {
+    return AppRequest(id: id, type: "echo.set", enabled: enabled)
   }
   static func browserSet(_ id: String, browser: String) -> AppRequest {
     return AppRequest(id: id, type: "browser.set", browser: browser)

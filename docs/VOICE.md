@@ -131,6 +131,16 @@ install-helper`, and works as before.
   play/pause media key, through the helper). The busy rules are unchanged: ignored while Stephen speaks, and it
   cancels a running command. If the helper disconnects, the listener falls back to the 20 s cooldown until it is
   back.
+- **Hear me over videos** (`voice.echoCancel`, off by default; Settings > Voice > Wake word and F5). The helper app
+  reads the microphone and, as a separate track, everything the Mac plays, learns how that sounds in the room, and
+  subtracts it (`helper/EchoMic.swift`, `src/voice/echo-mic.ts`). Without it, a video that talks as loud as you do hides
+  the wake word. macOS asks for the System Audio Recording permission the first time (macOS 14.2 or later); without it,
+  Stephen hears as it does with the switch off. It works with the default microphone only and applies when Stephen
+  starts. If it fails twice, the normal microphone is used.
+  While sound plays and is really being taken out, each piece of speech of up to 6 seconds is also turned into text on
+  this Mac, because the keyword spotter misses about half of the names there. Only a piece that starts with a wake phrase
+  goes on; any other text is dropped at once, not shown or logged. So a sentence said in the room that starts with the
+  name can wake Stephen. What a wake word over playing sound may run stays the same.
 - **Push-to-talk only.** `"wakeWord": false` in the `voice` config (or `stephen listen --ptt-only`) turns "Hey
   Stephen" off completely. This needs the helper; without it `stephen listen` exits with a message. The stop
   phrase still works.
@@ -537,8 +547,8 @@ start-up. **Then:** 3 short haiku turns + start-up + one fetch: roughly 4 to 6 s
    the earlier commands, and the gate remembers everything they read, so data from them still can't leave without
    a prompt); after it, or with `followUpWindowSec: 0`, it runs as its own fresh session. The tool rules still apply (hard-blocked apps stay blocked, risky steps need a click in the macOS
    dialog). An `https` link it speaks can still open. A stricter wake threshold during the cooldown was considered
-   and rejected: a video's clear "Hey Stephen" scores as well as yours. Real fixes are echo cancellation (macOS
-   voice-processing I/O) or speaker verification, in a later phase. Pause media before you walk away from a
+   and rejected: a video's clear "Hey Stephen" scores as well as yours. **Hear me over videos** takes the video's
+   voice out of the microphone. Telling speakers apart is for a later phase. Pause media before you walk away from a
    listening Stephen.
 
 If false wakes happen too often (TV, podcasts): raise `keywordsThreshold` in steps of 0.05, toward 0.4. If Stephen

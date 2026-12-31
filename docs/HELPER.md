@@ -15,8 +15,9 @@ open its menu to see which).
 It also hosts the **Stephen window** (Chat / Memory / History / Settings / Audit), see
 [Stephen window](#stephen-window).
 
-It does **not** use the microphone (that stays with `stephen listen`) and never sees what you type (see
-[Privacy](#privacy)).
+The menu bar app does **not** use the microphone (that stays with `stephen listen`) and never sees what you type (see
+[Privacy](#privacy)). With **Hear me over videos** on (`voice.echoCancel`, off by default), `stephen listen` starts the same
+program a second time as `--echo-mic`: that run is only its microphone, with the Mac's own sound taken out.
 
 ## Install
 
@@ -154,8 +155,11 @@ it too; the helper keeps running in the menu bar. All text is shown as plain tex
 - The event tap is **listen-only** and subscribes to modifier-key changes and key-downs. From key-downs the helper
   reads only the key code, and only to recognise Esc (53). It never reads characters, never stores or logs keys, and
   sends Node nothing but `ptt_down`/`ptt_up`/`esc` with timestamps.
-- From CoreAudio it reads only whether the output device is running: no audio data.
-- It does not record from the microphone and makes no network connections. Its socket is reachable only by your user.
+- From CoreAudio the menu bar app reads only what is playing or not: no audio data.
+- The menu bar app does not record from the microphone and makes no network connections. Its socket is reachable only by your user.
+- The `--echo-mic` run (only with **Hear me over videos** on) reads the microphone and
+  everything this Mac plays (permission: System Audio Recording). It uses the second only to subtract it from the
+  first, and passes the result to `stephen listen` on this Mac. It saves nothing, sends nothing over the network, and ends when `stephen listen` ends.
 
 ## Testing
 

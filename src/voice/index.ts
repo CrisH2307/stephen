@@ -21,6 +21,7 @@ import { usageReport } from '../app/usage.js';
 import { appSettings } from '../app/settings.js';
 import { writeReplaySwitch } from '../app/replay-switch.js';
 import { writeDefaultBrowser } from '../app/browser.js';
+import { writeEchoSwitch } from '../app/echo.js';
 import { configFilePath, loadConfig } from '../config.js';
 import { HistoryConfigError, parseHistoryConfig, type HistoryConfig } from '../history/config.js';
 import { HistoryStore, localDate } from '../history/store.js';
@@ -50,6 +51,8 @@ import type { BrowserName, Confirmer } from '../types.js';
 import { LISTEN_USAGE, parseListenArgs } from './args.js';
 import { localTimeLine } from './local-time.js';
 import { Assistant, type CommandReport, type CommandRunner, type Trust } from './assistant.js';
+import { echoMicLoader } from './echo-mic.js';
+import { HELPER_EXECUTABLE, helperAppPath } from '../helper/paths.js';
 import { MicrophoneSource, listInputDevices, resolveDeviceIndex, wavFileSource, type AudioSource } from './audio.js';
 import {
   ClaudeRunner,
@@ -103,6 +106,8 @@ import type { SpawnFn as JobSpawnFn } from '../jobs/runner.js';
 
 export { LISTEN_USAGE } from './args.js';
 
+const ECHO_NEEDS_DEFAULT_MIC = 'Note: echo cancellation works only on a Mac with the default microphone. Using the normal microphone.';
+const ECHO_FELL_BACK = 'Note: echo cancellation did not work, so Stephen uses the normal microphone. If it keeps happening, run `stephen install-helper`.';
 export const MIC_PERMISSION_HINT =
   'The microphone is sending pure silence. On macOS that usually means your terminal app has no Microphone ' +
   'permission: System Settings → Privacy & Security → Microphone → turn on your terminal (Terminal, iTerm…), then restart it.';
@@ -546,6 +551,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
   if (!args.dryRun) sweepServeLocks(home, Date.now() - 24 * 3600_000); // file times are real time: left behind by a killed listener
   const modelStore = new ModelStore(configPath, { model: cfg.claudeModel, effort: cfg.claudeEffort ?? null });
   let defaultBrowser = loaded.defaultBrowser;
+  let echoCancel = cfg.echoCancel; // the saved value; the microphone keeps the one it started with
   const settings: ClaudeSettings = {
     claudePath: cfg.claudePath,
     maxTurns: cfg.maxTurns,
@@ -882,7 +888,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       isPrivateUrl: (url: string) => isPrivateUrl(url, loaded.lists),
       // Always allow (#547): config.json is read again on every save, so a new sensitiveDomains entry counts at once.
       permissions: { path: join(home, PERMISSIONS_FILE), lists: () => safetyLists((env.loadConfig ?? loadConfig)()) },
-      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), defaultBrowser }),
+      settings: () => appSettings({ voice: cfg, memory: loaded.memory, history: loaded.history, app: loaded.app, configPath, talk: talk.get(), model: modelStore.get(), replay: rec.on(), echoCancel, defaultBrowser }),
       accounts: allAccounts,
       personal: async () => personalSummary({ aboutMe: cfg.aboutMe, accounts: await allAccounts(), jobsOn: jobManager !== null }),
       ...(jobManager && jobRouter ? { jobs: appJobs(jobManager, jobRouter) } : {}),
@@ -892,6 +898,10 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       setBrowser: (b) => {
         writeDefaultBrowser(configPath, b);
         defaultBrowser = b;
+      },
+      setEcho: (on) => {
+        writeEchoSwitch(configPath, on);
+        echoCancel = on;
       },
       // The owner's Settings switch (app.sock replay.set / replay.delete, issue #48 PR 2).
       ...(rec.recorder ? { replay: { set: (on: boolean) => writeReplaySwitch(configPath, on), deleteAll: () => rec.recorder!.deleteAll(), on: rec.on } } : {}),
@@ -1039,13 +1049,17 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
       return 1;
     }
     let source: AudioSource;
+    let echoLearned = false;
     try {
       if (env.source) source = env.source;
       else if (args.wav) source = await wavFileSource(args.wav);
       else {
         const device = (): number => resolveDeviceIndex(cfg.device, listInputDevices());
         device(); // a missing named device stops here, before app.sock, the phone and Claude start
-        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), undefined, { onRetry: err, onMic: (on) => listener?.setMic(on) });
+        const echo = cfg.echoCancel && cfg.device === null && process.platform === 'darwin';
+        if (cfg.echoCancel && !echo) err(ECHO_NEEDS_DEFAULT_MIC);
+        const load = echo ? echoMicLoader({ argv: [join(helperAppPath(), 'Contents', 'MacOS', HELPER_EXECUTABLE), '--echo-mic'], onFallback: () => err(ECHO_FELL_BACK), onLearned: (on) => (echoLearned = on) }) : undefined;
+        source = new MicrophoneSource(device, () => err(MIC_PERMISSION_HINT), load, { onRetry: err, onMic: (on) => listener?.setMic(on) });
       }
     } catch (e) {
       err((e as Error).message);
@@ -1087,6 +1101,7 @@ export async function runListen(argv: string[], env: ListenEnv = {}): Promise<nu
         latency,
         // A wake word over playing sound (issue #205). Tests with a fake helper never touch the real volume.
         audit,
+        echoLearned: () => echoLearned,
         sound: env.sound !== undefined ? env.sound : !args.dryRun && !env.helper && process.platform === 'darwin' ? soundControl(defaultDesktopDeps(), () => bridge) : null,
         names: () => {
           refreshApps(); // in the background, never awaited on the command path
