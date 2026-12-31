@@ -209,6 +209,7 @@ describe('synced folders', () => {
     [['Library', 'Mobile Documents', 'com~apple~CloudDocs', 'stephen'], 'iCloud Drive'],
     [['Library', 'CloudStorage', 'GoogleDrive-me', 'stephen'], 'a cloud storage folder'],
     [['Dropbox', 'stephen'], 'Dropbox'],
+    [['Dropbox', '..stephen'], 'Dropbox'],
     [['Google Drive', 'stephen'], 'Google Drive'],
     [['My Drive', 'stephen'], 'Google Drive'],
     [['OneDrive', 'stephen'], 'OneDrive'],
