@@ -1,7 +1,7 @@
 // `Stephen Helper --echo-mic`: the microphone with the Mac's own sound taken out, as 16 kHz mono 16-bit samples on
 // stdout. `stephen listen` runs it when voice.echoCancel is on (src/voice/echo-mic.ts).
 // The Mac's sound comes as its own track from a CoreAudio process tap, before the speakers, and EchoCanceller subtracts
-// what the microphone heard of it. Apple's voice processing removed the video too, but also the name (2026-12-29).
+// what the microphone heard of it.
 // It saves nothing and ends when stdin closes, so it stops with the listener. Exit 1 = could not start, or the
 // microphone changed: the listener starts it again.
 
@@ -57,12 +57,20 @@ final class EchoCanceller {
     var y = EchoCanceller.zero
     for p in 0..<EchoCanceller.parts {
       for k in 0..<EchoCanceller.n {
-        y.re[k] += w[p].re[k] * x[p].re[k] - w[p].im[k] * x[p].im[k]
-        y.im[k] += w[p].re[k] * x[p].im[k] + w[p].im[k] * x[p].re[k]
+        let a: Float = w[p].re[k], b: Float = w[p].im[k], c: Float = x[p].re[k], d: Float = x[p].im[k]
+        y.re[k] += a * c - b * d
+        y.im[k] += a * d + b * c
       }
     }
     return dft(y, inverse).re[EchoCanceller.block...].map { $0 / Float(EchoCanceller.n) }
   }
+
+  private static func power(_ s: Spectrum, _ k: Int) -> Float {
+    let a: Float = s.re[k], b: Float = s.im[k]
+    return a * a + b * b
+  }
+
+  private func minus(_ a: [Float], _ b: [Float]) -> [Float] { return zip(a, b).map { (p: Float, q: Float) -> Float in p - q } }
 
   /** One block (256 samples, 16 kHz) of the microphone and of the Mac's sound: the microphone without that sound. */
   func process(mic: [Float], mac: [Float]) -> [Float] {
@@ -70,9 +78,12 @@ final class EchoCanceller {
     x.removeLast()
     x.insert(dft((last + mac, EchoCanceller.zero.im), forward), at: 0)
     last = mac
-    let e = dft(([Float](repeating: 0, count: b) + zip(mic, echo()).map { $0 - $1 }, EchoCanceller.zero.im), forward)
+    var left = [Float](repeating: 0, count: n)
+    left.replaceSubrange(b..<n, with: minus(mic, echo()))
+    let e = dft((left, EchoCanceller.zero.im), forward)
     // What is left over, a voice included: the louder it is, the slower the filter learns, so a voice doesn't bend it.
-    let power = (0..<n).map { e.re[$0] * e.re[$0] + e.im[$0] * e.im[$0] }
+    var power = [Float](repeating: 0, count: n)
+    for k in 0..<n { power[k] = EchoCanceller.power(e, k) }
     var total = [Float](repeating: 0, count: n)
     for k in 0..<n {
       var near: Float = 0
@@ -80,14 +91,16 @@ final class EchoCanceller {
       rest[k] = 0.5 * rest[k] + 0.1 * near
       total[k] = rest[k] + 1e-6
     }
-    for p in 0..<EchoCanceller.parts { for k in 0..<n { total[k] += 0.5 * doubt[p][k] * (x[p].re[k] * x[p].re[k] + x[p].im[k] * x[p].im[k]) } }
+    for p in 0..<EchoCanceller.parts { for k in 0..<n { total[k] += 0.5 * doubt[p][k] * EchoCanceller.power(x[p], k) } }
     for p in 0..<EchoCanceller.parts {
       var g = EchoCanceller.zero
       for k in 0..<n {
-        let step = doubt[p][k] / total[k]
-        g.re[k] = step * (x[p].re[k] * e.re[k] + x[p].im[k] * e.im[k])
-        g.im[k] = step * (x[p].re[k] * e.im[k] - x[p].im[k] * e.re[k])
-        doubt[p][k] *= keep * keep * (1 - 0.5 * step * (x[p].re[k] * x[p].re[k] + x[p].im[k] * x[p].im[k]))
+        let step: Float = doubt[p][k] / total[k]
+        let a: Float = x[p].re[k], b: Float = x[p].im[k], c: Float = e.re[k], d: Float = e.im[k]
+        g.re[k] = step * (a * c + b * d)
+        g.im[k] = step * (a * d - b * c)
+        let sure: Float = 0.5 * step * EchoCanceller.power(x[p], k)
+        doubt[p][k] *= keep * keep * (1 - sure)
       }
       var t = dft(g, inverse)
       for k in 0..<n { t.re[k] = k < b ? t.re[k] / Float(n) : 0 }
@@ -96,10 +109,10 @@ final class EchoCanceller {
       for k in 0..<n {
         w[p].re[k] = keep * (w[p].re[k] + g.re[k])
         w[p].im[k] = keep * (w[p].im[k] + g.im[k])
-        doubt[p][k] += (1 - keep * keep) * (w[p].re[k] * w[p].re[k] + w[p].im[k] * w[p].im[k]) + 1e-9
+        doubt[p][k] += (1 - keep * keep) * EchoCanceller.power(w[p], k) + 1e-9
       }
     }
-    return zip(mic, echo()).map { $0 - $1 }
+    return minus(mic, echo())
   }
 }
 

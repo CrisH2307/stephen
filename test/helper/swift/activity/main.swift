@@ -864,9 +864,11 @@ do {
   var seed: UInt32 = 7
   func noise() -> Float { seed = seed &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.2 }
   let count = 16_000 * 6, mac = (0..<count).map { _ in noise() }
-  let voice = (0..<count).map { $0 > 16_000 * 4 ? 0.05 * sinf(Float($0) * 0.2) : 0 }
+  let voice = (0..<count).map { (i: Int) -> Float in i > 16_000 * 4 ? 0.05 * sinf(Float(i) * 0.2) : 0 }
   // The room: 50 ms late, with one echo.
-  let mic = (0..<count).map { i in voice[i] + (i >= 800 ? 0.5 * mac[i - 800] : 0) + (i >= 1_900 ? 0.2 * mac[i - 1_900] : 0) }
+  var mic: [Float] = voice
+  for i in 800..<count { mic[i] += 0.5 * mac[i - 800] }
+  for i in 1_900..<count { mic[i] += 0.2 * mac[i - 1_900] }
   let canceller = EchoCanceller()
   var learned = EchoLearned(), learnedAt: Int? = nil, out: [Float] = []
   for i in stride(from: 0, to: count - 255, by: 256) {
