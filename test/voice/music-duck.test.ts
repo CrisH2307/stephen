@@ -431,6 +431,41 @@ describe("the name over sound that is taken out of the microphone, when the spot
     expect(t.sound.log).toEqual(['mark']);
   });
 
+  const STEPHEN = { wakePhrases: ['hey stephen', 'stephen'] };
+
+  it.each([
+    ['in the middle of the words', 28, 20],
+    ['just before the voice detector notices them', 9, 20],
+    ['with more said in the same breath', 28, 60],
+  ])('"Stephen, stop" pauses once: heard %s', async (_when, at, speech) => {
+    const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(speech) + '.'.repeat(100), hits: { [at]: 'STOP' }, echoLearned: true, texts: ['Stephen, stop.', 'Stephen, stop.'], mark: 150, o: STEPHEN });
+    await t.listener.run();
+    expect(t.sound.log.filter((l) => l !== 'mark')).toEqual(['media:pause']);
+    expect(t.audit).toHaveLength(1);
+  });
+
+  it('"Stephen, stop" heard while the same words are being written down pauses once', async () => {
+    let done = (_: string) => {};
+    let asked = 0;
+    const transcriber: Transcriber = { id: 'slow', transcribe: () => (asked++ ? Promise.resolve('Stephen, stop.') : new Promise((res) => (done = res))) };
+    const t = setup({ pattern: SPOKEN, hits: { 60: 'STOP' }, echoLearned: true, texts: [], transcriber, gates: () => [[90, () => done('Stephen, stop.')]], o: STEPHEN });
+    await t.listener.run();
+    expect(asked).toBe(1);
+    expect(t.sound.log).toEqual(['media:pause', 'mark']);
+  });
+
+  it('"Stephen, stop" that cancels a wake is not run again as a command', async () => {
+    const t = setup({ pattern: SPOKEN, hits: { 12: 'WAKE', 25: 'STOP' }, echoLearned: true, texts: ['Stephen, stop.', 'Stephen, stop.'], o: STEPHEN });
+    await t.listener.run();
+    expect(t.sound.log).toEqual(['duck:20', 'restore:60', 'mark']);
+  });
+
+  it('a command said after "Stephen, stop" still works', async () => {
+    const t = setup({ pattern: SPOKEN.slice(0, 90) + 's'.repeat(20) + '.'.repeat(60), hits: { 28: 'STOP' }, echoLearned: true, texts: ['Hey Stephen, next.', 'Hey Stephen, next.'], mark: 165 });
+    await t.listener.run();
+    expect(t.sound.log).toEqual(['media:pause', 'media:next', 'mark']);
+  });
+
   it('long talk is not written down', async () => {
     const t = setup({ pattern: '.'.repeat(10) + 's'.repeat(260) + '.'.repeat(60), echoLearned: true, texts: ['Hey Stephen, pause.'], mark: 320 });
     await t.listener.run();

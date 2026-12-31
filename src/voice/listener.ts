@@ -242,6 +242,8 @@ export class Listener {
   /** What is being said over playing sound right now (watchPiece); null = nobody talks. */
   private piece: { frames: Float32Array[]; sec: number } | null = null;
   private checkingPiece = false;
+  /** Pieces up to this sample may hold a stop phrase that was already obeyed. */
+  private skipPiecesUntil = -1;
   private duckTimer: ReturnType<typeof setTimeout> | null = null;
   /** Duck and restore run one at a time, in order: a restore ends before the next duck reads the volume. */
   private soundQ: Promise<unknown> = Promise.resolve();
@@ -432,6 +434,10 @@ export class Listener {
     this.ring.push(frame);
     this.totalSamples += frame.length;
     const hit = this.d.spotter.accept(frame);
+    if (hit?.id === 'STOP') {
+      this.dropPiece();
+      this.skipPieces();
+    }
     switch (this.state) {
       case 'listening':
         if (hit?.id === 'STOP') this.onIdleStop();
@@ -472,6 +478,10 @@ export class Listener {
       return;
     }
     this.d.vad.accept(frame);
+    if (this.totalSamples <= this.skipPiecesUntil) {
+      if (this.d.vad.speaking()) this.skipPieces(); // the same breath goes on
+      return;
+    }
     if (this.d.vad.speaking()) {
       // The ring already holds this frame.
       if (!this.piece) this.piece = { frames: [this.ring.last(PIECE_LEAD_SEC).slice()], sec: 0 };
@@ -490,6 +500,11 @@ export class Listener {
     this.d.vad.reset();
   }
 
+  /** For as long as a new piece would still reach back to now. */
+  private skipPieces(): void {
+    this.skipPiecesUntil = this.totalSamples + PIECE_LEAD_SEC * SAMPLE_RATE;
+  }
+
   /** Runs a piece that starts with the wake phrase as a wake over sound. Nothing about any other piece is kept or shown. */
   private async checkPiece(audio: Float32Array): Promise<void> {
     if (this.checkingPiece) return;
@@ -498,7 +513,7 @@ export class Listener {
     try {
       const raw = await this.d.transcriber.transcribe(audio);
       const norm = normalizeTranscript(raw, this.o.wakePhrases ?? [this.o.wakePhrase], { anchored: true, strict: true });
-      if (!norm.hadWake || !this.readsPieces) return;
+      if (!norm.hadWake || !this.readsPieces || end <= this.skipPiecesUntil) return;
       if (!norm.text) {
         // Just the name: listen for the command, from where the name ended.
         this.startDuck();
