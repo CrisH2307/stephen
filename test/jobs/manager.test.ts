@@ -195,7 +195,7 @@ describe('folder rules (rule 4)', () => {
   });
 
   it('a root of /, the home folder, or Stephen\'s home is refused', async () => {
-    for (const root of ['/', '~', '~/.stephen', '~/.stephen/jobs-here']) {
+    for (const root of ['/', '~', '~/.stephen', '~/.stephen/jobs-here', '~/.stephen/..jobs']) {
       const h = harness(tmp, { jobs: { root } });
       expect(await h.manager.plan('write my lab report draft'), root).toEqual({ error: expect.stringMatching(/jobs.root can't be/) });
     }
