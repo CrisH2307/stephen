@@ -183,7 +183,6 @@ final class AudioWatcher {
   private var device = AudioObjectID(kAudioObjectUnknown)
   private var runningListener: AudioObjectPropertyListenerBlock?
   private var defaultListener: AudioObjectPropertyListenerBlock?
-  private var echoTimer: Timer?
   private var defaultAddress = AudioObjectPropertyAddress(
     mSelector: kAudioHardwarePropertyDefaultOutputDevice,
     mScope: kAudioObjectPropertyScopeGlobal,
@@ -193,15 +192,9 @@ final class AudioWatcher {
     mScope: kAudioObjectPropertyScopeGlobal,
     mElement: kAudioObjectPropertyElementMain)
 
-  private var processesAddress = AudioObjectPropertyAddress(
-    mSelector: kAudioHardwarePropertyProcessObjectList,
-    mScope: kAudioObjectPropertyScopeGlobal,
-    mElement: kAudioObjectPropertyElementMain)
-
   init(log: @escaping (String) -> Void) { self.log = log }
 
   func start() {
-    _ = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &processesAddress, DispatchQueue.main) { [weak self] _, _ in self?.report() }
     let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.defaultDeviceChanged() }
     let status = AudioObjectAddPropertyListenerBlock(
       AudioObjectID(kAudioObjectSystemObject), &defaultAddress, DispatchQueue.main, block)
@@ -219,34 +212,7 @@ final class AudioWatcher {
     var running: UInt32 = 0
     var size = UInt32(MemoryLayout<UInt32>.size)
     let status = AudioObjectGetPropertyData(device, &runningAddress, 0, nil, &size, &running)
-    guard status == 0 else { return nil }
-    return running != 0 && (soundWithoutEchoMic(audioProcesses()) ?? true)
-  }
-
-  /** Every process CoreAudio knows: is it our own `--echo-mic` run, and is it playing. Empty when CoreAudio can't say. */
-  private func audioProcesses() -> [(echoMic: Bool, playing: Bool)] {
-    var size: UInt32 = 0
-    let system = AudioObjectID(kAudioObjectSystemObject)
-    guard AudioObjectGetPropertyDataSize(system, &processesAddress, 0, nil, &size) == 0 else { return [] }
-    var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    guard AudioObjectGetPropertyData(system, &processesAddress, 0, nil, &size, &ids) == 0 else { return [] }
-    return ids.map { id in
-      let pid = pid_t(bitPattern: read(id, kAudioProcessPropertyPID) ?? 0)
-      // A process that ended in between counts as playing: unknown never opens the wake word.
-      return (pid != getpid() && programPath(pid) == programPath(getpid()), read(id, kAudioProcessPropertyIsRunningOutput) != 0)
-    }
-  }
-
-  private func read(_ id: AudioObjectID, _ selector: AudioObjectPropertySelector) -> UInt32? {
-    var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    var value: UInt32 = 0
-    var size = UInt32(MemoryLayout<UInt32>.size)
-    return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == 0 ? value : nil
-  }
-
-  private func programPath(_ pid: pid_t) -> String? {
-    var path = [CChar](repeating: 0, count: 4096)
-    return proc_pidpath(pid, &path, UInt32(path.count)) > 0 ? String(cString: path) : nil
+    return status == 0 ? running != 0 : nil
   }
 
   private func currentDefaultDevice() -> AudioObjectID {
@@ -285,15 +251,6 @@ final class AudioWatcher {
   }
 
   private func report() {
-    // The echo-cancelled microphone keeps the output device running, so the device stops telling when other sound
-    // starts or ends: ask while it runs.
-    let echo = audioProcesses().contains { $0.echoMic }
-    if echo && echoTimer == nil {
-      echoTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.report() }
-    } else if !echo {
-      echoTimer?.invalidate()
-      echoTimer = nil
-    }
     if let playing = isPlaying() { onChange(playing) }
   }
 }

@@ -1,22 +1,13 @@
 // `Stephen Helper --echo-mic`: the microphone with the Mac's own sound taken out, as 16 kHz mono 16-bit samples on
 // stdout. `stephen listen` runs it when voice.echoCancel is on (src/voice/echo-mic.ts).
 // The Mac's sound comes as its own track from a CoreAudio process tap, before the speakers, and EchoCanceller subtracts
-// what the microphone heard of it.
+// what the microphone heard of it. The tap plays nothing, so "is the Mac playing sound" (AudioWatcher) stays right.
 // It saves nothing and ends when stdin closes, so it stops with the listener. Exit 1 = could not start, or the
 // microphone changed: the listener starts it again.
 
 import AVFoundation
 import Accelerate
 import CoreAudio
-
-/**
- * Is anything but our own `--echo-mic` run playing? It may keep the output device running, so then the processes are
- * asked. nil = that microphone is not running, and the device's own state is right.
- */
-func soundWithoutEchoMic(_ processes: [(echoMic: Bool, playing: Bool)]) -> Bool? {
-  guard processes.contains(where: { $0.echoMic }) else { return nil }
-  return processes.contains { !$0.echoMic && $0.playing }
-}
 
 /**
  * Learns how the room and the speakers change the Mac's sound on its way to the microphone, and subtracts that: a
