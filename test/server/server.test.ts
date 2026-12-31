@@ -653,6 +653,12 @@ describe('actions', () => {
       symlinkSync(join(home, '.gnupg'), join(home, 'Downloads', '..link'));
       expect(isUploadAllowedFile(join(home, 'Downloads', '..link', 'key'), home, [])).toBe(false);
       expect(isNeverReadFile(join(home, 'Downloads', '..notes', '.env'), stephen, '/repo', home)).toBe(true);
+      for (const f of ['..env', '..env.local', '..npmrc', '..netrc', '..pgpass', '..credentials', '..id_rsa', '.id_rsa', '..ssh/config', '..config/gh/hosts.yml']) {
+        expect(isNeverReadFile(join(home, 'Downloads', f), stephen, '/repo', home), f).toBe(true);
+      }
+      for (const f of ['..a.pdf', '..notes/a.pdf', '..environment.txt', '..id_rsa.pub', '..sshnotes/a.txt']) {
+        expect(isNeverReadFile(join(home, 'Downloads', f), stephen, '/repo', home), f).toBe(false);
+      }
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
