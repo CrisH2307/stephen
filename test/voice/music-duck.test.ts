@@ -122,6 +122,7 @@ describe('wake word while sound plays (issue #205)', () => {
     expect(t.sound.log).toEqual(['duck:10', 'restore:60', 'media:volume:30', 'mark']);
     expect(t.audit.map((e) => [e.args, e.outcome])).toEqual([[{ verb: 'volume', arg: 30 }, 'ok']]);
     expect(t.sound.volume).toBe(30);
+    expect(t.lines).toContain('Heard: "volume 30"'); // the command as understood, never the words themselves
   });
 
   it('a non-media command is not run: "Hold F5 for that.", volume restored', async () => {

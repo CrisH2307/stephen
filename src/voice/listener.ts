@@ -1018,7 +1018,7 @@ export class Listener {
       return 'error';
     }
     await previous;
-    this.d.status(`Heard: "${text}"`);
+    this.d.status(`Heard: "${Object.values(cmd).join(' ')}"`); // the command, not the words
     // A volume command acts on the real volume, so restore first. The rest act first: no loud blip before a pause.
     if (cmd.verb === 'volume' || cmd.verb === 'mute' || cmd.verb === 'unmute') await this.unduck();
     let result: CommandResult = 'ok';
