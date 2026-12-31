@@ -19,6 +19,7 @@ import { truncate } from '../safety/text.js';
 import type { ToolCallRecord } from '../server/tool-log.js';
 import type { LatencyToolName } from '../telemetry/latency.js';
 import type { ActionKind, AuditEntry } from '../types.js';
+import { MCP_SERVER_NAME } from '../voice/claude.js';
 
 export { MAX_CHAT_STEPS, MAX_STEP_CHARS, type ChatStep };
 
@@ -168,6 +169,19 @@ const AUDIT_ONLY: Record<string, Words> = {
 
 const toolTable = new Map<string, Words>(Object.entries({ ...TOOLS, ...AUDIT_ONLY }));
 const toolWords = (tool: string): Words => toolTable.get(tool) ?? ['do a step', 'Did a step'];
+
+const STEPHEN_PREFIX = `mcp__${MCP_SERVER_NAME}__`;
+
+/**
+ * The words for the tool Claude just asked for (#57). Fixed words only: no input, label or raw name. The gate, the lock
+ * and the tool come later, so this never says that a step was allowed or done. null: show nothing (`announce` is the
+ * spoken line itself).
+ */
+export function liveStep(name: string): string | null {
+  const tool = name.startsWith(STEPHEN_PREFIX) ? name.slice(STEPHEN_PREFIX.length) : '';
+  if (tool === 'announce') return null;
+  return Object.hasOwn(TOOLS, tool) ? TOOLS[tool as keyof typeof TOOLS][0] : 'do a step';
+}
 
 function actionWords(a: AuditEntry): Words {
   // A click or a song can carry a "read" line of its own; only a tool that reads names what it read.

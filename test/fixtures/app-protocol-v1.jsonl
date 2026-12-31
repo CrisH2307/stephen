@@ -13,6 +13,7 @@
 {"from":"node","kind":"push","msg":{"type":"state","state":"listening"}}
 {"from":"node","kind":"push","msg":{"type":"state","state":"recording"}}
 {"from":"node","kind":"push","msg":{"type":"heard","text":"play some lo-fi on youtube music","source":"voice-ptt"}}
+{"from":"node","kind":"push","msg":{"type":"chat.step","text":"play something"}}
 {"from":"node","kind":"push","msg":{"type":"state","state":"speaking"}}
 {"from":"node","kind":"push","msg":{"type":"state","state":"mic_off"}}
 {"from":"node","kind":"push","msg":{"type":"chat.done","entryId":"h-20261101-0008","reply":"","outcome":"cancelled","tools":[],"ms":900}}

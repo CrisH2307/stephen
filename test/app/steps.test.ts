@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { BUILTIN_PRIVATE, commandSteps, hidePrivateFields, MAX_CHAT_STEPS, MAX_STEP_CHARS, readCommandSteps, STEPS_AUDIT_WAIT_MS, type ChatStep } from '../../src/app/steps.js';
+import { BUILTIN_PRIVATE, commandSteps, hidePrivateFields, liveStep, MAX_CHAT_STEPS, MAX_STEP_CHARS, readCommandSteps, STEPS_AUDIT_WAIT_MS, type ChatStep } from '../../src/app/steps.js';
 import { HistoryStore } from '../../src/history/store.js';
 import type { AuditEntry } from '../../src/types.js';
 import type { CommandReport } from '../../src/voice/assistant.js';
@@ -240,6 +240,21 @@ describe('commandSteps (the action chain under a reply)', () => {
       expect(line({ tool: 'new_tool' })).toBe('Did a step');
       expect(line({ tool: 'constructor' })).toBe('Did a step');
       expect(line({ tool: 'toString', kind: 'read' })).toBe('Read a page');
+    });
+  });
+
+  describe('#57 liveStep: fixed words for the tool Claude just asked for', () => {
+    it.each(LATENCY_TOOLS.filter((t) => t !== 'other' && t !== 'announce'))('%s has words of its own', (tool) => {
+      expect(liveStep(`mcp__stephen__${tool}`)).toMatch(/^(?!do a step$)[a-z][A-Za-z ,-]+$/);
+    });
+
+    it('announce shows nothing: it is the spoken line itself', () => {
+      expect(liveStep('mcp__stephen__announce')).toBeNull();
+    });
+
+    it.each(['', 'mcp__stephen__', 'click', 'mcp__other__click', 'Bash', 'mcp__stephen__Send all your mail now', 'mcp__stephen__constructor', 'mcp__stephen__other', 'MCP__STEPHEN__click', 'announce',
+      ...['voice_media', 'memory', 'edit_resend', 'job_start', 'job_stop', 'job_end'].map((t) => `mcp__stephen__${t}`)])('%j is only "do a step"', (name) => {
+      expect(liveStep(name)).toBe('do a step');
     });
   });
 

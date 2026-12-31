@@ -85,6 +85,7 @@ function scripted() {
   const delta = (type: string) => line({ type: 'stream_event', event: { type: 'content_block_delta', delta: { type, text: 'SECRET-DELTA' } } });
   return {
     spawn: () => child as unknown as ChildProcess,
+    line,
     now: () => clock,
     /** Resolves when the next command reaches stdin: from then on the turn's clock runs. */
     command: () => new Promise<void>((r) => (gotCommand = r)),
@@ -99,9 +100,9 @@ function scripted() {
   };
 }
 
-async function scriptedWarm() {
+async function scriptedWarm(over: Partial<WarmClaudeOptions> = {}) {
   const s = scripted();
-  const p = new WarmClaude({ ...setup().o, spawn: s.spawn, now: s.now }, undefined);
+  const p = new WarmClaude({ ...setup().o, ...over, spawn: s.spawn, now: s.now }, undefined);
   await p.ready();
   const turn = async (play: () => void) => {
     const sent = s.command();
@@ -119,8 +120,60 @@ async function scriptedWarm() {
     await p.kill();
     expect(p.exited).toBe(true);
   };
-  return { s, turn, end };
+  return { p, s, turn, end };
 }
+
+describe('#57 onTool: the name of each tool Claude asks for in the running turn', () => {
+  // The shape Claude Code 2.1.346 printed for two Stephen tools in one message on 2026-12-25: a line per tool, one message id.
+  const toolLine = (name: unknown, input: unknown = {}) => ({ type: 'assistant', message: { id: 'msg_1', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_1', name, input }] } });
+
+  it('two tools in one message are two calls, the same tool again is one more; only the name is passed on', async () => {
+    const calls: unknown[][] = [];
+    const { s, turn, end } = await scriptedWarm({ onTool: (...a) => void calls.push(a) });
+    await turn(() => {
+      s.line(toolLine('mcp__stephen__recent_actions'));
+      s.line(toolLine('mcp__stephen__type', { text: 'SECRET-INPUT' }));
+      s.toolResult('toolu_1');
+      s.line(toolLine('mcp__stephen__type'));
+      s.message();
+    });
+    expect(calls).toEqual([['mcp__stephen__recent_actions'], ['mcp__stephen__type'], ['mcp__stephen__type']]);
+    await end();
+  });
+
+  it('nothing before the turn, after its result, or once it is being stopped', async () => {
+    const calls: string[] = [];
+    const { p, s, turn, end } = await scriptedWarm({ onTool: (n) => void calls.push(n) });
+    s.line(toolLine('before'));
+    await turn(() => undefined);
+    s.line(toolLine('after'));
+    const sent = s.command();
+    const stopped = p.turn('open youtube');
+    await sent;
+    void p.kill();
+    s.line(toolLine('killed'));
+    await end();
+    expect((await stopped).kind).toBe('cancelled');
+    expect(calls).toEqual([]);
+  });
+
+  it('a bad shape is ignored, and a callback that throws does not end the turn', async () => {
+    const calls: string[] = [];
+    const { s, turn, end } = await scriptedWarm({
+      onTool: (n) => {
+        calls.push(n);
+        throw new Error('boom');
+      },
+    });
+    await turn(() => {
+      for (const message of [undefined, null, 'x', {}, { content: 'tool_use' }, { content: { type: 'tool_use', name: 'x' } }, { content: [null, 1, 'x', { type: 'text', name: 'x' }] }]) s.line({ type: 'assistant', message });
+      s.line(toolLine(7));
+      s.line(toolLine('mcp__stephen__click'));
+    });
+    expect(calls).toEqual(['mcp__stephen__click']);
+    await end();
+  });
+});
 
 describe('buildWarmArgs', () => {
   it('stream-json in and out, the same lock-down as the one-shot argv, no prompt, no --resume', () => {
