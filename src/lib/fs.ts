@@ -140,10 +140,10 @@ function isProtectedDir(dir: string): boolean {
   return d === resolve(homedir()) || d === resolve('/') || dirname(d) === d;
 }
 
-/** True if `dir` is `root` or lies inside it. */
+/** True if `dir` is `root` or lies inside it. Only ".." as a whole part leaves `root`: a name may start with two dots. */
 export function isInside(dir: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(dir));
-  return rel === '' || (!rel.startsWith('..') && !rel.startsWith(sep) && rel !== '..');
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith(sep));
 }
 
 /**

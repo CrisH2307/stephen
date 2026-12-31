@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, s
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { appendPrivateLineCapped, ensurePrivateDir, isExecutable, readPrivateJsonFile, readPrivateRegularFile, writePrivateFileAtomicSync, writePrivateJsonFileSync } from '../../src/lib/fs.js';
+import { appendPrivateLineCapped, ensurePrivateDir, isExecutable, isInside, readPrivateJsonFile, readPrivateRegularFile, writePrivateFileAtomicSync, writePrivateJsonFileSync } from '../../src/lib/fs.js';
 import { isPidAlive } from '../../src/lib/process.js';
 
 let dir: string;
@@ -68,6 +68,20 @@ describe('writePrivateFileAtomicSync', () => {
   });
 });
 
+describe('isInside', () => {
+  it('a name that starts with two dots is inside its parent', () => {
+    fresh();
+    for (const p of ['/r', '/r/a', '/r/..cfg', '/r/..cfg/a', '/r/...', '/r/a/../..cfg']) expect(isInside(p, '/r'), p).toBe(true);
+    expect(isInside('/a', '/')).toBe(true);
+  });
+
+  it('the parent, a sibling and a path that climbs out are outside', () => {
+    fresh();
+    for (const p of ['/', '/other', '/..cfg', '/rr', '/r/..', '/r/../other', '/r/..cfg/../../other']) expect(isInside(p, '/r'), p).toBe(false);
+    expect(isInside('/a', '/a/b/c')).toBe(false);
+  });
+});
+
 describe('ensurePrivateDir (D3, moved from src/drivers/util.ts)', () => {
   it('creates 0700 dirs and tightens existing ones up to the root', async () => {
     fresh();
@@ -86,6 +100,16 @@ describe('ensurePrivateDir (D3, moved from src/drivers/util.ts)', () => {
     await ensurePrivateDir(join(outside, 'out'), root);
     expect(mode(outside)).toBe(0o755);
     expect(mode(join(outside, 'out'))).toBe(0o700);
+  });
+
+  it('tightens the folders between the root and a folder whose name starts with two dots', async () => {
+    fresh();
+    const root = join(dir, 'hub');
+    mkdirSync(join(root, '..out'), { recursive: true });
+    chmodSync(root, 0o755);
+    chmodSync(join(root, '..out'), 0o755);
+    await ensurePrivateDir(join(root, '..out', 'zen'), root);
+    expect([root, join(root, '..out'), join(root, '..out', 'zen')].map(mode)).toEqual([0o700, 0o700, 0o700]);
   });
 
   it('isExecutable', async () => {
