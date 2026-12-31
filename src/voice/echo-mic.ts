@@ -1,7 +1,7 @@
 /**
  * The echo-cancelled microphone (voice.echoCancel): Stephen Helper run as `--echo-mic` (helper/EchoMic.swift) writes
- * 16 kHz mono 16-bit samples to stdout, and on fd 3 a "1" while it knows the Mac's sound well enough to take it out, a
- * "0" when not. Shaped like PvRecorder, so MicrophoneSource keeps its retries.
+ * 16 kHz mono 16-bit samples to stdout, and on fd 3 a "1" while the Mac plays sound it has had about 2 s to learn, a "0"
+ * when not. Shaped like PvRecorder, so MicrophoneSource keeps its retries.
  */
 import { type ChildProcess, spawn } from 'node:child_process';
 import type { Readable } from 'node:stream';
@@ -18,7 +18,7 @@ export interface EchoMicOptions {
   /** Program and arguments to run. */
   argv: readonly [string, ...string[]];
   onFallback: () => void;
-  /** Is the Mac's sound really being taken out right now? False until the helper says so, and once it is gone. */
+  /** Has the helper the Mac's sound, long enough to take it out? False until it says so, and once it is gone. */
   onLearned?: (on: boolean) => void;
   stallMs?: number;
   fallback?: () => PvRecorderCtor;
