@@ -175,7 +175,7 @@ export function buildSelftestConfig(user: ResolvedConfig, browser: BrowserName, 
 
 function isInside(path: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(path));
-  return rel !== '' && !rel.startsWith('..') && !rel.startsWith(sep);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !rel.startsWith(sep);
 }
 
 /** Throws unless `cfg` can only ever run agent mode inside `runDir`. */
