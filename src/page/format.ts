@@ -18,15 +18,22 @@ export const STOPPED_EARLY = 'page read stopped early: nothing on this page coul
  * word joiner and invisible operators (U+2060–2064), bidi isolates and deprecated format chars
  * (U+2066–206F), variation selectors (U+FE00–FE0F, U+E0100–E01EF), BOM, interlinear annotation
  * chars (U+FFF9–FFFB) and Unicode TAG characters (U+E0000–E007F: "ASCII smuggling").
+ * Also half of a cut emoji (\p{Cs}): labels can arrive already cut by the code in the page.
  */
 // eslint-disable-next-line no-control-regex
 const INVISIBLE_RE =
-  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁤⁦-⁯ㅤ︀-️﻿ﾠ￹-￻\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}]/gu;
+  /[\u0000-\u0008\u000e-\u001f\u007f-\u009f­͏؜ᅟᅠ឴឵᠋-᠏​-‏‪-‮⁠-⁤⁦-⁯ㅤ︀-️﻿ﾠ￹-￻\u{e0000}-\u{e007f}\u{e0100}-\u{e01ef}\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\p{Cs}]/gu;
 
 /** Remove invisible / bidi-control / tag characters (but keep whitespace as is). */
 export function stripInvisible(s: string): string {
   return s.replace(INVISIBLE_RE, '');
 }
+
+/** The first `max` UTF-16 units of `s`, without the first half of an emoji the cut went through. */
+function cutAt(s: string, max: number): string {
+  return s.slice(0, max).replace(/[\ud800-\udbff]$/, '').trimEnd();
+}
+
 /** An opening bracket (incl. full-width / CJK look-alikes) followed by `ref=`: what our ref markers look like. */
 const REF_MARK_RE = /[[［【〔〖〘〚⟦⁅]([\s]*ref[\s]*[=＝])/giu;
 
@@ -44,11 +51,12 @@ export function defuseRefs(s: string): string {
  */
 export function cleanText(s: unknown, max = 0): string {
   const t = defuseRefs(
-    stripInvisible(String(s ?? ''))
-      .replace(/[\s\u0085]+/g, ' ')
+    // U+0085 is a line break that stripInvisible would drop, joining two words.
+    stripInvisible(String(s ?? '').replace(/\u0085/g, ' '))
+      .replace(/\s+/g, ' ')
       .trim(),
   );
-  return max > 0 && t.length > max ? `${t.slice(0, Math.max(1, max - 1)).trimEnd()}…` : t;
+  return max > 0 && t.length > max ? `${cutAt(t, Math.max(1, max - 1))}…` : t;
 }
 
 /** Double-quoted, escaped page text (never contains a newline or a usable `[ref=`). */
@@ -204,7 +212,7 @@ export function truncateText(text: string, maxChars: number): { text: string; tr
     const sp = text.lastIndexOf(' ', maxChars);
     cut = sp > maxChars * 0.5 ? sp : maxChars;
   }
-  return { text: text.slice(0, cut).trimEnd(), truncated: true };
+  return { text: cutAt(text, cut), truncated: true };
 }
 
 // ───────────────────────────── find ranking ─────────────────────────────
