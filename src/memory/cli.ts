@@ -1,6 +1,7 @@
 /** `stephen memory list | add "<text>" | forget <id> | clear` (docs/PLAN-1.9-MEMORY-DASHBOARD.md section 10). */
 import { createInterface } from 'node:readline';
 import { loadConfig } from '../config.js';
+import { localDate } from '../lib/zone.js';
 import { AuditLog } from '../safety/audit.js';
 import { parseMemoryConfig } from './config.js';
 import { MemoryStore, MemoryStoreError, type MemoryItem } from './store.js';
@@ -46,7 +47,7 @@ function defaultStore(): MemoryStore {
 }
 
 function line(i: MemoryItem): string {
-  return `${i.id.padEnd(4)} ${i.text}   (${i.source}, ${i.createdAt.slice(0, 10)})`;
+  return `${i.id.padEnd(4)} ${i.text}   (${i.source}, ${localDate(new Date(i.createdAt))})`;
 }
 
 export async function runMemoryCli(argv: string[], env: MemoryCliEnv = {}): Promise<number> {
