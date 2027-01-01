@@ -25,8 +25,11 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { appendPrivateLineCapped, readPrivateRegularFile, writePrivateFileAtomicSync } from '../lib/fs.js';
+import { localDate } from '../lib/zone.js';
 import { truncate } from '../safety/text.js';
 import { parseToolCallRecord, type ToolCallRecord } from '../server/tool-log.js';
+
+export { localDate };
 
 export const HISTORY_SOURCES = ['voice-ptt', 'voice-wake', 'app', 'cli', 'phone'] as const;
 export type HistorySource = (typeof HISTORY_SOURCES)[number];
@@ -130,12 +133,6 @@ export function parseSteps(v: unknown): ChatStep[] {
     out.push({ text: truncate(text, MAX_STEP_CHARS), status: status as ChatStep['status'] });
   }
   return out;
-}
-
-/** Local calendar date as YYYY-MM-DD. */
-export function localDate(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 /** " until YYYY-MM-DD" (local date) for an ISO time; '' when there is none or it can't be read. */
