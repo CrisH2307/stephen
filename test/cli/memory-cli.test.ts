@@ -2,17 +2,18 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { MEMORY_USAGE, runMemoryCli, type MemoryCliEnv } from '../../src/memory/cli.js';
 import { MEMORY_FILE, MemoryStore } from '../../src/memory/store.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-memory-cli-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => vi.unstubAllEnvs());
 let n = 0;
 
-function harness(answers: string[] = []) {
+function harness(answers: string[] = [], now = '2026-11-01T12:00:00Z') {
   const home = mkdtempSync(join(tmp, `h${++n}-`));
-  const store = new MemoryStore({ home, maxItems: 3, now: () => new Date('2026-11-01T12:00:00Z') });
+  const store = new MemoryStore({ home, maxItems: 3, now: () => new Date(now) });
   const out: string[] = [];
   const err: string[] = [];
   const asked: string[] = [];
@@ -64,6 +65,15 @@ describe('stephen memory', () => {
     expect(h.out.at(-1)).toBe('Forgot m1: My prof is Dr. Patel');
     expect(await h.run('forget', 'm1')).toBe(1);
     expect(h.err.at(-1)).toMatch(/No memory "m1"/);
+  });
+
+  it('list shows the local day an item was saved, not the UTC day', async () => {
+    vi.stubEnv('TZ', 'America/Toronto');
+    const h = harness([], '2026-12-02T01:00:00Z');
+    await h.run('add', 'my gym is GoodLife');
+    h.out.length = 0;
+    await h.run('list');
+    expect(h.out[0]).toBe('m1   my gym is GoodLife   (cli, 2026-12-01)');
   });
 
   it('refusals print the reason and exit 1', async () => {

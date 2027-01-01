@@ -2,6 +2,7 @@
  * ElevenLabs cloud voice: POST /v1/text-to-speech/{voiceId}?output_format=mp3_44100_128 → mp3 → afplay.
  * Only the reply text is sent. The key goes in the `xi-api-key` header and never into an error message.
  */
+import { localDate } from '../../lib/zone.js';
 import type { SpeakHandle } from '../speech.js';
 import { ELEVENLABS_BASE_URL } from './config.js';
 import { playBuffer, TtsFailure, type PlayFn, type PlayHandle, type TtsProvider } from './player.js';
@@ -167,7 +168,7 @@ export async function checkElevenLabsAccount(
       tier: String(sub.json.tier ?? 'unknown'),
       used: Number(sub.json.character_count ?? 0),
       limit: Number(sub.json.character_limit ?? 0),
-      resetsAt: Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString().slice(0, 10) : null,
+      resetsAt: Number.isFinite(reset) && reset > 0 ? localDate(new Date(reset * 1000)) : null,
     };
   } else out.subscription = { error: sub.error };
   out.voice = voice.ok ? { name: String(voice.json.name ?? voiceId) } : { error: voice.error };

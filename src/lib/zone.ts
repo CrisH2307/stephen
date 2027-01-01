@@ -43,3 +43,9 @@ export function validZone(tz: string | undefined): tz is string {
     return false;
   }
 }
+
+/** Local calendar date as YYYY-MM-DD. */
+export function localDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
