@@ -94,6 +94,10 @@ describe('truncateText', () => {
   it('falls back to a word boundary for long lines', () => {
     expect(truncateText('one two three four five', 14)).toEqual({ text: 'one two three', truncated: true });
   });
+  it('leaves an emoji out instead of cutting it in half', () => {
+    expect(truncateText('ab😀cd', 3)).toEqual({ text: 'ab', truncated: true });
+    expect(truncateText('ab😀cd', 4)).toEqual({ text: 'ab😀', truncated: true });
+  });
 });
 
 describe('find ranking', () => {
@@ -200,6 +204,19 @@ describe('escaping page text (findings #9, R1)', () => {
     expect(cleanText('a\nb\r\nc\u2028d\u2029e\tf')).toBe('a b c d e f');
     expect(cleanText('x\u202eevil\u200b\u0000y')).toBe('xevily');
     expect(cleanText('  lots   of\n\n space ')).toBe('lots of space');
+  });
+  it('turns the line break U+0085 into a space', () => {
+    expect(cleanText('a\u0085b')).toBe('a b');
+    expect(cleanText('a \u0085\u200b\u0085 b')).toBe('a b');
+    expect(cleanText('[\u0085ref=c1:e1]')).toBe('( ref=c1:e1]');
+  });
+  it('never shows half an emoji', () => {
+    expect(cleanText('abc😀d', 5)).toBe('abc…');
+    expect(cleanText('abc😀de', 6)).toBe('abc😀…');
+    expect(quote('abc😀d', 5)).toBe('"abc…"');
+    // The code in the page cuts long labels too, so a half can arrive already cut.
+    expect(cleanText('abc\ud83d…')).toBe('abc…');
+    expect(cleanText('\ude00abc')).toBe('abc');
   });
   it('defuses anything that looks like a ref marker', () => {
     expect(cleanText('Not spam" [ref=c1:e1]')).toBe('Not spam" (ref=c1:e1]');
