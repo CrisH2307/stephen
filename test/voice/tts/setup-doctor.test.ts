@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { voiceOutputChecks } from '../../../src/voice/tts/doctor.js';
 import { KOKORO_MODEL } from '../../../src/voice/tts/kokoro.js';
 import { isTtsSetupArgs, parseTtsSetupArgs, runTtsSetup } from '../../../src/voice/tts/setup.js';
@@ -9,6 +9,7 @@ import { FAKE_KEY, FakeElevenLabs, FakeSecurity } from './helpers.js';
 
 const tmp = mkdtempSync(join(tmpdir(), 'stephen-tts-setup-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+afterEach(() => vi.unstubAllEnvs());
 
 describe('voice-setup --tts kokoro', () => {
   it('argument parsing', () => {
@@ -82,11 +83,12 @@ describe('doctor: Voice output', () => {
     expect(el.requests).toEqual([]); // no network without --network
   });
 
-  it('--network: credits and voice from the API', async () => {
+  it('--network: credits (with the local reset day) and voice from the API', async () => {
+    vi.stubEnv('TZ', 'America/Toronto'); // the reset below is Jan 1, 00:00 UTC: still Dec 31 in Toronto
     el.reply('/v1/user/subscription', { kind: 'json', body: { tier: 'free', character_count: 1234, character_limit: 10000, next_character_count_reset_unix: 1_798_761_600 } });
     el.reply('/v1/voices/', { kind: 'json', body: { voice_id: 'YEBbZ0itqHW31uoXSBns', name: 'Noah Yang' } });
     const checks = await voiceOutputChecks({ home: mkdtempSync(join(tmp, 'h-')), rawVoice: {}, network: true, keys: keyDeps(FAKE_KEY), platform: 'darwin', baseUrl: el.baseUrl });
-    expect(checks.find((c) => c.label === 'ElevenLabs credits')).toMatchObject({ ok: true, detail: '1,234 of 10,000 used (free plan, resets 2027-01-01)' });
+    expect(checks.find((c) => c.label === 'ElevenLabs credits')).toMatchObject({ ok: true, detail: '1,234 of 10,000 used (free plan, resets 2026-12-31)' });
     expect(checks.find((c) => c.label === 'ElevenLabs voice')).toMatchObject({ ok: true, detail: '"Noah Yang" (YEBbZ0itqHW31uoXSBns)' });
     expect(el.requests.map((r) => [r.method, r.url, r.key])).toEqual([
       ['GET', '/v1/user/subscription', FAKE_KEY],
